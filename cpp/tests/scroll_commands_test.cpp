@@ -97,3 +97,22 @@ TEST_CASE("IntoView aligns the end of a row below the rows partly in view when n
   CHECK(intoViewPosition(0, -1, -1, 0) == 0.f);
   CHECK(intoViewPosition(4, -1, -1, -1) == 0.f);
 }
+
+TEST_CASE("TopTap: the status bar tap's glide reports scroll to top at its end") {
+  TopTap tap;
+  tap.begin();
+  CHECK(tap.glideEnded());
+  CHECK_FALSE(tap.glideEnded());
+}
+
+TEST_CASE("TopTap: a glide with no tap behind it reports nothing") {
+  TopTap tap;
+  CHECK_FALSE(tap.glideEnded());
+}
+
+TEST_CASE("TopTap: a drag or a newer scroll cancels the report") {
+  TopTap tap;
+  tap.begin();
+  tap.cancel();
+  CHECK_FALSE(tap.glideEnded());
+}
