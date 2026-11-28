@@ -62,6 +62,12 @@ struct LengthChange {
   double contentMoved;  // how far the content length moved
 };
 
+struct OffsetLanding {
+  int index;  // the first item of the row that holds the offset, -1 with no rows
+  double remainder;  // how far the offset is past that row's start in content order, negative inside the leading padding
+  bool operator==(const OffsetLanding&) const = default;
+};
+
 // Item positions along the scroll axis from measured lengths and per-type estimates, in the platform units: points on iOS, px on Android.
 class ListLayout {
  public:
@@ -73,6 +79,11 @@ class ListLayout {
   std::vector<int> apply(const ListOps& ops, int count, const TypeOf& typeOf, std::vector<int> fullSpan);
   // The anchor's move is its top edge's, or its bottom edge's when inverted.
   LengthChange setLength(int index, float length, int anchor, float viewportLength = 0);
+  // Position and length pairs, with no anchor. Skips a position out of range and an unchanged measured length, returns how many changed.
+  int setLengths(const int* pairs, int pairCount);
+  // An offset counted from the content start in content order, which is the visual bottom when inverted.
+  OffsetLanding landingAt(double contentOffset, float viewportLength) const;
+  double contentStartOf(int index, float viewportLength) const;  // in content order from the content start
   void invalidateLengths();
   int count() const { return static_cast<int>(items_.size()); }
   int rowCount() const { return static_cast<int>(rows_.size()); }
@@ -121,6 +132,7 @@ class ListLayout {
   };
 
   Item make(int index, const TypeOf& typeOf) const;
+  bool record(int index, float length);  // a measured length and its type's mean, false when nothing changed
   bool fullSpan(int index) const;
   void rebuildRows();
   void updateRow(int row);

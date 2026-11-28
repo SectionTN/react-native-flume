@@ -1,0 +1,185 @@
+#include "FlumeModelJni.h"
+
+#include <fbjni/fbjni.h>
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "bindings/Engine.h"
+#include "core/ListLayout.h"
+#include "core/ListOpsArrays.h"
+#include "core/ListRows.h"
+
+namespace flume::android {
+
+namespace jni = facebook::jni;
+
+namespace {
+
+// One view's model in px: the layout, its geometry, and the rows and full-span positions it was last given.
+struct ViewModel {
+  ListLayout layout;
+  ListLayoutConfig config;
+  ListRows rows;
+  std::vector<int> fullSpan;
+};
+
+ViewModel& modelOf(jlong handle) { return *reinterpret_cast<ViewModel*>(handle); }
+
+std::vector<int> intsOf(jni::alias_ref<jni::JArrayInt> array) {
+  if (!array) return {};
+  const auto size = array->size();
+  auto region = array->getRegion(0, size);
+  return std::vector<int>(region.get(), region.get() + size);
+}
+
+std::vector<float> floatsOf(jni::alias_ref<jni::JArrayFloat> array) {
+  if (!array) return {};
+  const auto size = array->size();
+  auto region = array->getRegion(0, size);
+  return std::vector<float>(region.get(), region.get() + size);
+}
+
+// The header, footer and empty row positions follow the rows, which change with the data.
+void setRows(ViewModel& model, const ListRows& rows) {
+  model.rows = rows;
+  model.config.dataStart = rows.headerCount();
+  model.config.afterData = rows.footer ? 1 : 0;
+  model.config.emptyIndex = rows.hasEmptyRow() ? rows.headerCount() : -1;
+}
+
+// The same ids as FlumeAdapter.getItemViewType: the store's type for a data row, the list component's own for the rest.
+ListLayout::TypeOf typeOf(int storeId, const ListRows& rows) {
+  return [storeId, rows](int position) {
+    switch (rows.kind(position)) {
+      case RowKind::Header:
+        return kHeaderViewType;
+      case RowKind::Data:
+        return Engine::instance().viewType(storeId, rows.dataIndex(position));
+      case RowKind::Empty:
+        return kEmptyViewType;
+      case RowKind::Footer:
+        return kFooterViewType;
+    }
+    return kFooterViewType;
+  };
+}
+
+struct JFlumeModel : jni::JavaClass<JFlumeModel> {
+  static constexpr auto kJavaDescriptor = "Lme/sectiontn/flume/FlumeJni;";
+
+  static jlong modelCreate(jni::alias_ref<jclass>) { return reinterpret_cast<jlong>(new ViewModel()); }
+
+  static void modelDrop(jni::alias_ref<jclass>, jlong handle) { delete reinterpret_cast<ViewModel*>(handle); }
+
+  // The order of OffsetModelConfig.floats and ints.
+  static void modelConfigure(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayFloat> floats,
+                             jni::alias_ref<jni::JArrayInt> ints, jni::alias_ref<jni::JArrayInt> fullSpan) {
+    ViewModel& model = modelOf(handle);
+    const std::vector<float> f = floatsOf(floats);
+    const std::vector<int> i = intsOf(ints);
+    if (f.size() < 12 || i.size() < 6) return;
+    ListLayoutConfig& config = model.config;
+    config.paddingStart = f[0];
+    config.paddingEnd = f[1];
+    config.paddingCrossStart = f[2];
+    config.paddingCrossEnd = f[3];
+    config.estimatedItemLength = f[4];
+    config.estimateFloor = f[5];
+    config.separator = f[6];
+    config.mainGap = f[7];
+    config.gridRowGap = f[8];
+    config.crossGap = f[9];
+    config.laneInsetStart = f[10];
+    config.laneInsetEnd = f[11];
+    config.horizontal = i[0] != 0;
+    config.inverted = i[1] != 0;
+    config.lanes = i[2];
+    config.stackFromEnd = i[3] != 0;
+    config.justify = static_cast<ListLayoutConfig::Justify>(std::clamp(i[4], 0, 2));
+    config.growFooter = i[5] != 0;
+    model.fullSpan = intsOf(fullSpan);
+    model.layout.configure(config, model.fullSpan);
+  }
+
+  static void modelReset(jni::alias_ref<jclass>, jlong handle, jint storeId, jboolean header, jint dataCount,
+                         jboolean emptyComponent, jboolean footer) {
+    ViewModel& model = modelOf(handle);
+    setRows(model, ListRows{header != 0, dataCount, emptyComponent != 0, footer != 0});
+    model.layout.configure(model.config, model.fullSpan);
+    model.layout.reset(model.rows.itemCount(), typeOf(storeId, model.rows));
+  }
+
+  static void modelApply(jni::alias_ref<jclass>, jlong handle, jint storeId, jboolean header, jint dataCount,
+                         jboolean emptyComponent, jboolean footer, jboolean reset, jni::alias_ref<jni::JArrayInt> removed,
+                         jni::alias_ref<jni::JArrayInt> inserted, jni::alias_ref<jni::JArrayInt> moved,
+                         jni::alias_ref<jni::JArrayInt> changed, jni::alias_ref<jni::JArrayInt> fullSpan) {
+    ViewModel& model = modelOf(handle);
+    setRows(model, ListRows{header != 0, dataCount, emptyComponent != 0, footer != 0});
+    model.fullSpan = intsOf(fullSpan);
+    model.layout.configure(model.config, model.fullSpan);
+    const ListOps dataOps = listOpsFromArrays(reset != 0, intsOf(removed), intsOf(inserted), intsOf(moved), intsOf(changed));
+    model.layout.apply(model.rows.positions(dataOps), model.rows.itemCount(), typeOf(storeId, model.rows), model.fullSpan);
+  }
+
+  static jint modelPush(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> pairs, jint count) {
+    const std::vector<int> values = intsOf(pairs);
+    const int pairCount = std::min(static_cast<int>(count), static_cast<int>(values.size() / 2));
+    return modelOf(handle).layout.setLengths(values.data(), pairCount);
+  }
+
+  static void modelInvalidate(jni::alias_ref<jclass>, jlong handle) { modelOf(handle).layout.invalidateLengths(); }
+
+  static jdouble modelStart(jni::alias_ref<jclass>, jlong handle, jint position, jint viewportPx) {
+    ViewModel& model = modelOf(handle);
+    const ItemRect rect = model.layout.rectOf(position, 0, static_cast<float>(viewportPx));
+    return model.config.horizontal ? rect.x : rect.y;
+  }
+
+  static jint modelItemLength(jni::alias_ref<jclass>, jlong handle, jint position) {
+    const ListLayout& layout = modelOf(handle).layout;
+    if (position < 0 || position >= layout.count()) return 0;
+    return static_cast<jint>(std::lround(layout.itemLength(position)));
+  }
+
+  static jdouble modelContentLength(jni::alias_ref<jclass>, jlong handle, jint viewportPx) {
+    return modelOf(handle).layout.contentLength(static_cast<float>(viewportPx));
+  }
+
+  static jint modelEstimate(jni::alias_ref<jclass>, jlong handle, jint viewType) {
+    return static_cast<jint>(std::lround(modelOf(handle).layout.estimate(viewType)));
+  }
+
+  static jni::local_ref<jni::JArrayDouble> modelLanding(jni::alias_ref<jclass>, jlong handle, jdouble contentOffsetPx,
+                                                        jint viewportPx) {
+    const OffsetLanding landing = modelOf(handle).layout.landingAt(contentOffsetPx, static_cast<float>(viewportPx));
+    auto out = jni::JArrayDouble::newArray(2);
+    const jdouble values[] = {static_cast<jdouble>(landing.index), landing.remainder};
+    out->setRegion(0, 2, values);
+    return out;
+  }
+
+  static void registerNatives() {
+    javaClassStatic()->registerNatives({
+        makeNativeMethod("modelCreate", JFlumeModel::modelCreate),
+        makeNativeMethod("modelDrop", JFlumeModel::modelDrop),
+        makeNativeMethod("modelConfigure", JFlumeModel::modelConfigure),
+        makeNativeMethod("modelReset", JFlumeModel::modelReset),
+        makeNativeMethod("modelApply", JFlumeModel::modelApply),
+        makeNativeMethod("modelPush", JFlumeModel::modelPush),
+        makeNativeMethod("modelInvalidate", JFlumeModel::modelInvalidate),
+        makeNativeMethod("modelStart", JFlumeModel::modelStart),
+        makeNativeMethod("modelItemLength", JFlumeModel::modelItemLength),
+        makeNativeMethod("modelContentLength", JFlumeModel::modelContentLength),
+        makeNativeMethod("modelEstimate", JFlumeModel::modelEstimate),
+        makeNativeMethod("modelLanding", JFlumeModel::modelLanding),
+    });
+  }
+};
+
+}  // namespace
+
+void registerModelNatives() { JFlumeModel::registerNatives(); }
+
+}  // namespace flume::android

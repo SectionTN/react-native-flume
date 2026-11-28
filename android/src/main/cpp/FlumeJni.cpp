@@ -8,6 +8,7 @@
 
 #include "AndroidStoreListener.h"
 #include "AndroidTextMeasurer.h"
+#include "FlumeModelJni.h"
 #include "bindings/Engine.h"
 #include "bindings/FlumeHost.h"
 #include "core/OpBatch.h"
@@ -143,5 +144,8 @@ struct JFlumeJni : jni::JavaClass<JFlumeJni> {
 }  // namespace facebook::react
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
-  return facebook::jni::initialize(vm, [] { facebook::react::JFlumeJni::registerNatives(); });
+  return facebook::jni::initialize(vm, [] {
+    facebook::react::JFlumeJni::registerNatives();
+    flume::android::registerModelNatives();
+  });
 }
