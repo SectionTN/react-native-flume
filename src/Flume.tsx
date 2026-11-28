@@ -164,6 +164,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   count.current = data.length;
   const dataRef = useRef<readonly unknown[]>(data);
   dataRef.current = data;
+  // The data of the last commit, which native shows: a render React throws away never reaches it.
+  const shownData = useRef<readonly unknown[]>(data);
+  useLayoutEffect(() => {
+    shownData.current = data;
+  }, [data]);
   // The keys separators.highlight reads when called, so the row before is the latest one.
   const separatorKeys = useRef<{ keys: readonly string[]; index: ReadonlyMap<string, number> }>({
     keys: [],
@@ -539,9 +544,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         index,
         method,
       );
-    // FlatList finds the item by identity in the data it rendered last.
+    // FlatList finds the item by identity in the data it shows, its committed props.
     const found = (item: unknown, scroll: (index: number) => Promise<void>) => {
-      const index = dataRef.current.indexOf(item);
+      const index = shownData.current.indexOf(item);
       return index < 0 ? Promise.resolve() : scroll(index);
     };
     return {
