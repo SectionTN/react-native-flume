@@ -1047,6 +1047,49 @@ describe('Flume ref', () => {
     expect(Commands.scrollToIndex).not.toHaveBeenCalled();
   });
 
+  it('scrollToItem finds the item in the data on screen while a newer render suspends', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { Commands } = await import('../specs/FlumeViewNativeComponent');
+    const ref = createRef<FlumeRef>();
+    const first = { id: 'a' };
+    const second = { id: 'b' };
+    const never = new Promise<void>(() => {});
+    const Gate = ({ open }: { open: boolean }) => {
+      if (!open) throw never;
+      return null;
+    };
+    const element = (list: { id: string }[], open: boolean) =>
+      createElement(
+        Suspense,
+        { fallback: null },
+        createElement(Flume, { ref, data: list, renderCell }),
+        createElement(Gate, { open }),
+      );
+    let tree: ReactTestRenderer | undefined;
+    await act(async () => {
+      tree = create(element([first, second], true), {
+        createNodeMock: () => ({}),
+        unstable_isConcurrent: true,
+      } as Parameters<typeof create>[1]);
+    });
+    // React keeps a, b on screen and throws the render of b, a away.
+    await act(async () => {
+      startTransition(() => {
+        tree?.update(element([second, first], false));
+      });
+    });
+    ref.current?.scrollToItem({ item: second });
+    expect(Commands.scrollToIndex).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      1,
+      true,
+      0,
+      0,
+    );
+  });
+
   it('scrollToTop scrolls to offset 0', async () => {
     installHost();
     const { Flume } = await import('../Flume');
@@ -1126,6 +1169,42 @@ describe('Flume keyboard events', () => {
     const { Keyboard } = await import('react-native');
     await mount(createElement(Flume, { data: [item], renderCell }));
     expect(Keyboard.addListener).not.toHaveBeenCalled();
+  });
+
+  it('calls the keyboard handler on screen while a newer render suspends', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { Keyboard } = await import('react-native');
+    const shown = vi.fn();
+    const thrownAway = vi.fn();
+    const never = new Promise<void>(() => {});
+    const Gate = ({ open }: { open: boolean }) => {
+      if (!open) throw never;
+      return null;
+    };
+    const element = (handler: () => void, open: boolean) =>
+      createElement(
+        Suspense,
+        { fallback: null },
+        createElement(Flume, { data: [item], renderCell, onKeyboardDidShow: handler }),
+        createElement(Gate, { open }),
+      );
+    let tree: ReactTestRenderer | undefined;
+    await act(async () => {
+      tree = create(element(shown, true), {
+        createNodeMock: () => ({}),
+        unstable_isConcurrent: true,
+      } as Parameters<typeof create>[1]);
+    });
+    await act(async () => {
+      startTransition(() => {
+        tree?.update(element(thrownAway, false));
+      });
+    });
+    const calls = vi.mocked(Keyboard.addListener).mock.calls;
+    (calls[0] as unknown as [string, (event: unknown) => void])[1]({});
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(thrownAway).not.toHaveBeenCalled();
   });
 
   it('removes the keyboard subscription on unmount', async () => {

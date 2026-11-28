@@ -1,13 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Keyboard, type KeyboardEvent, type KeyboardEventName } from 'react-native';
 
-// Subscribes only while a handler is given, and calls the latest one without subscribing again.
+// Subscribes only while a handler is given, and calls the latest committed one without subscribing again.
 export function useKeyboardEvent(
   name: KeyboardEventName,
   handler: ((event: KeyboardEvent) => void) | null | undefined,
 ): void {
   const latest = useRef(handler);
-  latest.current = handler;
+  useLayoutEffect(() => {
+    latest.current = handler;
+  }, [handler]);
   const given = handler != null;
   useEffect(() => {
     if (!given) return undefined;
