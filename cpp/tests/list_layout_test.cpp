@@ -710,3 +710,50 @@ TEST_CASE("positions stay exact past 2^24") {
   CHECK(layout.contentLength(800) == 20200000.0);
   CHECK(layout.indexAt(16777413.0 + 50, 800) == 166113);
 }
+
+TEST_CASE("setLengths skips unchanged lengths") {
+  ListLayout layout = list(10);
+  const int twice[] = {3, 80, 3, 80};
+  CHECK(layout.setLengths(twice, 2) == 1);
+  const int same[] = {3, 80};
+  CHECK(layout.setLengths(same, 1) == 0);
+  const int outside[] = {3, 90, 42, 10};
+  CHECK(layout.setLengths(outside, 2) == 1);
+  CHECK(layout.itemLength(3) == 90);
+}
+
+namespace {
+
+ListLayoutConfig padded(bool inverted) {
+  ListLayoutConfig config;
+  config.estimatedItemLength = 100;
+  config.paddingStart = 16;
+  config.paddingEnd = 16;
+  config.inverted = inverted;
+  return config;
+}
+
+}  // namespace
+
+TEST_CASE("landing upright with padding") {
+  ListLayout layout = list(10, padded(false));
+  CHECK(layout.landingAt(0, 400) == OffsetLanding{0, -16});
+  CHECK(layout.landingAt(16, 400) == OffsetLanding{0, 0});
+  CHECK(layout.landingAt(250, 400) == OffsetLanding{2, 34});
+  CHECK(layout.landingAt(116, 400) == OffsetLanding{1, 0});
+}
+
+TEST_CASE("landing inverted with padding") {
+  ListLayout layout = list(10, padded(true));
+  CHECK(layout.landingAt(0, 400) == OffsetLanding{0, -16});
+  CHECK(layout.landingAt(250, 400) == OffsetLanding{2, 34});
+  CHECK(layout.contentStartOf(2, 400) == 216);
+}
+
+TEST_CASE("landing in a grid") {
+  ListLayoutConfig config;
+  config.estimatedItemLength = 100;
+  config.lanes = 2;
+  ListLayout layout = list(10, config);
+  CHECK(layout.landingAt(150, 400) == OffsetLanding{2, 50});
+}

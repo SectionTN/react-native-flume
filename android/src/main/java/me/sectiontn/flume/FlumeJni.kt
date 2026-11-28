@@ -52,4 +52,45 @@ object FlumeJni {
 
   // Binds read the clock and return stats only while this is on.
   @JvmStatic external fun setStatsEnabled(enabled: Boolean)
+
+  // The offset model of one view, in FlumeModelJni.cpp. The handle lives until modelDrop.
+  @JvmStatic external fun modelCreate(): Long
+
+  @JvmStatic external fun modelDrop(handle: Long)
+
+  @JvmStatic external fun modelConfigure(handle: Long, floats: FloatArray, ints: IntArray, fullSpan: IntArray)
+
+  @JvmStatic
+  external fun modelReset(handle: Long, storeId: Int, header: Boolean, dataCount: Int, emptyComponent: Boolean, footer: Boolean)
+
+  @JvmStatic
+  external fun modelApply(
+    handle: Long,
+    storeId: Int,
+    header: Boolean,
+    dataCount: Int,
+    emptyComponent: Boolean,
+    footer: Boolean,
+    reset: Boolean,
+    removed: IntArray,
+    inserted: IntArray,
+    moved: IntArray,
+    changed: IntArray,
+    fullSpan: IntArray,
+  )
+
+  @JvmStatic external fun modelPush(handle: Long, pairs: IntArray, count: Int): Int
+
+  @JvmStatic external fun modelInvalidate(handle: Long)
+
+  @JvmStatic external fun modelStart(handle: Long, position: Int, viewportPx: Int): Double
+
+  @JvmStatic external fun modelItemLength(handle: Long, position: Int): Int
+
+  @JvmStatic external fun modelContentLength(handle: Long, viewportPx: Int): Double
+
+  @JvmStatic external fun modelEstimate(handle: Long, viewType: Int): Int
+
+  // The landing's position and remainder.
+  @JvmStatic external fun modelLanding(handle: Long, contentOffsetPx: Double, viewportPx: Int): DoubleArray
 }

@@ -84,7 +84,14 @@ LengthChange ListLayout::setLength(int index, float length, int anchor, float vi
   const auto edge = [&] { return anchorEdge(rowOf_[anchor], viewportLength) - (recenters ? slack(viewportLength) : 0); };
   const double before = hasAnchor ? edge() : 0;
   const double contentBefore = contentLength(viewportLength);
+  record(index, length);
+  const double moved = hasAnchor ? edge() - before : 0;
+  return LengthChange{moved, contentLength(viewportLength) - contentBefore};
+}
+
+bool ListLayout::record(int index, float length) {
   Item& item = items_[index];
+  if (item.measured && item.length == length) return false;
   Mean& mean = means_[item.type];
   if (item.measured) {
     mean.sum -= item.length;
@@ -95,8 +102,33 @@ LengthChange ListLayout::setLength(int index, float length, int anchor, float vi
   item.length = length;
   item.measured = true;
   updateRow(rowOf_[index]);
-  const double moved = hasAnchor ? edge() - before : 0;
-  return LengthChange{moved, contentLength(viewportLength) - contentBefore};
+  return true;
+}
+
+int ListLayout::setLengths(const int* pairs, int pairCount) {
+  int changed = 0;
+  for (int i = 0; i < pairCount; i++) {
+    const int index = pairs[2 * i];
+    if (index >= 0 && index < count() && record(index, static_cast<float>(pairs[2 * i + 1]))) changed++;
+  }
+  return changed;
+}
+
+double ListLayout::contentStartOf(int index, float viewportLength) const {
+  if (index < 0 || index >= count()) return 0;
+  const int row = rowOf_[index];
+  return config_.inverted ? config_.paddingEnd + rowStart(row) : startOf(row, viewportLength);
+}
+
+OffsetLanding ListLayout::landingAt(double contentOffset, float viewportLength) const {
+  if (rows_.empty()) return OffsetLanding{-1, 0};
+  const int rows = static_cast<int>(rows_.size());
+  rowStart(rows);
+  // Inverted content starts at the visual bottom, after the bottom padding, with no slack.
+  const double lead = config_.inverted ? config_.paddingEnd : config_.paddingStart + slack(viewportLength);
+  auto it = std::upper_bound(starts_.begin(), starts_.begin() + rows, contentOffset - lead);
+  const int row = std::max(0, static_cast<int>(it - starts_.begin()) - 1);
+  return OffsetLanding{rows_[row].first, contentOffset - lead - starts_[row]};
 }
 
 void ListLayout::invalidateLengths() {
