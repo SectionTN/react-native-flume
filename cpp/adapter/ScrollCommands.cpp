@@ -29,8 +29,8 @@ void ScrollCommands::reset() {
 
 namespace flume {
 
-std::optional<float> intoViewPosition(int position, int firstFull, int lastFull) {
-  if (firstFull < 0 || lastFull < firstFull) return 0.f;
+std::optional<float> intoViewPosition(int position, int firstFull, int lastFull, int lastVisible) {
+  if (firstFull < 0 || lastFull < firstFull) return lastVisible >= 0 && position > lastVisible ? 1.f : 0.f;
   if (position < firstFull) return 0.f;
   if (position > lastFull) return 1.f;
   return std::nullopt;

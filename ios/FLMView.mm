@@ -1956,14 +1956,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     const FLMViewport viewport = [_layout viewportFor:_collectionView.bounds];
     int firstFull = INT_MAX;
     int lastFull = -1;
+    int lastVisible = -1;
     for (const flume::ItemSpan &span : [_layout spansIn:viewport]) {
+      lastVisible = std::max(lastVisible, span.index);
       if (span.start >= -0.5f && span.end <= viewport.length + 0.5f) {
         firstFull = std::min(firstFull, span.index);
         lastFull = std::max(lastFull, span.index);
       }
     }
     const int position = _rows.position(*flume::clampIndex(static_cast<int>(index), _rows.dataCount));
-    viewPosition = flume::intoViewPosition(position, lastFull < 0 ? -1 : firstFull, lastFull);
+    viewPosition = flume::intoViewPosition(position, lastFull < 0 ? -1 : firstFull, lastFull, lastVisible);
   }
   if (!viewPosition) {
     [self dropJump];

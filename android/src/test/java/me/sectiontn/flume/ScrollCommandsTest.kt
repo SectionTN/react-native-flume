@@ -99,4 +99,11 @@ class ScrollCommandsTest {
   fun intoViewPutsTheRowAtTheStartWhenNoRowIsFullyInView() {
     assertEquals(0f, IntoView.target(4, -1, -1))
   }
+
+  @Test
+  fun intoViewAlignsTheEndOfARowBelowTheRowsPartlyInViewWhenNoneIsFullyInView() {
+    assertEquals(1f, IntoView.target(1, -1, -1, 0))
+    assertEquals(0f, IntoView.target(0, -1, -1, 0))
+    assertEquals(0f, IntoView.target(4, -1, -1, -1))
+  }
 }
