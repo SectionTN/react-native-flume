@@ -1147,6 +1147,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     const BOOL end = _inverted;
     // A glide still running must not re-land on its old target while this jump waits for its rows.
     _pendingTarget.reset();
+    // Nor end while the jump waits, which would report the scroll to top before the list gets there.
+    [self stopGlide];
     [self scrollToTarget:FLMPendingTarget{end ? FLMPendingTarget::Kind::End : FLMPendingTarget::Kind::Start,
                                           end ? _rows.dataCount - 1 : 0, end ? 1.0 : 0.0, 0}
                 animated:YES];
