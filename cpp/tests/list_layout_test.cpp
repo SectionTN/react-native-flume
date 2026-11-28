@@ -1,6 +1,6 @@
 #include "doctest.h"
 
-#include "adapter/ListLayout.h"
+#include "core/ListLayout.h"
 #include "core/KeyDiff.h"
 
 using namespace flume;

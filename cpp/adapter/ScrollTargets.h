@@ -4,7 +4,7 @@
 #include <functional>
 #include <optional>
 
-#include "adapter/ListLayout.h"
+#include "core/ListLayout.h"
 
 namespace flume {
 

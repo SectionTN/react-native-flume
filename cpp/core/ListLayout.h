@@ -62,7 +62,7 @@ struct LengthChange {
   float contentMoved;  // how far the content length moved
 };
 
-// Item positions along the scroll axis from measured lengths and per-type estimates; units are points.
+// Item positions along the scroll axis from measured lengths and per-type estimates, in the platform units: points on iOS, px on Android.
 class ListLayout {
  public:
   using TypeOf = std::function<int(int index)>;
