@@ -1,6 +1,6 @@
 #include "doctest.h"
 
-#include "adapter/ListRows.h"
+#include "core/ListRows.h"
 
 using namespace flume;
 

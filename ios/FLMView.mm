@@ -30,7 +30,7 @@
 #include "adapter/BatchUpdates.h"
 #include "adapter/EdgeTracker.h"
 #include "adapter/JumpGate.h"
-#include "adapter/ListRows.h"
+#include "core/ListRows.h"
 #include "adapter/ScrollCommands.h"
 #include "adapter/ScrollTargets.h"
 #include "adapter/Viewability.h"

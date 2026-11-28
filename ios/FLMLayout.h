@@ -3,7 +3,7 @@
 #include <vector>
 
 #include "adapter/ContentAnchor.h"
-#include "adapter/ListLayout.h"
+#include "core/ListLayout.h"
 #include "adapter/ScrollTargets.h"
 #include "adapter/Viewability.h"
 
