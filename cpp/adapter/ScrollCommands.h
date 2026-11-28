@@ -6,8 +6,8 @@
 namespace flume {
 
 // The viewPosition that brings a row into view: 0 before the fully visible rows, 1 after them, none when it is one.
-// Positions count list rows. With no row fully in view, the row goes to the start.
-std::optional<float> intoViewPosition(int position, int firstFull, int lastFull);
+// Positions count list rows. With no row fully in view, a row after the last one partly in view goes to the end, others to the start.
+std::optional<float> intoViewPosition(int position, int firstFull, int lastFull, int lastVisible = -1);
 
 // The scroll command in flight: its id is reported once, when it settles at rest or is interrupted.
 class ScrollCommands {

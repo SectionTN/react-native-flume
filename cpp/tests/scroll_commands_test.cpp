@@ -91,3 +91,9 @@ TEST_CASE("IntoView scrolls with viewPosition 0 before the visible rows and 1 af
 TEST_CASE("IntoView puts the row at the start when no row is fully in view") {
   CHECK(intoViewPosition(4, -1, -1) == 0.f);
 }
+
+TEST_CASE("IntoView aligns the end of a row below the rows partly in view when none is fully in view") {
+  CHECK(intoViewPosition(1, -1, -1, 0) == 1.f);
+  CHECK(intoViewPosition(0, -1, -1, 0) == 0.f);
+  CHECK(intoViewPosition(4, -1, -1, -1) == 0.f);
+}

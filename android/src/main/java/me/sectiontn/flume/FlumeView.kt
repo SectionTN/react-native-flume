@@ -451,9 +451,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val position = target.position(rows)
     val first = layoutManager.findFirstCompletelyVisibleItemPosition()
     val last = layoutManager.findLastCompletelyVisibleItemPosition()
+    val lastVisible = maxOf(layoutManager.findFirstVisibleItemPosition(), layoutManager.findLastVisibleItemPosition())
     val viewPosition = when {
       position == null || target.waitsForData(rows) -> 1f
-      else -> IntoView.target(position, minOf(first, last), maxOf(first, last))
+      else -> IntoView.target(position, minOf(first, last), maxOf(first, last), lastVisible)
     }
     if (viewPosition == null) {
       jumps.cancel()?.let { dropJump(it) }
