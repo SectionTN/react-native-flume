@@ -1970,6 +1970,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (!viewPosition) {
     [self dropJump];
     _pendingTarget.reset();
+    // An earlier command's glide stops where it is, as on Android, so it cannot carry the row back out.
+    if (_gliding) {
+      _gliding = NO;
+      _replacingGlide = YES;
+      [_collectionView setContentOffset:_collectionView.contentOffset animated:NO];
+      _replacingGlide = NO;
+    }
     [self landCommand];
     return;
   }
