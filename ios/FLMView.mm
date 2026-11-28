@@ -1394,6 +1394,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)scrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate
 {
   _scrollEvents.didEndDragging(decelerate);
+  // The finger had the list, so no realign pulls it back to a jump's target, as a drag drops it on Android.
+  _realign.reset();
   if (!decelerate) {
     [self writeShadowOrigins];
     // A command that landed under the finger ends here, since no layout follows a release without momentum.
@@ -1410,6 +1412,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   [self emitScrollEvents:_scrollEvents.didEndDecelerating() velocity:CGPointZero];
   [self writeShadowOrigins];
+  // No layout follows the end of momentum, so a realign resumes and the command in flight ends here, as on Android.
+  [self realignIfIdle];
+  [self settleCommand];
 }
 
 // Rows measured during the glide can move the target, so an animated command lands on it again.
