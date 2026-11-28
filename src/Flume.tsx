@@ -62,7 +62,13 @@ import type {
 } from './types';
 
 type NativeView = ComponentRef<typeof FlumeViewNativeComponent>;
-type RecentCommand = { send: (native: NativeView, id: number) => void; index?: number };
+type RecentCommand = {
+  send: (native: NativeView, id: number) => void;
+  index?: number;
+  id: number;
+  // Native ended it (a drag, a newer command), so data of the same frame no longer sends it again.
+  ended: boolean;
+};
 
 // FlatList's rule for the list components: an element renders as given, a component through createElement.
 // A given style wraps it in a View, as FlatList and FlashList do.
@@ -298,7 +304,10 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     // A scroll from this frame reached native before this data, so it goes again to land in the new rows.
     const command = recent.current;
     const native = nativeRef.current;
-    if (command !== null && native !== null) command.send(native, commands.move());
+    if (command !== null && native !== null && !command.ended) {
+      command.id = commands.move();
+      command.send(native, command.id);
+    }
   }, [host, storeId, commit, report, commands]);
 
   useLayoutEffect(() => {
@@ -473,7 +482,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       if (native === null) return Promise.resolve();
       const { id, done } = commands.start();
       send(native, id);
-      const command: RecentCommand = { send, index };
+      const command: RecentCommand = { send, index, id, ended: false };
       recent.current = command;
       requestAnimationFrame(() => {
         if (recent.current !== command) return;
@@ -487,7 +496,12 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     [commands, warn],
   );
   const endCommand = useCallback(
-    (event: { nativeEvent: { id: number } }) => commands.endThrough(event.nativeEvent.id),
+    (event: { nativeEvent: { id: number } }) => {
+      const { id } = event.nativeEvent;
+      const command = recent.current;
+      if (command !== null && command.id <= id) command.ended = true;
+      commands.endThrough(id);
+    },
     [commands],
   );
   // StrictMode replays this effect, so the tracker keeps working after endAll.
