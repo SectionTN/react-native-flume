@@ -23,6 +23,7 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
   LinearLayoutManager(context, orientation, reverse) {
   var drawDistancePx = -1
   var onLaidOut: (() -> Unit)? = null
+  var onScrolledBy: (() -> Unit)? = null
   var justify = ContentJustify.Start
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
@@ -37,12 +38,20 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
     super.onLayoutCompleted(state)
     onLaidOut?.invoke()
   }
+
+  // Each scroll step lays out the rows it brings in, whose lengths the offset model then takes.
+  override fun scrollVerticallyBy(dy: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
+    super.scrollVerticallyBy(dy, recycler, state).also { onScrolledBy?.invoke() }
+
+  override fun scrollHorizontallyBy(dx: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
+    super.scrollHorizontallyBy(dx, recycler, state).also { onScrolledBy?.invoke() }
 }
 
 class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int, reverse: Boolean) :
   GridLayoutManager(context, spanCount, orientation, reverse) {
   var drawDistancePx = -1
   var onLaidOut: (() -> Unit)? = null
+  var onScrolledBy: (() -> Unit)? = null
   var justify = ContentJustify.Start
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
@@ -64,6 +73,13 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
     super.onLayoutCompleted(state)
     onLaidOut?.invoke()
   }
+
+  // Each scroll step lays out the rows it brings in, whose lengths the offset model then takes.
+  override fun scrollVerticallyBy(dy: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
+    super.scrollVerticallyBy(dy, recycler, state).also { onScrolledBy?.invoke() }
+
+  override fun scrollHorizontallyBy(dx: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
+    super.scrollHorizontallyBy(dx, recycler, state).also { onScrolledBy?.invoke() }
 }
 
 // The positions that take every span of a grid row, the sticky headers; rows and columns follow from them in O(log n).

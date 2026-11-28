@@ -12,6 +12,7 @@ class FlumeAdapter(
   private val measurer: FlumeTextMeasurer,
   private val recycler: RecyclerView,
   private val slots: FlumeSlots,
+  private val model: OffsetModel,
 ) : RecyclerView.Adapter<FlumeAdapter.Holder>(), FlumeStoreListener, ListNotifier {
   class Holder(val view: View) : RecyclerView.ViewHolder(view) {
     val cell: FlumeCellView? get() = view as? FlumeCellView
@@ -62,6 +63,7 @@ class FlumeAdapter(
 
   private fun rebindAll() {
     onRebindAll?.invoke()
+    model.invalidateLengths()
     measurer.invalidate()
     if (storeId != 0) FlumeJni.invalidateMeasures(storeId)
     // React grid cells take their width from JS, which learns it from the slot snapshot.
@@ -79,6 +81,8 @@ class FlumeAdapter(
   // The holders and their trees survive a detach; a re-attach reloads the rows from the engine's current order.
   fun attach(storeId: Int) {
     if (this.storeId != 0 && this.storeId != storeId) detach()
+    val previousStore = this.storeId
+    val previousCount = rows.dataCount
     val reload = attached.onAttach(storeId)
     val attachedCount = FlumeJni.attach(storeId, this, measurer, density)
     sendRowShape()
@@ -87,6 +91,7 @@ class FlumeAdapter(
     stickyIndices = sticky
     if (reload || attachedCount != rows.dataCount) {
       setCount(attachedCount)
+      if (ModelOps.resetsOnAttach(previousStore, storeId, previousCount, attachedCount)) model.reset(storeId, rows) else model.invalidateLengths()
       notifyDataSetChanged()
       onDataChanged?.invoke(true)
     } else if (stickyChanged) {
@@ -116,10 +121,11 @@ class FlumeAdapter(
       return
     }
     // The empty row comes and goes with the data, which the store's operations do not know about.
-    val reload = reset || rows.hasEmptyRow != rows.copy(dataCount = count).hasEmptyRow
+    val reload = ModelOps.reloads(reset, rows, rows.copy(dataCount = count))
     val before = if (reload) null else anchorState()
     val anchorLost = !reload && AnchorPolicy.losesEveryRow(laidOutDataIndices(), removed)
     setCount(count)
+    if (reload) model.reset(storeId, rows) else model.apply(storeId, rows, false, removed, inserted, moved, changed, rows.fullSpanPositions(sticky))
     ListOpsApplier.apply(reload, removed, inserted, moved, changed, this)
     refreshDecorations()
     reindexSlots()
@@ -240,6 +246,7 @@ class FlumeAdapter(
     val after = before.copy(header = header, footer = footer, emptyComponent = empty)
     if (after == before) return
     rows = after
+    if (storeId != 0) model.reset(storeId, rows)
     if (before.header != after.header) if (after.header) notifyItemInserted(0) else notifyItemRemoved(0)
     if (before.hasEmptyRow != after.hasEmptyRow) {
       if (after.hasEmptyRow) notifyItemInserted(after.headerCount) else notifyItemRemoved(after.headerCount)
@@ -299,7 +306,7 @@ class FlumeAdapter(
     holder.slot?.let { slot ->
       if (slot.horizontal != geometry.horizontal) orient(slot)
       val request = slotRequest(position, holder.itemViewType)
-      slots.bind(slot, request.group, request.kind, request.key, request.index)
+      slots.bind(slot, request.group, request.kind, request.key, request.index, model.itemLengthPx(position))
       return
     }
     val cell = holder.cell ?: return

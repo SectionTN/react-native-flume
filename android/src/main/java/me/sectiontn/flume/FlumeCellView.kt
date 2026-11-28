@@ -66,6 +66,9 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
   private var naturalHeightPx = 0
   private var stretchedPx = 0
 
+  // Its own length along the axis, not the grid row's it stretches to, which is what the offset model holds.
+  fun naturalLengthPx(horizontal: Boolean): Int = if (horizontal) tree.rootWidthPx else naturalHeightPx
+
   // A bind lays the root out at its own height, so the next measure stretches it again.
   fun apply(batch: FlumeBatch) {
     tree.apply(batch)
