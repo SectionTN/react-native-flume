@@ -457,8 +457,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
       else -> IntoView.target(position, minOf(first, last), maxOf(first, last), lastVisible)
     }
     if (viewPosition == null) {
+      // As any new scroll does: an earlier command's realign or glide must not move the row back out.
+      pendingAlign = null
       jumps.cancel()?.let { dropJump(it) }
       forgetLanding()
+      recycler.stopScroll()
       landCommand()
       return
     }
