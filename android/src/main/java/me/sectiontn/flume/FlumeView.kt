@@ -293,6 +293,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
         if (newState == RecyclerView.SCROLL_STATE_IDLE && throttle.flush() && emitScrollEvents) emitScroll(ScrollKind.SCROLL)
         if (newState == RecyclerView.SCROLL_STATE_IDLE) {
           realign()
+          // A list whose layout passes all ran item animations gets checked at rest instead.
+          checkModel(childSamples())
           // Inline, so the state is queued before a touch the next looper turn delivers.
           writeOrigins()
           if (landOnIdle && movedSinceScroll) {
