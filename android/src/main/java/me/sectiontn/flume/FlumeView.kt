@@ -45,6 +45,17 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private val adapter = FlumeAdapter(context, measurer, recycler, slots, model)
   private var estimatedPx = -1
   private var lengthPairs = IntArray(64)
+  private val offsetReader = OffsetReader(
+    model,
+    object : OffsetFrame {
+      override val attached get() = storeId != 0
+      override val viewportPx get() = if (geometry.horizontal) recycler.width else recycler.height
+      override val paddingStartPx get() = if (geometry.horizontal) recycler.paddingLeft else recycler.paddingTop
+      override val paddingEndPx get() = if (geometry.horizontal) recycler.paddingRight else recycler.paddingBottom
+
+      override fun samples() = childSamples()
+    },
+  )
   private var layoutManager: LinearLayoutManager = FlumeLinearLayoutManager(context, RecyclerView.VERTICAL, false)
   // Null until the first build replaces the unhooked layout manager above.
   private var shape: LayoutShape? = null
@@ -321,10 +332,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
       is FlumeLinearLayoutManager -> {
         lm.onLaidOut = { onLaidOut() }
         lm.onScrolledBy = { pushLengths() }
+        lm.offsets = offsetReader
       }
       is FlumeGridLayoutManager -> {
         lm.onLaidOut = { onLaidOut() }
         lm.onScrolledBy = { pushLengths() }
+        lm.offsets = offsetReader
       }
     }
     applyFullSpan()
@@ -524,7 +537,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return out
   }
 
-  // Offset, range and extent along the scroll axis, as RecyclerView estimates them from the laid-out rows.
+  // Offset, range and extent along the scroll axis, which the layout manager reads from the offset model.
   private fun scrollMetrics(): ScrollRange = if (geometry.horizontal) {
     ScrollRange(recycler.computeHorizontalScrollOffset(), recycler.computeHorizontalScrollRange(), recycler.computeHorizontalScrollExtent())
   } else {
