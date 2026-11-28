@@ -1,12 +1,14 @@
 package me.sectiontn.flume
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.graphics.Canvas
 import android.view.MotionEvent
 import android.view.View
 import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.content.res.Configuration
+import android.util.Log
 import android.os.SystemClock
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.GridLayoutManager
@@ -361,7 +363,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun onLaidOut() {
-    pushLengths()
+    checkModel(pushLengths())
     animator.still = false
     if (reclaimOnLayout) {
       reclaimOnLayout = false
@@ -449,12 +451,49 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   // The lengths of the laid-out rows after each layout pass and scroll step. Unchanged ones cost nothing in the model.
-  private fun pushLengths() {
-    if (storeId == 0) return
+  private fun pushLengths(): List<ChildSample> {
+    if (storeId == 0) return emptyList()
     val samples = childSamples()
     if (lengthPairs.size < 2 * samples.size) lengthPairs = IntArray(4 * samples.size)
     val count = LengthFeed.pairs(samples, lengthPairs)
     if (count > 0) model.push(lengthPairs, count)
+    return samples
+  }
+
+  private val checksModel = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+  private var modelCheckOn = false
+  private var modelCheckLogged = false
+
+  // Debug builds only: one log per list the first time RecyclerView and the model disagree.
+  private fun checkModel(samples: List<ChildSample>) {
+    if (!checksModel || modelCheckLogged || storeId == 0 || samples.isEmpty() || recycler.itemAnimator?.isRunning == true) return
+    if (!modelCheckOn) {
+      modelCheckOn = true
+      Log.i("Flume", "offset model check on")
+    }
+    val horizontal = geometry.horizontal
+    val axis = if (horizontal) "x" else "y"
+    val viewport = if (horizontal) recycler.width else recycler.height
+    ModelAgreement.firstMismatch(samples, { model.startPx(it, viewport) })?.let {
+      modelCheckLogged = true
+      Log.w("Flume", "offset model: position ${it.position} starts at ${it.actualPx} px on screen and ${it.modelPx} px in the model ()")
+      return
+    }
+    val first = samples.firstOrNull { it.position == 0 } ?: return
+    val padding = resolvedPaddingPx()
+    val drift = ModelAgreement.startDrift(
+      first,
+      model.startPx(0, viewport),
+      inverted,
+      if (horizontal) padding[0] else padding[1],
+      if (horizontal) padding[2] else padding[3],
+      viewport,
+      model.contentLengthPx(viewport),
+    ) ?: return
+    if (kotlin.math.abs(drift) > 1.0) {
+      modelCheckLogged = true
+      Log.w("Flume", "offset model: position 0 is $drift px off the content start ()")
+    }
   }
 
   // Each child's own start and natural length; a React row that has not rendered has no length yet.
