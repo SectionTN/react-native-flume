@@ -82,8 +82,8 @@ LengthChange ListLayout::setLength(int index, float length, int anchor, float vi
   // Justified short content moves with its slack, which the offset must not chase. Stacking from the end wins.
   const bool recenters = justified() && !config_.stackFromEnd;
   const auto edge = [&] { return anchorEdge(rowOf_[anchor], viewportLength) - (recenters ? slack(viewportLength) : 0); };
-  const float before = hasAnchor ? edge() : 0;
-  const float contentBefore = contentLength(viewportLength);
+  const double before = hasAnchor ? edge() : 0;
+  const double contentBefore = contentLength(viewportLength);
   Item& item = items_[index];
   Mean& mean = means_[item.type];
   if (item.measured) {
@@ -95,7 +95,7 @@ LengthChange ListLayout::setLength(int index, float length, int anchor, float vi
   item.length = length;
   item.measured = true;
   updateRow(rowOf_[index]);
-  const float moved = hasAnchor ? edge() - before : 0;
+  const double moved = hasAnchor ? edge() - before : 0;
   return LengthChange{moved, contentLength(viewportLength) - contentBefore};
 }
 
@@ -118,15 +118,15 @@ float ListLayout::estimate(int type) const {
   return std::max(config_.estimateFloor, static_cast<float>(it->second.sum / it->second.count));
 }
 
-float ListLayout::contentLength(float viewportLength) const {
-  const float length = config_.paddingStart + rowStart(static_cast<int>(rows_.size())) + config_.paddingEnd;
-  return bottomAnchored() || justified() ? std::max(viewportLength, length) : length;
+double ListLayout::contentLength(float viewportLength) const {
+  const double length = config_.paddingStart + rowStart(static_cast<int>(rows_.size())) + config_.paddingEnd;
+  return bottomAnchored() || justified() ? std::max(static_cast<double>(viewportLength), length) : length;
 }
 
-std::pair<float, float> ListLayout::contentSpan(float viewportLength) const {
-  const float length = config_.paddingStart + rowStart(static_cast<int>(rows_.size())) + config_.paddingEnd;
+std::pair<double, double> ListLayout::contentSpan(float viewportLength) const {
+  const double length = config_.paddingStart + rowStart(static_cast<int>(rows_.size())) + config_.paddingEnd;
   if (!config_.inverted) return {slack(viewportLength), slack(viewportLength) + length};
-  const float end = contentLength(viewportLength);
+  const double end = contentLength(viewportLength);
   return {end - length, end};
 }
 
@@ -145,7 +145,7 @@ float ListLayout::laneLength(float listCrossLength) const {
 ItemRect ListLayout::rectOf(int index, float listCrossLength, float viewportLength) const {
   if (index < 0 || index >= count()) return ItemRect{0, 0, 0, 0};
   const int row = rowOf_[index];
-  const float main = startOf(row, viewportLength);
+  const double main = startOf(row, viewportLength);
   const float cross = crossLength(index, listCrossLength);
   const float lane = static_cast<float>(index - rows_[row].first);
   const float crossAt =
@@ -155,17 +155,17 @@ ItemRect ListLayout::rectOf(int index, float listCrossLength, float viewportLeng
   return ItemRect{crossAt, main, cross, length};
 }
 
-int ListLayout::indexAt(float offset, float viewportLength) const {
+int ListLayout::indexAt(double offset, float viewportLength) const {
   if (rows_.empty()) return -1;
   return rows_[rowAt(offset, viewportLength)].first;
 }
 
 // The first row that starts in the viewport, or the last that ends in it when bottom-anchored; a cut row grows unseen.
-int ListLayout::anchorAt(float viewportStart, float viewportLength) const {
+int ListLayout::anchorAt(double viewportStart, float viewportLength) const {
   if (rows_.empty()) return -1;
   const int last = static_cast<int>(rows_.size()) - 1;
   if (bottomAnchored()) {
-    const float end = viewportStart + viewportLength;
+    const double end = viewportStart + viewportLength;
     const int row = rowAt(end - kEdgeSlop, viewportLength);
     if (anchorEdge(row, viewportLength) <= end + kEdgeSlop) return rows_[row].first;
     // The row above it: the next one inverted, the previous one upright.
@@ -176,26 +176,26 @@ int ListLayout::anchorAt(float viewportStart, float viewportLength) const {
   return rows_[cut && row < last ? row + 1 : row].first;
 }
 
-float ListLayout::anchorEdgeOf(int index, float viewportLength) const {
+double ListLayout::anchorEdgeOf(int index, float viewportLength) const {
   if (index < 0 || index >= count()) return 0;
   return anchorEdge(rowOf_[index], viewportLength);
 }
 
-std::vector<int> ListLayout::itemsIn(float start, float end, float viewportLength) const {
+std::vector<int> ListLayout::itemsIn(double start, double end, float viewportLength) const {
   std::vector<int> out;
   if (rows_.empty()) return out;
   const int a = rowAt(start, viewportLength);
   const int b = rowAt(end, viewportLength);
   for (int row = std::min(a, b); row <= std::max(a, b); row++) {
     // An inverted row's separator sits above it; either way a row whose separator shows is listed.
-    const float rowFrom = startOf(row, viewportLength) - (config_.inverted ? rowStride(row) - rows_[row].length : 0);
+    const double rowFrom = startOf(row, viewportLength) - (config_.inverted ? rowStride(row) - rows_[row].length : 0);
     if (rowFrom >= end || rowFrom + rowStride(row) <= start) continue;
     for (int i = 0; i < rows_[row].count; i++) out.push_back(rows_[row].first + i);
   }
   return out;
 }
 
-std::optional<Pinned> ListLayout::pinned(const std::vector<int>& sticky, float viewportStart,
+std::optional<Pinned> ListLayout::pinned(const std::vector<int>& sticky, double viewportStart,
                                          float viewportLength) const {
   const int top = indexAt(viewportStart, viewportLength);
   if (top < 0) return std::nullopt;
@@ -210,7 +210,7 @@ std::optional<Pinned> ListLayout::pinned(const std::vector<int>& sticky, float v
     if (s < 0 || s >= count()) continue;
     if (config_.inverted ? s < *index && (!pusher || s > *pusher) : s > *index && (!pusher || s < *pusher)) pusher = s;
   }
-  float start = viewportStart;
+  double start = viewportStart;
   if (pusher) {
     // The pinned row ends at the pusher with the line between them, which is its own upright and the pusher's inverted.
     const float line = lineAfter(rowOf_[config_.inverted ? *pusher : *index]);
@@ -224,7 +224,7 @@ std::optional<ItemRect> ListLayout::separatorRect(int index, float listCrossLeng
   const int row = rowOf_[index];
   if (!gapAfter(row)) return std::nullopt;
   const ItemRect item = rectOf(index, listCrossLength, 0);
-  const float crossAt = config_.horizontal ? item.y : item.x;
+  const float crossAt = static_cast<float>(config_.horizontal ? item.y : item.x);
   // Each cell draws its share of the padded width, so the row's line runs across the column gaps and lane insets.
   const float padded = std::max(0.f, listCrossLength - config_.paddingCrossStart - config_.paddingCrossEnd);
   const bool alone = fullSpan(index);
@@ -239,17 +239,17 @@ std::optional<ItemRect> ListLayout::separatorRect(int index, float listCrossLeng
   return ItemRect{from, main, to - from, config_.separator};
 }
 
-float ListLayout::emptyMinLength(float viewportLength) const {
+double ListLayout::emptyMinLength(float viewportLength) const {
   return config_.emptyIndex >= 0 && config_.emptyIndex < count() ? growShare(viewportLength) : 0;
 }
 
-float ListLayout::growMinLength(float viewportLength) const {
+double ListLayout::growMinLength(float viewportLength) const {
   return growsFooter() ? growShare(viewportLength) : 0;
 }
 
 bool ListLayout::growsFooter() const { return config_.growFooter && config_.afterData > 0 && count() > 0; }
 
-float ListLayout::growShare(float viewportLength) const {
+double ListLayout::growShare(float viewportLength) const {
   int growers = 0;
   float grown = 0;
   for (int index : {config_.emptyIndex, growsFooter() ? count() - 1 : -1}) {
@@ -258,8 +258,8 @@ float ListLayout::growShare(float viewportLength) const {
     grown += rows_[rowOf_[index]].length;
   }
   if (growers == 0) return 0;
-  const float used = config_.paddingStart + config_.paddingEnd + rowStart(static_cast<int>(rows_.size())) - grown;
-  return std::max(0.f, viewportLength - used) / static_cast<float>(growers);
+  const double used = config_.paddingStart + config_.paddingEnd + rowStart(static_cast<int>(rows_.size())) - grown;
+  return std::max(0.0, viewportLength - used) / static_cast<double>(growers);
 }
 
 bool ListLayout::fullSpan(int index) const { return std::binary_search(fullSpan_.begin(), fullSpan_.end(), index); }
@@ -310,29 +310,29 @@ float ListLayout::rowStride(int row) const {
   return rows_[row].length + data + main;
 }
 
-float ListLayout::rowStart(int row) const {
+double ListLayout::rowStart(int row) const {
   for (; dirtyFrom_ < row; dirtyFrom_++) starts_[dirtyFrom_ + 1] = starts_[dirtyFrom_] + rowStride(dirtyFrom_);
   return starts_[row];
 }
 
-float ListLayout::slack(float viewportLength) const {
+double ListLayout::slack(float viewportLength) const {
   if (!config_.stackFromEnd && !justified()) return 0;
-  const float length = config_.paddingStart + rowStart(static_cast<int>(rows_.size())) + config_.paddingEnd;
-  const float free = std::max(0.f, viewportLength - length);
+  const double length = config_.paddingStart + rowStart(static_cast<int>(rows_.size())) + config_.paddingEnd;
+  const double free = std::max(0.0, viewportLength - length);
   return config_.stackFromEnd || config_.justify == ListLayoutConfig::Justify::End ? free : free / 2;
 }
 
-float ListLayout::startOf(int row, float viewportLength) const {
+double ListLayout::startOf(int row, float viewportLength) const {
   if (!config_.inverted) return config_.paddingStart + slack(viewportLength) + rowStart(row);
   return contentLength(viewportLength) - config_.paddingEnd - rowStart(row) - rows_[row].length;
 }
 
-float ListLayout::anchorEdge(int row, float viewportLength) const {
-  const float start = startOf(row, viewportLength);
+double ListLayout::anchorEdge(int row, float viewportLength) const {
+  const double start = startOf(row, viewportLength);
   return bottomAnchored() ? start + rows_[row].length : start;
 }
 
-int ListLayout::rowAt(float offset, float viewportLength) const {
+int ListLayout::rowAt(double offset, float viewportLength) const {
   const int rows = static_cast<int>(rows_.size());
   rowStart(rows);
   if (!config_.inverted) {
@@ -341,7 +341,7 @@ int ListLayout::rowAt(float offset, float viewportLength) const {
     return std::max(0, static_cast<int>(it - starts_.begin()) - 1);
   }
   // Inverted rows run up from the bottom: the row whose end, measured from item 0's bottom, reaches past the offset.
-  const float fromBottom = contentLength(viewportLength) - config_.paddingEnd - offset;
+  const double fromBottom = contentLength(viewportLength) - config_.paddingEnd - offset;
   auto it = std::lower_bound(starts_.begin() + 1, starts_.begin() + rows + 1, fromBottom);
   return std::min(rows - 1, static_cast<int>(it - (starts_.begin() + 1)));
 }
