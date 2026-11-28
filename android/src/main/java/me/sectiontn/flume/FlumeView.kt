@@ -38,7 +38,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var didLayout = false
   private var refreshProgressViewOffsetDp = 0.0
   val slots = FlumeSlots(this)
-  private val adapter = FlumeAdapter(context, measurer, recycler, slots)
+  // Mirrors what RecyclerView lays out, in px, so offsets come from row lengths instead of its average.
+  private val model: OffsetModel = NativeOffsetModel()
+  private val adapter = FlumeAdapter(context, measurer, recycler, slots, model)
+  private var estimatedPx = -1
+  private var lengthPairs = IntArray(64)
   private var layoutManager: LinearLayoutManager = FlumeLinearLayoutManager(context, RecyclerView.VERTICAL, false)
   // Null until the first build replaces the unhooked layout manager above.
   private var shape: LayoutShape? = null
@@ -108,7 +112,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     set(value) {
       if (value == field) return
       field = value
-      if (isAttachedToWindow && value != 0) adapter.attach(value)
+      if (isAttachedToWindow && value != 0) attachStore()
     }
 
   // Change animations stay off so a rebind never flickers; false removes the animator entirely.
@@ -308,8 +312,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // Layout completion drives the pinned header and, later, the scroll targets; a grid also needs the span lookup.
   private fun hookLayoutManager() {
     when (val lm = layoutManager) {
-      is FlumeLinearLayoutManager -> lm.onLaidOut = { onLaidOut() }
-      is FlumeGridLayoutManager -> lm.onLaidOut = { onLaidOut() }
+      is FlumeLinearLayoutManager -> {
+        lm.onLaidOut = { onLaidOut() }
+        lm.onScrolledBy = { pushLengths() }
+      }
+      is FlumeGridLayoutManager -> {
+        lm.onLaidOut = { onLaidOut() }
+        lm.onScrolledBy = { pushLengths() }
+      }
     }
     applyFullSpan()
   }
@@ -347,9 +357,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
     sticky.indices = positions
     adapter.onStickyChanged(previous, stickySet)
     sticky.refresh(force = true)
+    pushModelConfig()
   }
 
   private fun onLaidOut() {
+    pushLengths()
     animator.still = false
     if (reclaimOnLayout) {
       reclaimOnLayout = false
@@ -399,6 +411,73 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val pinned = sticky.reactPinned
     val view = pinned.view?.takeIf { it.measured && pinned.visibility == VISIBLE } ?: return
     origins.writeSlot(view, pinned.left + pinned.translationX.roundToInt(), pinned.top + pinned.translationY.roundToInt())
+  }
+
+  // The model takes its geometry before the store's rows, so their estimates are in px.
+  private fun attachStore() {
+    pushModelConfig()
+    adapter.attach(storeId)
+  }
+
+  // Every length RecyclerView lays out with, in px, so the model's rows land where RecyclerView puts them.
+  private fun pushModelConfig() {
+    val padding = resolvedPaddingPx()
+    val h = horizontal
+    model.configure(
+      OffsetModelConfig(
+        horizontal = h,
+        inverted = inverted,
+        lanes = if (h) 1 else numColumns,
+        paddingStartPx = if (h) padding[0] else padding[1],
+        paddingEndPx = if (h) padding[2] else padding[3],
+        paddingCrossStartPx = if (h) padding[1] else padding[0],
+        paddingCrossEndPx = if (h) padding[3] else padding[2],
+        estimatedPx = estimatedPx,
+        floorPx = (FlumeSlots.ESTIMATE_FLOOR_DP * density).roundToInt(),
+        separatorPx = (separatorSizeDp * density).roundToInt().coerceAtLeast(0),
+        mainGapPx = gapsPx[0],
+        gridRowGapPx = gapsPx[1],
+        crossGapPx = gapsPx[2],
+        laneInsetStartPx = gapsPx[3],
+        laneInsetEndPx = gapsPx[4],
+        stackFromEnd = shape?.stackFromEnd == true,
+        justify = contentJustify,
+        growFooter = growFooter && !inverted,
+      ),
+      rows.fullSpanPositions(adapter.stickyIndices),
+    )
+  }
+
+  // The lengths of the laid-out rows after each layout pass and scroll step. Unchanged ones cost nothing in the model.
+  private fun pushLengths() {
+    if (storeId == 0) return
+    val samples = childSamples()
+    if (lengthPairs.size < 2 * samples.size) lengthPairs = IntArray(4 * samples.size)
+    val count = LengthFeed.pairs(samples, lengthPairs)
+    if (count > 0) model.push(lengthPairs, count)
+  }
+
+  // Each child's own start and natural length; a React row that has not rendered has no length yet.
+  private fun childSamples(): List<ChildSample> {
+    val horizontal = geometry.horizontal
+    val out = ArrayList<ChildSample>(recycler.childCount)
+    for (i in 0 until recycler.childCount) {
+      val child = recycler.getChildAt(i) ?: continue
+      val holder = recycler.getChildViewHolder(child) as? FlumeAdapter.Holder ?: continue
+      val position = holder.absoluteAdapterPosition
+      val leaving = position == RecyclerView.NO_POSITION || (child.layoutParams as RecyclerView.LayoutParams).isItemRemoved
+      val start = if (horizontal) child.left else child.top
+      val cell = holder.cell
+      val slot = holder.slot
+      val view = slot?.view
+      val length = when {
+        cell != null -> cell.naturalLengthPx(horizontal)
+        slot != null && slot.ready && view != null && view.measured -> view.lengthPx(horizontal)
+        else -> -1
+      }
+      out += ChildSample(position, start, maxOf(0, length), length >= 0, leaving)
+    }
+    return out
   }
 
   // Offset, range and extent along the scroll axis, as RecyclerView estimates them from the laid-out rows.
@@ -581,7 +660,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       return 0
     }
     layoutManager.findViewByPosition(position)?.let { return if (geometry.horizontal) it.width else it.height }
-    return slots.estimator.estimatePx(SlotGroup(viewTypeAt(position)))
+    return model.itemLengthPx(position)
   }
 
   private fun startScroll(position: Int, animated: Boolean, viewPosition: Float, viewOffsetDp: Double) {
@@ -674,7 +753,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       val holder = (recycler.findViewHolderForAdapterPosition(position) as? FlumeAdapter.Holder)?.slot
       val view = holder?.view
       if (holder != null && view != null && holder.ready) return view.lengthPx(geometry.horizontal)
-      return slots.estimator.estimatePx(SlotGroup(viewType))
+      return model.itemLengthPx(position)
     }
     val index = rows.dataIndex(position).takeIf { it >= 0 } ?: return 0
     val batch = FlumeJni.bind(storeId, measureHolderId, index, geometry.cellWidthDp(adapter.fullSpans.contains(position)), geometry.cellHeightDp()) ?: return 0
@@ -688,6 +767,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       if (field == value) return
       field = value
       applyDrawDistance()
+      pushModelConfig()
       recycler.requestLayout()
     }
 
@@ -695,6 +775,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     set(value) {
       if (field == value) return
       field = value
+      pushModelConfig()
       updateFooterLength()
     }
 
@@ -852,6 +933,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
     separator?.let { recycler.addItemDecoration(it) }
     recycler.invalidateItemDecorations()
+    pushModelConfig()
   }
 
   // Edges are 0 left, 1 top, 2 right, 3 bottom, in dp.
@@ -874,6 +956,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     recycler.setPadding(resolved[0], resolved[1], resolved[2], resolved[3])
     adapter.configure(horizontal, numColumns, inverted, resolved, lanes())
     sticky.refresh(force = true)
+    pushModelConfig()
   }
 
   // Kinds are 0 main, 1 grid row, 2 column, 3 lane inset start and 4 lane inset end, in dp.
@@ -887,6 +970,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     gaps = if (on) gaps ?: GapDecoration(gapsPx) { rows }.also { recycler.addItemDecoration(it) } else null
     recycler.invalidateItemDecorations()
     sticky.refresh(force = true)
+    pushModelConfig()
   }
 
   private fun lanes() = Lanes(insetStartPx = gapsPx[3], insetEndPx = gapsPx[4], gapPx = gapsPx[2])
@@ -909,6 +993,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     kept?.let { layoutManager.scrollToPositionWithOffset(it.firstVisiblePosition, it.firstVisibleOffsetPx) }
     adapter.configure(horizontal, numColumns, inverted, resolvedPaddingPx(), lanes())
     sticky.refresh(force = true)
+    pushModelConfig()
     layoutWithProps = true
   }
 
@@ -984,7 +1069,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
-    if (storeId != 0) adapter.attach(storeId)
+    if (storeId != 0) attachStore()
   }
 
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -1119,6 +1204,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   fun setEstimatedItemSize(dp: Double) {
-    slots.estimator.estimatedPx = if (dp < 0) -1 else (dp * density).roundToInt()
+    estimatedPx = if (dp < 0) -1 else (dp * density).roundToInt()
+    pushModelConfig()
   }
+
+  fun dropModel() = model.drop()
 }
