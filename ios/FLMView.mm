@@ -1549,11 +1549,24 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   return _horizontal ? CGPointMake(offset, current.y) : CGPointMake(current.x, offset);
 }
 
+// An earlier command's glide stops where it is, as Android stops its scroller, so it cannot carry the list past a new target.
+- (void)stopGlide
+{
+  if (!_gliding) {
+    return;
+  }
+  _gliding = NO;
+  _replacingGlide = YES;
+  [_collectionView setContentOffset:_collectionView.contentOffset animated:NO];
+  _replacingGlide = NO;
+}
+
 // React Native sends nothing for a move under half a point; an animated scroll's events come from its frames.
 - (void)scrollTo:(CGFloat)offset animated:(BOOL)animated
 {
   // No animation will end, so no command waits to land again.
   if (std::fabs(offset - [self currentOffset]) <= 0.5) {
+    [self stopGlide];
     _pendingTarget.reset();
     [self reclaimGlideSlots];
     [self landCommand];
@@ -1982,13 +1995,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (!viewPosition) {
     [self dropJump];
     _pendingTarget.reset();
-    // An earlier command's glide stops where it is, as on Android, so it cannot carry the row back out.
-    if (_gliding) {
-      _gliding = NO;
-      _replacingGlide = YES;
-      [_collectionView setContentOffset:_collectionView.contentOffset animated:NO];
-      _replacingGlide = NO;
-    }
+    [self stopGlide];
     [self landCommand];
     return;
   }
