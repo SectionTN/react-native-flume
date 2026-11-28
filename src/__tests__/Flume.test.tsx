@@ -935,6 +935,35 @@ describe('Flume ref', () => {
     expect(state.resolved).toBe(true);
   });
 
+  it('does not send a scroll again once native ended it', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { Commands } = await import('../specs/FlumeViewNativeComponent');
+    const ref = createRef<FlumeRef>();
+    const tree = await mount(createElement(Flume, { ref, data: [item], renderCell }));
+    ref.current?.scrollToEnd();
+    await endCommand(tree, 1);
+    await act(async () =>
+      tree.update(createElement(Flume, { ref, data: [item, { id: 'b' }], renderCell })),
+    );
+    expect(Commands.scrollToEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a scroll again when only an older command ended', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { Commands } = await import('../specs/FlumeViewNativeComponent');
+    const ref = createRef<FlumeRef>();
+    const tree = await mount(createElement(Flume, { ref, data: [item], renderCell }));
+    ref.current?.scrollToOffset({ offset: 10 });
+    ref.current?.scrollToEnd();
+    await endCommand(tree, 1);
+    await act(async () =>
+      tree.update(createElement(Flume, { ref, data: [item, { id: 'b' }], renderCell })),
+    );
+    expect(Commands.scrollToEnd).toHaveBeenCalledTimes(2);
+  });
+
   it('does not send a scroll again once its frame passed', async () => {
     installHost();
     const { Flume } = await import('../Flume');
