@@ -42,13 +42,13 @@ inline float paddingOf(float points, float fraction, float listWidth) {
 }
 
 struct ItemRect {
-  float x, y, width, height;
+  double x, y, width, height;
   bool operator==(const ItemRect&) const = default;
 };
 
 struct Pinned {
   int index;
-  float start;  // along the scroll axis, in content coordinates
+  double start;  // along the scroll axis, in content coordinates
 };
 
 struct IndexRange {
@@ -58,8 +58,8 @@ struct IndexRange {
 };
 
 struct LengthChange {
-  float anchorMoved;   // how far the anchor's edge moved along the scroll axis
-  float contentMoved;  // how far the content length moved
+  double anchorMoved;   // how far the anchor's edge moved along the scroll axis
+  double contentMoved;  // how far the content length moved
 };
 
 // Item positions along the scroll axis from measured lengths and per-type estimates, in the platform units: points on iOS, px on Android.
@@ -83,21 +83,21 @@ class ListLayout {
   IndexRange itemsOfRows(int firstRow, int lastRow) const;
   bool measured(int index) const;
   float estimate(int type) const;
-  float contentLength(float viewportLength) const;
+  double contentLength(float viewportLength) const;
   // From the start of the padding to the end of it, at the bottom of a short list that sits there.
-  std::pair<float, float> contentSpan(float viewportLength) const;
+  std::pair<double, double> contentSpan(float viewportLength) const;
   float crossLength(int index, float listCrossLength) const;  // the size a cell binds at across the scroll axis
   float laneLength(float listCrossLength) const;  // one column of a grid, the whole width with one lane
   ItemRect rectOf(int index, float listCrossLength, float viewportLength) const;
-  int indexAt(float offset, float viewportLength) const;
+  int indexAt(double offset, float viewportLength) const;
   // The item whose edge stays put while rows measure, for setLength.
-  int anchorAt(float viewportStart, float viewportLength) const;
+  int anchorAt(double viewportStart, float viewportLength) const;
   // The edge that stays in place, its bottom when inverted or stacking from the end, in content coordinates.
-  float anchorEdgeOf(int index, float viewportLength) const;
-  std::vector<int> itemsIn(float start, float end, float viewportLength) const;
-  float emptyMinLength(float viewportLength) const;  // the viewport the padding and the other rows leave
-  float growMinLength(float viewportLength) const;  // the same for a growing footer
-  std::optional<Pinned> pinned(const std::vector<int>& sticky, float viewportStart, float viewportLength) const;
+  double anchorEdgeOf(int index, float viewportLength) const;
+  std::vector<int> itemsIn(double start, double end, float viewportLength) const;
+  double emptyMinLength(float viewportLength) const;  // the viewport the padding and the other rows leave
+  double growMinLength(float viewportLength) const;  // the same for a growing footer
+  std::optional<Pinned> pinned(const std::vector<int>& sticky, double viewportStart, float viewportLength) const;
   // Relative to the item's origin: the gap after its row in content order, none after the last row.
   std::optional<ItemRect> separatorRect(int index, float listCrossLength) const;
   // Inverted or stacked from the end: the list keeps its end where it was.
@@ -127,14 +127,14 @@ class ListLayout {
   bool gapAfter(int row) const;
   bool isData(int index) const;  // not the header, the footer or the empty row
   float lineAfter(int row) const;  // the separator after the row, 0 when it has none
-  float rowStart(int row) const;  // from the start of item 0, inside the padding
-  float slack(float viewportLength) const;  // the space short content leaves above its rows: all of it at the end, half centered
+  double rowStart(int row) const;  // from the start of item 0, inside the padding
+  double slack(float viewportLength) const;  // the space short content leaves above its rows: all of it at the end, half centered
   bool growsFooter() const;
   // What the other rows leave of the viewport, split evenly between the empty row and a growing footer, as two flex: 1 rows.
-  float growShare(float viewportLength) const;
-  float startOf(int row, float viewportLength) const;  // in content coordinates
-  float anchorEdge(int row, float viewportLength) const;
-  int rowAt(float offset, float viewportLength) const;  // offset in content coordinates
+  double growShare(float viewportLength) const;
+  double startOf(int row, float viewportLength) const;  // in content coordinates
+  double anchorEdge(int row, float viewportLength) const;
+  int rowAt(double offset, float viewportLength) const;  // offset in content coordinates
 
   ListLayoutConfig config_;
   std::vector<int> fullSpan_;
@@ -142,7 +142,7 @@ class ListLayout {
   std::unordered_map<int, Mean> means_;
   std::vector<Row> rows_;
   std::vector<int> rowOf_;
-  mutable std::vector<float> starts_;  // rows_.size() + 1 prefix sums, valid up to dirtyFrom_
+  mutable std::vector<double> starts_;  // rows_.size() + 1 prefix sums, valid up to dirtyFrom_
   mutable int dirtyFrom_ = 0;
 };
 

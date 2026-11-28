@@ -699,3 +699,14 @@ TEST_CASE("stacked from the end, centered content keeps its anchor's bottom wher
   CHECK(layout.setLength(0, 200, 2, 600).anchorMoved == 0);
   CHECK(layout.rectOf(2, 400, 600).y == 500);
 }
+
+TEST_CASE("positions stay exact past 2^24") {
+  ListLayout layout;
+  ListLayoutConfig config;
+  config.estimatedItemLength = 101;
+  layout.configure(config, {});
+  layout.reset(200000, [](int) { return 0; });
+  CHECK(layout.rectOf(166113, 400, 800).y == 16777413.0);
+  CHECK(layout.contentLength(800) == 20200000.0);
+  CHECK(layout.indexAt(16777413.0 + 50, 800) == 166113);
+}
