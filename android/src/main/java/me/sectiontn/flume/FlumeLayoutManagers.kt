@@ -13,6 +13,8 @@ object ExtraLayoutSpace {
 private fun LinearLayoutManager.viewportPx(): Int =
   if (orientation == RecyclerView.VERTICAL) height - paddingTop - paddingBottom else width - paddingLeft - paddingRight
 
+private fun OffsetSource?.live(): OffsetSource? = this?.takeIf { it.active }
+
 private fun LinearLayoutManager.fillExtraSpace(drawDistancePx: Int, extraLayoutSpace: IntArray) {
   val extra = ExtraLayoutSpace.of(drawDistancePx, viewportPx())
   extraLayoutSpace[0] = extra
@@ -24,6 +26,7 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
   var drawDistancePx = -1
   var onLaidOut: (() -> Unit)? = null
   var onScrolledBy: (() -> Unit)? = null
+  var offsets: OffsetSource? = null
   var justify = ContentJustify.Start
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
@@ -45,6 +48,19 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
 
   override fun scrollHorizontallyBy(dx: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
     super.scrollHorizontallyBy(dx, recycler, state).also { onScrolledBy?.invoke() }
+
+  // The model's exact offsets, which scroll events, edges, pull to refresh and the scroll bars read.
+  override fun computeVerticalScrollOffset(state: RecyclerView.State): Int = offsets.live()?.offsetPx() ?: super.computeVerticalScrollOffset(state)
+
+  override fun computeVerticalScrollRange(state: RecyclerView.State): Int = offsets.live()?.rangePx() ?: super.computeVerticalScrollRange(state)
+
+  override fun computeVerticalScrollExtent(state: RecyclerView.State): Int = offsets.live()?.extentPx() ?: super.computeVerticalScrollExtent(state)
+
+  override fun computeHorizontalScrollOffset(state: RecyclerView.State): Int = offsets.live()?.offsetPx() ?: super.computeHorizontalScrollOffset(state)
+
+  override fun computeHorizontalScrollRange(state: RecyclerView.State): Int = offsets.live()?.rangePx() ?: super.computeHorizontalScrollRange(state)
+
+  override fun computeHorizontalScrollExtent(state: RecyclerView.State): Int = offsets.live()?.extentPx() ?: super.computeHorizontalScrollExtent(state)
 }
 
 class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int, reverse: Boolean) :
@@ -52,6 +68,7 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   var drawDistancePx = -1
   var onLaidOut: (() -> Unit)? = null
   var onScrolledBy: (() -> Unit)? = null
+  var offsets: OffsetSource? = null
   var justify = ContentJustify.Start
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
@@ -80,6 +97,19 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
 
   override fun scrollHorizontallyBy(dx: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
     super.scrollHorizontallyBy(dx, recycler, state).also { onScrolledBy?.invoke() }
+
+  // The model's exact offsets, which scroll events, edges, pull to refresh and the scroll bars read.
+  override fun computeVerticalScrollOffset(state: RecyclerView.State): Int = offsets.live()?.offsetPx() ?: super.computeVerticalScrollOffset(state)
+
+  override fun computeVerticalScrollRange(state: RecyclerView.State): Int = offsets.live()?.rangePx() ?: super.computeVerticalScrollRange(state)
+
+  override fun computeVerticalScrollExtent(state: RecyclerView.State): Int = offsets.live()?.extentPx() ?: super.computeVerticalScrollExtent(state)
+
+  override fun computeHorizontalScrollOffset(state: RecyclerView.State): Int = offsets.live()?.offsetPx() ?: super.computeHorizontalScrollOffset(state)
+
+  override fun computeHorizontalScrollRange(state: RecyclerView.State): Int = offsets.live()?.rangePx() ?: super.computeHorizontalScrollRange(state)
+
+  override fun computeHorizontalScrollExtent(state: RecyclerView.State): Int = offsets.live()?.extentPx() ?: super.computeHorizontalScrollExtent(state)
 }
 
 // The positions that take every span of a grid row, the sticky headers; rows and columns follow from them in O(log n).
