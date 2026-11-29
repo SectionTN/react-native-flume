@@ -74,6 +74,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private val measureHolderId = adapter.allocateHolderId()
   private var throttle = ScrollThrottle(16)
   private val velocity = ScrollVelocity()
+  private val offsetWatch = OffsetWatch()
   private var finger: VelocityTracker? = null
   private var scrollState = RecyclerView.SCROLL_STATE_IDLE
   private var pendingAlign: PendingAlign? = null
@@ -280,7 +281,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
           // ScrollView samples its velocity on every change, before the throttle.
           val now = SystemClock.uptimeMillis()
           val metrics = scrollMetrics()
-          velocity.scrolled(ScrollMetrics.fromContentStart(metrics.offsetPx, metrics.rangePx, metrics.extentPx, inverted), now)
+          val offsetPx = ScrollMetrics.fromContentStart(metrics.offsetPx, metrics.rangePx, metrics.extentPx, inverted)
+          velocity.scrolled(offsetPx, now)
+          offsetWatch.scrolled(offsetPx)
           if (throttle.shouldEmit(now)) emitScroll(ScrollKind.SCROLL, metrics = metrics)
         }
         evaluateViewability()
@@ -398,6 +401,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
     sticky.refresh()
     updateEmptyLength()
     updateFooterLength()
+    if (emitScrollEvents) {
+      val metrics = scrollMetrics()
+      if (offsetWatch.laidOut(ScrollMetrics.fromContentStart(metrics.offsetPx, metrics.rangePx, metrics.extentPx, inverted))) {
+        emitScroll(ScrollKind.SCROLL, metrics = metrics)
+      }
+    }
     evaluateViewability()
     evaluateEdges()
     requestOrigins()

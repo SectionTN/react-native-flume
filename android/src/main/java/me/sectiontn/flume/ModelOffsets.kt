@@ -48,3 +48,18 @@ class OffsetReader(private val model: OffsetModel, private val frame: OffsetFram
     return lastOffsetPx
   }
 }
+
+// A layout pass that moves the offset without a scroll, as when rows above the viewport measure, reports it as UIKit does.
+class OffsetWatch {
+  private var lastOffsetPx = 0
+
+  fun scrolled(offsetPx: Int) {
+    lastOffsetPx = offsetPx
+  }
+
+  fun laidOut(offsetPx: Int): Boolean {
+    if (offsetPx == lastOffsetPx) return false
+    lastOffsetPx = offsetPx
+    return true
+  }
+}
