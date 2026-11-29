@@ -37,10 +37,13 @@ class ScrollTargetsTest {
   }
 
   @Test
-  fun aTargetAtOrBeforeTheStartIsTheFirstRow() {
-    assertEquals(0, ScrollTargets.startRow(0))
-    assertEquals(0, ScrollTargets.startRow(-40))
-    assertNull(ScrollTargets.startRow(1))
+  fun landingAtTheTopKeepsRowZeroAtThePadding() {
+    assertEquals(0, ScrollTargets.landingViewOffsetPx(OffsetLanding(0, -16.0), 16))
+  }
+
+  @Test
+  fun landingMidRow() {
+    assertEquals(-50, ScrollTargets.landingViewOffsetPx(OffsetLanding(2, 34.0), 16))
   }
 
   @Test
