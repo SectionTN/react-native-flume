@@ -260,7 +260,7 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 - [ ] 0.2: Move from FlatList, SectionList, FlashList or LegendList by changing the import
   - [x] FlatList's `refreshControl` element, `data={null}` and the other props that differed
   - [x] `ItemSeparatorComponent`, `columnWrapperStyle` and container styles
-  - [ ] Scroll methods that return Promises, and the remaining ref methods
+  - [x] Scroll methods that return Promises, and the remaining ref methods
   - [ ] Paging, snapping and starting offsets
   - [ ] A pinned `ListHeaderComponent` and `viewabilityConfigCallbackPairs`
   - [ ] `SectionList`
