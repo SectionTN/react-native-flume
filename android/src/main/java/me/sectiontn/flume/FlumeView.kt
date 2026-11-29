@@ -100,12 +100,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private val commands = ScrollCommands()
   // The jump of the command in flight once it has run, which new data sends again at its target.
   private var landing: Jump? = null
-  // The offset of the command's glide in flight, which a data reset sends again.
-  private var landingOffsetDp: Double? = null
-  // An instant scroll lands with the next layout pass, an offset glide at its first idle state after it moved.
+  // An instant scroll lands with the next layout pass.
   private var landOnLayout = false
-  private var landOnIdle = false
-  private var movedSinceScroll = false
   // Bumped by every scroll the view starts, so a stopped smooth scroller of an earlier one lands nothing.
   private var scrollToken = 0
   private var reclaimOnLayout = false
@@ -249,12 +245,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
       viewability.invalidate()
       // A command still on its way lands on its target in the new rows, not where anchoring keeps the old ones.
       val again = landing?.takeIf { commands.pending != 0 && jumps.pending == null }
-      // Only a reset stops an offset glide, so only a reset sends it again.
-      val againOffset = landingOffsetDp?.takeIf { reset && commands.pending != 0 }
-      if (again != null || againOffset != null) {
+      if (again != null) {
         scrollToken++
         pendingAlign = null
-        landOnIdle = false
         // Begun again before stopScroll, whose idle state would end a command its scroller had landed.
         commands.begin(commands.pending)
       }
@@ -265,8 +258,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
       applySpans()
       if (again != null) {
         requestJump(again.target, again.animated, again.viewPosition, again.viewOffsetDp)
-      } else if (againOffset != null) {
-        scrollToOffset(commands.pending, againOffset, true)
       } else {
         retargetJump()
       }
@@ -296,7 +287,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
           emitScroll(kind, afterDrag = scrollState == RecyclerView.SCROLL_STATE_DRAGGING)
         }
         scrollState = newState
-        if (newState == RecyclerView.SCROLL_STATE_SETTLING) movedSinceScroll = true
         if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
           pendingAlign = null
           opening.dropped()
@@ -313,10 +303,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
           checkModel(childSamples())
           // Inline, so the state is queued before a touch the next looper turn delivers.
           writeOrigins()
-          if (landOnIdle && movedSinceScroll) {
-            landOnIdle = false
-            commands.land()
-          }
           settleCommand()
         }
         if (newState == RecyclerView.SCROLL_STATE_IDLE && reclaimOnIdle) {
@@ -623,7 +609,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   ) {
     jumps.cancel()?.let { dropJump(it) }
     forgetLanding()
-    if (target.position(rows) == null && !target.waitsForData(rows)) {
+    if (landingOf(target, viewOffsetDp) == null && !target.waitsForData(rows)) {
       if (command) landCommand()
       return
     }
@@ -640,8 +626,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // The slots of the React rows the jump shows that have not rendered yet.
   private fun reserveJump(jump: Jump): Set<Int> {
-    val position = jump.target.position(rows) ?: return emptySet()
-    val window = jumpWindow(position, jump.animated, jump.viewPosition)
+    val at = landingOf(jump.target, jump.viewOffsetDp) ?: return emptySet()
+    val window = jumpWindow(at.position, jump.animated, jump.viewPosition, at.deeperPx)
     val requests = window.filter { isReactRow(it) }.map { adapter.slotRequest(it, viewTypeAt(it)) }
     return slots.reserve(jump.owner, requests)
   }
@@ -660,18 +646,27 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun runJump(jump: Jump) {
     removeCallbacks(jumpDue)
     slots.lend(jump.owner)
-    val position = jump.target.position(rows) ?: return if (jump.command) landCommand() else Unit
+    val at = landingOf(jump.target, jump.viewOffsetDp) ?: return if (jump.command) landCommand() else Unit
     if (jump.animated) reclaimOnIdle = true else reclaimOnLayout = true
     if (jump.command) landing = jump
-    startScroll(position, jump.animated, jump.viewPosition, jump.viewOffsetDp, jump.command)
+    startScroll(at.position, jump.animated, jump.viewPosition, at.viewOffsetPx, jump.command)
+  }
+
+  // Where a jump lands in the current rows. An offset lands its row a remainder deeper, which the reserved rows reach too.
+  private class JumpLanding(val position: Int, val viewOffsetPx: Int, val deeperPx: Int)
+
+  private fun landingOf(target: JumpTarget, viewOffsetDp: Double): JumpLanding? = when (target) {
+    is JumpTarget.Offset -> model.landing(target.contentOffsetPx, axisLengthPx()).takeIf { it.position >= 0 }?.let {
+      JumpLanding(it.position, ScrollTargets.landingViewOffsetPx(it, contentStartPaddingPx()), it.remainderPx.roundToInt().coerceAtLeast(0))
+    }
+    is JumpTarget.Index, is JumpTarget.Position, JumpTarget.End ->
+      target.position(rows)?.let { JumpLanding(it, (viewOffsetDp * density).roundToInt(), 0) }
   }
 
   // A new scroll replaces the landing of the one before it.
   private fun forgetLanding() {
     landing = null
-    landingOffsetDp = null
     landOnLayout = false
-    landOnIdle = false
     scrollToken++
   }
 
@@ -691,7 +686,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
     )
     if (ended != 0) {
       landing = null
-      landingOffsetDp = null
       dispatch(FlumeScrollCommandEndEvent(UIManagerHelper.getSurfaceId(this), id, ended))
     }
   }
@@ -699,9 +693,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // A drag, leaving the window, anchoring's own scroll or a dropped view ends the command in flight.
   fun endScrollCommand() {
     landing = null
-    landingOffsetDp = null
     landOnLayout = false
-    landOnIdle = false
     val ended = commands.end()
     if (ended != 0) dispatch(FlumeScrollCommandEndEvent(UIManagerHelper.getSurfaceId(this), id, ended))
   }
@@ -712,9 +704,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   // An instant jump shows one screen around its target; an animated one also its landing screen and the rows it glides over.
-  private fun jumpWindow(target: Int, animated: Boolean, viewPosition: Float): IntRange {
+  private fun jumpWindow(target: Int, animated: Boolean, viewPosition: Float, deeperPx: Int): IntRange {
     val viewportPx = if (geometry.horizontal) geometry.innerWidthPx else geometry.innerHeightPx
-    val window = ScrollTargets.jumpWindow(target, viewPosition, viewportPx, rows.itemCount, ::windowLengthPx)
+    val window = ScrollTargets.jumpWindow(target, viewPosition, viewportPx + deeperPx, rows.itemCount, ::windowLengthPx)
     if (!animated) return window
     val first = layoutManager.findFirstVisibleItemPosition()
     if (first == RecyclerView.NO_POSITION) return window
@@ -735,12 +727,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return model.itemLengthPx(position)
   }
 
-  private fun startScroll(position: Int, animated: Boolean, viewPosition: Float, viewOffsetDp: Double, command: Boolean = true) {
+  private fun startScroll(position: Int, animated: Boolean, viewPosition: Float, viewOffsetPx: Int, command: Boolean = true) {
     val target = ScrollTargets.clampIndex(position, rows.itemCount) ?: return if (command) landCommand() else Unit
     val token = scrollToken
     if (command) viewability.interacted = true
     recycler.stopScroll()
-    val viewOffsetPx = (viewOffsetDp * density).roundToInt()
     val anchoredAtEnd = layoutManager.stackFromEnd
     val realigns = ScrollTargets.realigns(isReactRow(target), viewPosition, anchoredAtEnd)
     pendingAlign = null
@@ -895,7 +886,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     slots.setMinMain(holder, emptyListGrowSharePx() / density)
   }
 
-  // Offsets count from the content start; the visual delta flips for an inverted list.
+  // Offsets count from the content start. The jump finds the row that holds the offset each time it reads it, so it follows new data.
   fun scrollToOffset(id: Int, offsetDp: Double, animated: Boolean) {
     beginCommand(id)
     viewability.interacted = true
@@ -904,25 +895,17 @@ class FlumeView(context: Context) : FrameLayout(context) {
     jumps.cancel()?.let { dropJump(it) }
     forgetLanding()
     recycler.stopScroll()
-    val targetPx = (offsetDp * density).roundToInt()
-    ScrollTargets.startRow(targetPx)?.let { row ->
-      requestJump(JumpTarget.Position(row), animated, 0f, 0.0)
-      return
-    }
-    val (offsetPx, rangePx, extentPx) = scrollMetrics()
-    val delta = targetPx - ScrollMetrics.fromContentStart(offsetPx, rangePx, extentPx, inverted)
-    val visual = if (inverted) -delta else delta
-    val dx = if (geometry.horizontal) visual else 0
-    val dy = if (geometry.horizontal) 0 else visual
-    if (visual != 0 && animated) {
-      movedSinceScroll = false
-      landOnIdle = true
-      landingOffsetDp = offsetDp
-      recycler.smoothScrollBy(dx, dy)
-      return
-    }
-    if (visual != 0) recycler.scrollBy(dx, dy)
-    landCommand()
+    val viewportPx = axisLengthPx()
+    val lastPx = maxOf(0.0, model.contentLengthPx(viewportPx) - viewportPx)
+    requestJump(JumpTarget.Offset((offsetDp * density).coerceIn(0.0, lastPx)), animated, 0f, 0.0)
+  }
+
+  private fun axisLengthPx(): Int = if (geometry.horizontal) recycler.width else recycler.height
+
+  // The padding at the content start, the visual end when inverted, where a landing's view offset counts from.
+  private fun contentStartPaddingPx(): Int = when {
+    geometry.horizontal -> if (inverted) recycler.paddingRight else recycler.paddingLeft
+    else -> if (inverted) recycler.paddingBottom else recycler.paddingTop
   }
 
   fun scrollToEnd(id: Int, animated: Boolean) {
@@ -1100,7 +1083,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val past = opening.index >= rows.dataCount
     val viewPosition = if (past) 1f else opening.viewPosition
     val viewOffsetDp = if (past) 0.0 else opening.viewOffsetDp
-    startScroll(position, false, viewPosition, viewOffsetDp, command = false)
+    startScroll(position, false, viewPosition, (viewOffsetDp * density).roundToInt(), command = false)
     requestJump(JumpTarget.Position(position), false, viewPosition, viewOffsetDp, command = false)
   }
 

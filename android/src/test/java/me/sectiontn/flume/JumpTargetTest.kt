@@ -10,6 +10,11 @@ class JumpTargetTest {
   private val rows = ListRows(header = true, dataCount = 10, footer = true)
 
   @Test
+  fun anOffsetTargetWaitsForNoData() {
+    assertFalse(JumpTarget.Offset(300.0).waitsForData(rows))
+  }
+
+  @Test
   fun anIndexLandsOnItsDataRow() {
     assertEquals(4, JumpTarget.Index(3).position(rows))
     assertFalse(JumpTarget.Index(3).waitsForData(rows))
