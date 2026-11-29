@@ -110,7 +110,7 @@ Layout:
 | `columnWrapperStyle` | `StyleProp<ViewStyle>` | | Sets the gaps between a grid's columns and rows and its horizontal padding. Other style keys are ignored. |
 | `inverted` | `boolean` | `false` | Flips the list so the first item shows at the bottom, as in a chat. |
 | `contentContainerStyle` | `StyleProp<ViewStyle>` | | Sets the padding, the gaps between rows and the background behind them. `flexGrow` with `justifyContent` places short content, as on FlatList. Other style keys are ignored. |
-| `alignItemsAtEnd` | `boolean` | `false` | Places content shorter than the list at its end, as on LegendList. |
+| `alignItemsAtEnd` | `boolean` | `false` | Places content shorter than the list at its end, as on LegendList. A `contentContainerStyle` with `flexGrow` and its own `justifyContent` places it instead. |
 | `ItemSeparatorComponent` | `ComponentType \| ReactElement` | | Renders a component between React rows, with `leadingItem`, `trailingItem` and `highlighted` as props. Worklet rows take `renderSeparatorCell` instead. |
 | `separator` | `{ size, color?, insetStart?, insetEnd? }` | | Adds a line `size` dp thick between rows, inset from the start and end edges. |
 | `stickyHeaderIndices` | `readonly number[]` | | Pins the items at these indices to the top while their section scrolls. |
@@ -251,7 +251,7 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 - Rows animate when `data` changes and stay in place when items load above them. `itemAnimations` and `maintainVisibleContentPosition` turn this off.
 - The scroll methods return a Promise. A ref typed as `FlatList<Item>`, `FlashListRef<Item>` or `LegendListRef` still fits the `ref` prop.
 - Coming from FlashList, flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
-- `scrollsToTop` is on for vertical lists only. FlatList turns it on for horizontal lists too.
+- `scrollsToTop` is on by default for vertical lists only, and a value you pass applies to any list. FlatList turns it on for horizontal lists too.
 - `getScrollResponder()` returns an object with ScrollView's scroll methods, not the ScrollView itself.
 
 ## Roadmap
