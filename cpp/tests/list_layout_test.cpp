@@ -2,6 +2,7 @@
 
 #include "core/ListLayout.h"
 #include "core/KeyDiff.h"
+#include "core/ListRows.h"
 
 using namespace flume;
 
@@ -768,4 +769,22 @@ TEST_CASE("landing in a grid") {
   config.lanes = 2;
   ListLayout layout = list(10, config);
   CHECK(layout.landingAt(150, 400) == OffsetLanding{2, 50});
+}
+
+TEST_CASE("a header toggle keeps the data rows' measured lengths") {
+  ListLayout layout = list(3);
+  layout.setLength(0, 10, 0);
+  layout.setLength(1, 20, 0);
+  layout.setLength(2, 30, 0);
+  const ListRows bare{.dataCount = 3};
+  const ListRows headed{.header = true, .dataCount = 3};
+  layout.apply(bare.componentOps(headed), headed.itemCount(), kOneType, {0});
+  CHECK(layout.count() == 4);
+  CHECK_FALSE(layout.measured(0));
+  CHECK(layout.measured(1));
+  CHECK(length(layout, 1) == 10);
+  CHECK(length(layout, 3) == 30);
+  layout.apply(headed.componentOps(bare), bare.itemCount(), kOneType, {});
+  CHECK(layout.measured(0));
+  CHECK(length(layout, 2) == 30);
 }

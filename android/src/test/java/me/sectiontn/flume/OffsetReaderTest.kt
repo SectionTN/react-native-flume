@@ -9,6 +9,7 @@ class OffsetReaderTest {
   private class RowsModel(private val count: Int, private val inverted: Boolean = false) : OffsetModel {
     override fun configure(config: OffsetModelConfig, fullSpanPositions: IntArray) = Unit
     override fun reset(storeId: Int, rows: ListRows) = Unit
+    override fun components(storeId: Int, rows: ListRows, fullSpanPositions: IntArray) = Unit
     override fun apply(
       storeId: Int,
       rows: ListRows,

@@ -35,6 +35,17 @@ ListOps ListRows::positions(const ListOps& dataOps) const {
   return ops;
 }
 
+ListOps ListRows::componentOps(const ListRows& next) const {
+  ListOps ops;
+  if (footer && !next.footer) ops.removed.push_back({itemCount() - 1, 1});
+  if (hasEmptyRow() && !next.hasEmptyRow()) ops.removed.push_back({headerCount(), 1});
+  if (header && !next.header) ops.removed.push_back({0, 1});
+  if (next.header && !header) ops.inserted.push_back({0, 1});
+  if (next.hasEmptyRow() && !hasEmptyRow()) ops.inserted.push_back({next.headerCount(), 1});
+  if (next.footer && !footer) ops.inserted.push_back({next.itemCount() - 1, 1});
+  return ops;
+}
+
 std::vector<int> ListRows::fullSpanPositions(const std::vector<int>& stickyDataIndices) const {
   std::vector<int> positions;
   positions.reserve(stickyDataIndices.size() + 3);

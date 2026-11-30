@@ -49,3 +49,29 @@ TEST_CASE("positions shift the separator neighbors past the header") {
   ops.neighbors = {0, 2};
   CHECK(rows.positions(ops).neighbors == std::vector<int>{1, 3});
 }
+
+TEST_CASE("the header and footer come and go as single rows") {
+  const ListRows bare{.dataCount = 3};
+  const ListRows framed{.header = true, .dataCount = 3, .footer = true};
+  const ListOps on = bare.componentOps(framed);
+  CHECK(on.removed.empty());
+  CHECK(on.inserted == std::vector<ListOps::Range>{{0, 1}, {4, 1}});
+  const ListOps off = framed.componentOps(bare);
+  CHECK(off.removed == std::vector<ListOps::Range>{{4, 1}, {0, 1}});
+  CHECK(off.inserted.empty());
+  const ListOps swap = ListRows{.header = true, .dataCount = 3}.componentOps({.dataCount = 3, .footer = true});
+  CHECK(swap.removed == std::vector<ListOps::Range>{{0, 1}});
+  CHECK(swap.inserted == std::vector<ListOps::Range>{{3, 1}});
+}
+
+TEST_CASE("the empty component adds a row only while there is no data") {
+  const ListRows none{.header = true, .dataCount = 0, .footer = true};
+  const ListOps on = none.componentOps({.header = true, .dataCount = 0, .emptyComponent = true, .footer = true});
+  CHECK(on.removed.empty());
+  CHECK(on.inserted == std::vector<ListOps::Range>{{1, 1}});
+  const ListOps off = ListRows{.dataCount = 0, .emptyComponent = true, .footer = true}.componentOps({.dataCount = 0});
+  CHECK(off.removed == std::vector<ListOps::Range>{{1, 1}, {0, 1}});
+  const ListOps withData = ListRows{.dataCount = 2}.componentOps({.dataCount = 2, .emptyComponent = true});
+  CHECK(withData.removed.empty());
+  CHECK(withData.inserted.empty());
+}

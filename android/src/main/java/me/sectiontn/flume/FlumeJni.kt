@@ -79,6 +79,17 @@ object FlumeJni {
     fullSpan: IntArray,
   )
 
+  @JvmStatic
+  external fun modelComponents(
+    handle: Long,
+    storeId: Int,
+    header: Boolean,
+    dataCount: Int,
+    emptyComponent: Boolean,
+    footer: Boolean,
+    fullSpan: IntArray,
+  )
+
   @JvmStatic external fun modelPush(handle: Long, pairs: IntArray, count: Int): Int
 
   @JvmStatic external fun modelInvalidate(handle: Long)

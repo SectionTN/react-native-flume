@@ -123,6 +123,17 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     model.layout.apply(model.rows.positions(dataOps), model.rows.itemCount(), typeOf(storeId, model.rows), model.fullSpan);
   }
 
+  // A header, footer or empty component toggle moves one row, so the data rows keep their measured lengths.
+  static void modelComponents(jni::alias_ref<jclass>, jlong handle, jint storeId, jboolean header, jint dataCount,
+                              jboolean emptyComponent, jboolean footer, jni::alias_ref<jni::JArrayInt> fullSpan) {
+    ViewModel& model = modelOf(handle);
+    const ListRows before = model.rows;
+    setRows(model, ListRows{header != 0, dataCount, emptyComponent != 0, footer != 0});
+    model.fullSpan = intsOf(fullSpan);
+    model.layout.configure(model.config, model.fullSpan);
+    model.layout.apply(before.componentOps(model.rows), model.rows.itemCount(), typeOf(storeId, model.rows), model.fullSpan);
+  }
+
   static jint modelPush(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> pairs, jint count) {
     const std::vector<int> values = intsOf(pairs);
     const int pairCount = std::min(static_cast<int>(count), static_cast<int>(values.size() / 2));
@@ -167,6 +178,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelConfigure", JFlumeModel::modelConfigure),
         makeNativeMethod("modelReset", JFlumeModel::modelReset),
         makeNativeMethod("modelApply", JFlumeModel::modelApply),
+        makeNativeMethod("modelComponents", JFlumeModel::modelComponents),
         makeNativeMethod("modelPush", JFlumeModel::modelPush),
         makeNativeMethod("modelInvalidate", JFlumeModel::modelInvalidate),
         makeNativeMethod("modelStart", JFlumeModel::modelStart),
