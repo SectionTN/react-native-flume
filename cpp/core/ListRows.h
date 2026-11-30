@@ -25,6 +25,8 @@ struct ListRows {
   int dataIndex(int position) const;  // -1 outside the data
   int position(int dataIndex) const { return dataIndex + headerCount(); }
   ListOps positions(const ListOps& dataOps) const;  // the store's ops, shifted past the header
+  // The header, empty row and footer that differ from next, as single-row removes and inserts, with the same data.
+  ListOps componentOps(const ListRows& next) const;
   std::vector<int> fullSpanPositions(const std::vector<int>& stickyDataIndices) const;  // ascending, distinct
 
   bool operator==(const ListRows&) const = default;

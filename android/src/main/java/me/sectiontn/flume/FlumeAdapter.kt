@@ -249,7 +249,7 @@ class FlumeAdapter(
     val after = before.copy(header = header, footer = footer, emptyComponent = empty)
     if (after == before) return
     rows = after
-    if (storeId != 0) model.reset(storeId, rows)
+    if (storeId != 0) model.components(storeId, rows, rows.fullSpanPositions(stickyIndices))
     if (before.header != after.header) if (after.header) notifyItemInserted(0) else notifyItemRemoved(0)
     if (before.hasEmptyRow != after.hasEmptyRow) {
       if (after.hasEmptyRow) notifyItemInserted(after.headerCount) else notifyItemRemoved(after.headerCount)
