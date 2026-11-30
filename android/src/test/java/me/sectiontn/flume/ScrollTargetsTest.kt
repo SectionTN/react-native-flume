@@ -47,6 +47,27 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun anOffsetGlideKeepsGoingWhenNewDataLeavesItsLanding() {
+    val aimed = JumpLanding(40, -28, 12)
+    assertFalse(ScrollTargets.resendsOnData(false, JumpTarget.Offset(3000.0), aimed, JumpLanding(40, -28, 12)))
+  }
+
+  @Test
+  fun anOffsetGlideStartsAgainWhenNewDataMovesItsLanding() {
+    val aimed = JumpLanding(40, -28, 12)
+    assertTrue(ScrollTargets.resendsOnData(false, JumpTarget.Offset(3000.0), aimed, JumpLanding(43, -28, 12)))
+    assertTrue(ScrollTargets.resendsOnData(false, JumpTarget.Offset(3000.0), aimed, JumpLanding(40, -50, 34)))
+    assertTrue(ScrollTargets.resendsOnData(false, JumpTarget.Offset(3000.0), aimed, null))
+  }
+
+  @Test
+  fun aResetOrAnIndexSendsTheCommandAgain() {
+    val aimed = JumpLanding(40, -28, 12)
+    assertTrue(ScrollTargets.resendsOnData(true, JumpTarget.Offset(3000.0), aimed, aimed))
+    assertTrue(ScrollTargets.resendsOnData(false, JumpTarget.Index(39), aimed, aimed))
+  }
+
+  @Test
   fun theInitialIndexCountsDataAndClampsToTheEnd() {
     val rows = ListRows(header = true, dataCount = 10, footer = true)
     assertEquals(4, ScrollTargets.initialPosition(3, rows))

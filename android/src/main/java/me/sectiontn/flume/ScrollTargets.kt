@@ -9,8 +9,15 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+// Where a jump lands in the current rows. An offset lands its row a remainder deeper, which the reserved rows reach too.
+data class JumpLanding(val position: Int, val viewOffsetPx: Int, val deeperPx: Int)
+
 // viewPosition is in content order: 0 puts the item's start edge at the list's start edge, 1 its end at the end.
 object ScrollTargets {
+  // New data sends a command on its way again, unless it is an offset that lands where its scroller already aims.
+  fun resendsOnData(reset: Boolean, target: JumpTarget, aimed: JumpLanding, now: JumpLanding?): Boolean =
+    reset || target !is JumpTarget.Offset || now != aimed
+
   // The view offset that puts a landing row where its content offset sits, from the padded content-start edge.
   fun landingViewOffsetPx(landing: OffsetLanding, contentStartPaddingPx: Int): Int = (-landing.remainderPx).roundToInt() - contentStartPaddingPx
 
