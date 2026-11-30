@@ -33,6 +33,36 @@ object ScrollStateMachine {
   }
 }
 
+// A command sent again mid-glide stops its scroller and starts another, and its momentum stays open across the gap as one glide.
+class MomentumHold {
+  private var holding = false
+  private var endHeld = false
+
+  fun hold(settling: Boolean) {
+    holding = settling
+  }
+
+  fun transition(from: Int, to: Int): List<ScrollKind> {
+    val kinds = ScrollStateMachine.transition(from, to)
+    val held = holding
+    holding = false
+    if (held && from == RecyclerView.SCROLL_STATE_SETTLING && to == RecyclerView.SCROLL_STATE_IDLE) {
+      endHeld = true
+      return kinds - ScrollKind.MOMENTUM_END
+    }
+    if (!endHeld) return kinds
+    endHeld = false
+    return if (to == RecyclerView.SCROLL_STATE_SETTLING) kinds - ScrollKind.MOMENTUM_BEGIN else listOf(ScrollKind.MOMENTUM_END) + kinds
+  }
+
+  // The held end, once the command finishes without a new glide.
+  fun release(): List<ScrollKind> {
+    if (!endHeld) return emptyList()
+    endHeld = false
+    return listOf(ScrollKind.MOMENTUM_END)
+  }
+}
+
 // At most one scroll event per interval; a suppressed one is flushed when the scroll settles.
 class ScrollThrottle(private val intervalMs: Long) {
   private var lastMs = Long.MIN_VALUE

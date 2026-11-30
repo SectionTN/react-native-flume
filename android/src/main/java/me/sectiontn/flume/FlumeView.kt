@@ -74,6 +74,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private val measureHolderId = adapter.allocateHolderId()
   private var throttle = ScrollThrottle(16)
   private val velocity = ScrollVelocity()
+  private val momentum = MomentumHold()
   private val offsetWatch = OffsetWatch()
   private var finger: VelocityTracker? = null
   private var scrollState = RecyclerView.SCROLL_STATE_IDLE
@@ -253,6 +254,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
           ScrollTargets.resendsOnData(reset, it.target, aimedAt, landingOf(it.target, it.viewOffsetDp))
       }
       if (again != null) {
+        momentum.hold(scrollState == RecyclerView.SCROLL_STATE_SETTLING)
         scrollToken++
         pendingAlign = null
         // Begun again before stopScroll, whose idle state would end a command its scroller had landed.
@@ -290,7 +292,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
       // Drag and momentum events are per gesture and always sent; a suppressed scroll event is flushed on idle.
       override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-        for (kind in ScrollStateMachine.transition(scrollState, newState)) {
+        for (kind in momentum.transition(scrollState, newState)) {
           emitScroll(kind, afterDrag = scrollState == RecyclerView.SCROLL_STATE_DRAGGING)
         }
         scrollState = newState
@@ -712,6 +714,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     )
     if (ended != 0) {
       landing = null
+      for (kind in momentum.release()) emitScroll(kind)
       dispatch(FlumeScrollCommandEndEvent(UIManagerHelper.getSurfaceId(this), id, ended))
     }
   }
@@ -721,7 +724,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     landing = null
     landOnLayout = false
     val ended = commands.end()
-    if (ended != 0) dispatch(FlumeScrollCommandEndEvent(UIManagerHelper.getSurfaceId(this), id, ended))
+    if (ended == 0) return
+    for (kind in momentum.release()) emitScroll(kind)
+    dispatch(FlumeScrollCommandEndEvent(UIManagerHelper.getSurfaceId(this), id, ended))
   }
 
   private fun dropJump(jump: Jump) {

@@ -58,4 +58,42 @@ class ScrollEventsTest {
   fun theCommandEndEventCarriesTheId() {
     assertEquals(7, FlumeScrollCommandEndEvent(1, 2, 7).commandId)
   }
+
+  @Test
+  fun aCommandSentAgainMidGlideKeepsOneMomentum() {
+    val hold = MomentumHold()
+    hold.hold(settling = true)
+    assertEquals(emptyList<ScrollKind>(), hold.transition(SCROLL_STATE_SETTLING, SCROLL_STATE_IDLE))
+    assertEquals(emptyList<ScrollKind>(), hold.transition(SCROLL_STATE_IDLE, SCROLL_STATE_SETTLING))
+    assertEquals(listOf(ScrollKind.MOMENTUM_END), hold.transition(SCROLL_STATE_SETTLING, SCROLL_STATE_IDLE))
+  }
+
+  @Test
+  fun aDragInTheGapEndsTheHeldMomentumFirst() {
+    val hold = MomentumHold()
+    hold.hold(settling = true)
+    hold.transition(SCROLL_STATE_SETTLING, SCROLL_STATE_IDLE)
+    assertEquals(listOf(ScrollKind.MOMENTUM_END, ScrollKind.BEGIN_DRAG), hold.transition(SCROLL_STATE_IDLE, SCROLL_STATE_DRAGGING))
+  }
+
+  @Test
+  fun aCommandThatLandsWithoutANewGlideReleasesTheEnd() {
+    val hold = MomentumHold()
+    hold.hold(settling = true)
+    hold.transition(SCROLL_STATE_SETTLING, SCROLL_STATE_IDLE)
+    assertEquals(listOf(ScrollKind.MOMENTUM_END), hold.release())
+    assertEquals(emptyList<ScrollKind>(), hold.release())
+  }
+
+  @Test
+  fun withoutAHoldOrAtRestTheEventsPassThrough() {
+    val hold = MomentumHold()
+    assertEquals(listOf(ScrollKind.MOMENTUM_END), hold.transition(SCROLL_STATE_SETTLING, SCROLL_STATE_IDLE))
+    hold.hold(settling = false)
+    assertEquals(listOf(ScrollKind.MOMENTUM_BEGIN), hold.transition(SCROLL_STATE_IDLE, SCROLL_STATE_SETTLING))
+    hold.hold(settling = true)
+    assertEquals(listOf(ScrollKind.MOMENTUM_END, ScrollKind.BEGIN_DRAG), hold.transition(SCROLL_STATE_SETTLING, SCROLL_STATE_DRAGGING))
+    assertEquals(listOf(ScrollKind.END_DRAG, ScrollKind.MOMENTUM_BEGIN), hold.transition(SCROLL_STATE_DRAGGING, SCROLL_STATE_SETTLING))
+    assertEquals(listOf(ScrollKind.MOMENTUM_END), hold.transition(SCROLL_STATE_SETTLING, SCROLL_STATE_IDLE))
+  }
 }
