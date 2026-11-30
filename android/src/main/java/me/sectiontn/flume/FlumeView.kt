@@ -100,6 +100,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private val commands = ScrollCommands()
   // The jump of the command in flight once it has run, which new data sends again at its target.
   private var landing: Jump? = null
+  // The row and view offset the landing's scroller aims at.
+  private var aimedAt = JumpLanding(0, 0, 0)
   // An instant scroll lands with the next layout pass.
   private var landOnLayout = false
   // Bumped by every scroll the view starts, so a stopped smooth scroller of an earlier one lands nothing.
@@ -244,7 +246,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
     adapter.onDataChanged = { reset ->
       viewability.invalidate()
       // A command still on its way lands on its target in the new rows, not where anchoring keeps the old ones.
-      val again = landing?.takeIf { commands.pending != 0 && jumps.pending == null }
+      val again = landing?.takeIf {
+        commands.pending != 0 && jumps.pending == null &&
+          ScrollTargets.resendsOnData(reset, it.target, aimedAt, landingOf(it.target, it.viewOffsetDp))
+      }
       if (again != null) {
         scrollToken++
         pendingAlign = null
@@ -650,12 +655,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
     slots.lend(jump.owner)
     val at = landingOf(jump.target, jump.viewOffsetDp) ?: return if (jump.command) landCommand() else Unit
     if (jump.animated) reclaimOnIdle = true else reclaimOnLayout = true
-    if (jump.command) landing = jump
+    if (jump.command) {
+      landing = jump
+      aimedAt = at
+    }
     startScroll(at.position, jump.animated, jump.viewPosition, at.viewOffsetPx, jump.command)
   }
-
-  // Where a jump lands in the current rows. An offset lands its row a remainder deeper, which the reserved rows reach too.
-  private class JumpLanding(val position: Int, val viewOffsetPx: Int, val deeperPx: Int)
 
   private fun landingOf(target: JumpTarget, viewOffsetDp: Double): JumpLanding? = when (target) {
     is JumpTarget.Offset -> model.landing(target.contentOffsetPx, axisLengthPx()).takeIf { it.position >= 0 }?.let {
