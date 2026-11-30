@@ -181,7 +181,7 @@ Visibility, loading and refresh:
 | `onStartReachedThreshold` | `number` | `2` | Sets the distance from the start, in screens, that calls `onStartReached`. |
 | `onRefresh` | `() => void` | | Adds pull to refresh and is called when the user pulls. |
 | `refreshing` | `boolean` | `false` | Shows the refresh spinner while it's `true`. |
-| `refreshControl` | `ReactElement \| { tintColor?, colors?, progressViewOffset? }` | | Takes a `RefreshControl` element, as on FlatList, or only the spinner style. `tintColor` works on iOS and `colors` on Android. |
+| `refreshControl` | `ReactElement \| { tintColor?, colors?, progressViewOffset? }` | | Takes a `RefreshControl` element, as on FlatList, or only the spinner style. `tintColor` works on iOS and `colors` on Android. Flume ignores an element's `title`, `titleColor`, `size` and `progressBackgroundColor`. |
 | `progressViewOffset` | `number` | `0` | Moves the refresh spinner down by this many dp, as on FlatList. |
 
 The list view:
