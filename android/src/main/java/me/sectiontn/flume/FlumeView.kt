@@ -508,12 +508,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
   }
 
-  // Each child's own start and natural length; a React row that has not rendered has no length yet.
+  // Each child's own start and natural length. A React row that has not rendered has no length yet.
   private fun childSamples(): List<ChildSample> {
     val horizontal = geometry.horizontal
-    val out = ArrayList<ChildSample>(recycler.childCount)
-    for (i in 0 until recycler.childCount) {
-      val child = recycler.getChildAt(i) ?: continue
+    // The layout manager's children leave out the views RecyclerView keeps only for an item animation.
+    val lm = layoutManager
+    val out = ArrayList<ChildSample>(lm.childCount)
+    for (i in 0 until lm.childCount) {
+      val child = lm.getChildAt(i) ?: continue
       val holder = recycler.getChildViewHolder(child) as? FlumeAdapter.Holder ?: continue
       val position = holder.absoluteAdapterPosition
       val leaving = position == RecyclerView.NO_POSITION || (child.layoutParams as RecyclerView.LayoutParams).isItemRemoved
