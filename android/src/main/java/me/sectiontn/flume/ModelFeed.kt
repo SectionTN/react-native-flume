@@ -2,8 +2,15 @@ package me.sectiontn.flume
 
 import kotlin.math.abs
 
-// A laid-out child as the offset model sees it: its own start and natural length along the axis, never its decorated ones.
-data class ChildSample(val position: Int, val startPx: Int, val lengthPx: Int, val measured: Boolean, val leaving: Boolean)
+// A laid-out child: its undecorated start and natural length along the axis, and the length it was laid out at (its grid row's).
+data class ChildSample(
+  val position: Int,
+  val startPx: Int,
+  val lengthPx: Int,
+  val measured: Boolean,
+  val leaving: Boolean,
+  val extentPx: Int = lengthPx,
+)
 
 object LengthFeed {
   // Position and length pairs of the children the model can take, written into out. Returns the pair count.
@@ -57,7 +64,7 @@ object ModelAgreement {
   ): Double? {
     if (first.position != 0 || first.leaving) return null
     if (!inverted) return if (first.startPx < paddingStartPx) null else modelStartPx - first.startPx
-    if (first.startPx + first.lengthPx > viewportPx - paddingEndPx) return null
+    if (first.startPx + first.extentPx > viewportPx - paddingEndPx) return null
     return modelStartPx - (contentLengthPx - viewportPx) - first.startPx
   }
 }

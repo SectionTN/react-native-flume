@@ -49,4 +49,10 @@ class ModelAgreementTest {
   fun startDriftMirrorsAnInvertedList() {
     assertEquals(0.0, ModelAgreement.startDrift(sample(0, 284), 916.0, true, 16, 16, 400, 1032.0)!!, 0.0)
   }
+
+  @Test
+  fun noStartDriftWhenATallerGridRowCutsPositionZero() {
+    val cell = ChildSample(0, startPx = 300, lengthPx = 80, measured = true, leaving = false, extentPx = 120)
+    assertNull(ModelAgreement.startDrift(cell, 900.0, true, 0, 0, 400, 1000.0))
+  }
 }
