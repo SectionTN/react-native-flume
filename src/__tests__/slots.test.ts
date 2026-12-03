@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openingWindow } from '../opening';
+import { openingWindow, stacksFromBottom } from '../opening';
 import {
   applySnapshot,
   gridCellWidth,
@@ -256,5 +256,17 @@ describe('openingWindow from the bottom', () => {
   it('a list that starts from the bottom renders its last rows', () => {
     expect(openingWindow({ kind: 'end' }, 100, false)).toEqual({ start: 90, count: 10 });
     expect(openingWindow({ kind: 'none' }, 100, true)).toEqual({ start: 90, count: 10 });
+  });
+});
+
+describe('stacksFromBottom', () => {
+  it('stacks an upright one-column list that starts rendering from the bottom', () => {
+    expect(stacksFromBottom({ startRenderingFromBottom: true }, false, 1)).toBe(true);
+  });
+
+  it('leaves inverted lists and grids at the top, where native opens them', () => {
+    expect(stacksFromBottom({ startRenderingFromBottom: true }, true, 1)).toBe(false);
+    expect(stacksFromBottom({ startRenderingFromBottom: true }, false, 3)).toBe(false);
+    expect(stacksFromBottom(undefined, false, 1)).toBe(false);
   });
 });

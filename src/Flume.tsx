@@ -24,7 +24,7 @@ import { type DataState, diffData, itemOf, type NativeItems, typeOf } from './da
 import { FlumeSlot } from './FlumeSlot';
 import { hostProps } from './foreign';
 import { useKeyboardEvent } from './keyboard';
-import { openingOf, openingWindow } from './opening';
+import { openingOf, openingWindow, stacksFromBottom } from './opening';
 import {
   contentPadding,
   gapsOf,
@@ -403,12 +403,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // The cells native is about to show, rendered before it asks so their first frame has content; a grid cell
   // waits for its width.
   const gridWaiting = !horizontal && numColumns > 1 && cellWidth < 0;
-  const anchoring = given.maintainVisibleContentPosition;
-  const fromBottom =
-    typeof anchoring === 'object' &&
-    anchoring !== null &&
-    'startRenderingFromBottom' in anchoring &&
-    anchoring.startRenderingFromBottom === true;
+  const fromBottom = stacksFromBottom(
+    given.maintainVisibleContentPosition,
+    inverted === true,
+    numColumns,
+  );
   // The opening runs on the first fill only, so a later fill renders the rows a list without one shows.
   const filled = useRef(false);
   useEffect(() => {
