@@ -406,6 +406,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const fromBottom = stacksFromBottom(
     given.maintainVisibleContentPosition,
     inverted === true,
+    horizontal,
     numColumns,
   );
   // The opening runs on the first fill only, so a later fill renders the rows a list without one shows.

@@ -261,12 +261,16 @@ describe('openingWindow from the bottom', () => {
 
 describe('stacksFromBottom', () => {
   it('stacks an upright one-column list that starts rendering from the bottom', () => {
-    expect(stacksFromBottom({ startRenderingFromBottom: true }, false, 1)).toBe(true);
+    expect(stacksFromBottom({ startRenderingFromBottom: true }, false, false, 1)).toBe(true);
+  });
+
+  it('stacks a horizontal list, which native lays out in one column whatever numColumns says', () => {
+    expect(stacksFromBottom({ startRenderingFromBottom: true }, false, true, 3)).toBe(true);
   });
 
   it('leaves inverted lists and grids at the top, where native opens them', () => {
-    expect(stacksFromBottom({ startRenderingFromBottom: true }, true, 1)).toBe(false);
-    expect(stacksFromBottom({ startRenderingFromBottom: true }, false, 3)).toBe(false);
-    expect(stacksFromBottom(undefined, false, 1)).toBe(false);
+    expect(stacksFromBottom({ startRenderingFromBottom: true }, true, false, 1)).toBe(false);
+    expect(stacksFromBottom({ startRenderingFromBottom: true }, false, false, 3)).toBe(false);
+    expect(stacksFromBottom(undefined, false, false, 1)).toBe(false);
   });
 });
