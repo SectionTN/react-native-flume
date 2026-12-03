@@ -51,15 +51,16 @@ export function openingWindow(
   return { start, count };
 }
 
-// Native stacks rows from the bottom only for an upright list of one column, so the rows rendered ahead match.
+// Native stacks rows from the bottom only for an upright list of one column (a horizontal list has one), so the rows rendered ahead match.
 export function stacksFromBottom(
   anchoring: unknown,
   inverted: boolean,
+  horizontal: boolean,
   numColumns: number,
 ): boolean {
   return (
     !inverted &&
-    numColumns <= 1 &&
+    (horizontal || numColumns <= 1) &&
     typeof anchoring === 'object' &&
     anchoring !== null &&
     'startRenderingFromBottom' in anchoring &&
