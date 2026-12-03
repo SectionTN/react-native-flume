@@ -1105,14 +1105,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
   }
 
-  // Placed at once for the first frame, then again once its React rows render. Past the data it opens at the end.
+  // Placed at once for the first frame, then again once its React rows render.
   private fun open(opening: Opening) {
-    val position = ScrollTargets.initialPosition(opening.index, rows)
-    val past = opening.index >= rows.dataCount
-    val viewPosition = if (past) 1f else opening.viewPosition
-    val viewOffsetDp = if (past) 0.0 else opening.viewOffsetDp
+    val target = opening.target(rows)
+    val end = target == JumpTarget.End
+    val viewPosition = if (end) 1f else opening.viewPosition
+    val viewOffsetDp = if (end) 0.0 else opening.viewOffsetDp
+    val position = target.position(rows) ?: return
     startScroll(position, false, viewPosition, (viewOffsetDp * density).roundToInt(), command = false)
-    requestJump(JumpTarget.Position(position), false, viewPosition, viewOffsetDp, command = false)
+    requestJump(target, false, viewPosition, viewOffsetDp, command = false)
   }
 
   // A scroll command sent before the opening runs wins over it.

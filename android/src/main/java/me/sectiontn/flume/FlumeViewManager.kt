@@ -187,6 +187,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.opening.viewOffsetDp = value
   }
 
+  @ReactProp(name = "initialScrollAtEnd")
+  override fun setInitialScrollAtEnd(view: FlumeView, value: Boolean) {
+    view.opening.atEnd = value
+  }
+
   @ReactProp(name = "separatorSize")
   override fun setSeparatorSize(view: FlumeView, value: Double) = view.setSeparator(sizeDp = value)
 

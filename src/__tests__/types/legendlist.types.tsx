@@ -34,6 +34,8 @@ export function LegendListExample({ data }: { data: UserData[] }) {
         initialScrollIndex={{ index: 10, viewOffset: 0 }}
         estimatedItemSize={60}
       />
+      <Flume data={data} renderItem={renderItem} initialScrollAtEnd />
+      <Flume data={data} renderItem={renderItem} initialScrollIndex={5} initialScrollOffset={30} />
     </>
   );
 }

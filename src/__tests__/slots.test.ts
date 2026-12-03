@@ -226,6 +226,7 @@ describe('openingWindow', () => {
     const window = openingWindow(
       { kind: 'index', index: 50, viewPosition: 0.5, viewOffset: 0 },
       100,
+      false,
     );
     expect(window).toEqual({ start: 44, count: 12 });
     const keys = Array.from({ length: 100 }, (_, i) => `k${i}`);
@@ -242,11 +243,18 @@ describe('openingWindow', () => {
 
   it('an opening near the end renders the last rows', () => {
     expect(
-      openingWindow({ kind: 'index', index: 98, viewPosition: 0, viewOffset: 0 }, 100),
+      openingWindow({ kind: 'index', index: 98, viewPosition: 0, viewOffset: 0 }, 100, false),
     ).toEqual({ start: 88, count: 12 });
   });
 
   it('no opening renders the first rows', () => {
-    expect(openingWindow({ kind: 'none' }, 100)).toEqual({ start: 0, count: 10 });
+    expect(openingWindow({ kind: 'none' }, 100, false)).toEqual({ start: 0, count: 10 });
+  });
+});
+
+describe('openingWindow from the bottom', () => {
+  it('a list that starts from the bottom renders its last rows', () => {
+    expect(openingWindow({ kind: 'end' }, 100, false)).toEqual({ start: 90, count: 10 });
+    expect(openingWindow({ kind: 'none' }, 100, true)).toEqual({ start: 90, count: 10 });
   });
 });

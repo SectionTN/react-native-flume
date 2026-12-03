@@ -8,15 +8,25 @@ export type Opening =
   | { kind: 'end' }
   | { kind: 'offset'; offset: number };
 
-type OpeningProps = Pick<FlumeProps<unknown>, 'initialScrollIndex' | 'initialScrollIndexParams'>;
+type OpeningProps = Pick<
+  FlumeProps<unknown>,
+  'initialScrollIndex' | 'initialScrollIndexParams' | 'initialScrollAtEnd' | 'initialScrollOffset'
+>;
 
-// FlashList adds initialScrollIndexParams.viewOffset to the offset, so it is negated into FlatList's sign.
+// The end first, then the index, as LegendList orders them. FlashList's added viewOffset is negated into FlatList's sign.
 export function openingOf(props: OpeningProps, _dataLength: number): Opening {
+  if (props.initialScrollAtEnd === true) return { kind: 'end' };
   const initial = props.initialScrollIndex;
   if (initial == null) return { kind: 'none' };
   if (typeof initial === 'number') {
-    const added = props.initialScrollIndexParams?.viewOffset ?? 0;
-    return { kind: 'index', index: initial, viewPosition: 0, viewOffset: added === 0 ? 0 : -added };
+    const added = props.initialScrollIndexParams?.viewOffset;
+    const viewOffset = added != null ? -added : (props.initialScrollOffset ?? 0);
+    return {
+      kind: 'index',
+      index: initial,
+      viewPosition: 0,
+      viewOffset: viewOffset === 0 ? 0 : viewOffset,
+    };
   }
   return {
     kind: 'index',
@@ -30,10 +40,11 @@ export function openingOf(props: OpeningProps, _dataLength: number): Opening {
 export function openingWindow(
   opening: Opening,
   dataLength: number,
+  fromBottom: boolean,
 ): { start: number; count: number } {
-  if (opening.kind === 'end')
-    return { start: Math.max(0, dataLength - INITIAL_SLOTS), count: INITIAL_SLOTS };
-  if (opening.kind !== 'index') return { start: 0, count: INITIAL_SLOTS };
+  const last = { start: Math.max(0, dataLength - INITIAL_SLOTS), count: INITIAL_SLOTS };
+  if (opening.kind === 'end') return last;
+  if (opening.kind !== 'index') return fromBottom ? last : { start: 0, count: INITIAL_SLOTS };
   const count = INITIAL_SLOTS + 2;
   const before = Math.round(opening.viewPosition * (INITIAL_SLOTS - 1)) + 1;
   const start = Math.min(Math.max(0, dataLength - count), Math.max(0, opening.index - before));

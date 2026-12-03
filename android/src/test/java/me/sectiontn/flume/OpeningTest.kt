@@ -41,6 +41,23 @@ class OpeningTest {
     assertNull(opening.viewportReady())
   }
 
+  private val rows = ListRows(header = false, dataCount = 10, footer = true)
+
+  @Test
+  fun pastTheDataOpensAtTheContentEnd() {
+    assertEquals(JumpTarget.End, Opening(40, 0f, 0.0).target(rows))
+    assertEquals(JumpTarget.Index(9), Opening(9, 0f, 0.0).target(rows))
+  }
+
+  @Test
+  fun theEndWinsOverAnIndex() {
+    val opening = OpeningState().apply {
+      index = 5
+      atEnd = true
+    }
+    assertEquals(JumpTarget.End, opening.filled(viewportReady = true)?.target(rows))
+  }
+
   @Test
   fun aListWithoutAnIndexOpensNowhereLater() {
     val opening = OpeningState()
