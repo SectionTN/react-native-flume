@@ -150,10 +150,16 @@ const Footer = () => (
   />
 );
 
-// The uneven rows' exact layout, so FlatList lands where the heights put a row, not where an average does.
-function unevenLayout(_: unknown, n: number) {
-  const offset = Math.floor(n / 3) * 180 + (n % 3 >= 1 ? 40 : 0) + (n % 3 >= 2 ? 60 : 0);
-  return { length: 40 + (n % 3) * 20, offset, index: n };
+// The shown rows' exact layout with their separators, so FlatList lands where the heights put a row, not where an average does.
+function unevenLayout(
+  data: ArrayLike<Item> | null | undefined,
+  index: number,
+  separatorPx: number,
+) {
+  const length = (i: number) => 40 + ((data?.[i]?.n ?? 0) % 3) * 20;
+  let offset = 0;
+  for (let i = 0; i < index; i++) offset += length(i) + separatorPx;
+  return { length: length(index), offset, index };
 }
 
 type Opening = NonNullable<Case['opening']>;
@@ -168,7 +174,9 @@ function OpenedFlatList(props: FlatListProps<Item> & { opening: Opening }) {
       ref={ref}
       {...rest}
       initialScrollIndex={opening.index}
-      getItemLayout={unevenLayout}
+      getItemLayout={(data, index) =>
+        unevenLayout(data, index, rest.ItemSeparatorComponent ? 4 : 0)
+      }
       onContentSizeChange={() => {
         if (placed.current) return;
         placed.current = true;
