@@ -35,15 +35,14 @@ class OffsetReader(private val model: OffsetModel, private val frame: OffsetFram
 
   override fun extentPx(): Int = frame.viewportPx - frame.paddingStartPx - frame.paddingEndPx
 
-  // The last offset stands while no child has a position, as during a change that removes every laid-out row.
+  // The last offset stands, inside the current range, while no child has a position, as during a change that removes every laid-out row.
   override fun offsetPx(): Int {
     var top: ChildSample? = null
     for (sample in frame.samples()) {
       if (sample.leaving || sample.position < 0) continue
       if (top == null || sample.startPx < top.startPx) top = sample
     }
-    if (top == null) return lastOffsetPx
-    val offset = (model.startPx(top.position, frame.viewportPx) - top.startPx).roundToInt()
+    val offset = if (top == null) lastOffsetPx else (model.startPx(top.position, frame.viewportPx) - top.startPx).roundToInt()
     lastOffsetPx = offset.coerceIn(0, max(0, rangePx() - extentPx()))
     return lastOffsetPx
   }

@@ -6,7 +6,7 @@ import org.junit.Test
 
 class OffsetReaderTest {
   // Rows of 100 px inside padding of 16 and 16, in the visual frame, so an inverted list starts its last row at the top.
-  private class RowsModel(private val count: Int, private val inverted: Boolean = false) : OffsetModel {
+  private class RowsModel(var count: Int, private val inverted: Boolean = false) : OffsetModel {
     override fun configure(config: OffsetModelConfig, fullSpanPositions: IntArray) = Unit
     override fun reset(storeId: Int, rows: ListRows) = Unit
     override fun components(storeId: Int, rows: ListRows, fullSpanPositions: IntArray) = Unit
@@ -70,6 +70,17 @@ class OffsetReaderTest {
     assertEquals(276, reader.offsetPx())
     frame.children = listOf(sample(3, 90, leaving = true), sample(-1, 0))
     assertEquals(276, reader.offsetPx())
+  }
+
+  @Test
+  fun anEmptiedListClampsTheLastOffset() {
+    val model = RowsModel(10)
+    val frame = Frame(listOf(sample(3, 40)))
+    val reader = OffsetReader(model, frame)
+    assertEquals(276, reader.offsetPx())
+    model.count = 0
+    frame.children = emptyList()
+    assertEquals(0, reader.offsetPx())
   }
 
   @Test
