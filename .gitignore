@@ -78,3 +78,8 @@ android/generated
 
 # benchmark runs
 example/benchmark/out/
+
+# Swift Package Manager, when the root opens as a package
+.build/
+.swiftpm/
+Package.resolved

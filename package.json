@@ -12,6 +12,12 @@
     },
     "./package.json": "./package.json"
   },
+  "swiftpmConfig": {
+    "name": "ReactNativeFlume",
+    "dependencies": [
+      "react-native-worklets"
+    ]
+  },
   "files": [
     "src",
     "lib",
@@ -19,6 +25,7 @@
     "ios",
     "cpp",
     "*.podspec",
+    "Package.swift",
     "react-native.config.js",
     "!android/build",
     "!android/.cxx",
