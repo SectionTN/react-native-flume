@@ -21,6 +21,9 @@ type Case = {
   empty?: boolean;
   // Where the list opens. FlatList takes the index, then scrolls with the same params once it has its layout.
   opening?: { index: number; viewPosition: number; viewOffset: number } | 'end';
+  // ScrollView's contentOffset in dp, which FlatList passes on, with the estimate that lands Flume on the same row.
+  contentOffset?: number;
+  estimate?: number;
 };
 
 const FIRST: Case = { name: 'flex 1', tile: { flex: 1 } };
@@ -117,6 +120,14 @@ const CASES: Case[] = [
     fixedFooter: true,
     contentContainerStyle: { paddingBottom: 24 },
     opening: 'end',
+  },
+  {
+    name: 'contentOffset 1200, estimate 60',
+    tile: {},
+    columns: 1,
+    count: 100,
+    contentOffset: 1200,
+    estimate: 60,
   },
 ];
 
@@ -225,6 +236,7 @@ export default function CompareScreen() {
   const [removed, setRemoved] = useState(false);
   // Emptying the data and filling it again must not run the opening a second time.
   const [cleared, setCleared] = useState(false);
+  const [moved, setMoved] = useState(false);
   const c = CASES[index] ?? FIRST;
   const opening = c.opening;
   const renderItem = ({ item }: { item: Item }) => (
@@ -263,6 +275,8 @@ export default function CompareScreen() {
     numColumns: c.columns ?? 3,
     keyExtractor: (item: Item) => item.id,
     contentContainerStyle: c.contentContainerStyle,
+    contentOffset:
+      c.contentOffset === undefined ? undefined : { x: 0, y: moved ? 600 : c.contentOffset },
     columnWrapperStyle: c.columnWrapperStyle,
     ListFooterComponent: c.footer ? Footer : undefined,
     ListFooterComponentStyle: c.footer && !c.fixedFooter ? { flex: 1 } : undefined,
@@ -290,6 +304,12 @@ export default function CompareScreen() {
         />
         <Button title={removed ? 'Restore 2' : 'Remove 2'} onPress={() => setRemoved((r) => !r)} />
         <Button title={cleared ? 'Refill' : 'Clear'} onPress={() => setCleared((v) => !v)} />
+        {c.contentOffset !== undefined && (
+          <Button
+            title={moved ? 'Move to 1200' : 'Move to 600'}
+            onPress={() => setMoved((v) => !v)}
+          />
+        )}
       </View>
       <Text testID="compare-case" style={{ textAlign: 'center', paddingBottom: 4 }}>
         {`${index + 1}/${CASES.length} ${c.name}`}
@@ -311,6 +331,7 @@ export default function CompareScreen() {
           {...shared}
           initialScrollIndex={opening === 'end' ? undefined : opening}
           initialScrollAtEnd={opening === 'end'}
+          estimatedItemSize={c.estimate}
           renderItem={renderItem}
         />
       ) : (
@@ -319,6 +340,7 @@ export default function CompareScreen() {
           {...shared}
           initialScrollIndex={opening === 'end' ? undefined : opening}
           initialScrollAtEnd={opening === 'end'}
+          estimatedItemSize={c.estimate}
           renderCell={renderCell}
           renderSeparatorCell={separated ? renderSeparatorCell : null}
         />
