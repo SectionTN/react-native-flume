@@ -9,8 +9,8 @@ data class OffsetModelConfig(
   val paddingEndPx: Int = 0,
   val paddingCrossStartPx: Int = 0,
   val paddingCrossEndPx: Int = 0,
-  val estimatedPx: Int = -1,
-  val floorPx: Int = 0,
+  val estimatedPx: Float = -1f,
+  val floorPx: Float = 0f,
   val separatorPx: Int = 0,
   val mainGapPx: Int = 0,
   val gridRowGapPx: Int = 0,
@@ -24,7 +24,7 @@ data class OffsetModelConfig(
   // Padding start, end, cross start, cross end, estimate, floor, separator, main gap, grid row gap, column gap, lane insets.
   fun floats(): FloatArray = floatArrayOf(
     paddingStartPx.toFloat(), paddingEndPx.toFloat(), paddingCrossStartPx.toFloat(), paddingCrossEndPx.toFloat(),
-    estimatedPx.toFloat(), floorPx.toFloat(), separatorPx.toFloat(), mainGapPx.toFloat(), gridRowGapPx.toFloat(),
+    estimatedPx, floorPx, separatorPx.toFloat(), mainGapPx.toFloat(), gridRowGapPx.toFloat(),
     crossGapPx.toFloat(), laneInsetStartPx.toFloat(), laneInsetEndPx.toFloat(),
   )
 
@@ -32,6 +32,11 @@ data class OffsetModelConfig(
   fun ints(): IntArray = intArrayOf(
     if (horizontal) 1 else 0, if (inverted) 1 else 0, lanes, if (stackFromEnd) 1 else 0, justify.ordinal, if (growFooter) 1 else 0,
   )
+
+  companion object {
+    // Unmeasured rows add up, so an estimate keeps its fraction of a pixel. Negative means none.
+    fun estimatePx(dp: Double, density: Float): Float = if (dp < 0) -1f else (dp * density).toFloat()
+  }
 }
 
 // The first item of the row that holds a content-start offset, and how far past that row's start the offset is.
