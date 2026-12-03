@@ -83,10 +83,14 @@ TEST_CASE("the kept end stays inside the scroll range") {
 }
 
 TEST_CASE("an initial index past the data opens at the content end") {
-  CHECK(*openingLanding(3, 10) == Landing{3, 0, false});
-  CHECK(openingLanding(40, 10)->contentEnd);
-  CHECK_FALSE(openingLanding(-1, 10));
-  CHECK_FALSE(openingLanding(3, 0));
+  CHECK(*openingLanding(3, 0, 10) == Landing{3, 0, false});
+  CHECK(openingLanding(40, 0.5f, 10)->contentEnd);
+  CHECK_FALSE(openingLanding(-1, 0, 10));
+  CHECK_FALSE(openingLanding(3, 0, 0));
+}
+
+TEST_CASE("an initial index keeps its view position") {
+  CHECK(*openingLanding(50, 0.5f, 100) == Landing{50, 0.5f, false});
 }
 
 namespace {
