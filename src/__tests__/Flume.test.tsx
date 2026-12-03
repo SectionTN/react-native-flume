@@ -696,6 +696,28 @@ describe('Flume React cells', () => {
     expect(after?.props.onResponderRelease).toBeUndefined();
   });
 
+  it('pre-renders the first rows when the data refills after the opening ran', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { renderItem } = recordingCell();
+    const rows = Array.from({ length: 30 }, (_, i) => ({ id: `a${i}` }));
+    const tree = await mount(
+      createElement(Flume, { data: rows, renderItem, initialScrollIndex: 20 }),
+    );
+    await act(async () => {
+      tree.update(createElement(Flume, { data: [], renderItem, initialScrollIndex: 20 }));
+    });
+    const refill = Array.from({ length: 30 }, (_, i) => ({ id: `b${i}` }));
+    await act(async () => {
+      tree.update(createElement(Flume, { data: refill, renderItem, initialScrollIndex: 20 }));
+    });
+    const keys = tree.root
+      .findAll((node) => String(node.type) === 'FlumeSlotView')
+      .map((view) => view.props.itemKey);
+    expect(keys).toContain('b0');
+    expect(keys).not.toContain('b20');
+  });
+
   it('holds a data change for the mount that carries its pre-rendered cells', async () => {
     const { data } = installHost();
     const { Flume } = await import('../Flume');
