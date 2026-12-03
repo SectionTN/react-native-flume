@@ -672,6 +672,17 @@ describe('openingOf precedence', () => {
     });
   });
 
+  it('a negative or missing contentOffset opens at the top, not on the index', () => {
+    expect(openingOf({ contentOffset: { x: 0, y: -20 }, initialScrollIndex: 5 }, 100)).toEqual({
+      kind: 'offset',
+      offset: 0,
+    });
+    expect(openingOf({ contentOffset: { x: 0, y: Number.NaN } }, 100)).toEqual({
+      kind: 'offset',
+      offset: 0,
+    });
+  });
+
   it('the end wins over contentOffset', () => {
     expect(openingOf({ initialScrollAtEnd: true, contentOffset: { x: 0, y: 300 } }, 100)).toEqual({
       kind: 'end',

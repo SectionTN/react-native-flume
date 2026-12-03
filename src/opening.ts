@@ -21,16 +21,22 @@ type OpeningProps = Pick<
 // The engine's estimate for a row it has not measured, in dp.
 const ESTIMATE_FLOOR = 50;
 
+// A negative or missing offset opens at the top, as a ScrollView rests there.
+function atLeastZero(offset: number): number {
+  return Number.isFinite(offset) && offset > 0 ? offset : 0;
+}
+
 // The end, then contentOffset (FlatList skips its index for it), then the index, then an offset alone.
 // FlashList's added viewOffset is negated into FlatList's sign.
 export function openingOf(props: OpeningProps, _dataLength: number): Opening {
   if (props.initialScrollAtEnd === true) return { kind: 'end' };
   const content = props.contentOffset;
-  if (content != null) return { kind: 'offset', offset: props.horizontal ? content.x : content.y };
+  if (content != null)
+    return { kind: 'offset', offset: atLeastZero(props.horizontal ? content.x : content.y) };
   const initial = props.initialScrollIndex;
   if (initial == null) {
     const offset = props.initialScrollOffset;
-    return offset == null ? { kind: 'none' } : { kind: 'offset', offset };
+    return offset == null ? { kind: 'none' } : { kind: 'offset', offset: atLeastZero(offset) };
   }
   if (typeof initial === 'number') {
     const added = props.initialScrollIndexParams?.viewOffset;
@@ -56,6 +62,7 @@ export function openingWindow(
   dataLength: number,
   fromBottom: boolean,
   estimatedItemSize = -1,
+  numColumns = 1,
 ): { start: number; count: number } {
   const last = { start: Math.max(0, dataLength - INITIAL_SLOTS), count: INITIAL_SLOTS };
   if (opening.kind === 'end') return last;
@@ -66,7 +73,7 @@ export function openingWindow(
   });
   if (opening.kind === 'offset') {
     const estimate = estimatedItemSize > 0 ? estimatedItemSize : ESTIMATE_FLOOR;
-    return fits(Math.floor(opening.offset / estimate) - 1);
+    return fits((Math.floor(opening.offset / estimate) - 1) * Math.max(1, numColumns));
   }
   if (opening.kind !== 'index') return fromBottom ? last : { start: 0, count: INITIAL_SLOTS };
   const before = Math.round(opening.viewPosition * (INITIAL_SLOTS - 1)) + 1;

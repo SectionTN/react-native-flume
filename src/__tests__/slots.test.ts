@@ -258,6 +258,13 @@ describe('openingWindow', () => {
     });
   });
 
+  it('an offset in a grid starts at the first item of its row', () => {
+    expect(openingWindow({ kind: 'offset', offset: 1200 }, 300, false, 60, 3)).toEqual({
+      start: 57,
+      count: 12,
+    });
+  });
+
   it('no opening renders the first rows', () => {
     expect(openingWindow({ kind: 'none' }, 100, false)).toEqual({ start: 0, count: 10 });
   });
