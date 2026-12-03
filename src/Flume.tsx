@@ -409,7 +409,16 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     anchoring !== null &&
     'startRenderingFromBottom' in anchoring &&
     anchoring.startRenderingFromBottom === true;
-  const opening = openingWindow(openingOf(given, data.length), data.length, fromBottom);
+  // The opening runs on the first fill only, so a later fill renders the rows a list without one shows.
+  const filled = useRef(false);
+  useEffect(() => {
+    if (data.length > 0) filled.current = true;
+  }, [data.length]);
+  const opening = openingWindow(
+    filled.current ? { kind: 'none' } : openingOf(given, data.length),
+    data.length,
+    fromBottom,
+  );
   const fresh = useMemo(() => {
     const { next } = commit.diff;
     return prerender({
