@@ -7,6 +7,8 @@
 #include <optional>
 #include <utility>
 
+#include "adapter/ScrollEvents.h"
+
 namespace {
 
 // A batch update's anchor: the offset before it and the rows in view with their edges, the anchored row first.
@@ -533,6 +535,18 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
         const float start =
             flume::keptViewportStart(edge, pending.anchorDelta, pending.fromEnd, static_cast<float>(_viewportLength));
         offset = [self clampedOffset:start - static_cast<float>(_config.horizontal ? insets.left : insets.top)];
+        break;
+      }
+      case FLMPendingOffset::Kind::Offset: {
+        // As scrollToOffset maps it: from the content start, flipped for an inverted list, inside the insets.
+        const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
+        const float content = static_cast<float>(_model.contentLength(_viewportLength));
+        const float bounds = static_cast<float>(_config.horizontal ? _bounds.width : _bounds.height);
+        const float start =
+            flume::contentStartOffset(static_cast<float>(pending.contentOffset), content, bounds, _config.inverted);
+        offset = flume::clampOffset(start, content, bounds,
+                                    static_cast<float>(_config.horizontal ? insets.left : insets.top),
+                                    static_cast<float>(_config.horizontal ? insets.right : insets.bottom));
         break;
       }
     }

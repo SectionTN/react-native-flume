@@ -339,8 +339,10 @@ export type FlumeOwnProps<T> = {
   initialScrollIndexParams?: { viewOffset?: number } | null;
   // LegendList's: opens at the end of the content, before any index or offset.
   initialScrollAtEnd?: boolean | null;
-  // LegendList's: with a number initialScrollIndex, that row's viewOffset in dp.
+  // LegendList's: with a number initialScrollIndex, that row's viewOffset in dp, alone the offset the list opens at.
   initialScrollOffset?: number | null;
+  // ScrollView's: the list opens at this offset in dp, before any index, and moves there whenever it changes.
+  contentOffset?: Readonly<{ x: number; y: number }> | null;
   // A native line between consecutive rows, inset along the cross axis from the start and end edges.
   separator?: { size: number; color?: string; insetStart?: number; insetEnd?: number };
   // Drawn inside a React row's cell after the row, before it when inverted; none in the last grid row.

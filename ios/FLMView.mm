@@ -201,6 +201,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   float _initialViewPosition;
   CGFloat _initialViewOffset;  // in points, subtracted as FlatList does
   BOOL _initialScrollAtEnd;
+  double _initialOffset;  // in points from the content start, negative when the list opens elsewhere
   BOOL _opened;  // the index or end opening ran, once per mounted list
   CGFloat _lastCross;
   CGFloat _paddingWidth;  // the width percent padding last resolved against
@@ -349,6 +350,14 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _initialViewPosition = next.initialViewPosition;
   _initialViewOffset = next.initialViewOffset;
   _initialScrollAtEnd = next.initialScrollAtEnd;
+  _initialOffset = next.initialOffset;
+  // ScrollView's contentOffset: a change after the opening moves the list there, instantly and not as a command.
+  if (_opened && _rows.dataCount > 0 &&
+      (next.contentOffset.x != old.contentOffset.x || next.contentOffset.y != old.contentOffset.y)) {
+    FLMPendingOffset moved{FLMPendingOffset::Kind::Offset};
+    moved.contentOffset = _horizontal ? next.contentOffset.x : next.contentOffset.y;
+    [_layout scheduleOffset:moved];
+  }
   if (next.storeId != _storeId) {
     [self detach];
     _storeId = next.storeId;
@@ -753,6 +762,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   FLMPendingOffset pending{FLMPendingOffset::Kind::Edge};
   if (opens && _initialScrollAtEnd) {
     pending.edge = _inverted ? flume::VisualEdge::Top : flume::VisualEdge::Bottom;
+  } else if (opens && _initialOffset >= 0) {
+    pending = FLMPendingOffset{FLMPendingOffset::Kind::Offset};
+    pending.contentOffset = _initialOffset;
   } else if (landing && !landing->contentEnd) {
     pending = FLMPendingOffset{FLMPendingOffset::Kind::Landing, _rows.position(landing->index), landing->viewPosition};
     pending.viewOffset = static_cast<float>(_initialViewOffset);

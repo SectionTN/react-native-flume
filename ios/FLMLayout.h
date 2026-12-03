@@ -13,13 +13,14 @@ struct FLMViewport {
 };
 
 struct FLMPendingOffset {
-  enum class Kind { Landing, Edge, Anchor } kind;
+  enum class Kind { Landing, Edge, Anchor, Offset } kind;
   int index = 0;           // Landing and Anchor
   float viewPosition = 0;  // Landing
   flume::VisualEdge edge = flume::VisualEdge::Top;  // Edge
   float anchorDelta = 0;  // Anchor: the anchor edge's distance from the viewport start, or its end with fromEnd
   bool fromEnd = false;  // Anchor: a list anchored at its end keeps that end when the viewport resizes
   float viewOffset = 0;  // Landing: points, subtracted as FlatList does
+  double contentOffset = 0;  // Offset: points from the content start, as onScroll reports it
 };
 
 // The collection view layout over the shared ListLayout model: estimates, self-sizing with offset compensation, sticky headers.

@@ -418,6 +418,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     filled.current ? { kind: 'none' } : openingOf(given, data.length),
     data.length,
     fromBottom,
+    given.estimatedItemSize ?? -1,
   );
   const fresh = useMemo(() => {
     const { next } = commit.diff;
