@@ -124,6 +124,8 @@ Layout:
 | `drawDistance` | `number` | One screen | Sets how far past the screen edges, in dp, rows are prepared ahead of scrolling. |
 | `initialScrollIndex` | `number \| { index, viewPosition?, viewOffset? }` | | Opens the list at this item. The object form places it as FlatList's `scrollToIndex` does: `viewPosition` 0 puts the item at the top, 0.5 in the middle and 1 at the bottom, and `viewOffset` moves it down by that many dp. |
 | `initialScrollIndexParams` | `{ viewOffset? }` | | Moves the item that `initialScrollIndex` opens on up by `viewOffset` dp, as on FlashList. |
+| `initialScrollAtEnd` | `boolean` | `false` | Opens the list at the end of its content, with the footer and the end padding shown, as on LegendList. It wins over `initialScrollIndex`. |
+| `initialScrollOffset` | `number` | | Moves the item that a number `initialScrollIndex` opens on down by this many dp, as on LegendList. Without `initialScrollIndex`, the list opens at the top. |
 | `maintainVisibleContentPosition` | `boolean \| MaintainVisibleContentPosition` | On | Keeps the visible rows in place when items are added above them. Pass `false` to turn it off. |
 
 `maintainVisibleContentPosition` takes these options:

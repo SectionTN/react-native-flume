@@ -403,7 +403,13 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // The cells native is about to show, rendered before it asks so their first frame has content; a grid cell
   // waits for its width.
   const gridWaiting = !horizontal && numColumns > 1 && cellWidth < 0;
-  const opening = openingWindow(openingOf(given, data.length), data.length);
+  const anchoring = given.maintainVisibleContentPosition;
+  const fromBottom =
+    typeof anchoring === 'object' &&
+    anchoring !== null &&
+    'startRenderingFromBottom' in anchoring &&
+    anchoring.startRenderingFromBottom === true;
+  const opening = openingWindow(openingOf(given, data.length), data.length, fromBottom);
   const fresh = useMemo(() => {
     const { next } = commit.diff;
     return prerender({

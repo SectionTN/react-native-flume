@@ -141,6 +141,8 @@ export const OWN_KEYS = [
   'drawDistance',
   'initialScrollIndex',
   'initialScrollIndexParams',
+  'initialScrollAtEnd',
+  'initialScrollOffset',
   'separator',
   'ItemSeparatorComponent',
   'ListItemComponent',

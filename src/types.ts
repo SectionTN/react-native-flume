@@ -337,6 +337,10 @@ export type FlumeOwnProps<T> = {
     | null;
   // FlashList's: its viewOffset scrolls that many dp further, moving the opening row up.
   initialScrollIndexParams?: { viewOffset?: number } | null;
+  // LegendList's: opens at the end of the content, before any index or offset.
+  initialScrollAtEnd?: boolean | null;
+  // LegendList's: with a number initialScrollIndex, that row's viewOffset in dp.
+  initialScrollOffset?: number | null;
   // A native line between consecutive rows, inset along the cross axis from the start and end edges.
   separator?: { size: number; color?: string; insetStart?: number; insetEnd?: number };
   // Drawn inside a React row's cell after the row, before it when inverted; none in the last grid row.

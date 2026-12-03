@@ -46,6 +46,7 @@ export type FlatProps = Pick<
   | 'initialScrollIndex'
   | 'initialViewPosition'
   | 'initialViewOffset'
+  | 'initialScrollAtEnd'
   | 'separatorSize'
   | 'separatorColor'
   | 'separatorInsetStart'
@@ -372,10 +373,16 @@ type Nullable = (typeof NULLABLE)[number];
 
 export type SettledProps<T> = Omit<
   FlumeProps<T>,
-  'data' | 'initialScrollIndex' | 'initialScrollIndexParams' | Nullable
+  | 'data'
+  | 'initialScrollIndex'
+  | 'initialScrollIndexParams'
+  | 'initialScrollAtEnd'
+  | 'initialScrollOffset'
+  | Nullable
 > & {
   data: readonly T[];
   initialScrollIndex?: number;
+  initialScrollAtEnd?: boolean;
   initialViewPosition?: number;
   initialViewOffset?: number;
 } & { [K in Nullable]?: NonNullable<FlumeProps<T>[K]> };
@@ -385,6 +392,8 @@ const EMPTY: readonly never[] = [];
 const OPENING_KEYS = [
   'initialScrollIndex',
   'initialScrollIndexParams',
+  'initialScrollAtEnd',
+  'initialScrollOffset',
   'initialViewPosition',
   'initialViewOffset',
 ] as const;
@@ -394,8 +403,10 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   const initial = props.initialScrollIndex;
   if (
     props.data != null &&
-    (initial === undefined ||
-      (typeof initial === 'number' && props.initialScrollIndexParams == null)) &&
+    (initial === undefined || typeof initial === 'number') &&
+    props.initialScrollIndexParams == null &&
+    props.initialScrollAtEnd == null &&
+    props.initialScrollOffset == null &&
     NULLABLE.every((key) => props[key] !== null)
   ) {
     return props as SettledProps<T>;
@@ -404,6 +415,7 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   const opening = openingOf(props, data.length);
   const settled: Record<string, unknown> = { ...props, data };
   for (const key of OPENING_KEYS) delete settled[key];
+  if (opening.kind === 'end') settled.initialScrollAtEnd = true;
   if (opening.kind === 'index') {
     settled.initialScrollIndex = opening.index;
     settled.initialViewPosition = opening.viewPosition;
@@ -444,6 +456,15 @@ export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
     numColumns = 1;
   }
   const initial = props.initialScrollIndex;
+  if (
+    given.initialScrollOffset != null &&
+    initial === undefined &&
+    props.initialScrollAtEnd !== true
+  ) {
+    warn(
+      'initialScrollOffset is read with initialScrollIndex only for now; the list opens at the top',
+    );
+  }
   if (initial !== undefined && props.data.length > 0 && initial >= props.data.length) {
     warn(
       `initialScrollIndex ${initial} is past the ${props.data.length} items; scrolling to the end`,
@@ -478,6 +499,7 @@ export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
     initialScrollIndex: props.initialScrollIndex ?? -1,
     initialViewPosition: props.initialViewPosition ?? 0,
     initialViewOffset: props.initialViewOffset ?? 0,
+    initialScrollAtEnd: props.initialScrollAtEnd === true,
     separatorSize: props.separator?.size ?? 0,
     separatorColor: props.separator?.color,
     separatorInsetStart: props.separator?.insetStart ?? 0,

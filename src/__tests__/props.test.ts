@@ -637,3 +637,35 @@ describe('openingOf', () => {
     });
   });
 });
+
+describe('openingOf precedence', () => {
+  it('the end wins over an index', () => {
+    expect(openingOf({ initialScrollAtEnd: true, initialScrollIndex: 5 }, 100)).toEqual({
+      kind: 'end',
+    });
+  });
+
+  it("LegendList's offset becomes the index's viewOffset", () => {
+    expect(openingOf({ initialScrollIndex: 5, initialScrollOffset: 30 }, 100)).toEqual({
+      kind: 'index',
+      index: 5,
+      viewPosition: 0,
+      viewOffset: 30,
+    });
+  });
+
+  it('an offset alone opens nowhere yet and warns', () => {
+    expect(openingOf({ initialScrollOffset: 30 }, 100)).toEqual({ kind: 'none' });
+    const warn = vi.fn();
+    nativeProps({ data: [], initialScrollOffset: 30 }, warn);
+    expect(warn).toHaveBeenCalledWith(
+      'initialScrollOffset is read with initialScrollIndex only for now; the list opens at the top',
+    );
+  });
+
+  it('nativeProps sends the end opening', () => {
+    expect(nativeProps({ data: [], initialScrollAtEnd: true }, vi.fn()).initialScrollAtEnd).toBe(
+      true,
+    );
+  });
+});
