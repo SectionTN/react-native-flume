@@ -50,7 +50,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var shape: LayoutShape? = null
   private val paddingPx = IntArray(4)
   private val paddingPercent = FloatArray(4)
-  private var initialScrollPending = false
   private var separator: SeparatorDecoration? = null
   private val gapsPx = IntArray(5)
   private var gaps: GapDecoration? = null
@@ -74,7 +73,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
     get() = scrollState == RecyclerView.SCROLL_STATE_IDLE || !recycler.scrollEnabled
 
   // A jump onto React rows waits for the rows it shows; its retained slots are lent to their binds when it runs.
-  private data class Jump(val target: JumpTarget, val animated: Boolean, val viewPosition: Float, val viewOffsetDp: Double, val owner: Int)
+  // An opening is not a command: it sends no end, sets no landing and leaves the viewability interaction unset.
+  private data class Jump(
+    val target: JumpTarget,
+    val animated: Boolean,
+    val viewPosition: Float,
+    val viewOffsetDp: Double,
+    val owner: Int,
+    val command: Boolean = true,
+  )
 
   private val jumps = JumpGate<Jump>()
   private val jumpDue = Runnable { jumps.due(SystemClock.uptimeMillis())?.let { runJump(it) } }
@@ -192,15 +199,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     refreshLayout.isRefreshing = value
   }
 
-  // The same value arriving again must not re-arm the scroll for the next empty-to-filled change.
-  var initialScrollIndex = -1
-    set(value) {
-      if (value == field) return
-      field = value
-      initialScrollPending = value >= 0
-    }
-  var initialViewPosition = 0f
-  var initialViewOffsetDp = 0.0
+  val opening = OpeningState()
 
   private val measureAndLayout = Runnable {
     measure(
@@ -223,7 +222,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       val index = rows.dataIndex(position)
       if (index >= 0) emitPress(index, FlumeJni.keyAt(storeId, index), pressId, long)
     }
-    adapter.onFirstData = { applyInitialScroll() }
+    adapter.onFirstData = { opening.filled(geometry.ready)?.let { open(it) } }
     adapter.onAutoscroll = { position, viewPosition, animated ->
       endScrollCommand()
       requestJump(JumpTarget.Position(position), animated, viewPosition, 0.0)
@@ -286,6 +285,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         if (newState == RecyclerView.SCROLL_STATE_SETTLING) movedSinceScroll = true
         if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
           pendingAlign = null
+          opening.dropped()
           jumps.cancel()?.let { dropJump(it) }
           endScrollCommand()
           viewability.interacted = true
@@ -563,13 +563,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // index counts data items, as FlatList's does; the header and footer are reached by offset and scrollToEnd.
   fun scrollToIndex(id: Int, index: Int, animated: Boolean, viewPosition: Float, viewOffsetDp: Double) {
-    commands.begin(id)
+    beginCommand(id)
     requestJump(JumpTarget.Index(index), animated, viewPosition, viewOffsetDp)
   }
 
   // A row already fully in view ends the command where the list is. An index past the data lands at the end edge.
   fun scrollIndexIntoView(id: Int, index: Int, animated: Boolean, viewOffsetDp: Double) {
-    commands.begin(id)
+    beginCommand(id)
     val target = JumpTarget.Index(index)
     val position = target.position(rows)
     val first = layoutManager.findFirstCompletelyVisibleItemPosition()
@@ -592,14 +592,20 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   // React rows paint a frame or more after their bind, so a jump first has the rows it will show rendered.
-  private fun requestJump(target: JumpTarget, animated: Boolean, viewPosition: Float, viewOffsetDp: Double) {
+  private fun requestJump(
+    target: JumpTarget,
+    animated: Boolean,
+    viewPosition: Float,
+    viewOffsetDp: Double,
+    command: Boolean = true,
+  ) {
     jumps.cancel()?.let { dropJump(it) }
     forgetLanding()
     if (target.position(rows) == null && !target.waitsForData(rows)) {
-      landCommand()
+      if (command) landCommand()
       return
     }
-    val jump = Jump(target, animated, viewPosition, viewOffsetDp, adapter.allocateHolderId())
+    val jump = Jump(target, animated, viewPosition, viewOffsetDp, adapter.allocateHolderId(), command)
     val waiting = reserveJump(jump)
     if (waiting.isEmpty() && !target.waitsForData(rows)) {
       runJump(jump)
@@ -632,10 +638,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun runJump(jump: Jump) {
     removeCallbacks(jumpDue)
     slots.lend(jump.owner)
-    val position = jump.target.position(rows) ?: return landCommand()
+    val position = jump.target.position(rows) ?: return if (jump.command) landCommand() else Unit
     if (jump.animated) reclaimOnIdle = true else reclaimOnLayout = true
-    landing = jump
-    startScroll(position, jump.animated, jump.viewPosition, jump.viewOffsetDp)
+    if (jump.command) landing = jump
+    startScroll(position, jump.animated, jump.viewPosition, jump.viewOffsetDp, jump.command)
   }
 
   // A new scroll replaces the landing of the one before it.
@@ -707,10 +713,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return model.itemLengthPx(position)
   }
 
-  private fun startScroll(position: Int, animated: Boolean, viewPosition: Float, viewOffsetDp: Double) {
-    val target = ScrollTargets.clampIndex(position, rows.itemCount) ?: return landCommand()
+  private fun startScroll(position: Int, animated: Boolean, viewPosition: Float, viewOffsetDp: Double, command: Boolean = true) {
+    val target = ScrollTargets.clampIndex(position, rows.itemCount) ?: return if (command) landCommand() else Unit
     val token = scrollToken
-    viewability.interacted = true
+    if (command) viewability.interacted = true
     recycler.stopScroll()
     val viewOffsetPx = (viewOffsetDp * density).roundToInt()
     val anchoredAtEnd = layoutManager.stackFromEnd
@@ -749,7 +755,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val itemPx = if (ScrollTargets.needsLength(viewPosition)) rowLengthPx(target) else 0
     if (realigns) pendingAlign = PendingAlign(target, viewPosition, viewOffsetPx, itemPx, anchoredAtEnd = anchoredAtEnd)
     layoutManager.scrollToPositionWithOffset(target, ScrollTargets.offsetPx(viewPosition, viewOffsetPx, viewportPx, itemPx))
-    landOnLayout = true
+    if (command) landOnLayout = true
   }
 
   // RecyclerView drops a layout request made inside its own layout pass, so a correction found there waits for the pass to end.
@@ -869,7 +875,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // Offsets count from the content start; the visual delta flips for an inverted list.
   fun scrollToOffset(id: Int, offsetDp: Double, animated: Boolean) {
-    commands.begin(id)
+    beginCommand(id)
     viewability.interacted = true
     // Before stopScroll, whose idle state would run an older command's realign.
     pendingAlign = null
@@ -898,7 +904,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   fun scrollToEnd(id: Int, animated: Boolean) {
-    commands.begin(id)
+    beginCommand(id)
     requestJump(JumpTarget.End, animated, 1f, 0.0)
   }
 
@@ -1066,15 +1072,20 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
   }
 
-  // Applied once, when the first data lands; an index at or past the data scrolls to the end, as FlatList does.
-  private fun applyInitialScroll() {
-    if (!initialScrollPending) return
-    initialScrollPending = false
-    if (initialScrollIndex < rows.dataCount) {
-      layoutManager.scrollToPositionWithOffset(ScrollTargets.initialPosition(initialScrollIndex, rows), 0)
-    } else {
-      requestJump(JumpTarget.Position(ScrollTargets.initialPosition(initialScrollIndex, rows)), false, 1f, 0.0)
-    }
+  // Placed at once for the first frame, then again once its React rows render. Past the data it opens at the end.
+  private fun open(opening: Opening) {
+    val position = ScrollTargets.initialPosition(opening.index, rows)
+    val past = opening.index >= rows.dataCount
+    val viewPosition = if (past) 1f else opening.viewPosition
+    val viewOffsetDp = if (past) 0.0 else opening.viewOffsetDp
+    startScroll(position, false, viewPosition, viewOffsetDp, command = false)
+    requestJump(JumpTarget.Position(position), false, viewPosition, viewOffsetDp, command = false)
+  }
+
+  // A scroll command sent before the opening runs wins over it.
+  private fun beginCommand(id: Int) {
+    opening.dropped()
+    commands.begin(id)
   }
 
   fun emitPress(index: Int, key: String, pressId: String?, long: Boolean) =
@@ -1189,6 +1200,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     super.onSizeChanged(w, h, oldw, oldh)
     if (w != oldw && paddingPercent.any { it != 0f }) applyPadding()
     if (adapter.onViewportChanged(w, h, resources.configuration.fontScale)) sticky.refresh(force = true)
+    if (geometry.ready) opening.viewportReady()?.let { open(it) }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
