@@ -654,13 +654,35 @@ describe('openingOf precedence', () => {
     });
   });
 
-  it('an offset alone opens nowhere yet and warns', () => {
-    expect(openingOf({ initialScrollOffset: 30 }, 100)).toEqual({ kind: 'none' });
+  it('an offset alone opens at that offset', () => {
+    expect(openingOf({ initialScrollOffset: 30 }, 100)).toEqual({ kind: 'offset', offset: 30 });
     const warn = vi.fn();
-    nativeProps({ data: [], initialScrollOffset: 30 }, warn);
-    expect(warn).toHaveBeenCalledWith(
-      'initialScrollOffset is read with initialScrollIndex only for now; the list opens at the top',
-    );
+    expect(nativeProps({ data: [], initialScrollOffset: 30 }, warn).initialOffset).toBe(30);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('contentOffset wins over an index, read along the list axis', () => {
+    expect(openingOf({ contentOffset: { x: 0, y: 300 }, initialScrollIndex: 5 }, 100)).toEqual({
+      kind: 'offset',
+      offset: 300,
+    });
+    expect(openingOf({ horizontal: true, contentOffset: { x: 120, y: 300 } }, 100)).toEqual({
+      kind: 'offset',
+      offset: 120,
+    });
+  });
+
+  it('the end wins over contentOffset', () => {
+    expect(openingOf({ initialScrollAtEnd: true, contentOffset: { x: 0, y: 300 } }, 100)).toEqual({
+      kind: 'end',
+    });
+  });
+
+  it('nativeProps opens at contentOffset and passes it on for later changes', () => {
+    expect(nativeProps({ data: [], contentOffset: { x: 0, y: 300 } }, vi.fn())).toMatchObject({
+      initialOffset: 300,
+      contentOffset: { x: 0, y: 300 },
+    });
   });
 
   it('nativeProps sends the end opening', () => {

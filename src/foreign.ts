@@ -143,6 +143,7 @@ export const OWN_KEYS = [
   'initialScrollIndexParams',
   'initialScrollAtEnd',
   'initialScrollOffset',
+  'contentOffset',
   'separator',
   'ItemSeparatorComponent',
   'ListItemComponent',

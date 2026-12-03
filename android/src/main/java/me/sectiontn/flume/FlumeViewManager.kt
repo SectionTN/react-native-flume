@@ -192,6 +192,19 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.opening.atEnd = value
   }
 
+  @ReactProp(name = "initialOffset", defaultDouble = -1.0)
+  override fun setInitialOffset(view: FlumeView, value: Double) {
+    view.opening.offsetDp = value
+  }
+
+  // ScrollView's contentOffset: an absent one is the origin, as ScrollView reads it.
+  @ReactProp(name = "contentOffset")
+  override fun setContentOffset(view: FlumeView, value: ReadableMap?) {
+    val x = if (value?.hasKey("x") == true) value.getDouble("x") else 0.0
+    val y = if (value?.hasKey("y") == true) value.getDouble("y") else 0.0
+    view.contentOffset(x, y)
+  }
+
   @ReactProp(name = "separatorSize")
   override fun setSeparatorSize(view: FlumeView, value: Double) = view.setSeparator(sizeDp = value)
 

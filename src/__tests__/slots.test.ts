@@ -247,6 +247,17 @@ describe('openingWindow', () => {
     ).toEqual({ start: 88, count: 12 });
   });
 
+  it('an offset renders the rows its estimate puts there', () => {
+    expect(openingWindow({ kind: 'offset', offset: 3000 }, 100, false, 60)).toEqual({
+      start: 49,
+      count: 12,
+    });
+    expect(openingWindow({ kind: 'offset', offset: 30000 }, 100, false, -1)).toEqual({
+      start: 88,
+      count: 12,
+    });
+  });
+
   it('no opening renders the first rows', () => {
     expect(openingWindow({ kind: 'none' }, 100, false)).toEqual({ start: 0, count: 10 });
   });

@@ -1,7 +1,9 @@
 package me.sectiontn.flume
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpeningTest {
@@ -64,5 +66,28 @@ class OpeningTest {
     assertNull(opening.filled(viewportReady = true))
     opening.index = 50
     assertNull(opening.filled(viewportReady = true))
+  }
+
+  @Test
+  fun anOffsetOpensOnTheFirstFill() {
+    val opening = OpeningState().apply { offsetDp = 300.0 }
+    assertEquals(300.0, opening.filled(viewportReady = true)?.offsetDp)
+  }
+
+  @Test
+  fun aChangedContentOffsetMovesTheListOnce() {
+    val opening = OpeningState()
+    assertFalse(opening.contentOffset(0.0, 300.0))
+    opening.filled(viewportReady = true)
+    assertFalse(opening.contentOffset(0.0, 300.0))
+    assertTrue(opening.contentOffset(0.0, 500.0))
+    assertFalse(opening.contentOffset(0.0, 500.0))
+  }
+
+  @Test
+  fun aContentOffsetChangedBeforeTheOpeningIsPartOfIt() {
+    val opening = OpeningState()
+    assertFalse(opening.contentOffset(0.0, 300.0))
+    assertFalse(opening.contentOffset(0.0, 500.0))
   }
 }

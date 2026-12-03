@@ -1112,6 +1112,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // Placed at once for the first frame, then again once its React rows render.
   private fun open(opening: Opening) {
+    if (opening.offsetDp >= 0) return placeOffset(opening.offsetDp)
     val target = opening.target(rows)
     val end = target == JumpTarget.End
     val viewPosition = if (end) 1f else opening.viewPosition
@@ -1119,6 +1120,21 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val position = target.position(rows) ?: return
     startScroll(position, false, viewPosition, (viewOffsetDp * density).roundToInt(), command = false)
     requestJump(target, false, viewPosition, viewOffsetDp, command = false)
+  }
+
+  // Instant and not a command, as ScrollView applies contentOffset. Past the content it rests at the end.
+  private fun placeOffset(offsetDp: Double) {
+    val viewportPx = axisLengthPx()
+    val lastPx = maxOf(0.0, model.contentLengthPx(viewportPx) - viewportPx)
+    val target = JumpTarget.Offset((offsetDp * density).coerceIn(0.0, lastPx))
+    val at = landingOf(target, 0.0) ?: return
+    startScroll(at.position, false, 0f, at.viewOffsetPx, command = false)
+    requestJump(target, false, 0f, 0.0, command = false)
+  }
+
+  // A contentOffset that changes after the list opened moves it there, along the list axis.
+  fun contentOffset(x: Double, y: Double) {
+    if (opening.contentOffset(x, y) && geometry.ready && rows.itemCount > 0) placeOffset(if (horizontal) x else y)
   }
 
   // A scroll command sent before the opening runs wins over it.

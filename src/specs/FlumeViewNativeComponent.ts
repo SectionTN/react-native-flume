@@ -82,6 +82,10 @@ export interface NativeProps extends ViewProps {
   // In dp, subtracted as FlatList does.
   initialViewOffset?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
   initialScrollAtEnd?: CodegenTypes.WithDefault<boolean, false>;
+  // In dp along the list axis, -1 when the list does not open at an offset.
+  initialOffset?: CodegenTypes.WithDefault<CodegenTypes.Double, -1>;
+  // ScrollView's contentOffset in dp: the list moves there whenever it changes after it opened.
+  contentOffset?: Readonly<{ x: CodegenTypes.Double; y: CodegenTypes.Double }>;
   separatorSize?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
   separatorColor?: ColorValue;
   separatorInsetStart?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;

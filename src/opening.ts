@@ -10,14 +10,28 @@ export type Opening =
 
 type OpeningProps = Pick<
   FlumeProps<unknown>,
-  'initialScrollIndex' | 'initialScrollIndexParams' | 'initialScrollAtEnd' | 'initialScrollOffset'
+  | 'initialScrollIndex'
+  | 'initialScrollIndexParams'
+  | 'initialScrollAtEnd'
+  | 'initialScrollOffset'
+  | 'contentOffset'
+  | 'horizontal'
 >;
 
-// The end first, then the index, as LegendList orders them. FlashList's added viewOffset is negated into FlatList's sign.
+// The engine's estimate for a row it has not measured, in dp.
+const ESTIMATE_FLOOR = 50;
+
+// The end, then contentOffset (FlatList skips its index for it), then the index, then an offset alone.
+// FlashList's added viewOffset is negated into FlatList's sign.
 export function openingOf(props: OpeningProps, _dataLength: number): Opening {
   if (props.initialScrollAtEnd === true) return { kind: 'end' };
+  const content = props.contentOffset;
+  if (content != null) return { kind: 'offset', offset: props.horizontal ? content.x : content.y };
   const initial = props.initialScrollIndex;
-  if (initial == null) return { kind: 'none' };
+  if (initial == null) {
+    const offset = props.initialScrollOffset;
+    return offset == null ? { kind: 'none' } : { kind: 'offset', offset };
+  }
   if (typeof initial === 'number') {
     const added = props.initialScrollIndexParams?.viewOffset;
     const viewOffset = added != null ? -added : (props.initialScrollOffset ?? 0);
@@ -41,14 +55,22 @@ export function openingWindow(
   opening: Opening,
   dataLength: number,
   fromBottom: boolean,
+  estimatedItemSize = -1,
 ): { start: number; count: number } {
   const last = { start: Math.max(0, dataLength - INITIAL_SLOTS), count: INITIAL_SLOTS };
   if (opening.kind === 'end') return last;
-  if (opening.kind !== 'index') return fromBottom ? last : { start: 0, count: INITIAL_SLOTS };
   const count = INITIAL_SLOTS + 2;
+  const fits = (first: number) => ({
+    start: Math.min(Math.max(0, dataLength - count), Math.max(0, first)),
+    count,
+  });
+  if (opening.kind === 'offset') {
+    const estimate = estimatedItemSize > 0 ? estimatedItemSize : ESTIMATE_FLOOR;
+    return fits(Math.floor(opening.offset / estimate) - 1);
+  }
+  if (opening.kind !== 'index') return fromBottom ? last : { start: 0, count: INITIAL_SLOTS };
   const before = Math.round(opening.viewPosition * (INITIAL_SLOTS - 1)) + 1;
-  const start = Math.min(Math.max(0, dataLength - count), Math.max(0, opening.index - before));
-  return { start, count };
+  return fits(opening.index - before);
 }
 
 // Native stacks rows from the bottom only for an upright list of one column (a horizontal list has one), so the rows rendered ahead match.

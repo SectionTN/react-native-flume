@@ -38,6 +38,7 @@ export function FlatListExample() {
       initialNumToRender={10}
       removeClippedSubviews
       maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+      contentOffset={{ x: 0, y: 120 }}
       nativeID="list"
       accessibilityRole="list"
     />

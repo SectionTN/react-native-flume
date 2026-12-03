@@ -47,6 +47,8 @@ export type FlatProps = Pick<
   | 'initialViewPosition'
   | 'initialViewOffset'
   | 'initialScrollAtEnd'
+  | 'initialOffset'
+  | 'contentOffset'
   | 'separatorSize'
   | 'separatorColor'
   | 'separatorInsetStart'
@@ -385,6 +387,7 @@ export type SettledProps<T> = Omit<
   initialScrollAtEnd?: boolean;
   initialViewPosition?: number;
   initialViewOffset?: number;
+  initialOffset?: number;
 } & { [K in Nullable]?: NonNullable<FlumeProps<T>[K]> };
 
 const EMPTY: readonly never[] = [];
@@ -407,6 +410,7 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
     props.initialScrollIndexParams == null &&
     props.initialScrollAtEnd == null &&
     props.initialScrollOffset == null &&
+    props.contentOffset == null &&
     NULLABLE.every((key) => props[key] !== null)
   ) {
     return props as SettledProps<T>;
@@ -421,6 +425,7 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
     settled.initialViewPosition = opening.viewPosition;
     settled.initialViewOffset = opening.viewOffset;
   }
+  if (opening.kind === 'offset') settled.initialOffset = opening.offset;
   for (const key of NULLABLE) {
     if (settled[key] == null) delete settled[key];
   }
@@ -456,15 +461,6 @@ export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
     numColumns = 1;
   }
   const initial = props.initialScrollIndex;
-  if (
-    given.initialScrollOffset != null &&
-    initial === undefined &&
-    props.initialScrollAtEnd !== true
-  ) {
-    warn(
-      'initialScrollOffset is read with initialScrollIndex only for now; the list opens at the top',
-    );
-  }
   if (initial !== undefined && props.data.length > 0 && initial >= props.data.length) {
     warn(
       `initialScrollIndex ${initial} is past the ${props.data.length} items; scrolling to the end`,
@@ -500,6 +496,8 @@ export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
     initialViewPosition: props.initialViewPosition ?? 0,
     initialViewOffset: props.initialViewOffset ?? 0,
     initialScrollAtEnd: props.initialScrollAtEnd === true,
+    initialOffset: props.initialOffset ?? -1,
+    contentOffset: props.contentOffset ?? undefined,
     separatorSize: props.separator?.size ?? 0,
     separatorColor: props.separator?.color,
     separatorInsetStart: props.separator?.insetStart ?? 0,
