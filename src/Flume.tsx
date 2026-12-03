@@ -419,6 +419,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     data.length,
     fromBottom,
     given.estimatedItemSize ?? -1,
+    horizontal ? 1 : numColumns,
   );
   const fresh = useMemo(() => {
     const { next } = commit.diff;
