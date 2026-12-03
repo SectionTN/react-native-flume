@@ -24,6 +24,7 @@ import { type DataState, diffData, itemOf, type NativeItems, typeOf } from './da
 import { FlumeSlot } from './FlumeSlot';
 import { hostProps } from './foreign';
 import { useKeyboardEvent } from './keyboard';
+import { openingOf, openingWindow } from './opening';
 import {
   contentPadding,
   gapsOf,
@@ -98,7 +99,6 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     horizontal = false,
     numColumns = 1,
     stickyHeaderIndices,
-    initialScrollIndex,
     ListHeaderComponent,
     ListFooterComponent,
     ListEmptyComponent,
@@ -403,6 +403,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // The cells native is about to show, rendered before it asks so their first frame has content; a grid cell
   // waits for its width.
   const gridWaiting = !horizontal && numColumns > 1 && cellWidth < 0;
+  const opening = openingWindow(openingOf(given, data.length), data.length);
   const fresh = useMemo(() => {
     const { next } = commit.diff;
     return prerender({
@@ -410,7 +411,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       keys: next.keys,
       header: header !== null,
       footer: footer !== null,
-      start: initialScrollIndex ?? 0,
+      start: opening.start,
+      count: opening.count,
       nextId: nextSlot.current,
       react: (key) => {
         const type = typeOf(next, key);
@@ -419,7 +421,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         );
       },
     });
-  }, [table, commit, header, footer, initialScrollIndex, gridWaiting]);
+  }, [table, commit, header, footer, opening.start, opening.count, gridWaiting]);
   // React Native schedules the mount after the layout effects, so a data change that brings pre-rendered cells
   // waits in the store until native has registered them (first data waits for nothing: the list mounts with it).
   prerendering.current = fresh.length > 0;

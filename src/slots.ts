@@ -110,6 +110,8 @@ export type PrerenderArgs = {
   header: boolean;
   footer: boolean;
   start: number;
+  // How many rows from start, INITIAL_SLOTS when absent.
+  count?: number;
   nextId: number;
   // Whether a key renders as a React cell; every key does when absent.
   react?: (key: string) => boolean;
@@ -119,6 +121,7 @@ export type PrerenderArgs = {
 // INITIAL_SLOTS rows from start; the header and footer once those rows reach them. Never the empty row.
 export function prerender(args: PrerenderArgs): SlotEntry[] {
   const { table, keys, header, footer, start, nextId, react } = args;
+  const count = args.count ?? INITIAL_SLOTS;
   const rows = new Set<string>();
   let hasHeader = false;
   let hasFooter = false;
@@ -139,9 +142,8 @@ export function prerender(args: PrerenderArgs): SlotEntry[] {
     }
   }
   if (shown.size === 0) {
-    const from = Math.max(0, Math.min(start, keys.length - INITIAL_SLOTS));
-    for (let index = from; index < Math.min(keys.length, from + INITIAL_SLOTS); index++)
-      shown.add(index);
+    const from = Math.max(0, Math.min(start, keys.length - count));
+    for (let index = from; index < Math.min(keys.length, from + count); index++) shown.add(index);
   }
   const window = [...shown].sort((a, b) => a - b);
   const out: SlotEntry[] = [];

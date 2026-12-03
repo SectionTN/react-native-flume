@@ -1,3 +1,4 @@
+import { INITIAL_SLOTS } from './slots';
 import type { FlumeProps } from './types';
 
 // Where a list opens: an index placed by FlatList's viewPosition and viewOffset (dp, subtracted), the end, or an offset.
@@ -23,4 +24,18 @@ export function openingOf(props: OpeningProps, _dataLength: number): Opening {
     viewPosition: initial.viewPosition ?? 0,
     viewOffset: initial.viewOffset ?? 0,
   };
+}
+
+// The rows rendered before native asks, placed where the opening row lands, with the row each screen edge cuts.
+export function openingWindow(
+  opening: Opening,
+  dataLength: number,
+): { start: number; count: number } {
+  if (opening.kind === 'end')
+    return { start: Math.max(0, dataLength - INITIAL_SLOTS), count: INITIAL_SLOTS };
+  if (opening.kind !== 'index') return { start: 0, count: INITIAL_SLOTS };
+  const count = INITIAL_SLOTS + 2;
+  const before = Math.round(opening.viewPosition * (INITIAL_SLOTS - 1)) + 1;
+  const start = Math.min(Math.max(0, dataLength - count), Math.max(0, opening.index - before));
+  return { start, count };
 }
