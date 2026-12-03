@@ -45,6 +45,6 @@ struct Landing {
 };
 
 // FlatList's initialScrollIndex: none while negative or empty; past the data, the content end.
-std::optional<Landing> openingLanding(int initialIndex, int count);
+std::optional<Landing> openingLanding(int initialIndex, float viewPosition, int count);
 
 }  // namespace flume

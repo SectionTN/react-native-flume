@@ -198,6 +198,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _openingArmed;  // the opening position waits for rows
   BOOL _stackFromEnd;
   int _initialScrollIndex;
+  float _initialViewPosition;
+  CGFloat _initialViewOffset;  // in points, subtracted as FlatList does
   CGFloat _lastCross;
   CGFloat _paddingWidth;  // the width percent padding last resolved against
   CGFloat _fontScale;  // the font size multiplier the store's text was measured at
@@ -340,10 +342,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [_layout scheduleOffset:FLMPendingOffset{FLMPendingOffset::Kind::Edge, 0, 0,
                                              next.inverted ? flume::VisualEdge::Bottom : flume::VisualEdge::Top}];
   }
-  // Read when rows first arrive, as Android opens on each empty-to-filled change; a later change moves nothing.
-  if (next.initialScrollIndex != old.initialScrollIndex) {
-    _initialScrollIndex = next.initialScrollIndex;
-  }
+  // Read when the opening runs, so a change after it moves nothing.
+  _initialScrollIndex = next.initialScrollIndex;
+  _initialViewPosition = next.initialViewPosition;
+  _initialViewOffset = next.initialViewOffset;
   if (next.storeId != _storeId) {
     [self detach];
     _storeId = next.storeId;
@@ -739,10 +741,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     return;
   }
   _openingArmed = NO;
-  const std::optional<flume::Landing> landing = flume::openingLanding(_initialScrollIndex, _rows.dataCount);
+  const std::optional<flume::Landing> landing =
+      flume::openingLanding(_initialScrollIndex, _initialViewPosition, _rows.dataCount);
   FLMPendingOffset pending{FLMPendingOffset::Kind::Edge};
   if (landing && !landing->contentEnd) {
     pending = FLMPendingOffset{FLMPendingOffset::Kind::Landing, _rows.position(landing->index), landing->viewPosition};
+    pending.viewOffset = static_cast<float>(_initialViewOffset);
   } else if (landing) {
     pending.edge = _inverted ? flume::VisualEdge::Top : flume::VisualEdge::Bottom;
   } else if (_inverted || _stackFromEnd) {

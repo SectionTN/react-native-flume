@@ -521,7 +521,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     CGFloat offset = 0;
     switch (pending.kind) {
       case FLMPendingOffset::Kind::Landing:
-        offset = [self targetOffsetForIndex:pending.index viewPosition:pending.viewPosition viewOffset:0];
+        offset = [self targetOffsetForIndex:pending.index viewPosition:pending.viewPosition viewOffset:pending.viewOffset];
         break;
       case FLMPendingOffset::Kind::Edge:
         offset = [self offsetForVisualEdge:pending.edge];
