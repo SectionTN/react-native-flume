@@ -12,9 +12,17 @@ constexpr float kEdgeSlop = 0.5f;
 }  // namespace
 
 void ListLayout::configure(const ListLayoutConfig& config, std::vector<int> fullSpan) {
+  const bool newEstimate =
+      config.estimatedItemLength != config_.estimatedItemLength || config.estimateFloor != config_.estimateFloor;
   config_ = config;
   config_.lanes = std::max(1, config.lanes);
   fullSpan_ = std::move(fullSpan);
+  // An item that never measured takes the new estimate, as one made now would.
+  if (newEstimate) {
+    for (auto& item : items_) {
+      if (!item.measured) item.length = estimate(item.type);
+    }
+  }
   rebuildRows();
 }
 
