@@ -96,4 +96,12 @@ class ScrollEventsTest {
     assertEquals(listOf(ScrollKind.END_DRAG, ScrollKind.MOMENTUM_BEGIN), hold.transition(SCROLL_STATE_DRAGGING, SCROLL_STATE_SETTLING))
     assertEquals(listOf(ScrollKind.MOMENTUM_END), hold.transition(SCROLL_STATE_SETTLING, SCROLL_STATE_IDLE))
   }
+
+  @Test
+  fun aCommandThatEndsBeforeItsResendRunsLetsTheGlideEnd() {
+    val hold = MomentumHold()
+    hold.hold(settling = true)
+    assertEquals(emptyList<ScrollKind>(), hold.release())
+    assertEquals(listOf(ScrollKind.MOMENTUM_END), hold.transition(SCROLL_STATE_SETTLING, SCROLL_STATE_IDLE))
+  }
 }

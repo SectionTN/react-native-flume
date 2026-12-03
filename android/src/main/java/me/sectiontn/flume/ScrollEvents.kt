@@ -55,8 +55,9 @@ class MomentumHold {
     return if (to == RecyclerView.SCROLL_STATE_SETTLING) kinds - ScrollKind.MOMENTUM_BEGIN else listOf(ScrollKind.MOMENTUM_END) + kinds
   }
 
-  // The held end, once the command finishes without a new glide.
+  // The held end, once the command finishes without a new glide. A hold its re-send never used ends with it.
   fun release(): List<ScrollKind> {
+    holding = false
     if (!endHeld) return emptyList()
     endHeld = false
     return listOf(ScrollKind.MOMENTUM_END)
