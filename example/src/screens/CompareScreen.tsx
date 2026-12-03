@@ -20,7 +20,7 @@ type Case = {
   // A ListEmptyComponent with flex: 1, the usual way to center an empty state.
   empty?: boolean;
   // Where the list opens. FlatList takes the index, then scrolls with the same params once it has its layout.
-  opening?: { index: number; viewPosition: number; viewOffset: number };
+  opening?: { index: number; viewPosition: number; viewOffset: number } | 'end';
 };
 
 const FIRST: Case = { name: 'flex 1', tile: { flex: 1 } };
@@ -107,6 +107,17 @@ const CASES: Case[] = [
     uneven: true,
     opening: { index: 50, viewPosition: 0.5, viewOffset: 20 },
   },
+  {
+    name: 'opens at the end, footer, padding 24',
+    tile: {},
+    columns: 1,
+    count: 100,
+    uneven: true,
+    footer: true,
+    fixedFooter: true,
+    contentContainerStyle: { paddingBottom: 24 },
+    opening: 'end',
+  },
 ];
 
 const IMPLS = ['FlatList', 'Flume React', 'Flume worklet'] as const;
@@ -164,7 +175,7 @@ function unevenLayout(
 
 type Opening = NonNullable<Case['opening']>;
 
-// FlatList opens at the index, then scrolls with the same params once, after its own index scroll on the first content size change.
+// FlatList opens at the index or the end, then scrolls with the same params once, after its own index scroll on the first content size change.
 function OpenedFlatList(props: FlatListProps<Item> & { opening: Opening }) {
   const { opening, ...rest } = props;
   const ref = useRef<FlatList<Item>>(null);
@@ -173,14 +184,15 @@ function OpenedFlatList(props: FlatListProps<Item> & { opening: Opening }) {
     <FlatList
       ref={ref}
       {...rest}
-      initialScrollIndex={opening.index}
+      initialScrollIndex={opening === 'end' ? undefined : opening.index}
       getItemLayout={(data, index) =>
         unevenLayout(data, index, rest.ItemSeparatorComponent ? 4 : 0)
       }
       onContentSizeChange={() => {
         if (placed.current) return;
         placed.current = true;
-        ref.current?.scrollToIndex({ ...opening, animated: false });
+        if (opening === 'end') ref.current?.scrollToEnd({ animated: false });
+        else ref.current?.scrollToIndex({ ...opening, animated: false });
       }}
     />
   );
@@ -197,6 +209,8 @@ export default function CompareScreen() {
   const [separated, setSeparated] = useState(false);
   // Removing tile 2 re-forms the rows, so a grid row loses its tallest tile in the uneven case.
   const [removed, setRemoved] = useState(false);
+  // Emptying the data and filling it again must not run the opening a second time.
+  const [cleared, setCleared] = useState(false);
   const c = CASES[index] ?? FIRST;
   const opening = c.opening;
   const renderItem = ({ item }: { item: Item }) => (
@@ -231,7 +245,7 @@ export default function CompareScreen() {
     return cell.view({ height: 4, backgroundColor: '#333333' });
   };
   const shared = {
-    data: DATA.slice(0, c.count ?? 10).filter((item) => !removed || item.n !== 2),
+    data: cleared ? [] : DATA.slice(0, c.count ?? 10).filter((item) => !removed || item.n !== 2),
     numColumns: c.columns ?? 3,
     keyExtractor: (item: Item) => item.id,
     contentContainerStyle: c.contentContainerStyle,
@@ -261,6 +275,7 @@ export default function CompareScreen() {
           onPress={() => setSeparated((s) => !s)}
         />
         <Button title={removed ? 'Restore 2' : 'Remove 2'} onPress={() => setRemoved((r) => !r)} />
+        <Button title={cleared ? 'Refill' : 'Clear'} onPress={() => setCleared((v) => !v)} />
       </View>
       <Text testID="compare-case" style={{ textAlign: 'center', paddingBottom: 4 }}>
         {`${index + 1}/${CASES.length} ${c.name}`}
@@ -280,14 +295,16 @@ export default function CompareScreen() {
         <Flume
           key={`react-${index}`}
           {...shared}
-          initialScrollIndex={opening}
+          initialScrollIndex={opening === 'end' ? undefined : opening}
+          initialScrollAtEnd={opening === 'end'}
           renderItem={renderItem}
         />
       ) : (
         <Flume
           key={`worklet-${index}`}
           {...shared}
-          initialScrollIndex={opening}
+          initialScrollIndex={opening === 'end' ? undefined : opening}
+          initialScrollAtEnd={opening === 'end'}
           renderCell={renderCell}
           renderSeparatorCell={separated ? renderSeparatorCell : null}
         />
