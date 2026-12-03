@@ -61,6 +61,21 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun anOffsetGlideAimsAtTheRowsItMeasuredOnTheWay() {
+    val aimed = JumpLanding(54, -87, 87)
+    val measured = JumpLanding(41, -134, 134)
+    assertEquals(measured, ScrollTargets.glideRetarget(JumpTarget.Offset(7875.0), aimed, measured))
+    assertNull(ScrollTargets.glideRetarget(JumpTarget.Offset(7875.0), aimed, aimed))
+  }
+
+  @Test
+  fun onlyAnOffsetGlideWithALandingIsAimedAgain() {
+    val aimed = JumpLanding(54, -87, 87)
+    assertNull(ScrollTargets.glideRetarget(JumpTarget.Index(54), aimed, JumpLanding(41, 0, 0)))
+    assertNull(ScrollTargets.glideRetarget(JumpTarget.Offset(7875.0), aimed, null))
+  }
+
+  @Test
   fun aResetOrAnIndexSendsTheCommandAgain() {
     val aimed = JumpLanding(40, -28, 12)
     assertTrue(ScrollTargets.resendsOnData(true, JumpTarget.Offset(3000.0), aimed, aimed))

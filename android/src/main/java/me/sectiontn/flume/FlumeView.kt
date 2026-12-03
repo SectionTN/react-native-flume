@@ -102,6 +102,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var landing: Jump? = null
   // The row and view offset the landing's scroller aims at.
   private var aimedAt = JumpLanding(0, 0, 0)
+  // The smooth scroller of the command in flight, which an offset command aims again while it seeks.
+  private var glide: FlumeSmoothScroller? = null
   // An instant scroll lands with the next layout pass.
   private var landOnLayout = false
   // Bumped by every scroll the view starts, so a stopped smooth scroller of an earlier one lands nothing.
@@ -325,12 +327,18 @@ class FlumeView(context: Context) : FrameLayout(context) {
     when (val lm = layoutManager) {
       is FlumeLinearLayoutManager -> {
         lm.onLaidOut = { onLaidOut() }
-        lm.onScrolledBy = { pushLengths() }
+        lm.onScrolledBy = {
+          pushLengths()
+          retargetGlide()
+        }
         lm.offsets = offsetReader
       }
       is FlumeGridLayoutManager -> {
         lm.onLaidOut = { onLaidOut() }
-        lm.onScrolledBy = { pushLengths() }
+        lm.onScrolledBy = {
+          pushLengths()
+          retargetGlide()
+        }
         lm.offsets = offsetReader
       }
     }
@@ -375,6 +383,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   private fun onLaidOut() {
     checkModel(pushLengths())
+    retargetGlide()
     animator.still = false
     if (reclaimOnLayout) {
       reclaimOnLayout = false
@@ -670,8 +679,18 @@ class FlumeView(context: Context) : FrameLayout(context) {
       target.position(rows)?.let { JumpLanding(it, (viewOffsetDp * density).roundToInt(), 0) }
   }
 
+  // Rows measured on the way move where an offset lands, so the seeking glide aims at the row that now holds it.
+  private fun retargetGlide() {
+    val jump = landing ?: return
+    val scroller = glide?.takeIf { it.isRunning } ?: return
+    val now = ScrollTargets.glideRetarget(jump.target, aimedAt, landingOf(jump.target, jump.viewOffsetDp)) ?: return
+    aimedAt = now
+    scroller.retarget(now.position, now.viewOffsetPx)
+  }
+
   // A new scroll replaces the landing of the one before it.
   private fun forgetLanding() {
+    glide = null
     landing = null
     landOnLayout = false
     scrollToken++
@@ -756,17 +775,19 @@ class FlumeView(context: Context) : FrameLayout(context) {
       val speed = ScrollTargets.speedMsPerPx(25f / resources.displayMetrics.densityDpi, distancePx, SMOOTH_SCROLL_BUDGET_MS)
       val scroller = FlumeSmoothScroller(context, viewPosition, viewOffsetPx, inverted, speed)
       scroller.targetPosition = target
-      if (realigns) {
-        scroller.onTarget = { view ->
+      scroller.onTarget = { view ->
+        val found = scroller.targetPosition
+        if (ScrollTargets.realigns(isReactRow(found), viewPosition, anchoredAtEnd)) {
           pendingAlign = PendingAlign(
-            target,
+            found,
             viewPosition,
-            viewOffsetPx,
+            scroller.viewOffsetPx,
             if (geometry.horizontal) view.width else view.height,
             anchoredAtEnd = anchoredAtEnd,
           )
         }
       }
+      if (command) glide = scroller
       scroller.onStopped = { if (token == scrollToken) landCommand() }
       layoutManager.startSmoothScroll(scroller)
       return
