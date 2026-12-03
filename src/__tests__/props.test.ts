@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import type { RefreshControlProps } from 'react-native';
 import { describe, expect, it, vi } from 'vitest';
+import { openingOf } from '../opening';
 import { contentPadding, nativeProps, refreshOf, resolvePadding, stickyIndicesOf } from '../props';
 import type { FlumeProps } from '../types';
 
@@ -594,5 +595,45 @@ describe('nativeProps wrapper props', () => {
     expect(
       nativeProps({ data: [], horizontal: true, scrollsToTop: true }, vi.fn()).scrollsToTop,
     ).toBe(true);
+  });
+});
+
+describe('openingOf', () => {
+  it('the index object keeps its view position and offset', () => {
+    expect(
+      openingOf({ initialScrollIndex: { index: 50, viewPosition: 0.5, viewOffset: 20 } }, 100),
+    ).toEqual({ kind: 'index', index: 50, viewPosition: 0.5, viewOffset: 20 });
+  });
+
+  it("FlashList's viewOffset adds", () => {
+    expect(
+      openingOf({ initialScrollIndex: 50, initialScrollIndexParams: { viewOffset: 20 } }, 100),
+    ).toEqual({ kind: 'index', index: 50, viewPosition: 0, viewOffset: -20 });
+  });
+
+  it('a number opens at the top of its row', () => {
+    expect(openingOf({ initialScrollIndex: 7 }, 100)).toEqual({
+      kind: 'index',
+      index: 7,
+      viewPosition: 0,
+      viewOffset: 0,
+    });
+  });
+
+  it('no index or a null index opens nowhere', () => {
+    expect(openingOf({}, 100)).toEqual({ kind: 'none' });
+    expect(openingOf({ initialScrollIndex: null }, 100)).toEqual({ kind: 'none' });
+  });
+
+  it('nativeProps sends the opening', () => {
+    const out = nativeProps(
+      { data: [], initialScrollIndex: { index: 50, viewPosition: 0.5, viewOffset: 20 } },
+      vi.fn(),
+    );
+    expect(out).toMatchObject({
+      initialScrollIndex: 50,
+      initialViewPosition: 0.5,
+      initialViewOffset: 20,
+    });
   });
 });

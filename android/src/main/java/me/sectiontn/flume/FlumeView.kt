@@ -199,6 +199,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
       field = value
       initialScrollPending = value >= 0
     }
+  var initialViewPosition = 0f
+  var initialViewOffsetDp = 0.0
 
   private val measureAndLayout = Runnable {
     measure(

@@ -19,6 +19,8 @@ export function FlashListExample() {
       drawDistance={250}
       onEndReached={null}
       onViewableItemsChanged={null}
+      initialScrollIndex={3}
+      initialScrollIndexParams={{ viewOffset: 20 }}
       maintainVisibleContentPosition={{
         autoscrollToBottomThreshold: 0.2,
         startRenderingFromBottom: true,
