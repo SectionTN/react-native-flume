@@ -364,7 +364,7 @@ describe('Flume props', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('scrolls to the index of an initialScrollIndex object', async () => {
+  it('opens at the index of an initialScrollIndex object with its offset', async () => {
     installHost();
     const { Flume } = await import('../Flume');
     const tree = await mount(
@@ -374,9 +374,11 @@ describe('Flume props', () => {
         initialScrollIndex: { index: 3, viewOffset: 10 },
       }),
     );
-    expect(
-      tree.root.find((node) => String(node.type) === 'FlumeView').props.initialScrollIndex,
-    ).toBe(3);
+    expect(tree.root.find((node) => String(node.type) === 'FlumeView').props).toMatchObject({
+      initialScrollIndex: 3,
+      initialViewPosition: 0,
+      initialViewOffset: 10,
+    });
   });
 
   it('treats null callbacks as not given', async () => {

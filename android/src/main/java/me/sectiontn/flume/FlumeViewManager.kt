@@ -177,6 +177,16 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.initialScrollIndex = value
   }
 
+  @ReactProp(name = "initialViewPosition", defaultFloat = 0f)
+  override fun setInitialViewPosition(view: FlumeView, value: Float) {
+    view.initialViewPosition = value
+  }
+
+  @ReactProp(name = "initialViewOffset", defaultDouble = 0.0)
+  override fun setInitialViewOffset(view: FlumeView, value: Double) {
+    view.initialViewOffsetDp = value
+  }
+
   @ReactProp(name = "separatorSize")
   override fun setSeparatorSize(view: FlumeView, value: Double) = view.setSeparator(sizeDp = value)
 

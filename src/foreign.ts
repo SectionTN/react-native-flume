@@ -140,6 +140,7 @@ export const OWN_KEYS = [
   'estimatedItemSize',
   'drawDistance',
   'initialScrollIndex',
+  'initialScrollIndexParams',
   'separator',
   'ItemSeparatorComponent',
   'ListItemComponent',

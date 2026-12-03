@@ -1,5 +1,6 @@
 import { isValidElement } from 'react';
 import type { ColorValue, RefreshControlProps, StyleProp, ViewStyle } from 'react-native';
+import { openingOf } from './opening';
 import type { NativeProps } from './specs/FlumeViewNativeComponent';
 import type { FlumeProps, ViewabilityConfig } from './types';
 
@@ -43,6 +44,8 @@ export type FlatProps = Pick<
   | 'listEmpty'
   | 'drawDistance'
   | 'initialScrollIndex'
+  | 'initialViewPosition'
+  | 'initialViewOffset'
   | 'separatorSize'
   | 'separatorColor'
   | 'separatorInsetStart'
@@ -367,29 +370,46 @@ const NULLABLE = [
 
 type Nullable = (typeof NULLABLE)[number];
 
-export type SettledProps<T> = Omit<FlumeProps<T>, 'data' | 'initialScrollIndex' | Nullable> & {
+export type SettledProps<T> = Omit<
+  FlumeProps<T>,
+  'data' | 'initialScrollIndex' | 'initialScrollIndexParams' | Nullable
+> & {
   data: readonly T[];
   initialScrollIndex?: number;
+  initialViewPosition?: number;
+  initialViewOffset?: number;
 } & { [K in Nullable]?: NonNullable<FlumeProps<T>[K]> };
 
 const EMPTY: readonly never[] = [];
 
-// The props in one shape: data defaulted, nulls removed, initialScrollIndex as a number. Unchanged props pass as is.
+const OPENING_KEYS = [
+  'initialScrollIndex',
+  'initialScrollIndexParams',
+  'initialViewPosition',
+  'initialViewOffset',
+] as const;
+
+// The props in one shape: data defaulted, nulls removed, the opening settled. Unchanged props pass as is.
 export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   const initial = props.initialScrollIndex;
   if (
     props.data != null &&
-    (initial === undefined || typeof initial === 'number') &&
+    (initial === undefined ||
+      (typeof initial === 'number' && props.initialScrollIndexParams == null)) &&
     NULLABLE.every((key) => props[key] !== null)
   ) {
     return props as SettledProps<T>;
   }
-  const settled: Record<string, unknown> = {
-    ...props,
-    data: props.data ?? EMPTY,
-    initialScrollIndex: typeof initial === 'object' && initial !== null ? initial.index : initial,
-  };
-  for (const key of [...NULLABLE, 'initialScrollIndex']) {
+  const data = props.data ?? EMPTY;
+  const opening = openingOf(props, data.length);
+  const settled: Record<string, unknown> = { ...props, data };
+  for (const key of OPENING_KEYS) delete settled[key];
+  if (opening.kind === 'index') {
+    settled.initialScrollIndex = opening.index;
+    settled.initialViewPosition = opening.viewPosition;
+    settled.initialViewOffset = opening.viewOffset;
+  }
+  for (const key of NULLABLE) {
     if (settled[key] == null) delete settled[key];
   }
   return settled as SettledProps<T>;
@@ -456,6 +476,8 @@ export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
     listEmpty: props.ListEmptyComponent != null,
     drawDistance: props.drawDistance ?? -1,
     initialScrollIndex: props.initialScrollIndex ?? -1,
+    initialViewPosition: props.initialViewPosition ?? 0,
+    initialViewOffset: props.initialViewOffset ?? 0,
     separatorSize: props.separator?.size ?? 0,
     separatorColor: props.separator?.color,
     separatorInsetStart: props.separator?.insetStart ?? 0,

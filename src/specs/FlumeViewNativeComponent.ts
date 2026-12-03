@@ -78,6 +78,9 @@ export interface NativeProps extends ViewProps {
   // In dp; -1 means one viewport.
   drawDistance?: CodegenTypes.WithDefault<CodegenTypes.Double, -1>;
   initialScrollIndex?: CodegenTypes.WithDefault<CodegenTypes.Int32, -1>;
+  initialViewPosition?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
+  // In dp, subtracted as FlatList does.
+  initialViewOffset?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
   separatorSize?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
   separatorColor?: ColorValue;
   separatorInsetStart?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;

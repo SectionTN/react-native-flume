@@ -330,11 +330,13 @@ export type FlumeOwnProps<T> = {
   estimatedItemSize?: number;
   // How far past the viewport, in dp, cells are bound ahead; the default is one viewport.
   drawDistance?: number;
-  // LegendList's object form opens at its index. Its offsets are not read yet.
+  // Opens with this row at the top. The object form also places it by FlatList's viewPosition and viewOffset.
   initialScrollIndex?:
     | number
     | { index: number; viewOffset?: number; viewPosition?: number }
     | null;
+  // FlashList's: its viewOffset scrolls that many dp further, moving the opening row up.
+  initialScrollIndexParams?: { viewOffset?: number } | null;
   // A native line between consecutive rows, inset along the cross axis from the start and end edges.
   separator?: { size: number; color?: string; insetStart?: number; insetEnd?: number };
   // Drawn inside a React row's cell after the row, before it when inverted; none in the last grid row.
