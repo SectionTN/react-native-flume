@@ -18,6 +18,10 @@ object ScrollTargets {
   fun resendsOnData(reset: Boolean, target: JumpTarget, aimed: JumpLanding, now: JumpLanding?): Boolean =
     reset || target !is JumpTarget.Offset || now != aimed
 
+  // Rows measured during an offset glide move where its offset sits, and the glide aims there instead.
+  fun glideRetarget(target: JumpTarget, aimed: JumpLanding, now: JumpLanding?): JumpLanding? =
+    now?.takeIf { target is JumpTarget.Offset && it != aimed }
+
   // The view offset that puts a landing row where its content offset sits, from the padded content-start edge.
   fun landingViewOffsetPx(landing: OffsetLanding, contentStartPaddingPx: Int): Int = (-landing.remainderPx).roundToInt() - contentStartPaddingPx
 
@@ -117,13 +121,30 @@ object AlignCorrection {
 class FlumeSmoothScroller(
   context: Context,
   private val viewPosition: Float,
-  private val viewOffsetPx: Int,
+  viewOffsetPx: Int,
   private val reverse: Boolean,
   private val msPerPx: Float? = null,
 ) : LinearSmoothScroller(context) {
+  var viewOffsetPx = viewOffsetPx
+    private set
   var onTarget: ((View) -> Unit)? = null
   // RecyclerView may still run the last segment after this, so the list rests only at its idle state.
   var onStopped: (() -> Unit)? = null
+
+  // While it seeks, the scroller turns toward the new row at its next step.
+  fun retarget(position: Int, viewOffsetPx: Int) {
+    this.viewOffsetPx = viewOffsetPx
+    targetPosition = position
+    mInterimTargetDx = 0
+    mInterimTargetDy = 0
+    findViewByPosition(position)?.let { onChildAttachedToWindow(it) }
+  }
+
+  // RecyclerView finds the target only as it attaches, so a target laid out already, or rebound under it, is found here.
+  override fun onSeekTargetStep(dx: Int, dy: Int, state: RecyclerView.State, action: Action) {
+    findViewByPosition(targetPosition)?.let { onChildAttachedToWindow(it) }
+    super.onSeekTargetStep(dx, dy, state, action)
+  }
 
   override fun onStop() {
     super.onStop()
