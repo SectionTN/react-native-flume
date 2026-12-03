@@ -90,10 +90,11 @@ class FlumeAdapter(
     val stickyChanged = !sticky.contentEquals(stickyIndices)
     stickyIndices = sticky
     if (reload || attachedCount != rows.dataCount) {
-      setCount(attachedCount)
+      val first = setCount(attachedCount)
       if (ModelOps.resetsOnAttach(previousStore, storeId, previousCount, attachedCount)) model.reset(storeId, rows) else model.invalidateLengths()
       notifyDataSetChanged()
       onDataChanged?.invoke(true)
+      if (first) onFirstData?.invoke()
     } else if (stickyChanged) {
       onStickyIndicesChanged?.invoke()
     }
@@ -124,13 +125,14 @@ class FlumeAdapter(
     val reload = ModelOps.reloads(reset, rows, rows.copy(dataCount = count))
     val before = if (reload) null else anchorState()
     val anchorLost = !reload && AnchorPolicy.losesEveryRow(laidOutDataIndices(), removed)
-    setCount(count)
+    val first = setCount(count)
     if (reload) model.reset(storeId, rows) else model.apply(storeId, rows, false, removed, inserted, moved, changed, rows.fullSpanPositions(sticky))
     ListOpsApplier.apply(reload, removed, inserted, moved, changed, this)
     refreshDecorations()
     reindexSlots()
     anchor(before, inserted, count, anchorLost)
     onDataChanged?.invoke(reload)
+    if (first) onFirstData?.invoke()
   }
 
   // Rows RecyclerView could anchor on, before the operations apply; a row on its way out has no position.
@@ -207,10 +209,11 @@ class FlumeAdapter(
     for (position in (previous - next) + (next - previous)) if (position < rows.itemCount) notifyItemChanged(position)
   }
 
-  private fun setCount(next: Int) {
+  // Whether the data went from empty to filled. The callers run onFirstData once the model holds the new rows.
+  private fun setCount(next: Int): Boolean {
     val first = rows.dataCount == 0 && next > 0
     rows = rows.copy(dataCount = next)
-    if (first) onFirstData?.invoke()
+    return first
   }
 
   override fun reset() = notifyDataSetChanged()
