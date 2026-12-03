@@ -43,6 +43,18 @@ TEST_CASE("estimatedItemSize sets every estimate") {
   CHECK(y(layout, 2) == 160);
 }
 
+TEST_CASE("a new estimatedItemSize re-estimates the unmeasured items and keeps the measured ones") {
+  ListLayoutConfig config;
+  config.estimatedItemLength = 50;
+  ListLayout layout = list(3, config);
+  layout.setLength(0, 120, 0);
+  config.estimatedItemLength = 200;
+  layout.configure(config, {});
+  CHECK(layout.itemLength(0) == 120);
+  CHECK(layout.itemLength(1) == 200);
+  CHECK(y(layout, 2) == 320);
+}
+
 TEST_CASE("a type's estimate is the mean of its measured items above the floor") {
   ListLayout layout = list(4);
   layout.setLength(0, 80, 0);
