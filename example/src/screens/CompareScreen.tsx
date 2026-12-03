@@ -180,6 +180,18 @@ function OpenedFlatList(props: FlatListProps<Item> & { opening: Opening }) {
   const { opening, ...rest } = props;
   const ref = useRef<FlatList<Item>>(null);
   const placed = useRef(false);
+  const size = useRef({ content: 0, viewport: 0 });
+  // An empty list waits for its rows. FlatList's scrollToEnd leaves out the bottom padding, so the end comes from the content height.
+  const place = () => {
+    const { content, viewport } = size.current;
+    if (placed.current || !rest.data?.length || content === 0 || viewport === 0) return;
+    placed.current = true;
+    if (opening === 'end') {
+      ref.current?.scrollToOffset({ offset: Math.max(0, content - viewport), animated: false });
+    } else {
+      ref.current?.scrollToIndex({ ...opening, animated: false });
+    }
+  };
   return (
     <FlatList
       ref={ref}
@@ -188,11 +200,13 @@ function OpenedFlatList(props: FlatListProps<Item> & { opening: Opening }) {
       getItemLayout={(data, index) =>
         unevenLayout(data, index, rest.ItemSeparatorComponent ? 4 : 0)
       }
-      onContentSizeChange={() => {
-        if (placed.current) return;
-        placed.current = true;
-        if (opening === 'end') ref.current?.scrollToEnd({ animated: false });
-        else ref.current?.scrollToIndex({ ...opening, animated: false });
+      onLayout={(e) => {
+        size.current.viewport = e.nativeEvent.layout.height;
+        place();
+      }}
+      onContentSizeChange={(_, height) => {
+        size.current.content = height;
+        place();
       }}
     />
   );
