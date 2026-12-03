@@ -200,6 +200,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   int _initialScrollIndex;
   float _initialViewPosition;
   CGFloat _initialViewOffset;  // in points, subtracted as FlatList does
+  BOOL _initialScrollAtEnd;
+  BOOL _opened;  // the index or end opening ran, once per mounted list
   CGFloat _lastCross;
   CGFloat _paddingWidth;  // the width percent padding last resolved against
   CGFloat _fontScale;  // the font size multiplier the store's text was measured at
@@ -346,10 +348,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _initialScrollIndex = next.initialScrollIndex;
   _initialViewPosition = next.initialViewPosition;
   _initialViewOffset = next.initialViewOffset;
+  _initialScrollAtEnd = next.initialScrollAtEnd;
   if (next.storeId != _storeId) {
     [self detach];
     _storeId = next.storeId;
     _everAttached = NO;
+    _opened = NO;
     [self attach];
   } else {
     if (components) {
@@ -741,10 +745,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     return;
   }
   _openingArmed = NO;
-  const std::optional<flume::Landing> landing =
-      flume::openingLanding(_initialScrollIndex, _initialViewPosition, _rows.dataCount);
+  const BOOL opens = !_opened;
+  _opened = YES;
+  const std::optional<flume::Landing> landing = opens && !_initialScrollAtEnd
+      ? flume::openingLanding(_initialScrollIndex, _initialViewPosition, _rows.dataCount)
+      : std::nullopt;
   FLMPendingOffset pending{FLMPendingOffset::Kind::Edge};
-  if (landing && !landing->contentEnd) {
+  if (opens && _initialScrollAtEnd) {
+    pending.edge = _inverted ? flume::VisualEdge::Top : flume::VisualEdge::Bottom;
+  } else if (landing && !landing->contentEnd) {
     pending = FLMPendingOffset{FLMPendingOffset::Kind::Landing, _rows.position(landing->index), landing->viewPosition};
     pending.viewOffset = static_cast<float>(_initialViewOffset);
   } else if (landing) {
@@ -791,6 +800,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   // Keys moved between indices, so the next viewable set counts as changed, as FlatList resets its cache.
   _viewability.invalidate();
+  // An inverted or bottom-stacked list that refills goes back to its visual bottom. The index and end openings do not run again.
   if (count == 0) {
     _openingArmed = YES;
   }
