@@ -105,6 +105,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var aimedAt = JumpLanding(0, 0, 0)
   // The smooth scroller of the command in flight, which an offset command aims again while it seeks.
   private var glide: FlumeSmoothScroller? = null
+  // A contentOffset change, applied once the rest of its prop batch is in.
+  private var movedOffset: Pair<Double, Double>? = null
   // An instant scroll lands with the next layout pass.
   private var landOnLayout = false
   // Bumped by every scroll the view starts, so a stopped smooth scroller of an earlier one lands nothing.
@@ -1089,11 +1091,17 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var layoutWithProps = false
 
   fun afterProps() {
-    if (!layoutWithProps) return
-    layoutWithProps = false
-    if (width == 0 || height == 0) return
-    removeCallbacks(measureAndLayout)
-    measureAndLayout.run()
+    if (layoutWithProps) {
+      layoutWithProps = false
+      if (width != 0 && height != 0) {
+        removeCallbacks(measureAndLayout)
+        measureAndLayout.run()
+      }
+    }
+    movedOffset?.let { (x, y) ->
+      movedOffset = null
+      moveToOffset(x, y)
+    }
   }
 
   private fun applyDrawDistance() {
@@ -1122,19 +1130,31 @@ class FlumeView(context: Context) : FrameLayout(context) {
     requestJump(target, false, viewPosition, viewOffsetDp, command = false)
   }
 
-  // Instant and not a command, as ScrollView applies contentOffset. Past the content it rests at the end.
-  private fun placeOffset(offsetDp: Double) {
+  private fun offsetTarget(offsetDp: Double): JumpTarget {
     val viewportPx = axisLengthPx()
     val lastPx = maxOf(0.0, model.contentLengthPx(viewportPx) - viewportPx)
-    val target = JumpTarget.Offset((offsetDp * density).coerceIn(0.0, lastPx))
+    return JumpTarget.Offset((offsetDp * density).coerceIn(0.0, lastPx))
+  }
+
+  // Instant and not a command, as ScrollView applies contentOffset. Past the content it rests at the end.
+  private fun placeOffset(offsetDp: Double) {
+    val target = offsetTarget(offsetDp)
     val at = landingOf(target, 0.0) ?: return
     startScroll(at.position, false, 0f, at.viewOffsetPx, command = false)
     requestJump(target, false, 0f, 0.0, command = false)
   }
 
-  // A contentOffset that changes after the list opened moves it there, along the list axis.
+  // A contentOffset that changes after the list opened moves it there once its prop batch, which may switch the axis, is in.
   fun contentOffset(x: Double, y: Double) {
-    if (opening.contentOffset(x, y) && geometry.ready && rows.itemCount > 0) placeOffset(if (horizontal) x else y)
+    if (opening.contentOffset(x, y)) movedOffset = x to y
+  }
+
+  // It ends a command in flight, as a drag does, and waits for its React rows as scrollToOffset does.
+  private fun moveToOffset(x: Double, y: Double) {
+    if (!geometry.ready || rows.itemCount == 0) return
+    endScrollCommand()
+    pendingAlign = null
+    requestJump(offsetTarget(if (horizontal) x else y), false, 0f, 0.0, command = false)
   }
 
   // A scroll command sent before the opening runs wins over it.
