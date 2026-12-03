@@ -516,7 +516,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
         slot != null && slot.ready && view != null && view.measured -> view.lengthPx(horizontal)
         else -> -1
       }
-      out += ChildSample(position, start, maxOf(0, length), length >= 0, leaving)
+      val extent = if (horizontal) child.width else child.height
+      out += ChildSample(position, start, maxOf(0, length), length >= 0, leaving, extent)
     }
     return out
   }
