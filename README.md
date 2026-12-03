@@ -21,6 +21,8 @@ npm install react-native-flume react-native-worklets
 cd ios && pod install
 ```
 
+Apps that use React Native's Swift Package Manager integration skip `pod install`, since Flume ships its own `Package.swift`. That path needs React Native 0.88+ and react-native-worklets 0.13+.
+
 Add the worklets plugin to `babel.config.js`. Expo adds it for you.
 
 ```js title="babel.config.js"
