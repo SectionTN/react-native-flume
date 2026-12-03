@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Button, FlatList, Text, View, type ViewStyle } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Button, FlatList, type FlatListProps, Text, View, type ViewStyle } from 'react-native';
 import { type CellNode, cell, Flume } from 'react-native-flume';
 
 type Item = { id: string; n: number };
@@ -19,6 +19,8 @@ type Case = {
   count?: number;
   // A ListEmptyComponent with flex: 1, the usual way to center an empty state.
   empty?: boolean;
+  // Where the list opens. FlatList takes the index, then scrolls with the same params once it has its layout.
+  opening?: { index: number; viewPosition: number; viewOffset: number };
 };
 
 const FIRST: Case = { name: 'flex 1', tile: { flex: 1 } };
@@ -97,13 +99,21 @@ const CASES: Case[] = [
     fixedFooter: true,
     empty: true,
   },
+  {
+    name: 'opens at 50, centered, offset 20',
+    tile: {},
+    columns: 1,
+    count: 100,
+    uneven: true,
+    opening: { index: 50, viewPosition: 0.5, viewOffset: 20 },
+  },
 ];
 
 const IMPLS = ['FlatList', 'Flume React', 'Flume worklet'] as const;
 type Impl = (typeof IMPLS)[number];
 
 const COLORS = ['#ef9a9a', '#90caf9', '#a5d6a7'];
-const DATA: Item[] = Array.from({ length: 40 }, (_, n) => ({ id: `i${n}`, n }));
+const DATA: Item[] = Array.from({ length: 100 }, (_, n) => ({ id: `i${n}`, n }));
 
 // The tile's own height: aspectRatio or its text decides it in those cases, the row's index otherwise.
 function tileStyle(c: Case, n: number): ViewStyle {
@@ -140,6 +150,34 @@ const Footer = () => (
   />
 );
 
+// The uneven rows' exact layout, so FlatList lands where the heights put a row, not where an average does.
+function unevenLayout(_: unknown, n: number) {
+  const offset = Math.floor(n / 3) * 180 + (n % 3 >= 1 ? 40 : 0) + (n % 3 >= 2 ? 60 : 0);
+  return { length: 40 + (n % 3) * 20, offset, index: n };
+}
+
+type Opening = NonNullable<Case['opening']>;
+
+// FlatList opens at the index, then scrolls with the same params once, after its own index scroll on the first content size change.
+function OpenedFlatList(props: FlatListProps<Item> & { opening: Opening }) {
+  const { opening, ...rest } = props;
+  const ref = useRef<FlatList<Item>>(null);
+  const placed = useRef(false);
+  return (
+    <FlatList
+      ref={ref}
+      {...rest}
+      initialScrollIndex={opening.index}
+      getItemLayout={unevenLayout}
+      onContentSizeChange={() => {
+        if (placed.current) return;
+        placed.current = true;
+        ref.current?.scrollToIndex({ ...opening, animated: false });
+      }}
+    />
+  );
+}
+
 function label(c: Case, n: number): string {
   return c.auto ? [String(n), ...Array<string>(n % 3).fill('more')].join('\n') : String(n);
 }
@@ -152,6 +190,7 @@ export default function CompareScreen() {
   // Removing tile 2 re-forms the rows, so a grid row loses its tallest tile in the uneven case.
   const [removed, setRemoved] = useState(false);
   const c = CASES[index] ?? FIRST;
+  const opening = c.opening;
   const renderItem = ({ item }: { item: Item }) => (
     <View
       testID={`tile-${item.n}`}
@@ -219,13 +258,28 @@ export default function CompareScreen() {
         {`${index + 1}/${CASES.length} ${c.name}`}
       </Text>
       {impl === 'FlatList' ? (
-        <FlatList key={`flat-${index}`} {...shared} renderItem={renderItem} />
+        opening === undefined ? (
+          <FlatList key={`flat-${index}`} {...shared} renderItem={renderItem} />
+        ) : (
+          <OpenedFlatList
+            key={`flat-${index}`}
+            {...shared}
+            opening={opening}
+            renderItem={renderItem}
+          />
+        )
       ) : impl === 'Flume React' ? (
-        <Flume key={`react-${index}`} {...shared} renderItem={renderItem} />
+        <Flume
+          key={`react-${index}`}
+          {...shared}
+          initialScrollIndex={opening}
+          renderItem={renderItem}
+        />
       ) : (
         <Flume
           key={`worklet-${index}`}
           {...shared}
+          initialScrollIndex={opening}
           renderCell={renderCell}
           renderSeparatorCell={separated ? renderSeparatorCell : null}
         />
