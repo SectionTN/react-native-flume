@@ -43,7 +43,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // Mirrors what RecyclerView lays out, in px, so offsets come from row lengths instead of its average.
   private val model: OffsetModel = NativeOffsetModel()
   private val adapter = FlumeAdapter(context, measurer, recycler, slots, model)
-  private var estimatedPx = -1
+  private var estimatedPx = -1f
   private var lengthPairs = IntArray(64)
   private val offsetReader = OffsetReader(
     model,
@@ -463,7 +463,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         paddingCrossStartPx = if (h) padding[1] else padding[0],
         paddingCrossEndPx = if (h) padding[3] else padding[2],
         estimatedPx = estimatedPx,
-        floorPx = (FlumeSlots.ESTIMATE_FLOOR_DP * density).roundToInt(),
+        floorPx = OffsetModelConfig.estimatePx(FlumeSlots.ESTIMATE_FLOOR_DP.toDouble(), density),
         separatorPx = (separatorSizeDp * density).roundToInt().coerceAtLeast(0),
         mainGapPx = gapsPx[0],
         gridRowGapPx = gapsPx[1],
@@ -1299,7 +1299,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   fun setEstimatedItemSize(dp: Double) {
-    estimatedPx = if (dp < 0) -1 else (dp * density).roundToInt()
+    estimatedPx = OffsetModelConfig.estimatePx(dp, density)
     pushModelConfig()
   }
 
