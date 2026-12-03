@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { openingWindow } from '../opening';
 import {
   applySnapshot,
   gridCellWidth,
@@ -217,5 +218,35 @@ describe('applySnapshot', () => {
       width: 360,
     });
     expect(adopted.native[0]?.index).toBe(6);
+  });
+});
+
+describe('openingWindow', () => {
+  it('a centered opening renders the rows around its index, edges included', () => {
+    const window = openingWindow(
+      { kind: 'index', index: 50, viewPosition: 0.5, viewOffset: 0 },
+      100,
+    );
+    expect(window).toEqual({ start: 44, count: 12 });
+    const keys = Array.from({ length: 100 }, (_, i) => `k${i}`);
+    const out = prerender({
+      table: blank,
+      keys,
+      header: false,
+      footer: false,
+      ...window,
+      nextId: -1,
+    });
+    expect(out.map((e) => e.index)).toEqual([44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55]);
+  });
+
+  it('an opening near the end renders the last rows', () => {
+    expect(
+      openingWindow({ kind: 'index', index: 98, viewPosition: 0, viewOffset: 0 }, 100),
+    ).toEqual({ start: 88, count: 12 });
+  });
+
+  it('no opening renders the first rows', () => {
+    expect(openingWindow({ kind: 'none' }, 100)).toEqual({ start: 0, count: 10 });
   });
 });
