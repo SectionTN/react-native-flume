@@ -1867,7 +1867,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   flume::SlotPool &pool = [_slots pool];
   pool.lend(jump.owner);
   [self requestSlotsFlush];
-  if (!_attached || _rows.dataCount == 0) {
+  // An edge or an offset also scrolls over a header or footer alone, as on Android.
+  const BOOL index = jump.target.kind == FLMPendingTarget::Kind::Index;
+  if (!_attached || _rows.itemCount() == 0 || (index && _rows.dataCount == 0)) {
     pool.reclaim();
     [self landCommand];
     return;
@@ -2073,7 +2075,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   offset = flume::commandOffset(offset);
   [self beginCommand:requestId];
   [self dropJump];
-  if (!_attached || _rows.dataCount == 0) {
+  if (!_attached || _rows.itemCount() == 0) {
     [self landCommand];
     return;
   }
@@ -2095,12 +2097,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)scrollToEnd:(NSInteger)requestId animated:(BOOL)animated
 {
   [self beginCommand:requestId];
-  if (!_attached || _rows.dataCount == 0) {
+  if (!_attached || _rows.itemCount() == 0) {
     [self dropJump];
     [self landCommand];
     return;
   }
-  [self scrollToTarget:FLMPendingTarget{FLMPendingTarget::Kind::End, _rows.dataCount - 1, 1, 0}
+  [self scrollToTarget:FLMPendingTarget{FLMPendingTarget::Kind::End, std::max(0, _rows.dataCount - 1), 1, 0}
               animated:animated];
 }
 
