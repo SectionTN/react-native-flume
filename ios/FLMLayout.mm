@@ -393,6 +393,15 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return [self clampedOffset:top ? -INFINITY : INFINITY];
 }
 
+// Flipped for an inverted list, and inside the insets unless it may overflow.
+- (CGFloat)offsetForContentOffset:(CGFloat)offset overflow:(BOOL)overflow
+{
+  const float content = _model.contentLength(static_cast<float>([self viewportFor:self.collectionView.bounds].length));
+  const float bounds = static_cast<float>([self mainLength:self.collectionView.bounds.size]);
+  const float start = flume::contentStartOffset(static_cast<float>(offset), content, bounds, _config.inverted);
+  return overflow ? start : [self clampedOffset:start];
+}
+
 - (void)measureGlideToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition
 {
   const std::optional<int> target = flume::clampIndex(static_cast<int>(index), _model.count());
