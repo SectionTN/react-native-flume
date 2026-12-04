@@ -1,5 +1,6 @@
 #include "adapter/ScrollEvents.h"
 
+#include <cmath>
 #include <limits>
 
 namespace flume {
@@ -75,6 +76,10 @@ std::vector<ScrollEventKind> ScrollEvents::leftWindow() {
 
 float contentStartOffset(float offset, float contentLength, float viewportLength, bool inverted) {
   return inverted ? contentLength - viewportLength - offset : offset;
+}
+
+double commandOffset(double offset) {
+  return std::isnan(offset) ? 0 : offset;
 }
 
 }  // namespace flume

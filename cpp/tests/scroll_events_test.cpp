@@ -2,6 +2,8 @@
 
 #include "adapter/ScrollEvents.h"
 
+#include <cmath>
+
 using namespace flume;
 
 namespace {
@@ -73,4 +75,9 @@ TEST_CASE("leaving the window ends a fling, and at rest sends nothing") {
 TEST_CASE("an inverted offset counts from the content start") {
   CHECK(contentStartOffset(100, 1000, 300, false) == 100);
   CHECK(contentStartOffset(100, 1000, 300, true) == 600);
+}
+
+TEST_CASE("a NaN offset scrolls to the start") {
+  CHECK(commandOffset(std::nan("")) == 0);
+  CHECK(commandOffset(120) == 120);
 }

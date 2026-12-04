@@ -2042,6 +2042,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // The content start lands on measured rows; further offsets stay on the estimates.
 - (void)scrollToOffset:(NSInteger)requestId offset:(double)offset animated:(BOOL)animated
 {
+  offset = flume::commandOffset(offset);
   [self beginCommand:requestId];
   [self dropJump];
   if (!_attached || _rows.dataCount == 0) {

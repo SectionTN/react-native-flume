@@ -956,7 +956,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     jumps.cancel()?.let { dropJump(it) }
     forgetLanding()
     recycler.stopScroll()
-    requestJump(offsetTarget(offsetDp), animated, 0f, 0.0)
+    requestJump(offsetTarget(ScrollTargets.commandOffsetDp(offsetDp)), animated, 0f, 0.0)
   }
 
   private fun axisLengthPx(): Int = if (geometry.horizontal) recycler.width else recycler.height
