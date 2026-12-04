@@ -1,5 +1,5 @@
 // FlashList code from its README, with only the import and the component name changed.
-import { Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { Flume } from 'react-native-flume';
 
 const DATA = [
@@ -43,6 +43,16 @@ export function FlashListSeparatorExample() {
       ListFooterComponent={<Text>Footer</Text>}
       ListFooterComponentStyle={{ paddingTop: 8 }}
       contentContainerStyle={{ padding: 16, backgroundColor: '#ffffff' }}
+    />
+  );
+}
+
+export function FlashListScrollComponentExample() {
+  return (
+    <Flume
+      data={DATA}
+      renderItem={({ item }) => <Text>{item.title}</Text>}
+      renderScrollComponent={ScrollView}
     />
   );
 }

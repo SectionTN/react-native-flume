@@ -1,6 +1,6 @@
 // LegendList code from its README, with only the import and the names changed.
-import { useRef } from 'react';
-import { Image, Text, View } from 'react-native';
+import { type ReactElement, useRef } from 'react';
+import { Image, ScrollView, type ScrollViewProps, Text, View } from 'react-native';
 import { Flume, type FlumeRef, type ListRenderItemInfo } from 'react-native-flume';
 
 interface UserData {
@@ -54,5 +54,19 @@ export function LegendListSeparatorExample({ data }: { data: UserData[] }) {
       ListEmptyComponent={<Text>Empty</Text>}
       ListEmptyComponentStyle={{ flex: 1 }}
     />
+  );
+}
+
+const renderScroll = (props: ScrollViewProps): ReactElement | null => <ScrollView {...props} />;
+
+export function LegendListScrollComponentExample() {
+  return (
+    <Flume
+      data={[{ id: '1' }]}
+      renderItem={({ item }) => <Text>{item.id}</Text>}
+      renderScrollComponent={renderScroll}
+    >
+      <Text>Ignored child</Text>
+    </Flume>
   );
 }
