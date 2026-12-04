@@ -352,8 +352,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _initialScrollAtEnd = next.initialScrollAtEnd;
   _initialOffset = next.initialOffset;
   // ScrollView's contentOffset: a change after the opening moves the list there, instantly and not as a command.
-  if (_opened && _rows.dataCount > 0 &&
-      (next.contentOffset.x != old.contentOffset.x || next.contentOffset.y != old.contentOffset.y)) {
+  // As the later scroll it ends the command in flight and replaces a jump waiting for its rows.
+  if (_opened && (next.contentOffset.x != old.contentOffset.x || next.contentOffset.y != old.contentOffset.y)) {
+    [self endCommand];
+    [self dropJump];
     FLMPendingOffset moved{FLMPendingOffset::Kind::Offset};
     moved.contentOffset = _horizontal ? next.contentOffset.x : next.contentOffset.y;
     [_layout scheduleOffset:moved];
