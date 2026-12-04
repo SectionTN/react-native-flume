@@ -43,12 +43,26 @@ static UIBezierPath *FLMRoundedPath(CGRect rect, const std::array<float, 4> &rad
   return path;
 }
 
+static NSString *const kFLMBorderLayer = @"FLMBorder";
+
+static CAShapeLayer *FLMBorderOf(CALayer *layer)
+{
+  for (CALayer *sublayer in layer.sublayers) {
+    if ([sublayer.name isEqualToString:kFLMBorderLayer]) {
+      return (CAShapeLayer *)sublayer;
+    }
+  }
+  return nil;
+}
+
 void FLMSetRadii(UIView<FLMShaped> *view, const std::array<float, 4> &radii)
 {
   CALayer *layer = view.layer;
   view.radii = radii;
   CGFloat radius = 0;
+  CAShapeLayer *border = FLMBorderOf(layer);
   if (FLMUniformRadii(radii, &radius)) {
+    [border removeFromSuperlayer];
     layer.mask = nil;
     layer.cornerRadius = radius;
     CACornerMask corners = 0;
@@ -60,6 +74,21 @@ void FLMSetRadii(UIView<FLMShaped> *view, const std::array<float, 4> &radii)
                                                   kCALayerMaxXMaxYCorner | kCALayerMinXMaxYCorner);
   } else {
     layer.cornerRadius = 0;
+    // The corner mask would cut the layer's rectangular border, so the border the style just set is stroked along the shape.
+    if (layer.borderWidth > 0) {
+      if (border == nil) {
+        border = [CAShapeLayer layer];
+        border.name = kFLMBorderLayer;
+        border.fillColor = nil;
+        border.zPosition = FLT_MAX;
+        [layer addSublayer:border];
+      }
+      border.lineWidth = layer.borderWidth;
+      border.strokeColor = layer.borderColor;
+      layer.borderWidth = 0;
+    } else {
+      [border removeFromSuperlayer];
+    }
   }
   [view setNeedsLayout];
 }
@@ -73,6 +102,20 @@ void FLMLayoutShape(UIView<FLMShaped> *view)
                                                                              : [CAShapeLayer layer];
     mask.path = FLMRoundedPath(view.bounds, radii).CGPath;
     view.layer.mask = mask;
+    CAShapeLayer *border = FLMBorderOf(view.layer);
+    if (border != nil) {
+      // The stroke's center line runs half its width inside the edge, on radii that much smaller.
+      const CGFloat inset = border.lineWidth / 2;
+      std::array<float, 4> inner = radii;
+      for (float &r : inner) {
+        r = std::max<float>(0, r - static_cast<float>(inset));
+      }
+      [CATransaction begin];
+      [CATransaction setDisableActions:YES];
+      border.frame = view.layer.bounds;
+      border.path = FLMRoundedPath(CGRectInset(view.bounds, inset, inset), inner).CGPath;
+      [CATransaction commit];
+    }
   }
   if (view.layer.shadowOpacity > 0 && view.opaqueShadow) {
     view.layer.shadowPath = FLMRoundedPath(view.bounds, radii).CGPath;
