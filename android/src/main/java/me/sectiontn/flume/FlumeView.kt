@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.VelocityTracker
 import android.view.ViewConfiguration
+import android.view.animation.AnimationUtils
 import android.content.res.Configuration
 import android.util.Log
 import android.os.SystemClock
@@ -24,6 +25,7 @@ import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.events.Event
 import com.facebook.react.uimanager.events.NativeGestureUtil
 import com.facebook.react.uimanager.common.UIManagerType
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class FlumeView(context: Context) : FrameLayout(context) {
@@ -103,10 +105,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var landing: Jump? = null
   // The row and view offset the landing's scroller aims at.
   private var aimedAt = JumpLanding(0, 0, 0)
-  // The smooth scroller of the command in flight, which an offset command aims again while it seeks.
+  // The smooth scroller of the command in flight, which an offset command aims again while it seeks and steers on its last segment.
   private var glide: FlumeSmoothScroller? = null
   // A contentOffset change, applied once the rest of its prop batch is in.
   private var movedOffset: Pair<Double, Double>? = null
+  // Times the glide's last segment turned onto its offset, capped as realigns are.
+  private var tailSteers = 0
   // An instant scroll lands with the next layout pass.
   private var landOnLayout = false
   // Bumped by every scroll the view starts, so a stopped smooth scroller of an earlier one lands nothing.
@@ -687,10 +691,28 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // Rows measured on the way move where an offset lands, so the seeking glide aims at the row that now holds it.
   private fun retargetGlide() {
     val jump = landing ?: return
-    val scroller = glide?.takeIf { it.isRunning } ?: return
+    val scroller = glide ?: return
+    if (!scroller.isRunning) return steerGlideTail(jump, scroller)
     val now = ScrollTargets.glideRetarget(jump.target, aimedAt, landingOf(jump.target, jump.viewOffsetDp)) ?: return
     aimedAt = now
     scroller.retarget(now.position, now.viewOffsetPx)
+  }
+
+  // Rows measured under the last segment move where it ends, so it turns onto the offset on the same curve.
+  private fun steerGlideTail(jump: Jump, scroller: FlumeSmoothScroller) {
+    val target = jump.target as? JumpTarget.Offset ?: return
+    val tail = scroller.tail ?: return
+    if (recycler.scrollState != RecyclerView.SCROLL_STATE_SETTLING || tailSteers >= MAX_REALIGNS) return
+    val nowMs = AnimationUtils.currentAnimationTimeMillis()
+    val metrics = scrollMetrics()
+    val offsetPx = ScrollMetrics.fromContentStart(metrics.offsetPx, metrics.rangePx, metrics.extentPx, inverted)
+    val needed = ScrollTargets.steeredTail(ScrollTargets.neededPx(landingOffsetPx(target), offsetPx, inverted), tail.remainingPx(nowMs)) ?: return
+    val horizontal = geometry.horizontal
+    if (!(if (horizontal) recycler.canScrollHorizontally(needed) else recycler.canScrollVertically(needed))) return
+    tailSteers++
+    val ms = maxOf(tail.remainingMs(nowMs), scroller.decelerationMs(abs(needed)))
+    scroller.tail = GlideTail(needed, ms, nowMs, scroller.decelerate::getInterpolation)
+    recycler.smoothScrollBy(if (horizontal) needed else 0, if (horizontal) 0 else needed, scroller.decelerate, ms)
   }
 
   // A new scroll replaces the landing of the one before it.
@@ -795,7 +817,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
           )
         }
       }
-      if (command) glide = scroller
+      if (command) {
+        glide = scroller
+        tailSteers = 0
+      }
       scroller.onStopped = { if (token == scrollToken) landCommand() }
       layoutManager.startSmoothScroll(scroller)
       return

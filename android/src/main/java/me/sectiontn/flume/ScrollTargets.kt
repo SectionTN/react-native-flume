@@ -3,6 +3,8 @@ package me.sectiontn.flume
 import android.content.Context
 import android.util.DisplayMetrics
 import android.view.View
+import android.view.animation.AnimationUtils
+import android.view.animation.Interpolator
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.abs
@@ -31,6 +33,15 @@ object ScrollTargets {
     val lastPx = contentLengthPx - viewportPx
     return lastPx > 0 && requestedPx >= lastPx
   }
+
+  // The scroll an offset glide still needs, in RecyclerView's direction. An inverted list counts its offset from the visual end.
+  fun neededPx(targetPx: Double, contentOffsetPx: Int, inverted: Boolean): Int {
+    val needed = (targetPx - contentOffsetPx).roundToInt()
+    return if (inverted) -needed else needed
+  }
+
+  // The last segment's new distance once rows measured under it moved where it ends, or null while it still ends on the offset.
+  fun steeredTail(neededPx: Int, remainingPx: Int): Int? = neededPx.takeIf { abs(it - remainingPx) > 1 }
 
   // The view offset that puts a landing row where its content offset sits, from the padded content-start edge.
   fun landingViewOffsetPx(landing: OffsetLanding, contentStartPaddingPx: Int): Int = (-landing.remainderPx).roundToInt() - contentStartPaddingPx
@@ -128,6 +139,15 @@ object AlignCorrection {
   }
 }
 
+// A glide's last segment: one fixed distance on the scroller's clock, which RecyclerView runs after the target is found.
+class GlideTail(val distancePx: Int, val durationMs: Int, val startMs: Long, private val curve: (Float) -> Float) {
+  private fun progress(nowMs: Long): Float = if (durationMs <= 0) 1f else ((nowMs - startMs).toFloat() / durationMs).coerceIn(0f, 1f)
+
+  fun remainingPx(nowMs: Long): Int = distancePx - (curve(progress(nowMs)) * distancePx).roundToInt()
+
+  fun remainingMs(nowMs: Long): Int = (durationMs - (nowMs - startMs)).coerceAtLeast(0L).toInt()
+}
+
 class FlumeSmoothScroller(
   context: Context,
   private val viewPosition: Float,
@@ -166,7 +186,17 @@ class FlumeSmoothScroller(
   override fun onTargetFound(targetView: View, state: RecyclerView.State, action: Action) {
     onTarget?.invoke(targetView)
     super.onTargetFound(targetView, state, action)
+    val distance = if (layoutManager?.canScrollHorizontally() == true) action.dx else action.dy
+    tail = if (action.duration > 0) GlideTail(distance, action.duration, AnimationUtils.currentAnimationTimeMillis(), decelerate::getInterpolation) else null
   }
+
+  // The segment RecyclerView runs after the target is found, which a steer replaces.
+  var tail: GlideTail? = null
+
+  // The curve of the last segment. Steering with the same one keeps the flinger's scroller.
+  val decelerate: Interpolator get() = mDecelerateInterpolator
+
+  fun decelerationMs(px: Int): Int = calculateTimeForDeceleration(px)
 
   override fun calculateDtToFit(viewStart: Int, viewEnd: Int, boxStart: Int, boxEnd: Int, snapPreference: Int): Int =
     ScrollTargets.smoothDt(viewStart, viewEnd, boxStart, boxEnd, viewPosition, viewOffsetPx, reverse)
