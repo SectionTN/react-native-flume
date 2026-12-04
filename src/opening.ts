@@ -66,14 +66,18 @@ export function openingWindow(
 ): { start: number; count: number } {
   const last = { start: Math.max(0, dataLength - INITIAL_SLOTS), count: INITIAL_SLOTS };
   if (opening.kind === 'end') return last;
-  const count = INITIAL_SLOTS + 2;
-  const fits = (first: number) => ({
+  const fits = (first: number, count = INITIAL_SLOTS + 2) => ({
     start: Math.min(Math.max(0, dataLength - count), Math.max(0, first)),
     count,
   });
   if (opening.kind === 'offset') {
     const estimate = estimatedItemSize > 0 ? estimatedItemSize : ESTIMATE_FLOOR;
-    return fits((Math.floor(opening.offset / estimate) - 1) * Math.max(1, numColumns));
+    const columns = Math.max(1, numColumns);
+    // The row before the landing row and the landing row itself, however wide a row is.
+    return fits(
+      (Math.floor(opening.offset / estimate) - 1) * columns,
+      Math.max(INITIAL_SLOTS + 2, 2 * columns),
+    );
   }
   if (opening.kind !== 'index') return fromBottom ? last : { start: 0, count: INITIAL_SLOTS };
   const before = Math.round(opening.viewPosition * (INITIAL_SLOTS - 1)) + 1;
