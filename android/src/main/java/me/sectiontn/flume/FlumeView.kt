@@ -504,7 +504,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val viewport = if (horizontal) recycler.width else recycler.height
     ModelAgreement.firstMismatch(samples, { model.startPx(it, viewport) })?.let {
       modelCheckLogged = true
-      Log.w("Flume", "offset model: position ${it.position} starts at ${it.actualPx} px on screen and ${it.modelPx} px in the model ()")
+      Log.w("Flume", "offset model: position ${it.position} starts at ${it.actualPx} px on screen and ${it.modelPx} px in the model ($axis)")
       return
     }
     val first = samples.firstOrNull { it.position == 0 } ?: return
@@ -520,7 +520,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     ) ?: return
     if (kotlin.math.abs(drift) > 1.0) {
       modelCheckLogged = true
-      Log.w("Flume", "offset model: position 0 is $drift px off the content start ()")
+      Log.w("Flume", "offset model: position 0 is $drift px off the content start ($axis)")
     }
   }
 

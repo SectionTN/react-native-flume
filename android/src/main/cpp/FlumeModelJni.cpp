@@ -158,10 +158,6 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     return modelOf(handle).layout.contentLength(static_cast<float>(viewportPx));
   }
 
-  static jint modelEstimate(jni::alias_ref<jclass>, jlong handle, jint viewType) {
-    return static_cast<jint>(std::lround(modelOf(handle).layout.estimate(viewType)));
-  }
-
   static jni::local_ref<jni::JArrayDouble> modelLanding(jni::alias_ref<jclass>, jlong handle, jdouble contentOffsetPx,
                                                         jint viewportPx) {
     const OffsetLanding landing = modelOf(handle).layout.landingAt(contentOffsetPx, static_cast<float>(viewportPx));
@@ -184,7 +180,6 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelStart", JFlumeModel::modelStart),
         makeNativeMethod("modelItemLength", JFlumeModel::modelItemLength),
         makeNativeMethod("modelContentLength", JFlumeModel::modelContentLength),
-        makeNativeMethod("modelEstimate", JFlumeModel::modelEstimate),
         makeNativeMethod("modelLanding", JFlumeModel::modelLanding),
     });
   }
