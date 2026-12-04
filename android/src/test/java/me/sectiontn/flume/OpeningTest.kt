@@ -39,8 +39,8 @@ class OpeningTest {
   fun anOpeningWaitsForTheViewport() {
     val opening = centered()
     assertNull(opening.filled(viewportReady = false))
-    assertEquals(Opening(50, 0.5f, 20.0), opening.viewportReady())
-    assertNull(opening.viewportReady())
+    assertEquals(Opening(50, 0.5f, 20.0), opening.viewportReady(horizontal = false))
+    assertNull(opening.viewportReady(horizontal = false))
   }
 
   private val rows = ListRows(header = false, dataCount = 10, footer = true)
@@ -82,6 +82,25 @@ class OpeningTest {
     assertFalse(opening.contentOffset(0.0, 300.0))
     assertTrue(opening.contentOffset(0.0, 500.0))
     assertFalse(opening.contentOffset(0.0, 500.0))
+  }
+
+  @Test
+  fun aContentOffsetChangedWhileTheOpeningWaitsForTheViewportOpensThere() {
+    val opening = OpeningState().apply { offsetDp = 300.0 }
+    assertFalse(opening.contentOffset(0.0, 300.0))
+    assertNull(opening.filled(viewportReady = false))
+    assertFalse(opening.contentOffset(0.0, 900.0))
+    assertEquals(900.0, opening.viewportReady(horizontal = false)?.offsetDp)
+    assertNull(opening.viewportReady(horizontal = false))
+    assertTrue(opening.contentOffset(0.0, 1200.0))
+  }
+
+  @Test
+  fun aListWithNoOpeningWaitingForTheViewportOpensAtAChangedOffset() {
+    val opening = OpeningState()
+    assertNull(opening.filled(viewportReady = false))
+    assertFalse(opening.contentOffset(40.0, -5.0))
+    assertEquals(40.0, opening.viewportReady(horizontal = true)?.offsetDp)
   }
 
   @Test
