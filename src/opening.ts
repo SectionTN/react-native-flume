@@ -20,6 +20,19 @@ type OpeningProps = Pick<
 
 // The engine's estimate for a row it has not measured, in dp.
 const ESTIMATE_FLOOR = 50;
+// The most rows rendered before native asks, so a tiny estimate cannot render a whole list up front.
+const MAX_SCREEN_ROWS = 60;
+
+// The rows one screen holds at the estimate, at least FlatList's initial 10.
+export function screenRows(
+  screenLength: number,
+  estimatedItemSize: number,
+  numColumns: number,
+): number {
+  const estimate = estimatedItemSize > 0 ? estimatedItemSize : ESTIMATE_FLOOR;
+  const rows = Math.ceil(screenLength / estimate) * Math.max(1, numColumns);
+  return Math.min(MAX_SCREEN_ROWS, Math.max(INITIAL_SLOTS, rows));
+}
 
 // A negative or missing offset opens at the top, as a ScrollView rests there.
 function atLeastZero(offset: number): number {
@@ -63,10 +76,11 @@ export function openingWindow(
   fromBottom: boolean,
   estimatedItemSize = -1,
   numColumns = 1,
+  rows = INITIAL_SLOTS,
 ): { start: number; count: number } {
-  const last = { start: Math.max(0, dataLength - INITIAL_SLOTS), count: INITIAL_SLOTS };
+  const last = { start: Math.max(0, dataLength - rows), count: rows };
   if (opening.kind === 'end') return last;
-  const fits = (first: number, count = INITIAL_SLOTS + 2) => ({
+  const fits = (first: number, count = rows + 2) => ({
     start: Math.min(Math.max(0, dataLength - count), Math.max(0, first)),
     count,
   });
@@ -76,11 +90,11 @@ export function openingWindow(
     // The row before the landing row and the landing row itself, however wide a row is.
     return fits(
       (Math.floor(opening.offset / estimate) - 1) * columns,
-      Math.max(INITIAL_SLOTS + 2, 2 * columns),
+      Math.max(rows + 2, 2 * columns),
     );
   }
-  if (opening.kind !== 'index') return fromBottom ? last : { start: 0, count: INITIAL_SLOTS };
-  const before = Math.round(opening.viewPosition * (INITIAL_SLOTS - 1)) + 1;
+  if (opening.kind !== 'index') return fromBottom ? last : { start: 0, count: rows };
+  const before = Math.round(opening.viewPosition * (rows - 1)) + 1;
   return fits(opening.index - before);
 }
 

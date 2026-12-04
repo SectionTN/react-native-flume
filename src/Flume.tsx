@@ -16,7 +16,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type StyleProp, View, type ViewStyle } from 'react-native';
+import { Dimensions, type StyleProp, View, type ViewStyle } from 'react-native';
 import { createSerializable } from 'react-native-worklets';
 import { cellKinds, itemComponentCell, type ResolvedCell, resolveCell } from './cells';
 import { createScrollCommands } from './commands';
@@ -24,7 +24,7 @@ import { type DataState, diffData, itemOf, type NativeItems, typeOf } from './da
 import { FlumeSlot } from './FlumeSlot';
 import { hostProps } from './foreign';
 import { useKeyboardEvent } from './keyboard';
-import { openingOf, openingWindow, stacksFromBottom } from './opening';
+import { openingOf, openingWindow, screenRows, stacksFromBottom } from './opening';
 import {
   contentPadding,
   gapsOf,
@@ -414,12 +414,20 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   useEffect(() => {
     if (data.length > 0) filled.current = true;
   }, [data.length]);
+  // The first rows fill a screen at the estimate, so short rows do not show bare past them.
+  const screen = Dimensions.get('window');
+  const firstRows = screenRows(
+    horizontal ? screen.width : screen.height,
+    given.estimatedItemSize ?? -1,
+    horizontal ? 1 : numColumns,
+  );
   const opening = openingWindow(
     filled.current ? { kind: 'none' } : openingOf(given, data.length),
     data.length,
     fromBottom,
     given.estimatedItemSize ?? -1,
     horizontal ? 1 : numColumns,
+    firstRows,
   );
   const fresh = useMemo(() => {
     const { next } = commit.diff;

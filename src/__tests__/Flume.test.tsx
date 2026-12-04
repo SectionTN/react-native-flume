@@ -37,6 +37,7 @@ vi.mock('../specs/FlumeViewNativeComponent', () => ({
 }));
 vi.mock('../specs/FlumeSlotViewNativeComponent', () => ({ default: 'FlumeSlotView' }));
 vi.mock('react-native', () => ({
+  Dimensions: { get: () => ({ width: 360, height: 400 }) },
   Keyboard: {
     isVisible: vi.fn(() => true),
     dismiss: vi.fn(),
