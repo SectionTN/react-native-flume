@@ -696,6 +696,14 @@ describe('openingOf precedence', () => {
     });
   });
 
+  it('nativeProps passes a coordinate that is not a finite number on as 0', () => {
+    const offset = { x: Number.NaN, y: Number.POSITIVE_INFINITY };
+    expect(nativeProps({ data: [], contentOffset: offset }, vi.fn()).contentOffset).toEqual({
+      x: 0,
+      y: 0,
+    });
+  });
+
   it('nativeProps sends the end opening', () => {
     expect(nativeProps({ data: [], initialScrollAtEnd: true }, vi.fn()).initialScrollAtEnd).toBe(
       true,

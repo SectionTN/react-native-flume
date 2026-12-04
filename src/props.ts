@@ -304,6 +304,15 @@ function decelerationRate(rate: 'normal' | 'fast' | number | undefined): number 
   return rate;
 }
 
+// A coordinate that is not a finite number goes to native as 0, as the opening reads it.
+function finiteOffset(
+  offset: Readonly<{ x: number; y: number }> | null | undefined,
+): { x: number; y: number } | undefined {
+  if (offset == null) return undefined;
+  const finite = (value: number) => (Number.isFinite(value) ? value : 0);
+  return { x: finite(offset.x), y: finite(offset.y) };
+}
+
 // Each index once, none negative, ascending.
 export function stickyIndicesOf(indices: readonly number[] | undefined): number[] {
   return [...new Set(indices ?? [])].filter((index) => index >= 0).sort((a, b) => a - b);
@@ -497,7 +506,7 @@ export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
     initialViewOffset: props.initialViewOffset ?? 0,
     initialScrollAtEnd: props.initialScrollAtEnd === true,
     initialOffset: props.initialOffset ?? -1,
-    contentOffset: props.contentOffset ?? undefined,
+    contentOffset: finiteOffset(props.contentOffset),
     separatorSize: props.separator?.size ?? 0,
     separatorColor: props.separator?.color,
     separatorInsetStart: props.separator?.insetStart ?? 0,
