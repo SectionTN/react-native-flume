@@ -84,6 +84,30 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun aGlideTailLeavesTheDistanceItsCurveHasNotRun() {
+    val decelerate = { t: Float -> 1f - (1f - t) * (1f - t) }
+    val up = GlideTail(-1000, 100, 50L, decelerate)
+    assertEquals(-1000, up.remainingPx(50L))
+    assertEquals(-250, up.remainingPx(100L))
+    assertEquals(0, up.remainingPx(400L))
+    assertEquals(50, up.remainingMs(100L))
+    assertEquals(0, up.remainingMs(400L))
+  }
+
+  @Test
+  fun anOffsetGlideNeedsTheDistanceLeftToItsOffset() {
+    assertEquals(-63, ScrollTargets.neededPx(3675.0, 3738, inverted = false))
+    assertEquals(63, ScrollTargets.neededPx(3675.0, 3738, inverted = true))
+  }
+
+  @Test
+  fun theLastSegmentTurnsOnlyWhenRowsMeasuredUnderItMovedItsEnd() {
+    assertEquals(-313, ScrollTargets.steeredTail(-313, -250))
+    assertNull(ScrollTargets.steeredTail(-251, -250))
+    assertNull(ScrollTargets.steeredTail(-250, -250))
+  }
+
+  @Test
   fun onlyAnOffsetGlideWithALandingIsAimedAgain() {
     val aimed = JumpLanding(54, -87, 87)
     assertNull(ScrollTargets.glideRetarget(JumpTarget.Index(54), aimed, JumpLanding(41, 0, 0)))
