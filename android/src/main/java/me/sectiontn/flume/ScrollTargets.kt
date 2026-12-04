@@ -43,6 +43,9 @@ object ScrollTargets {
   // The last segment's new distance once rows measured under it moved where it ends, or null while it still ends on the offset.
   fun steeredTail(neededPx: Int, remainingPx: Int): Int? = neededPx.takeIf { abs(it - remainingPx) > 1 }
 
+  // A scroll command's offset: NaN scrolls to the start, as ScrollView's scrollTo does.
+  fun commandOffsetDp(offsetDp: Double): Double = if (offsetDp.isNaN()) 0.0 else offsetDp
+
   // The view offset that puts a landing row where its content offset sits, from the padded content-start edge.
   fun landingViewOffsetPx(landing: OffsetLanding, contentStartPaddingPx: Int): Int = (-landing.remainderPx).roundToInt() - contentStartPaddingPx
 

@@ -108,6 +108,12 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun aNaNOffsetScrollsToTheStart() {
+    assertEquals(0.0, ScrollTargets.commandOffsetDp(Double.NaN), 0.0)
+    assertEquals(120.0, ScrollTargets.commandOffsetDp(120.0), 0.0)
+  }
+
+  @Test
   fun onlyAnOffsetGlideWithALandingIsAimedAgain() {
     val aimed = JumpLanding(54, -87, 87)
     assertNull(ScrollTargets.glideRetarget(JumpTarget.Index(54), aimed, JumpLanding(41, 0, 0)))

@@ -85,7 +85,7 @@ function componentElement(
   return style == null ? element : createElement(View, { style }, element);
 }
 
-// A missing or NaN coordinate scrolls to 0, as Android's ScrollView does with NaN.
+// A missing or NaN coordinate scrolls to 0, as ScrollView's scrollTo does.
 function coordinate(value: number | undefined): number {
   return value === undefined || Number.isNaN(value) ? 0 : value;
 }

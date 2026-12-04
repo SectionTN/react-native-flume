@@ -33,4 +33,7 @@ class ScrollEvents {
 // An inverted list counts its offset from the content start, its visual end; the mapping is its own inverse.
 float contentStartOffset(float offset, float contentLength, float viewportLength, bool inverted);
 
+// A scroll command's offset: NaN scrolls to the start, as ScrollView's scrollTo does.
+double commandOffset(double offset);
+
 }  // namespace flume
