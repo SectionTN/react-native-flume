@@ -85,6 +85,11 @@ function componentElement(
   return style == null ? element : createElement(View, { style }, element);
 }
 
+// A missing or NaN coordinate scrolls to 0, as Android's ScrollView does with NaN.
+function coordinate(value: number | undefined): number {
+  return value === undefined || Number.isNaN(value) ? 0 : value;
+}
+
 function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const props = settleProps(given);
   const {
@@ -561,7 +566,12 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         if (native === null) return;
         // Native ends the command in flight, and a data commit must not send it again.
         recent.current = null;
-        Commands.scrollTo(native, params?.x ?? 0, params?.y ?? 0, params?.animated ?? true);
+        Commands.scrollTo(
+          native,
+          coordinate(params?.x),
+          coordinate(params?.y),
+          params?.animated ?? true,
+        );
       },
       scrollToEnd: (params) =>
         sendCommand((native, id) => Commands.scrollToEnd(native, id, params?.animated ?? true)),
@@ -606,7 +616,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       scrollToIndex: ({ index, animated = true, viewPosition = 0, viewOffset = 0 }) =>
         toIndex(index, animated, viewPosition, viewOffset),
       scrollToOffset: ({ offset, animated = true }) =>
-        sendCommand((native, id) => Commands.scrollToOffset(native, id, offset, animated)),
+        sendCommand((native, id) =>
+          Commands.scrollToOffset(native, id, coordinate(offset), animated),
+        ),
       scrollToEnd: responder.scrollToEnd,
       scrollToItem: ({ item, animated = true, viewPosition = 0, viewOffset = 0 }) =>
         found(item, (index) => toIndex(index, animated, viewPosition, viewOffset, 'scrollToItem')),

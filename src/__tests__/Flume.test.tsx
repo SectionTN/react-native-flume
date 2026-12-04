@@ -1152,6 +1152,23 @@ describe('Flume ref', () => {
     expect(setNativeProps).toHaveBeenCalledWith({ scrollEnabled: false });
   });
 
+  it('scrolls to the start for a NaN offset, as ScrollView does', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { Commands } = await import('../specs/FlumeViewNativeComponent');
+    const ref = createRef<FlumeRef>();
+    await mount(createElement(Flume, { ref, data: [item], renderCell }));
+    ref.current?.scrollToOffset({ offset: Number.NaN, animated: false });
+    expect(Commands.scrollToOffset).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.any(Number),
+      0,
+      false,
+    );
+    ref.current?.getScrollResponder().scrollTo({ x: Number.NaN, y: Number.NaN });
+    expect(Commands.scrollTo).toHaveBeenLastCalledWith(expect.anything(), 0, 0, true);
+  });
+
   it('getScrollResponder().scrollTo sends the scrollTo command', async () => {
     installHost();
     const { Flume } = await import('../Flume');
