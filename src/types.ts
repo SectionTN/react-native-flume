@@ -171,7 +171,12 @@ export type ViewabilityConfig = {
 
 // ScrollView's own scroll methods, for code written against a ScrollView ref. scrollTo moves along the list's axis.
 export type ScrollResponder = {
-  scrollTo(params?: { x?: number; y?: number; animated?: boolean }): void;
+  // ScrollView still takes the deprecated scrollTo(y, x, animated) form.
+  scrollTo(
+    params?: number | { x?: number; y?: number; animated?: boolean },
+    deprecatedX?: number,
+    deprecatedAnimated?: boolean,
+  ): void;
   scrollToEnd(params?: { animated?: boolean }): Promise<void>;
   flashScrollIndicators(): void;
   getScrollableNode(): unknown;
