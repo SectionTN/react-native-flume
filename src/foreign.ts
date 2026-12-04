@@ -1,4 +1,4 @@
-import type { ComponentType, ReactElement } from 'react';
+import type { ComponentType, ExoticComponent, ReactElement, ReactNode } from 'react';
 import type { ScrollViewProps, ViewProps } from 'react-native';
 import type { FlumeOwnProps, FlumeProps } from './types';
 
@@ -72,7 +72,10 @@ export type IgnoredProps<T> = {
   /** @deprecated Flume lays rows out natively and does not use this. */
   recycleItems?: boolean;
   /** @deprecated Flume cannot use this. See the migration guide. */
-  renderScrollComponent?: (props: ScrollViewProps) => ReactElement;
+  renderScrollComponent?:
+    | ComponentType<ScrollViewProps>
+    | ExoticComponent<ScrollViewProps>
+    | ((props: ScrollViewProps) => ReactElement | null);
   /** @deprecated Flume cannot use this. See the migration guide. */
   StickyHeaderComponent?: ComponentType<object>;
   /** @deprecated Flume cannot use this. See the migration guide. */
@@ -81,6 +84,8 @@ export type IgnoredProps<T> = {
   innerViewRef?: unknown;
   /** @deprecated Flume cannot use this. See the migration guide. */
   useWindowScroll?: boolean;
+  /** @deprecated Flume renders its rows from data and does not use this. */
+  children?: ReactNode;
 };
 
 export const IGNORED_KEYS = [
@@ -117,6 +122,7 @@ export const IGNORED_KEYS = [
   'overrideProps',
   'innerViewRef',
   'useWindowScroll',
+  'children',
 ] as const satisfies readonly (keyof IgnoredProps<unknown>)[];
 
 export const OWN_KEYS = [
@@ -222,7 +228,7 @@ const everyIgnoredKey: [
   : never = true;
 void everyIgnoredKey;
 
-const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS, 'children']);
+const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS]);
 
 // The plain view props a list may carry (nativeID, pointerEvents, accessibility), for the native view.
 export function hostProps<T>(props: FlumeProps<T>): ViewProps {
