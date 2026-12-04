@@ -100,8 +100,6 @@ object FlumeJni {
 
   @JvmStatic external fun modelContentLength(handle: Long, viewportPx: Int): Double
 
-  @JvmStatic external fun modelEstimate(handle: Long, viewType: Int): Int
-
   // The landing's position and remainder.
   @JvmStatic external fun modelLanding(handle: Long, contentOffsetPx: Double, viewportPx: Int): DoubleArray
 }
