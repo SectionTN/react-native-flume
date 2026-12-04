@@ -1275,7 +1275,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     super.onSizeChanged(w, h, oldw, oldh)
     if (w != oldw && paddingPercent.any { it != 0f }) applyPadding()
     if (adapter.onViewportChanged(w, h, resources.configuration.fontScale)) sticky.refresh(force = true)
-    if (geometry.ready) opening.viewportReady()?.let { open(it) }
+    if (geometry.ready) opening.viewportReady(horizontal)?.let { open(it) }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
