@@ -205,8 +205,9 @@ class FlumeAdapter(
 
   // Sticky rows bind at the full width in a grid, so a change of the set rebinds the rows that switched.
   fun onStickyChanged(previous: Set<Int>, next: Set<Int>) {
-    if (geometry.numColumns <= 1) return
+    if (geometry.numColumns <= 1 || previous == next) return
     for (position in (previous - next) + (next - previous)) if (position < rows.itemCount) notifyItemChanged(position)
+    refreshDecorations()
   }
 
   // Whether the data went from empty to filled. The callers run onFirstData once the model holds the new rows.
@@ -258,7 +259,7 @@ class FlumeAdapter(
     refreshDecorations()
   }
 
-  // RecyclerView keeps a row's offsets until it rebinds, so a row that became or stopped being the last keeps a stale line or gap.
+  // RecyclerView keeps a row's offsets until it rebinds, so a row that became or stopped being the last, or moved lanes, keeps a stale line or gap.
   private fun refreshDecorations() {
     if (recycler.itemDecorationCount > 0) recycler.invalidateItemDecorations()
   }
