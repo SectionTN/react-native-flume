@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openingWindow, stacksFromBottom } from '../opening';
+import { openingWindow, screenRows, stacksFromBottom } from '../opening';
 import {
   applySnapshot,
   gridCellWidth,
@@ -270,6 +270,25 @@ describe('openingWindow', () => {
       start: 228,
       count: 24,
     });
+  });
+
+  it('the first rows fill a screen at the estimate', () => {
+    expect(screenRows(800, 20, 1)).toBe(40);
+    expect(screenRows(800, -1, 1)).toBe(16);
+    expect(screenRows(800, 100, 3)).toBe(24);
+    expect(screenRows(800, 200, 1)).toBe(10);
+    expect(screenRows(800, 2, 1)).toBe(60);
+    expect(openingWindow({ kind: 'none' }, 100, false, 20, 1, 40)).toEqual({ start: 0, count: 40 });
+    expect(
+      openingWindow(
+        { kind: 'index', index: 50, viewPosition: 0, viewOffset: 0 },
+        100,
+        false,
+        20,
+        1,
+        40,
+      ),
+    ).toEqual({ start: 49, count: 42 });
   });
 
   it('no opening renders the first rows', () => {
