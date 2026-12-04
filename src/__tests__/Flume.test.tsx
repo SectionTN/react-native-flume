@@ -1475,7 +1475,12 @@ describe('Flume refresh', () => {
     expect(native().props).toMatchObject({ refreshEnabled: true, refreshing: true });
     await act(async () => {
       tree.update(
-        createElement(Flume, { data: [item], renderCell, refreshControl: control(false) }),
+        createElement(Flume, {
+          data: [item],
+          renderCell,
+          onRefresh: fromProp,
+          refreshControl: control(false),
+        }),
       );
     });
     expect(native().props.refreshing).toBe(false);
