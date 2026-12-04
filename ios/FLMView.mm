@@ -1789,6 +1789,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   // The sticky row that pins at the landing comes from outside the window.
   positions.push_back([_layout pinnedIndexAt:viewport.start + landing - current]);
+  // An offset counts the rows between it and the content start, so those renderAhead would draw there measure first.
+  if (offset) {
+    const double drawDistance = static_cast<const FlumeViewProps &>(*_props).drawDistance;
+    const CGFloat distance = drawDistance < 0 ? viewport.length : drawDistance;
+    const CGFloat from = viewport.start + landing - current;
+    const std::vector<int> before = _inverted
+        ? [_layout itemsFrom:from + viewport.length to:from + viewport.length + distance]
+        : [_layout itemsFrom:from - distance to:from];
+    positions.insert(positions.end(), before.begin(), before.end());
+  }
   flume::SlotPool &pool = [_slots pool];
   for (const int at : positions) {
     const int viewType = at >= 0 && at < count ? FLMViewType(_storeId, _rows, at) : 0;
