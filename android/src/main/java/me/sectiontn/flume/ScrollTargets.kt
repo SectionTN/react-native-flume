@@ -88,6 +88,14 @@ object ScrollTargets {
     return (first - JUMP_MARGIN_ROWS).coerceAtLeast(0)..(last + JUMP_MARGIN_ROWS).coerceAtMost(itemCount - 1)
   }
 
+  // The first position the extra layout space holds before a window, back to the content start.
+  fun leadFirst(first: Int, distancePx: Int, lengthPx: (Int) -> Int): Int {
+    var at = first
+    var covered = 0
+    while (at > 0 && covered < distancePx) covered += lengthPx(--at)
+    return at
+  }
+
   // An animated jump shows its landing screen and every row it glides over; past the cap, the rows nearest the target.
   fun glideWindow(landing: IntRange, target: IntRange): IntRange {
     val span = minOf(landing.first, target.first)..maxOf(landing.last, target.last)
