@@ -164,7 +164,11 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
       0 -> View.IMPORTANT_FOR_ACCESSIBILITY_NO
       else -> View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
-    view.accessibilityDelegate = if (role == 1) ButtonDelegate else null
+    view.accessibilityDelegate = when {
+      role == 1 -> ButtonDelegate
+      testId != null -> TestIdDelegate
+      else -> null
+    }
   }
 
   fun hasPressableAt(x: Int, y: Int): Boolean = findPressable(this, x, y)
@@ -215,7 +219,17 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
     super.dispatchDraw(canvas)
   }
 
-  private object ButtonDelegate : View.AccessibilityDelegate() {
+  // UiAutomator tools read a testID as the node's resource id, where React Native puts it too.
+  private open class IdDelegate : View.AccessibilityDelegate() {
+    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+      super.onInitializeAccessibilityNodeInfo(host, info)
+      (host.tag as? String)?.let { info.viewIdResourceName = it }
+    }
+  }
+
+  private object TestIdDelegate : IdDelegate()
+
+  private object ButtonDelegate : IdDelegate() {
     override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
       super.onInitializeAccessibilityNodeInfo(host, info)
       info.className = Button::class.java.name
