@@ -651,7 +651,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // The slots of the React rows the jump shows that have not rendered yet.
   private fun reserveJump(jump: Jump): Set<Int> {
     val at = landingOf(jump.target, jump.viewOffsetDp) ?: return emptySet()
-    val window = jumpWindow(at.position, jump.animated, jump.viewPosition, at.deeperPx)
+    val window = jumpWindow(at.position, jump.animated, jump.viewPosition, at.deeperPx).let { window ->
+      // An offset counts the rows before it, so those the extra layout space binds there measure before it lands.
+      if (jump.target !is JumpTarget.Offset || window.isEmpty()) return@let window
+      val drawDistancePx = if (drawDistanceDp < 0) -1 else (drawDistanceDp * density).roundToInt()
+      ScrollTargets.leadFirst(window.first, ExtraLayoutSpace.of(drawDistancePx, axisLengthPx()), ::windowLengthPx)..window.last
+    }
     val requests = window.filter { isReactRow(it) }.map { adapter.slotRequest(it, viewTypeAt(it)) }
     return slots.reserve(jump.owner, requests)
   }

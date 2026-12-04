@@ -219,6 +219,13 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun anOffsetJumpAlsoHoldsTheRowsLaidOutAheadBeforeItsWindow() {
+    assertEquals(16, ScrollTargets.leadFirst(20, 350) { 100 })
+    assertEquals(0, ScrollTargets.leadFirst(2, 1000) { 100 })
+    assertEquals(20, ScrollTargets.leadFirst(20, 0) { 100 })
+  }
+
+  @Test
   fun aGlideKeepsTheRowsNearestTheTarget() {
     assertEquals(464..511, ScrollTargets.glideWindow(0..11, 500..511))
     assertEquals(500..547, ScrollTargets.glideWindow(600..611, 500..511))
