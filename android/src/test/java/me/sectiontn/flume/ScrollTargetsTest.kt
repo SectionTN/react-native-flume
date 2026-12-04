@@ -69,6 +69,21 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun anOffsetAtOrPastTheEndLandsAsTheEnd() {
+    assertTrue(ScrollTargets.landsAtEnd(10000.0, 6200.0, 500))
+    assertTrue(ScrollTargets.landsAtEnd(5700.0, 6200.0, 500))
+    assertFalse(ScrollTargets.landsAtEnd(3000.0, 6200.0, 500))
+    assertFalse(ScrollTargets.landsAtEnd(300.0, 200.0, 500))
+  }
+
+  @Test
+  fun anOffsetPastTheEndLandsAtTheEndAsItStandsThen() {
+    assertEquals(5700.0, ScrollTargets.landingOffsetPx(10000.0, 6200.0, 500), 0.0)
+    assertEquals(3000.0, ScrollTargets.landingOffsetPx(3000.0, 6200.0, 500), 0.0)
+    assertEquals(0.0, ScrollTargets.landingOffsetPx(300.0, 200.0, 500), 0.0)
+  }
+
+  @Test
   fun onlyAnOffsetGlideWithALandingIsAimedAgain() {
     val aimed = JumpLanding(54, -87, 87)
     assertNull(ScrollTargets.glideRetarget(JumpTarget.Index(54), aimed, JumpLanding(41, 0, 0)))
