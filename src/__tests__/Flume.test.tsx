@@ -1169,6 +1169,18 @@ describe('Flume ref', () => {
     expect(Commands.scrollTo).toHaveBeenLastCalledWith(expect.anything(), 0, 0, true);
   });
 
+  it("takes ScrollView's scrollTo(y, x, animated) form", async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { Commands } = await import('../specs/FlumeViewNativeComponent');
+    const ref = createRef<FlumeRef>();
+    await mount(createElement(Flume, { ref, data: [item], renderCell }));
+    ref.current?.getScrollResponder().scrollTo(400, 20, false);
+    expect(Commands.scrollTo).toHaveBeenLastCalledWith(expect.anything(), 20, 400, false);
+    ref.current?.getScrollResponder().scrollTo(300);
+    expect(Commands.scrollTo).toHaveBeenLastCalledWith(expect.anything(), 0, 300, true);
+  });
+
   it('getScrollResponder().scrollTo sends the scrollTo command', async () => {
     installHost();
     const { Flume } = await import('../Flume');

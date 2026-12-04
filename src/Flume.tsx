@@ -561,17 +561,16 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // ScrollView's methods, for the scroll view refs FlashList and LegendList hand out and for getScrollResponder.
   const responder = useMemo<ScrollResponder>(
     () => ({
-      scrollTo: (params) => {
+      scrollTo: (params, deprecatedX, deprecatedAnimated) => {
         const native = nativeRef.current;
         if (native === null) return;
+        const to =
+          typeof params === 'number'
+            ? { x: deprecatedX, y: params, animated: deprecatedAnimated }
+            : params;
         // Native ends the command in flight, and a data commit must not send it again.
         recent.current = null;
-        Commands.scrollTo(
-          native,
-          coordinate(params?.x),
-          coordinate(params?.y),
-          params?.animated ?? true,
-        );
+        Commands.scrollTo(native, coordinate(to?.x), coordinate(to?.y), to?.animated ?? true);
       },
       scrollToEnd: (params) =>
         sendCommand((native, id) => Commands.scrollToEnd(native, id, params?.animated ?? true)),
