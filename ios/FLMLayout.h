@@ -54,6 +54,7 @@ struct FLMPendingOffset {
 - (CGFloat)targetOffsetForIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition viewOffset:(CGFloat)viewOffset;
 // The content offset of a visual edge, after measuring the rows it shows; the content end includes the padding.
 - (CGFloat)offsetForVisualEdge:(flume::VisualEdge)edge;
+- (CGFloat)offsetForContentOffset:(CGFloat)offset overflow:(BOOL)overflow;  // from the content start, as scrollToOffset takes it
 // Measures the rows between the viewport and the item's landing, capped at the rows nearest the landing.
 - (void)measureGlideToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition;
 // The items a jump shows: its landing, and for a glide the rows from the viewport at glideStart, NAN for none.

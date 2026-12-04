@@ -101,10 +101,12 @@ constexpr CGFloat kFLMSlotCrossSlop = 0.5;  // Yoga rounds a slot to the pixel g
 
 // An animated command's landing, computed again when its animation ends.
 struct FLMPendingTarget {
-  enum class Kind { Index, Start, End } kind;  // Start and End are the content's edges, padding included
+  enum class Kind { Index, Start, End, Offset } kind;  // Start and End are the content's edges, padding included
   int index;
   double viewPosition;
   double viewOffset;
+  double offset = 0;  // Offset's content offset from the content start, as scrollToOffset takes it
+  bool overflow = false;  // Offset may rest past the content, as scrollToOverflowEnabled lets a command
 };
 
 // A command held until the React rows it shows render: their slots belong to owner until it runs.
@@ -222,6 +224,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   std::optional<FLMJump> _readyJump;  // its rows rendered inside a Fabric mount, so it runs a turn later
   BOOL _reclaimAfterGlide;  // a glide's lent slots go back to the pool when it ends
   std::optional<FLMPendingTarget> _realign;
+  std::optional<double> _movedOffset;  // a contentOffset change, moved to once its prop batch is in
   int _realigns;
   flume::ScrollCommands _commands;
   flume::TopTap _topTap;
@@ -356,9 +359,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (_opened && (next.contentOffset.x != old.contentOffset.x || next.contentOffset.y != old.contentOffset.y)) {
     [self endCommand];
     [self dropJump];
-    FLMPendingOffset moved{FLMPendingOffset::Kind::Offset};
-    moved.contentOffset = _horizontal ? next.contentOffset.x : next.contentOffset.y;
-    [_layout scheduleOffset:moved];
+    _movedOffset = _horizontal ? next.contentOffset.x : next.contentOffset.y;
   }
   if (next.storeId != _storeId) {
     [self detach];
@@ -656,6 +657,25 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self emitScrollEvents:_scrollEvents.leftWindow() velocity:CGPointZero];
     [self detach];
   }
+}
+
+// A contentOffset change moves the list once its whole prop batch is in, and waits for its React rows as scrollToOffset does.
+- (void)finalizeUpdates:(RNComponentViewUpdateMask)updateMask
+{
+  [super finalizeUpdates:updateMask];
+  const std::optional<double> moved = std::exchange(_movedOffset, std::nullopt);
+  if (!moved) {
+    return;
+  }
+  // Without data rows a jump moves nothing, and the header or footer it shows is already rendered.
+  if (!_attached || _rows.dataCount == 0) {
+    FLMPendingOffset pending{FLMPendingOffset::Kind::Offset};
+    pending.contentOffset = *moved;
+    [_layout scheduleOffset:pending];
+    return;
+  }
+  [_collectionView layoutIfNeeded];
+  [self jumpTo:[self offsetTarget:*moved overflow:NO] animated:NO];
 }
 
 - (void)mountChildComponentView:(UIView<RCTComponentViewProtocol> *)childComponentView index:(NSInteger)index
@@ -1672,6 +1692,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       return [_layout offsetForVisualEdge:_inverted ? flume::VisualEdge::Bottom : flume::VisualEdge::Top];
     case FLMPendingTarget::Kind::End:
       return [_layout offsetForVisualEdge:_inverted ? flume::VisualEdge::Top : flume::VisualEdge::Bottom];
+    case FLMPendingTarget::Kind::Offset:
+      return [_layout offsetForContentOffset:target.offset overflow:target.overflow];
     case FLMPendingTarget::Kind::Index:
       break;
   }
@@ -1680,8 +1702,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                             viewOffset:target.viewOffset];
 }
 
-// React rows paint a frame or more after their bind, so a jump first has the rows it will show rendered, as on Android.
+// A command or a status bar tap counts as an interaction for viewability, as a drag does.
 - (void)scrollToTarget:(const FLMPendingTarget &)target animated:(BOOL)animated
+{
+  _viewability.interacted = true;
+  [self jumpTo:target animated:animated];
+}
+
+// React rows paint a frame or more after their bind, so a jump first has the rows it will show rendered, as on Android.
+- (void)jumpTo:(const FLMPendingTarget &)target animated:(BOOL)animated
 {
   [self dropJump];
   const int owner = ++_nextHolderId;
@@ -1707,11 +1736,18 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     return waiting;
   }
   const bool index = target.kind == FLMPendingTarget::Kind::Index;
-  const int position = index ? _rows.position(target.index) : target.kind == FLMPendingTarget::Kind::End ? count - 1 : 0;
-  const double viewPosition = index ? target.viewPosition : target.kind == FLMPendingTarget::Kind::End ? 1 : 0;
+  const bool offset = target.kind == FLMPendingTarget::Kind::Offset;
   const FLMViewport viewport = [_layout viewportFor:_collectionView.bounds];
   const CGFloat current = [self currentOffset];
   const CGFloat landing = [self offsetOf:target];
+  const int position = index    ? _rows.position(target.index)
+                       : offset ? [self positionAt:landing]
+                       : target.kind == FLMPendingTarget::Kind::End ? count - 1
+                                                                    : 0;
+  const double viewPosition = index    ? target.viewPosition
+                              : offset ? 0.5
+                              : target.kind == FLMPendingTarget::Kind::End ? 1
+                                                                           : 0;
   CGFloat glideStart = NAN;
   if (animated) {
     const std::optional<float> near = flume::preJumpOffset(static_cast<float>(current), static_cast<float>(landing),
@@ -1744,6 +1780,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self requestSlotsFlush];
   }
   return waiting;
+}
+
+// The item in the middle of the viewport with the list scrolled to offset, 0 when none is there.
+- (int)positionAt:(CGFloat)offset
+{
+  const FLMViewport viewport = [_layout viewportFor:_collectionView.bounds];
+  const CGFloat middle = viewport.start + offset - [self currentOffset] + viewport.length / 2;
+  const std::vector<int> items = [_layout itemsFrom:middle to:middle + 1];
+  return items.empty() ? 0 : *std::min_element(items.begin(), items.end());
 }
 
 - (BOOL)slotShownFor:(const flume::SlotRequest &)request
@@ -1956,7 +2001,6 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // Past two viewports an animated scroll jumps first, so it glides over measured rows only.
 - (void)startScrollToTarget:(const FLMPendingTarget &)target animated:(BOOL)animated
 {
-  _viewability.interacted = true;
   _pendingTarget.reset();
   if (!animated) {
     [self scrollTo:[self offsetOf:target] animated:NO];
@@ -1970,7 +2014,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [_collectionView setContentOffset:[self pointAt:*near] animated:NO];
     [_collectionView layoutIfNeeded];
   }
-  [_layout measureGlideToIndex:_rows.position(target.index) viewPosition:target.viewPosition];
+  if (target.kind == FLMPendingTarget::Kind::Offset) {
+    [_layout measureGlideToIndex:[self positionAt:[self offsetOf:target]] viewPosition:0.5];
+  } else {
+    [_layout measureGlideToIndex:_rows.position(target.index) viewPosition:target.viewPosition];
+  }
   const CGFloat offset = [self offsetOf:target];
   _pendingTarget = target;
   [self scrollTo:offset animated:YES];
@@ -2004,22 +2052,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self scrollToTarget:FLMPendingTarget{FLMPendingTarget::Kind::Start, 0, 0, 0} animated:animated];
     return;
   }
-  _viewability.interacted = true;
-  _pendingTarget.reset();
-  const UIEdgeInsets insets = _collectionView.adjustedContentInset;
-  const CGSize content = _collectionView.contentSize;
-  const CGSize bounds = _collectionView.bounds.size;
-  const float contentLength = static_cast<float>(_horizontal ? content.width : content.height);
-  const float boundsLength = static_cast<float>(_horizontal ? bounds.width : bounds.height);
-  const float start = flume::contentStartOffset(static_cast<float>(offset), contentLength, boundsLength, _inverted);
-  if (_scrollToOverflowEnabled) {
-    [self scrollTo:start animated:animated];
-    return;
-  }
-  [self scrollTo:flume::clampOffset(start, contentLength, boundsLength,
-                                    static_cast<float>(_horizontal ? insets.left : insets.top),
-                                    static_cast<float>(_horizontal ? insets.right : insets.bottom))
-        animated:animated];
+  [self scrollToTarget:[self offsetTarget:offset overflow:_scrollToOverflowEnabled] animated:animated];
+}
+
+- (FLMPendingTarget)offsetTarget:(double)offset overflow:(BOOL)overflow
+{
+  FLMPendingTarget target{FLMPendingTarget::Kind::Offset, 0, 0, 0};
+  target.offset = offset;
+  target.overflow = overflow;
+  return target;
 }
 
 - (void)scrollToEnd:(NSInteger)requestId animated:(BOOL)animated
