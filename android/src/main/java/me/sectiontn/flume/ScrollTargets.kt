@@ -22,6 +22,16 @@ object ScrollTargets {
   fun glideRetarget(target: JumpTarget, aimed: JumpLanding, now: JumpLanding?): JumpLanding? =
     now?.takeIf { target is JumpTarget.Offset && it != aimed }
 
+  // Where an offset lands: past the end it lands at the end as the content stands when it runs, not when it was asked.
+  fun landingOffsetPx(requestedPx: Double, contentLengthPx: Double, viewportPx: Int): Double =
+    requestedPx.coerceAtMost(maxOf(0.0, contentLengthPx - viewportPx))
+
+  // An offset at or past the end of a list that scrolls lands as the end, which keeps the end while the last rows measure.
+  fun landsAtEnd(requestedPx: Double, contentLengthPx: Double, viewportPx: Int): Boolean {
+    val lastPx = contentLengthPx - viewportPx
+    return lastPx > 0 && requestedPx >= lastPx
+  }
+
   // The view offset that puts a landing row where its content offset sits, from the padded content-start edge.
   fun landingViewOffsetPx(landing: OffsetLanding, contentStartPaddingPx: Int): Int = (-landing.remainderPx).roundToInt() - contentStartPaddingPx
 

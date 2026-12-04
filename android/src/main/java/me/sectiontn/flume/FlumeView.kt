@@ -663,8 +663,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     if (slotsLeft.isEmpty() && !waitsForData) jumps.cancel()?.let { runJump(it) }
   }
 
-  private fun runJump(jump: Jump) {
+  private fun runJump(requested: Jump) {
     removeCallbacks(jumpDue)
+    val jump = if (landsAtEnd(requested.target)) requested.copy(target = JumpTarget.End, viewPosition = 1f, viewOffsetDp = 0.0) else requested
     slots.lend(jump.owner)
     val at = landingOf(jump.target, jump.viewOffsetDp) ?: return if (jump.command) landCommand() else Unit
     if (jump.animated) reclaimOnIdle = true else reclaimOnLayout = true
@@ -676,7 +677,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun landingOf(target: JumpTarget, viewOffsetDp: Double): JumpLanding? = when (target) {
-    is JumpTarget.Offset -> model.landing(target.contentOffsetPx, axisLengthPx()).takeIf { it.position >= 0 }?.let {
+    is JumpTarget.Offset -> model.landing(landingOffsetPx(target), axisLengthPx()).takeIf { it.position >= 0 }?.let {
       JumpLanding(it.position, ScrollTargets.landingViewOffsetPx(it, contentStartPaddingPx()), it.remainderPx.roundToInt().coerceAtLeast(0))
     }
     is JumpTarget.Index, is JumpTarget.Position, JumpTarget.End ->
@@ -930,9 +931,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     jumps.cancel()?.let { dropJump(it) }
     forgetLanding()
     recycler.stopScroll()
-    val viewportPx = axisLengthPx()
-    val lastPx = maxOf(0.0, model.contentLengthPx(viewportPx) - viewportPx)
-    requestJump(JumpTarget.Offset((offsetDp * density).coerceIn(0.0, lastPx)), animated, 0f, 0.0)
+    requestJump(offsetTarget(offsetDp), animated, 0f, 0.0)
   }
 
   private fun axisLengthPx(): Int = if (geometry.horizontal) recycler.width else recycler.height
@@ -1130,10 +1129,18 @@ class FlumeView(context: Context) : FrameLayout(context) {
     requestJump(target, false, viewPosition, viewOffsetDp, command = false)
   }
 
-  private fun offsetTarget(offsetDp: Double): JumpTarget {
+  // The offset as asked, never negative. Where it lands past the end is decided when the jump runs.
+  private fun offsetTarget(offsetDp: Double): JumpTarget = JumpTarget.Offset((offsetDp * density).takeIf { it > 0 } ?: 0.0)
+
+  private fun landingOffsetPx(target: JumpTarget.Offset): Double {
     val viewportPx = axisLengthPx()
-    val lastPx = maxOf(0.0, model.contentLengthPx(viewportPx) - viewportPx)
-    return JumpTarget.Offset((offsetDp * density).coerceIn(0.0, lastPx))
+    return ScrollTargets.landingOffsetPx(target.contentOffsetPx, model.contentLengthPx(viewportPx), viewportPx)
+  }
+
+  private fun landsAtEnd(target: JumpTarget): Boolean {
+    if (target !is JumpTarget.Offset) return false
+    val viewportPx = axisLengthPx()
+    return ScrollTargets.landsAtEnd(target.contentOffsetPx, model.contentLengthPx(viewportPx), viewportPx)
   }
 
   // Instant and not a command, as ScrollView applies contentOffset. Past the content it rests at the end.
