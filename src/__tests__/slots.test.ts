@@ -265,6 +265,13 @@ describe('openingWindow', () => {
     });
   });
 
+  it('an offset in a grid wider than the window still renders the whole landing row', () => {
+    expect(openingWindow({ kind: 'offset', offset: 1200 }, 600, false, 60, 12)).toEqual({
+      start: 228,
+      count: 24,
+    });
+  });
+
   it('no opening renders the first rows', () => {
     expect(openingWindow({ kind: 'none' }, 100, false)).toEqual({ start: 0, count: 10 });
   });
