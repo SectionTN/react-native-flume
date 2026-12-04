@@ -335,6 +335,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   const BOOL components = next.listHeader != old.listHeader || next.listFooter != old.listFooter ||
       next.listEmpty != old.listEmpty;
+  const flume::ListRows rowsBefore = _rows;
   if (components) {
     _rows.header = next.listHeader;
     _rows.footer = next.listFooter;
@@ -369,7 +370,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self attach];
   } else {
     if (components) {
-      [self reloadRows];
+      [self moveComponentsFrom:rowsBefore];
     }
     // Inverted too: a separator worklet sits after its row, or before it when inverted.
     if (shape || next.inverted != old.inverted) {
@@ -612,6 +613,33 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [_layout resetWithCount:_itemCount typeOf:[self typeOf]];
   [self lendSlotCells];
   [self reloadCollection];
+}
+
+// A header or footer that comes or goes over data moves that one row, so the rows keep their measured lengths, as on Android.
+- (void)moveComponentsFrom:(const flume::ListRows &)before
+{
+  // A list without data rows has no measured rows to keep, and a batch needs the count UIKit holds.
+  if (!_attached || _rows.dataCount == 0 || _layout.reloadPending || _itemCount != before.itemCount()) {
+    [self reloadRows];
+    return;
+  }
+  const flume::ListOps ops = before.componentOps(_rows);
+  const NSInteger itemCount = _rows.itemCount();
+  const flume::BatchUpdates batch = flume::toBatchUpdates(ops, static_cast<int>(_itemCount), false);
+  [_layout prepareForOps:ops count:itemCount edges:flume::EdgeInserts{false, false}];
+  const std::vector<int> sticky = [self stickyPositions];
+  const std::vector<int> fullSpan = [self fullSpanPositions:sticky];
+  [UIView performWithoutAnimation:^{
+    [self->_collectionView performBatchUpdates:^{
+      self->_itemCount = itemCount;
+      [self->_layout applyOps:ops count:itemCount typeOf:[self typeOf] fullSpan:fullSpan sticky:sticky];
+      [self->_collectionView deleteItemsAtIndexPaths:FLMIndexPaths(batch.deletes)];
+      [self->_collectionView insertItemsAtIndexPaths:FLMIndexPaths(batch.inserts)];
+    }
+                                    completion:nil];
+  }];
+  [self reindexSlotCells];
+  [self retargetJump];
 }
 
 - (void)contentSizeCategoryChanged:(NSNotification *)notification
