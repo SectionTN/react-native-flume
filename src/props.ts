@@ -433,8 +433,8 @@ export function refreshOf<T>(props: FlumeProps<T>): Refresh {
     enabled: true,
   };
 }
-// Props that FlashList and LegendList type as nullable, where null means not given.
-const NULLABLE = [
+
+const HANDLERS = [
   'renderCell',
   'renderSeparatorCell',
   'renderItem',
@@ -453,6 +453,11 @@ const NULLABLE = [
   'onStartReached',
   'onRefresh',
   'onLayout',
+] as const;
+
+// Props that FlashList and LegendList type as nullable, where null means not given.
+const NULLABLE = [
+  ...HANDLERS,
   'stickyHeaderIndices',
   'horizontal',
   'inverted',
@@ -463,6 +468,17 @@ const NULLABLE = [
 ] as const;
 
 type Nullable = (typeof NULLABLE)[number];
+
+// Functions and components, which plain JavaScript turns off with `condition && value`, as FlatList allows.
+const SKIPPED_WHEN_FALSY = [
+  ...HANDLERS,
+  'ListHeaderComponent',
+  'ListFooterComponent',
+  'ListEmptyComponent',
+  'ItemSeparatorComponent',
+  'ListItemComponent',
+  'CellRendererComponent',
+] as const;
 
 export type SettledProps<T> = Omit<
   FlumeProps<T>,
@@ -502,7 +518,8 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
     props.initialScrollAtEnd == null &&
     props.initialScrollOffset == null &&
     props.contentOffset == null &&
-    NULLABLE.every((key) => props[key] !== null)
+    NULLABLE.every((key) => props[key] !== null) &&
+    SKIPPED_WHEN_FALSY.every((key) => props[key] === undefined || Boolean(props[key]))
   ) {
     return props as SettledProps<T>;
   }
@@ -519,6 +536,9 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   if (opening.kind === 'offset') settled.initialOffset = opening.offset;
   for (const key of NULLABLE) {
     if (settled[key] == null) delete settled[key];
+  }
+  for (const key of SKIPPED_WHEN_FALSY) {
+    if (!settled[key]) delete settled[key];
   }
   return settled as SettledProps<T>;
 }

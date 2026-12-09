@@ -730,6 +730,40 @@ describe('Flume props', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('sends the number keys of a keyExtractor as text', async () => {
+    const host = installHost();
+    const { Flume } = await import('../Flume');
+    const keyExtractor = ((row: { n: number }) => row.n) as unknown as () => string;
+    await mount(createElement(Flume, { data: [{ n: 7 }, { n: 0 }], renderCell, keyExtractor }));
+    expect(host.data.at(-1)?.keys).toEqual(['7', '0']);
+  });
+
+  // What `condition && <Header />` and `condition && handler` leave in plain JavaScript.
+  it('treats the false that a condition leaves as not given', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const off = {
+      ListHeaderComponent: false,
+      ListFooterComponent: '',
+      ListEmptyComponent: 0,
+      ItemSeparatorComponent: false,
+      ListItemComponent: false,
+      CellRendererComponent: false,
+      onEndReached: false,
+      onPress: false,
+      onScroll: false,
+    } as unknown as object;
+    const { infos, renderItem } = recordingCell();
+    const tree = await mount(createElement(Flume, { data: [item], renderItem, ...off }));
+    await sendSlots(tree, [rowEntry(1, 'a', 0)]);
+    const native = tree.root.find((node) => String(node.type) === 'FlumeView');
+    expect(infos.length).toBeGreaterThan(0);
+    expect(native.props).toMatchObject({ listHeader: false, listFooter: false, listEmpty: false });
+    expect(native.props.onEndReached).toBeUndefined();
+    expect(native.props.onCellPress).toBeUndefined();
+    expect(native.props.onScroll).toBeUndefined();
+  });
+
   it('renders an empty list for null and undefined data', async () => {
     const host = installHost();
     const { Flume } = await import('../Flume');
