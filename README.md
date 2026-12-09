@@ -96,7 +96,7 @@ Data and rows:
 | `CellRendererComponent` | `ComponentType<CellRendererProps>` | | Wraps each React row and its separator in your own component, which gets `cellKey`, `index`, `item`, `style` and `children`. |
 | `renderSeparatorCell` | `({ leadingItem, trailingItem }) => CellNode \| null` | | Builds the separator under each worklet row from a worklet. `trailingItem` is `undefined` when the next row is a React row, and `null` draws no separator. |
 | `reactCells` | `Record<string, ReactCell<T>>` | | Renders the item types it names as React elements, in place of `renderCell`. |
-| `keyExtractor` | `(item, index) => string` | `item.id`, then `item.key`, then the index | Returns a unique key for each item. |
+| `keyExtractor` | `(item, index) => string` | `item.key`, then `item.id`, then the index | Returns a unique key for each item. |
 | `getItemType` | `(item, index) => string \| number` | `'default'` | Returns each item's type. Rows are reused within a type, and `reactCells` picks a renderer by it. A number counts as its text, so `1` and `'1'` are one type. |
 | `extraData` | `unknown` | | Re-renders the React rows when it changes. |
 | `itemAnimations` | `boolean` | `true` | Animates rows that are added, removed or moved when `data` changes. |
