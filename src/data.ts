@@ -30,12 +30,12 @@ export type DataDiff<T> = {
 function ownKey(item: unknown): string | undefined {
   if (item === null || typeof item !== 'object') return undefined;
   const record = item as { id?: unknown; key?: unknown };
-  if (record.id !== undefined && record.id !== null) return String(record.id);
   if (record.key !== undefined && record.key !== null) return String(record.key);
+  if (record.id !== undefined && record.id !== null) return String(record.id);
   return undefined;
 }
 
-// FlatList's default: item.id, then item.key, then the index.
+// FlatList's default: item.key, then item.id, then the index.
 export function defaultKey(item: unknown, index: number): string {
   return ownKey(item) ?? String(index);
 }

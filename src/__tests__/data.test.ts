@@ -5,9 +5,9 @@ const a = { id: 'a', n: 1 };
 const b = { id: 'b', n: 2 };
 
 describe('defaultKey', () => {
-  it('prefers id, then key, then the index', () => {
-    expect(defaultKey({ id: 'x', key: 'y' }, 3)).toBe('x');
-    expect(defaultKey({ key: 'y' }, 3)).toBe('y');
+  it('prefers key, then id, then the index, as FlatList does', () => {
+    expect(defaultKey({ id: 'x', key: 'y' }, 3)).toBe('y');
+    expect(defaultKey({ id: 'x' }, 3)).toBe('x');
     expect(defaultKey({ n: 1 }, 3)).toBe('3');
     expect(defaultKey(null, 4)).toBe('4');
   });
