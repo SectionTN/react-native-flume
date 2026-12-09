@@ -275,6 +275,25 @@ describe('Flume props', () => {
     expect(onPress).toHaveBeenCalledWith({ item, index: 0, id: undefined });
   });
 
+  it('fills its parent without a style', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const tree = await mount(createElement(Flume, { data: [item], renderCell }));
+    const native = tree.root.find((node) => String(node.type) === 'FlumeView');
+    expect(native.props.style).toEqual({ flexGrow: 1, flexShrink: 1 });
+  });
+
+  it('insets its React rows by the padding of its style', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { renderItem } = recordingCell();
+    const tree = await mount(
+      createElement(Flume, { data: [item], renderItem, style: { paddingHorizontal: 16 } }),
+    );
+    await sendSlots(tree, [rowEntry(1, 'a', 0)]);
+    expect(slotViews(tree, 1)[0]?.props.style).toMatchObject({ left: 16, right: 16 });
+  });
+
   it('warns once when renderItem accompanies renderCell', async () => {
     installHost();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
