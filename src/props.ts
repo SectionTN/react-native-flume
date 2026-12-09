@@ -174,6 +174,36 @@ export function contentPadding(style: StyleProp<ViewStyle> | undefined): Content
   };
 }
 
+// A list's own padding insets its content, as FlatList's does, so it adds to contentContainerStyle's.
+export function listPadding(
+  props: Pick<FlumeProps<unknown>, 'style' | 'contentContainerStyle'>,
+): ContentPadding {
+  const outer = contentPadding(props.style);
+  const inner = contentPadding(props.contentContainerStyle);
+  return {
+    top: outer.top + inner.top,
+    left: outer.left + inner.left,
+    bottom: outer.bottom + inner.bottom,
+    right: outer.right + inner.right,
+    percent: {
+      top: outer.percent.top + inner.percent.top,
+      left: outer.percent.left + inner.percent.left,
+      bottom: outer.percent.bottom + inner.percent.bottom,
+      right: outer.percent.right + inner.percent.right,
+    },
+    unsupported: inner.unsupported,
+  };
+}
+
+// The list view's style: it fills its parent as FlatList does, unless it has a height, which FlatList grows past.
+export function listStyle(style: StyleProp<ViewStyle> | undefined): ViewStyle {
+  const flat: Record<string, unknown> = {};
+  flatten(style, flat);
+  for (const key of PADDING_KEYS) delete flat[key];
+  const sized = flat.height != null && flat.height !== 'auto';
+  return (sized ? flat : { flexGrow: 1, flexShrink: 1, ...flat }) as ViewStyle;
+}
+
 function contentBackground(style: StyleProp<ViewStyle> | undefined): ColorValue | undefined {
   const flat: Record<string, unknown> = {};
   flatten(style, flat);
@@ -475,7 +505,7 @@ export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
       `initialScrollIndex ${initial} is past the ${props.data.length} items; scrolling to the end`,
     );
   }
-  const padding = contentPadding(props.contentContainerStyle);
+  const padding = listPadding(props);
   if (padding.unsupported.length > 0) {
     warn(
       `contentContainerStyle supports padding, gaps, backgroundColor, flexGrow and justifyContent only; ignored: ${padding.unsupported.join(', ')}`,

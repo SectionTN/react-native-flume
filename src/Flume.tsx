@@ -26,8 +26,9 @@ import { hostProps } from './foreign';
 import { useKeyboardEvent } from './keyboard';
 import { openingOf, openingWindow, screenRows, stacksFromBottom } from './opening';
 import {
-  contentPadding,
   gapsOf,
+  listPadding,
+  listStyle,
   nativeProps,
   refreshOf,
   resolvePadding,
@@ -350,7 +351,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     const snapshot = event.nativeEvent;
     setTable((current) => applySnapshot(current, snapshot));
   }, []);
-  const padding = resolvePadding(contentPadding(props.contentContainerStyle), table.width);
+  const padding = resolvePadding(listPadding(props), table.width);
   const gaps = gapsOf(props, horizontal, numColumns);
   const lanes = {
     insetStart: gaps.laneInsetStart,
@@ -673,7 +674,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       itemAnimations={itemAnimations}
       onCellPress={press(onPress)}
       onCellLongPress={press(onLongPress)}
-      style={style}
+      style={listStyle(style)}
       onLayout={onLayout}
       testID={testID}
       accessibilityLabel={accessibilityLabel}

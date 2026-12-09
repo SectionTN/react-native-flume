@@ -2,7 +2,14 @@ import { createElement } from 'react';
 import type { RefreshControlProps } from 'react-native';
 import { describe, expect, it, vi } from 'vitest';
 import { openingOf } from '../opening';
-import { contentPadding, nativeProps, refreshOf, resolvePadding, stickyIndicesOf } from '../props';
+import {
+  contentPadding,
+  listStyle,
+  nativeProps,
+  refreshOf,
+  resolvePadding,
+  stickyIndicesOf,
+} from '../props';
 import type { FlumeProps } from '../types';
 
 // Stands in for React Native's RefreshControl.
@@ -32,7 +39,49 @@ describe('contentPadding', () => {
   });
 });
 
+describe('listStyle', () => {
+  it('fills the free space of its parent, as FlatList does', () => {
+    expect(listStyle(undefined)).toEqual({ flexGrow: 1, flexShrink: 1 });
+    expect(listStyle([{ margin: 4 }, { height: 'auto' }])).toEqual({
+      flexGrow: 1,
+      flexShrink: 1,
+      margin: 4,
+      height: 'auto',
+    });
+  });
+
+  it('keeps the height and the flex it is given', () => {
+    expect(listStyle({ height: 96 })).toEqual({ height: 96 });
+    expect(listStyle({ height: '50%' })).toEqual({ height: '50%' });
+    expect(listStyle({ flexGrow: 0 })).toEqual({ flexGrow: 0, flexShrink: 1 });
+  });
+
+  it('leaves its padding to the content', () => {
+    expect(listStyle({ height: 96, padding: 8, paddingStart: 4 })).toEqual({ height: 96 });
+  });
+});
+
 describe('nativeProps', () => {
+  it('insets the content by the padding of style and contentContainerStyle together', () => {
+    const warn = vi.fn();
+    const props = nativeProps(
+      {
+        data: [],
+        style: { flex: 1, margin: 4, paddingHorizontal: 16, paddingTop: '10%' },
+        contentContainerStyle: { padding: 8 },
+      },
+      warn,
+    );
+    expect(props).toMatchObject({
+      contentPaddingTop: 8,
+      contentPaddingLeft: 24,
+      contentPaddingBottom: 8,
+      contentPaddingRight: 24,
+      paddingPercentTop: 0.1,
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('maps the layout props and warns on a horizontal grid', () => {
     const warn = vi.fn();
     const out = nativeProps(
