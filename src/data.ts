@@ -101,7 +101,7 @@ function scan<T>(
     const item = data[i] as T;
     let key: string;
     if (userKeys) {
-      key = extract(item, i);
+      key = String(extract(item, i));
     } else {
       const own = ownKey(item);
       if (own === undefined) stableKeys = false;
