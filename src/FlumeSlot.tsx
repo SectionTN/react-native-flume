@@ -182,16 +182,14 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
   }
   // FlatList's cell renderer holds the row and its separator, laid out in a row when horizontal.
   if (cell && cellRenderer !== null) {
-    content = createElement(
-      cellRenderer,
-      {
-        cellKey: itemKey,
-        index: rowIndex,
-        item: shown.item,
-        style: layout.horizontal ? ROW : undefined,
-      },
-      content,
-    );
+    const props: CellRendererProps<unknown> = {
+      cellKey: itemKey,
+      index: rowIndex,
+      item: shown.item,
+      style: layout.horizontal ? ROW : undefined,
+      children: content,
+    };
+    content = createElement(cellRenderer, props);
   }
   return (
     <FlumeSlotViewNativeComponent

@@ -499,6 +499,18 @@ export type SettledProps<T> = Omit<
 
 const EMPTY: readonly never[] = [];
 
+// FlatList takes anything with a length, so each array-like keeps the one array made from it.
+const copies = new WeakMap<object, readonly unknown[]>();
+
+function arrayOf<T>(data: ArrayLike<T> | null | undefined): readonly T[] {
+  // Nothing too for false, from data={loaded && items}.
+  if (!data) return EMPTY;
+  if (Array.isArray(data)) return data;
+  const copy = copies.get(data) ?? Array.from(data);
+  copies.set(data, copy);
+  return copy as readonly T[];
+}
+
 const OPENING_KEYS = [
   'initialScrollIndex',
   'initialScrollIndexParams',
@@ -512,7 +524,7 @@ const OPENING_KEYS = [
 export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   const initial = props.initialScrollIndex;
   if (
-    props.data &&
+    Array.isArray(props.data) &&
     (initial === undefined || typeof initial === 'number') &&
     props.initialScrollIndexParams == null &&
     props.initialScrollAtEnd == null &&
@@ -523,7 +535,7 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   ) {
     return props as SettledProps<T>;
   }
-  const data = props.data || EMPTY;
+  const data = arrayOf(props.data);
   const opening = openingOf(props, data.length);
   const settled: Record<string, unknown> = { ...props, data };
   for (const key of OPENING_KEYS) delete settled[key];

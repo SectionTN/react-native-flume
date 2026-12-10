@@ -2,15 +2,18 @@ import type { ComponentType, ExoticComponent, ReactElement, ReactNode } from 're
 import type { ScrollViewProps, ViewProps } from 'react-native';
 import type { FlumeOwnProps, FlumeProps } from './types';
 
+// Taken from a method, whose parameters compare both ways: FlatList's own type has no null in data.
+type GetItemLayout<T> = {
+  layout(
+    data: Readonly<ArrayLike<T>> | null | undefined,
+    index: number,
+  ): { length: number; offset: number; index: number };
+}['layout'];
+
 // The names other lists use to tune their JS rendering, accepted so their code type-checks.
 export type IgnoredProps<T> = {
   /** @deprecated Flume lays rows out natively and does not use this. */
-  getItemLayout?:
-    | ((
-        data: ArrayLike<T> | null | undefined,
-        index: number,
-      ) => { length: number; offset: number; index: number })
-    | null;
+  getItemLayout?: GetItemLayout<T> | null;
   /** @deprecated Flume lays rows out natively and does not use this. */
   initialNumToRender?: number | null;
   /** @deprecated Flume lays rows out natively and does not use this. */
@@ -77,7 +80,7 @@ export type IgnoredProps<T> = {
     | ExoticComponent<ScrollViewProps>
     | ((props: ScrollViewProps) => ReactElement | null);
   /** @deprecated Flume cannot use this. See the migration guide. */
-  StickyHeaderComponent?: ComponentType<object>;
+  StickyHeaderComponent?: unknown;
   /** @deprecated Flume cannot use this. See the migration guide. */
   overrideProps?: object;
   /** @deprecated Flume cannot use this. See the migration guide. */

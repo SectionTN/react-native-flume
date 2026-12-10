@@ -293,8 +293,8 @@ export type CellRendererProps<T> = {
   cellKey: string;
   index: number;
   item: T;
-  style?: StyleProp<ViewStyle>;
-  children?: ReactNode;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
 };
 
 // What ItemSeparatorComponent gets: FlatList's props and FlashList's trailingItem.
@@ -311,7 +311,7 @@ export type SeparatorCellInfo<T> = {
 };
 
 export type FlumeOwnProps<T> = {
-  data: readonly T[] | null | undefined;
+  data: Readonly<ArrayLike<T>> | null | undefined;
   renderCell?: ((item: T, index: number) => CellNode) | null;
   // A worklet that draws the separator under each worklet row but the last grid row. Null draws none.
   renderSeparatorCell?: ((info: SeparatorCellInfo<T>) => CellNode | null) | null;

@@ -8,6 +8,7 @@ import {
   nativeProps,
   refreshOf,
   resolvePadding,
+  settleProps,
   stickyIndicesOf,
 } from '../props';
 import type { FlumeProps } from '../types';
@@ -772,5 +773,14 @@ describe('openingOf precedence', () => {
     expect(nativeProps({ data: [], initialScrollAtEnd: true }, vi.fn()).initialScrollAtEnd).toBe(
       true,
     );
+  });
+});
+
+describe('settleProps', () => {
+  it('turns an array-like into one array, as FlatList takes it', () => {
+    const data = { length: 2, 0: 'a', 1: 'b' };
+    const settled = settleProps({ data }).data;
+    expect(settled).toEqual(['a', 'b']);
+    expect(settleProps({ data }).data).toBe(settled);
   });
 });
