@@ -512,7 +512,7 @@ const OPENING_KEYS = [
 export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   const initial = props.initialScrollIndex;
   if (
-    props.data != null &&
+    props.data &&
     (initial === undefined || typeof initial === 'number') &&
     props.initialScrollIndexParams == null &&
     props.initialScrollAtEnd == null &&
@@ -523,7 +523,7 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   ) {
     return props as SettledProps<T>;
   }
-  const data = props.data ?? EMPTY;
+  const data = props.data || EMPTY;
   const opening = openingOf(props, data.length);
   const settled: Record<string, unknown> = { ...props, data };
   for (const key of OPENING_KEYS) delete settled[key];
