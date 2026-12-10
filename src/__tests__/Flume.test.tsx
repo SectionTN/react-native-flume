@@ -32,6 +32,7 @@ vi.mock('../specs/FlumeViewNativeComponent', () => ({
     scrollIndexIntoView: vi.fn(),
     scrollTo: vi.fn(),
     flashScrollIndicators: vi.fn(),
+    recordInteraction: vi.fn(),
     setNativeRefreshing: vi.fn(),
   },
 }));
@@ -1224,6 +1225,16 @@ describe('Flume ref', () => {
     await mount(createElement(Flume, { ref, data: [item], renderCell }));
     ref.current?.flashScrollIndicators();
     expect(Commands.flashScrollIndicators).toHaveBeenCalledWith(expect.anything());
+  });
+
+  it('recordInteraction sends its command', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { Commands } = await import('../specs/FlumeViewNativeComponent');
+    const ref = createRef<FlumeRef>();
+    await mount(createElement(Flume, { ref, data: [item], renderCell }));
+    ref.current?.recordInteraction();
+    expect(Commands.recordInteraction).toHaveBeenCalledWith(expect.anything());
   });
 
   it('sends the commands with FlatList defaults and a growing id', async () => {

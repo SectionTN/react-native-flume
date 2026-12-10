@@ -2128,6 +2128,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [_collectionView flashScrollIndicators];
 }
 
+- (void)recordInteraction
+{
+  _viewability.interacted = true;
+  [self evaluateViewability];
+}
+
 // A row already fully in view ends the command where the list is. An index past the data lands at the end edge.
 - (void)scrollIndexIntoView:(NSInteger)requestId
                       index:(NSInteger)index

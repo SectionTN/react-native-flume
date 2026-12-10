@@ -630,6 +630,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       scrollItemIntoView: ({ item, animated = true, viewOffset = 0 }) =>
         found(item, (index) => intoView(index, animated, viewOffset, 'scrollItemIntoView')),
       setNativeProps: (nativeProps) => nativeRef.current?.setNativeProps(nativeProps),
+      recordInteraction: () => {
+        if (nativeRef.current !== null) Commands.recordInteraction(nativeRef.current);
+      },
       flashScrollIndicators: responder.flashScrollIndicators,
       getScrollResponder: () => responder,
       getNativeScrollRef: () => nativeRef.current,

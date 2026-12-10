@@ -382,6 +382,8 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
 
   override fun flashScrollIndicators(view: FlumeView) = view.flashScrollIndicators()
 
+  override fun recordInteraction(view: FlumeView) = view.recordInteraction()
+
   override fun setNativeRefreshing(view: FlumeView, refreshing: Boolean) = view.setNativeRefreshing(refreshing)
 
   companion object {

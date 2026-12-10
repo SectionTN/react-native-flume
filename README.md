@@ -228,6 +228,7 @@ The scroll methods animate unless `animated` is `false`. Each returns a Promise 
 | `scrollIndexIntoView({ index, animated?, viewOffset? })` | Scrolls the item at `index` fully into view at the nearest edge, and leaves the list where it is when the item is already in view. |
 | `scrollItemIntoView({ item, animated?, viewOffset? })` | Scrolls `item` fully into view as `scrollIndexIntoView` does. |
 | `flashScrollIndicators()` | Shows the scroll bars for a moment. |
+| `recordInteraction()` | Starts reporting viewable items when `viewabilityConfig` sets `waitForInteraction`, as if the user had scrolled. |
 | `setNativeProps(props)` | Sets props such as `scrollEnabled` on the native list view without a render. |
 | `getScrollResponder()` | Returns an object with ScrollView's `scrollTo`, `scrollToEnd`, `flashScrollIndicators`, `getScrollableNode` and `getNativeScrollRef`. |
 | `getNativeScrollRef()` | Returns the native list view. |
