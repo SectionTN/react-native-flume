@@ -195,14 +195,30 @@ export function listPadding(
   };
 }
 
+export function hasHeight(style: StyleProp<ViewStyle> | undefined): boolean {
+  const flat: Record<string, unknown> = {};
+  flatten(style, flat);
+  return flat.height != null && flat.height !== 'auto';
+}
+
 // The list view's style: it fills its parent as FlatList does, unless it has a height, which FlatList grows past.
-export function listStyle(style: StyleProp<ViewStyle> | undefined): ViewStyle {
+export function listStyle(style: StyleProp<ViewStyle> | undefined, rowsInFlow: boolean): ViewStyle {
   const flat: Record<string, unknown> = {};
   flatten(style, flat);
   for (const key of PADDING_KEYS) delete flat[key];
-  const sized = flat.height != null && flat.height !== 'auto';
-  return (sized ? flat : { flexGrow: 1, flexShrink: 1, ...flat }) as ViewStyle;
+  return {
+    ...(hasHeight(style) ? undefined : { flexGrow: 1, flexShrink: 1 }),
+    ...flat,
+    ...(rowsInFlow ? ROWS_IN_FLOW : undefined),
+  };
 }
+
+const ROWS_IN_FLOW: ViewStyle = {
+  flexDirection: 'row',
+  flexWrap: 'nowrap',
+  alignItems: 'stretch',
+  justifyContent: 'flex-start',
+};
 
 function contentBackground(style: StyleProp<ViewStyle> | undefined): ColorValue | undefined {
   const flat: Record<string, unknown> = {};

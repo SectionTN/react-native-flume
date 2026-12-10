@@ -282,6 +282,25 @@ describe('Flume props', () => {
     expect(native.props.style).toEqual({ flexGrow: 1, flexShrink: 1 });
   });
 
+  it('takes the height of its React rows in a horizontal list without one', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { renderItem } = recordingCell();
+    const strip = (style?: object) =>
+      createElement(Flume, { data: [item], renderItem, horizontal: true, style });
+    const tree = await mount(strip());
+    await sendSlots(tree, [rowEntry(1, 'a', 0)]);
+    const native = () => tree.root.find((node) => String(node.type) === 'FlumeView').props.style;
+    const slot = () => slotViews(tree, 1)[0]?.props.style;
+    expect(native()).toMatchObject({ flexDirection: 'row', alignItems: 'stretch' });
+    expect(slot()).not.toHaveProperty('position');
+    await act(async () => {
+      tree.update(strip({ height: 96 }));
+    });
+    expect(native()).toEqual({ height: 96 });
+    expect(slot()).toHaveProperty('position', 'absolute');
+  });
+
   it('insets its React rows by the padding of its style', async () => {
     installHost();
     const { Flume } = await import('../Flume');

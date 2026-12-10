@@ -27,6 +27,7 @@ import { useKeyboardEvent } from './keyboard';
 import { openingOf, openingWindow, screenRows, stacksFromBottom } from './opening';
 import {
   gapsOf,
+  hasHeight,
   listPadding,
   listStyle,
   nativeProps,
@@ -360,9 +361,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   };
   const cellWidth =
     !horizontal && numColumns > 1 ? gridCellWidth(table, numColumns, padding, lanes) : -1;
+  const inFlow = horizontal && !hasHeight(style);
   const layout = useMemo<SlotLayout>(
     () => ({
       horizontal,
+      inFlow,
       numColumns,
       padding: {
         top: padding.top,
@@ -375,6 +378,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     }),
     [
       horizontal,
+      inFlow,
       numColumns,
       padding.top,
       padding.left,
@@ -674,7 +678,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       itemAnimations={itemAnimations}
       onCellPress={press(onPress)}
       onCellLongPress={press(onLongPress)}
-      style={listStyle(style)}
+      style={listStyle(style, inFlow)}
       onLayout={onLayout}
       testID={testID}
       accessibilityLabel={accessibilityLabel}
