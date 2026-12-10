@@ -246,6 +246,7 @@ Change the import:
 
 Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list components, the scroll events, viewability, pull to refresh, `scrollToIndex`, `scrollToOffset` and `scrollToEnd` keep working. A few things change:
 
+- A list keeps the `height` in its style. FlatList grows past it to fill its parent.
 - `ItemSeparatorComponent` draws between React rows. With `renderCell`, draw separators with `renderSeparatorCell` or a `separator` line.
 - In a grid, `ItemSeparatorComponent` draws under each item and gets that item as `leadingItem`, as on FlashList. FlatList draws it once under each row of items.
 - In a grid, an item's `width: '33%'` is a third of its column, as on FlashList. FlatList measures it against the whole row.
@@ -261,6 +262,19 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 - `scrollsToTop` is on by default for vertical lists only, and a value you pass applies to any list. FlatList turns it on for horizontal lists too.
 - `getScrollResponder()` returns an object with ScrollView's scroll methods, not the ScrollView itself.
 
+## Testing
+
+In Jest, add the setup file. It renders every row in JavaScript, so your tests find them all:
+
+```json
+{
+  "jest": {
+    "preset": "react-native",
+    "setupFiles": ["react-native-flume/jest"]
+  }
+}
+```
+
 ## Roadmap
 
 - [x] 0.1: Android and iOS
@@ -268,10 +282,14 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
   - [x] FlatList's `refreshControl` element, `data={null}` and the other props that differed
   - [x] `ItemSeparatorComponent`, `columnWrapperStyle` and container styles
   - [x] Scroll methods that return Promises, and the remaining ref methods
-  - [ ] Paging, snapping and starting offsets
+  - [x] Starting offsets
+  - [x] Lists without a height, and a Jest setup
+  - [ ] Paging and snapping
+  - [ ] `onContentSizeChange`, and lists that stay at the end as their content grows
   - [ ] A pinned `ListHeaderComponent` and `viewabilityConfigCallbackPairs`
+  - [ ] `automaticallyAdjustKeyboardInsets`, `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
   - [ ] `SectionList`
-  - [ ] Masonry layouts
+  - [ ] Masonry layouts and items that span columns
   - [ ] Migration notes for FlashList and LegendList
 - [ ] 0.3: Native views in worklet rows, starting with Lottie, blur and gradients
 - [ ] 0.4: A compiler that runs your `renderItem` on the UI thread
