@@ -16,7 +16,13 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Dimensions, type StyleProp, View, type ViewStyle } from 'react-native';
+import {
+  Dimensions,
+  type LayoutChangeEvent,
+  type StyleProp,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { createSerializable } from 'react-native-worklets';
 import { cellKinds, itemComponentCell, type ResolvedCell, resolveCell } from './cells';
 import { createScrollCommands } from './commands';
@@ -40,12 +46,14 @@ import {
 import { createSeparatorLinks, lastRowStart } from './separators';
 import {
   applySnapshot,
+  FLOW_ROWS,
   gridCellWidth,
   prerender,
   type SlotEntry,
   SlotKind,
   type SlotLayout,
   type SlotTable,
+  slotsInFlow,
 } from './slots';
 import FlumeViewNativeComponent, {
   Commands,
@@ -362,17 +370,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   };
   const cellWidth =
     !horizontal && numColumns > 1 ? gridCellWidth(table, numColumns, padding, lanes) : -1;
-  const inFlow = horizontal && !hasHeight(style);
-  const fits = !horizontal && !hasHeight(style);
-  const gridRows = Math.ceil(data.length / numColumns);
-  const [fit, setFit] = useState<Fit | null>(null);
-  const fitLength = fits
-    ? fitLengthOf(fit, gridRows, given.estimatedItemSize ?? -1, padding.top + padding.bottom)
-    : -1;
   const layout = useMemo<SlotLayout>(
     () => ({
       horizontal,
-      inFlow,
       numColumns,
       padding: {
         top: padding.top,
@@ -385,7 +385,6 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     }),
     [
       horizontal,
-      inFlow,
       numColumns,
       padding.top,
       padding.left,
@@ -446,6 +445,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     horizontal ? 1 : numColumns,
     firstRows,
   );
+  // Without a height the rows size the list, as FlatList's content does: a strip by its tallest one, a column by all.
+  const sized = hasHeight(style);
+  const flows = !sized && (horizontal || numColumns === 1);
   const fresh = useMemo(() => {
     const { next } = commit.diff;
     return prerender({
@@ -456,6 +458,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       start: opening.start,
       count: opening.count,
       nextId: nextSlot.current,
+      fill: flows && !horizontal && next.keys.length <= FLOW_ROWS,
+      empty: empty !== null,
       react: (key) => {
         const type = typeOf(next, key);
         return (
@@ -463,7 +467,18 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         );
       },
     });
-  }, [table, commit, header, footer, opening.start, opening.count, gridWaiting]);
+  }, [
+    table,
+    commit,
+    header,
+    footer,
+    empty,
+    opening.start,
+    opening.count,
+    gridWaiting,
+    flows,
+    horizontal,
+  ]);
   // React Native schedules the mount after the layout effects, so a data change that brings pre-rendered cells
   // waits in the store until native has registered them (first data waits for nothing: the list mounts with it).
   prerendering.current = fresh.length > 0;
@@ -486,6 +501,24 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     return [...bySlot.values()].sort((a, b) => a.slot - b.slot);
   }, [fresh, table]);
   const { next } = commit.diff;
+  const flow = useMemo(() => {
+    const shown = { header: header !== null, footer: footer !== null, empty: empty !== null };
+    return flows ? slotsInFlow(entries, next.index, shown, horizontal) : null;
+  }, [flows, horizontal, entries, next, header, footer, empty]);
+  const inColumn = flow !== null && !horizontal;
+  // Past the rows in the flow, the list asks for the length native reports, or an estimate until it does.
+  const fits = !sized && !horizontal;
+  const gridRows = Math.ceil(data.length / numColumns);
+  const [fit, setFit] = useState<Fit | null>(null);
+  const flowFit = useRef<Fit | null>(null);
+  const spread = padding.top + padding.bottom;
+  const fitLength =
+    fits && !inColumn
+      ? fitLengthOf(flowFit.current ?? fit, gridRows, given.estimatedItemSize ?? -1, spread)
+      : -1;
+  const shownRows = Math.max(data.length, Number(empty !== null));
+  const gapCount = shownRows + Number(header !== null) + Number(footer !== null) - 1;
+  const sizer = inColumn ? spread + gaps.mainGap * Math.max(0, gapCount) : fitLength;
   // Before every layout effect of the commit, and never from a render React throws away.
   useInsertionEffect(() => {
     separatorKeys.current = next;
@@ -519,6 +552,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         trailingItem={dataIndex === undefined ? undefined : next.items[dataIndex + 1]}
         inverted={inverted === true}
         layout={layout}
+        inFlow={flow?.has(entry.slot) === true}
         item={itemOf(next, entry.key)}
         render={resolved?.kind === 'react' ? (resolved.render as ReactCell<unknown>) : undefined}
         type={type ?? 'default'}
@@ -678,6 +712,12 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
           onViewableItemsChanged({ viewableItems, changed });
         };
 
+  // The length its rows gave the list, for the estimate once some of them have no slot.
+  const onFlowLayout = (event: LayoutChangeEvent) => {
+    flowFit.current = { length: event.nativeEvent.layout.height, rows: gridRows };
+    onLayout?.(event);
+  };
+
   return (
     <FlumeViewNativeComponent
       {...hostProps(given)}
@@ -688,8 +728,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       itemAnimations={itemAnimations}
       onCellPress={press(onPress)}
       onCellLongPress={press(onLongPress)}
-      style={listStyle(style, inFlow)}
-      onLayout={onLayout}
+      style={listStyle(style, flow === null ? null : horizontal ? 'row' : 'column')}
+      onLayout={inColumn ? onFlowLayout : onLayout}
       testID={testID}
       accessibilityLabel={accessibilityLabel}
       onScroll={onScroll as NativeProps['onScroll']}
@@ -721,11 +761,16 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       onSlotsChanged={onSlotsChanged}
       fitLength={fitLength}
       onFitLength={
-        fits ? (event) => setFit({ length: event.nativeEvent.length, rows: gridRows }) : undefined
+        fitLength < 0
+          ? undefined
+          : (event) => {
+              flowFit.current = null;
+              setFit({ length: event.nativeEvent.length, rows: gridRows });
+            }
       }
     >
       {cells}
-      {fitLength > 0 ? <View key="fit" style={{ height: fitLength }} /> : null}
+      {sizer > 0 ? <View key="fit" style={{ height: sizer }} /> : null}
     </FlumeViewNativeComponent>
   );
 }

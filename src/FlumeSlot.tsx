@@ -25,6 +25,7 @@ type FlumeSlotProps = {
   minMain: number;
   fullSpan: boolean;
   layout: SlotLayout;
+  inFlow: boolean;
   item: unknown;
   render: ReactCell<unknown> | undefined;
   type: string;
@@ -90,6 +91,7 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
     minMain,
     fullSpan,
     layout,
+    inFlow,
     item,
     render,
     type,
@@ -145,7 +147,7 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
     [cell, shown.render, shown.item, rowIndex, target, extraData, separators, shown.type, type],
   );
   const entry = { slot, kind, key: itemKey, index: rowIndex, bound: true, minMain };
-  const style = slotStyle(entry, span, layout);
+  const style = slotStyle(entry, span, layout, inFlow);
   if (style === null) return null;
   const handled = keyboardTaps === 'handled';
   let content: ReactNode = element;

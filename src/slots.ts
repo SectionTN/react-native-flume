@@ -14,8 +14,6 @@ export type SlotEntry = {
 
 export type SlotLayout = {
   horizontal: boolean;
-  // A horizontal list without a height takes the height of its rows, so they stay in Yoga's flow.
-  inFlow: boolean;
   numColumns: number;
   padding: { top: number; left: number; bottom: number; right: number };
   // A grid's lane insets from columnWrapperStyle, which native also gives its full-span data rows.
@@ -25,18 +23,26 @@ export type SlotLayout = {
 
 // A slot sits absolute in the host across the padded cross axis, or at the grid cell width native reports;
 // null while that width is unknown. The holder places it along the main axis; the empty row gets a minimum length.
+// In the flow it spans the same cross axis, and its length or height counts in the size of the list.
 export function slotStyle(
   entry: SlotEntry,
   fullSpan: boolean,
   layout: SlotLayout,
+  inFlow = false,
 ): ViewStyle | null {
   const { padding } = layout;
   const min = entry.minMain > 0 ? entry.minMain : undefined;
   if (layout.horizontal) {
-    const style: ViewStyle = layout.inFlow
+    const style: ViewStyle = inFlow
       ? { marginTop: padding.top, marginBottom: padding.bottom }
       : { position: 'absolute', top: padding.top, bottom: padding.bottom };
     return min === undefined ? style : { ...style, minWidth: min };
+  }
+  if (inFlow) {
+    const style: ViewStyle = { marginLeft: padding.left, marginRight: padding.right };
+    // Yoga itself gives the empty row the length the others leave.
+    if (entry.kind === SlotKind.empty) return { ...style, flexGrow: 1 };
+    return min === undefined ? style : { ...style, minHeight: min };
   }
   if (layout.numColumns <= 1 || fullSpan) {
     const data =
@@ -52,7 +58,34 @@ export function slotStyle(
   return { position: 'absolute', width: layout.cellWidth };
 }
 
+// The slots that size a list without a height, one for each row it shows; null while a row has none, unless some do.
+export function slotsInFlow(
+  entries: readonly SlotEntry[],
+  index: ReadonlyMap<string, number>,
+  shown: { header: boolean; footer: boolean; empty: boolean },
+  partial = false,
+): ReadonlySet<number> | null {
+  const slots = new Map<string, number>();
+  for (const { kind, key, slot } of entries) {
+    const counts =
+      kind === SlotKind.row
+        ? index.has(key)
+        : kind === SlotKind.header
+          ? shown.header
+          : kind === SlotKind.footer
+            ? shown.footer
+            : kind === SlotKind.empty && shown.empty && index.size === 0;
+    const row = `${kind}:${key}`;
+    if (counts && !slots.has(row)) slots.set(row, slot);
+  }
+  const rows = index.size === 0 ? Number(shown.empty) : index.size;
+  const missing = slots.size < rows + Number(shown.header) + Number(shown.footer);
+  return missing && !partial ? null : new Set(slots.values());
+}
+
 export const INITIAL_SLOTS = 10;
+// The most rows a list without a height renders up front: native's pool keeps this many slots no cell shows.
+export const FLOW_ROWS = 20;
 
 // Native's slots plus the pre-rendered ones it has not registered yet; ids below zero come from JS.
 export type SlotTable = {
@@ -119,20 +152,25 @@ export type PrerenderArgs = {
   nextId: number;
   // Whether a key renders as a React cell; every key does when absent.
   react?: (key: string) => boolean;
+  // Every row, and the empty row with no data, for a short list that its rows size.
+  fill?: boolean;
+  empty?: boolean;
 };
 
 // The cells native is about to show that have no slot: the keys now at the indices of the rows native binds, else
-// INITIAL_SLOTS rows from start; the header and footer once those rows reach them. Never the empty row.
+// INITIAL_SLOTS rows from start; the header and footer once those rows reach them.
 export function prerender(args: PrerenderArgs): SlotEntry[] {
-  const { table, keys, header, footer, start, nextId, react } = args;
+  const { table, keys, header, footer, start, nextId, react, fill = false } = args;
   const count = args.count ?? INITIAL_SLOTS;
   const rows = new Set<string>();
   let hasHeader = false;
   let hasFooter = false;
+  let hasEmpty = false;
   for (const entry of [...table.native, ...table.pending]) {
     if (entry.kind === SlotKind.row) rows.add(entry.key);
     else if (entry.kind === SlotKind.header) hasHeader = true;
     else if (entry.kind === SlotKind.footer) hasFooter = true;
+    else if (entry.kind === SlotKind.empty) hasEmpty = true;
   }
   const shown = new Set<number>();
   for (const entry of table.native) {
@@ -145,7 +183,9 @@ export function prerender(args: PrerenderArgs): SlotEntry[] {
       shown.add(entry.index);
     }
   }
-  if (shown.size === 0) {
+  if (fill) {
+    for (let index = 0; index < keys.length; index++) shown.add(index);
+  } else if (shown.size === 0) {
     const from = Math.max(0, Math.min(start, keys.length - count));
     for (let index = from; index < Math.min(keys.length, from + count); index++) shown.add(index);
   }
@@ -160,6 +200,9 @@ export function prerender(args: PrerenderArgs): SlotEntry[] {
     if (key === undefined || rows.has(key) || react?.(key) === false) continue;
     rows.add(key);
     add(SlotKind.row, key, index);
+  }
+  if (fill && args.empty === true && !hasEmpty && keys.length === 0) {
+    add(SlotKind.empty, 'empty', -1);
   }
   if (footer && !hasFooter && (keys.length === 0 || window.at(-1) === keys.length - 1)) {
     add(SlotKind.footer, 'footer', -1);
