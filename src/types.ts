@@ -234,6 +234,8 @@ export type FlumeRef<T = unknown> = {
   scrollItemIntoView(params: { item: T; animated?: boolean; viewOffset?: number }): Promise<void>;
   // Reaches the list's own native props, such as scrollEnabled.
   setNativeProps(props: object): void;
+  // FlatList's: starts viewability under waitForInteraction, as a drag does.
+  recordInteraction(): void;
   flashScrollIndicators(): void;
   getScrollResponder(): ScrollResponder;
   getNativeScrollRef(): unknown;

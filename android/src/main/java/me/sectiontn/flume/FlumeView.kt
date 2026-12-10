@@ -985,6 +985,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   fun flashScrollIndicators() = recycler.flashScrollIndicators()
 
+  fun recordInteraction() {
+    viewability.interacted = true
+    evaluateViewability()
+  }
+
   fun setListOverScrollMode(value: String?) {
     recycler.overScrollMode = OverScroll.mode(value)
   }
