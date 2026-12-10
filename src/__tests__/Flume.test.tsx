@@ -290,7 +290,7 @@ describe('Flume props', () => {
     const strip = (style?: object) =>
       createElement(Flume, { data: [item], renderItem, horizontal: true, style });
     const tree = await mount(strip());
-    await sendSlots(tree, [rowEntry(1, 'a', 0)]);
+    await sendSlots(tree, [rowEntry(1, 'a', 0)], -1, -1);
     const native = () => tree.root.find((node) => String(node.type) === 'FlumeView').props.style;
     const slot = () => slotViews(tree, 1)[0]?.props.style;
     expect(native()).toMatchObject({ flexDirection: 'row', alignItems: 'stretch' });
@@ -324,6 +324,93 @@ describe('Flume props', () => {
       expect(native().props.fitLength).toBe(-1);
       expect(sizer()).toBeUndefined();
     }
+  });
+
+  it('takes the length of its React rows once each of them is rendered', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { renderItem } = recordingCell();
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}` }));
+    const list = (n: number, props?: object) =>
+      createElement(Flume, {
+        data: rows(n),
+        renderItem,
+        contentContainerStyle: { padding: 8, gap: 4 },
+        ...props,
+      });
+    const tree = await mount(list(3));
+    const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
+    const slots = () =>
+      native()
+        .findAll((node) => String(node.type) === 'FlumeSlotView')
+        .map((node) => [node.props.itemKey, node.props.style.position]);
+    const sizer = () => native().findAll((node) => String(node.type) === 'View')[0]?.props.style;
+    expect(slots()).toEqual([
+      ['r2', undefined],
+      ['r1', undefined],
+      ['r0', undefined],
+    ]);
+    expect(native().props.style).toMatchObject({ flexDirection: 'column', gap: 0 });
+    expect(native().props.fitLength).toBe(-1);
+    // Both paddings and the gaps between three rows.
+    expect(sizer()).toEqual({ height: 24 });
+    await act(async () => {
+      tree.update(list(5));
+    });
+    expect(slots().map(([key]) => key)).toEqual(['r4', 'r3', 'r2', 'r1', 'r0']);
+    expect(native().props.fitLength).toBe(-1);
+    await act(async () => {
+      tree.update(list(1));
+    });
+    // The rows that left play their exit outside the flow.
+    expect(slots().filter(([, position]) => position === undefined)).toEqual([['r0', undefined]]);
+    expect(sizer()).toEqual({ height: 16 });
+    await act(async () => {
+      tree.update(list(1, { style: { height: 200 } }));
+    });
+    expect(slots().every(([, position]) => position === 'absolute')).toBe(true);
+    expect(native().props.style).toEqual({ height: 200 });
+    expect(sizer()).toBeUndefined();
+  });
+
+  it('estimates a long list from the length its rows gave it', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { renderItem } = recordingCell();
+    const onLayout = vi.fn();
+    const list = (n: number) =>
+      createElement(Flume, {
+        data: Array.from({ length: n }, (_, i) => ({ id: `r${i}` })),
+        renderItem,
+        onLayout,
+      });
+    const tree = await mount(list(20));
+    const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
+    expect(native().props.fitLength).toBe(-1);
+    const event = { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 1600 } } };
+    await act(async () => {
+      native().props.onLayout(event);
+    });
+    expect(onLayout).toHaveBeenCalledWith(event);
+    await act(async () => {
+      tree.update(list(30));
+    });
+    expect(native().props.fitLength).toBe(2400);
+    await act(async () => {
+      native().props.onFitLength({ nativeEvent: { length: 2500 } });
+    });
+    expect(native().props.fitLength).toBe(2500);
+  });
+
+  it('shows the empty component of a list without a height in its first commit', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { renderItem } = recordingCell();
+    const ListEmptyComponent = () => createElement('Empty');
+    const tree = await mount(createElement(Flume, { data: [], renderItem, ListEmptyComponent }));
+    const slot = tree.root.find((node) => String(node.type) === 'FlumeSlotView');
+    expect(slot.props.kind).toBe(3);
+    expect(slot.props.style).toMatchObject({ flexGrow: 1 });
   });
 
   it('insets its React rows by the padding of its style', async () => {

@@ -7,11 +7,11 @@ import {
   SlotKind,
   type SlotTable,
   slotStyle,
+  slotsInFlow,
 } from '../slots';
 
 const layout = {
   horizontal: false,
-  inFlow: false,
   numColumns: 1,
   padding: { top: 0, left: 16, bottom: 0, right: 8 },
   lanes: { insetStart: 0, insetEnd: 0 },
@@ -60,15 +60,60 @@ describe('slotStyle', () => {
     expect(slotStyle(row, false, strip)).toEqual({ position: 'absolute', top: 4, bottom: 6 });
   });
 
-  it('gives a horizontal list without a height its own', () => {
+  it('keeps its natural height in the flow of a horizontal list', () => {
     const strip = {
       ...layout,
       horizontal: true,
-      inFlow: true,
       padding: { top: 4, left: 0, bottom: 6, right: 0 },
     };
-    expect(slotStyle(row, false, strip)).toEqual({ marginTop: 4, marginBottom: 6 });
-    expect(slotStyle({ ...row, minMain: 300 }, false, strip)).toMatchObject({ minWidth: 300 });
+    expect(slotStyle(row, false, strip, true)).toEqual({ marginTop: 4, marginBottom: 6 });
+    expect(slotStyle({ ...row, minMain: 300 }, false, strip, true)).toMatchObject({
+      minWidth: 300,
+    });
+  });
+
+  it('spans the padded width in the flow of a vertical list', () => {
+    expect(slotStyle(row, false, layout, true)).toEqual({ marginLeft: 16, marginRight: 8 });
+    const empty = { ...row, kind: SlotKind.empty, minMain: 300 };
+    expect(slotStyle(empty, true, layout, true)).toEqual({
+      marginLeft: 16,
+      marginRight: 8,
+      flexGrow: 1,
+    });
+  });
+});
+
+describe('slotsInFlow', () => {
+  const at = (slot: number, kind: number, key: string) => ({ ...row, slot, kind, key });
+  const data = (...keys: string[]) => new Map(keys.map((key, index) => [key, index]));
+  const bare = { header: false, footer: false, empty: false };
+
+  it('takes one slot for each row of the data', () => {
+    const entries = [
+      at(-2, SlotKind.row, 'b'),
+      at(1, SlotKind.row, 'a'),
+      at(2, SlotKind.row, 'b'),
+      at(3, SlotKind.row, 'gone'),
+      at(4, SlotKind.sticky, 'a'),
+    ];
+    expect(slotsInFlow(entries, data('a', 'b'), bare)).toEqual(new Set([-2, 1]));
+  });
+
+  it('is null while a row has no slot, unless some rows are enough', () => {
+    const entries = [at(1, SlotKind.row, 'a')];
+    expect(slotsInFlow(entries, data('a', 'b'), bare)).toBeNull();
+    expect(slotsInFlow(entries, data('a', 'b'), bare, true)).toEqual(new Set([1]));
+  });
+
+  it('waits for the header, the footer and the empty row too', () => {
+    const header = at(1, SlotKind.header, 'header');
+    const empty = at(2, SlotKind.empty, 'empty');
+    const list = { header: true, footer: false, empty: true };
+    expect(slotsInFlow([header], data(), list)).toBeNull();
+    expect(slotsInFlow([header, empty], data(), list)).toEqual(new Set([1, 2]));
+    expect(slotsInFlow([header, empty, at(3, SlotKind.row, 'a')], data('a'), list)).toEqual(
+      new Set([1, 3]),
+    );
   });
 });
 
@@ -169,6 +214,26 @@ describe('prerender', () => {
     });
     expect(out.map((e) => e.index)).toEqual([0, 300, 301]);
     expect(out.map((e) => e.slot)).toEqual([-1, -2, -3]);
+  });
+
+  it('renders every row and the empty row of a short list that its rows size', () => {
+    const native = [bound(1, 'a', 0)];
+    const short = {
+      table: { ...blank, native },
+      keys: ['a', 'b', 'c'],
+      header: false,
+      footer: false,
+      start: 0,
+      nextId: -1,
+      fill: true,
+      empty: true,
+    };
+    expect(prerender(short).map((e) => e.key)).toEqual(['b', 'c']);
+    const emptied = { ...short, keys: [] };
+    expect(prerender(emptied).map((e) => e.kind)).toEqual([SlotKind.empty]);
+    expect(prerender({ ...emptied, fill: false })).toEqual([]);
+    const held = { ...blank, native: [{ ...bound(4, 'empty', -1), kind: SlotKind.empty }] };
+    expect(prerender({ ...emptied, table: held })).toEqual([]);
   });
 
   it('skips keys without a React cell and keys that have a slot', () => {

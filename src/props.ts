@@ -202,22 +202,28 @@ export function hasHeight(style: StyleProp<ViewStyle> | undefined): boolean {
 }
 
 // The list view's style: it fills its parent as FlatList does, unless it has a height, which FlatList grows past.
-export function listStyle(style: StyleProp<ViewStyle> | undefined, rowsInFlow: boolean): ViewStyle {
+// With its rows in the flow, they run along the list as its content does.
+export function listStyle(
+  style: StyleProp<ViewStyle> | undefined,
+  flow: 'row' | 'column' | null,
+): ViewStyle {
   const flat: Record<string, unknown> = {};
   flatten(style, flat);
   for (const key of PADDING_KEYS) delete flat[key];
   return {
     ...(hasHeight(style) ? undefined : { flexGrow: 1, flexShrink: 1 }),
     ...flat,
-    ...(rowsInFlow ? ROWS_IN_FLOW : undefined),
+    ...(flow === null ? undefined : { ...ROWS_IN_FLOW, flexDirection: flow }),
   };
 }
 
 const ROWS_IN_FLOW: ViewStyle = {
-  flexDirection: 'row',
   flexWrap: 'nowrap',
   alignItems: 'stretch',
   justifyContent: 'flex-start',
+  gap: 0,
+  rowGap: 0,
+  columnGap: 0,
 };
 
 function contentBackground(style: StyleProp<ViewStyle> | undefined): ColorValue | undefined {

@@ -41,8 +41,8 @@ describe('contentPadding', () => {
 
 describe('listStyle', () => {
   it('fills the free space of its parent, as FlatList does', () => {
-    expect(listStyle(undefined, false)).toEqual({ flexGrow: 1, flexShrink: 1 });
-    expect(listStyle([{ margin: 4 }, { height: 'auto' }], false)).toEqual({
+    expect(listStyle(undefined, null)).toEqual({ flexGrow: 1, flexShrink: 1 });
+    expect(listStyle([{ margin: 4 }, { height: 'auto' }], null)).toEqual({
       flexGrow: 1,
       flexShrink: 1,
       margin: 4,
@@ -51,13 +51,13 @@ describe('listStyle', () => {
   });
 
   it('keeps the height and the flex it is given', () => {
-    expect(listStyle({ height: 96 }, false)).toEqual({ height: 96 });
-    expect(listStyle({ height: '50%' }, false)).toEqual({ height: '50%' });
-    expect(listStyle({ flexGrow: 0 }, false)).toEqual({ flexGrow: 0, flexShrink: 1 });
+    expect(listStyle({ height: 96 }, null)).toEqual({ height: 96 });
+    expect(listStyle({ height: '50%' }, null)).toEqual({ height: '50%' });
+    expect(listStyle({ flexGrow: 0 }, null)).toEqual({ flexGrow: 0, flexShrink: 1 });
   });
 
   it('leaves its padding to the content', () => {
-    expect(listStyle({ height: 96, padding: 8, paddingStart: 4 }, false)).toEqual({ height: 96 });
+    expect(listStyle({ height: 96, padding: 8, paddingStart: 4 }, null)).toEqual({ height: 96 });
   });
 });
 
