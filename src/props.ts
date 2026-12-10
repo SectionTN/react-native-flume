@@ -230,7 +230,7 @@ export function hasPercent(
 
 const isNumber = (value: number | undefined) => value !== undefined;
 
-// The list view's style: it fills its parent as FlatList does, unless it has a height, which FlatList grows past.
+// The list view's style: it clips its rows and fills its parent as FlatList does, unless it has a height, which FlatList grows past.
 // With its rows in the flow, they run along the list as its content does.
 export function listStyle(
   style: StyleProp<ViewStyle> | undefined,
@@ -240,6 +240,7 @@ export function listStyle(
   flatten(style, flat);
   for (const key of PADDING_KEYS) delete flat[key];
   return {
+    overflow: 'scroll',
     ...(hasHeight(style) ? undefined : { flexGrow: 1, flexShrink: 1 }),
     ...flat,
     ...(flow === null ? undefined : { ...ROWS_IN_FLOW, flexDirection: flow }),

@@ -20,6 +20,7 @@ import com.facebook.react.bridge.ReactContext
 import com.facebook.react.bridge.UIManager
 import com.facebook.react.bridge.UIManagerListener
 import com.facebook.react.common.annotations.UnstableReactNativeAPI
+import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.StateWrapper
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.events.Event
@@ -1100,7 +1101,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     applyPadding()
   }
 
-  private fun resolvedPaddingPx() = ListGeometry.paddingPx(paddingPx, paddingPercent, width)
+  private fun resolvedPaddingPx() = ListGeometry.paddingPx(paddingPx, paddingPercent, rowsWidthPx)
 
   private fun applyPadding() {
     val resolved = resolvedPaddingPx()
@@ -1335,21 +1336,34 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // A list clips to its bounds like a ScrollView, so a pinned copy pushed past the edge leaves the screen with it.
   override fun dispatchDraw(canvas: Canvas) {
     val saved = canvas.save()
-    canvas.clipRect(0, 0, width, height)
+    BackgroundStyleApplicator.clipToPaddingBox(this, canvas)
     super.dispatchDraw(canvas)
     canvas.restoreToCount(saved)
   }
 
+  // The size the border leaves, where the rows lay out.
+  private val rowsWidthPx get() = width - paddingLeft - paddingRight
+  private val rowsHeightPx get() = height - paddingTop - paddingBottom
+
+  fun setBorder(left: Int, top: Int, right: Int, bottom: Int) {
+    setPadding(left, top, right, bottom)
+    if (width > 0) resizeRows()
+  }
+
+  private fun resizeRows(fontScale: Float = resources.configuration.fontScale) {
+    if (paddingPercent.any { it != 0f }) applyPadding()
+    if (adapter.onViewportChanged(rowsWidthPx, rowsHeightPx, fontScale)) sticky.refresh(force = true)
+  }
+
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
-    if (w != oldw && paddingPercent.any { it != 0f }) applyPadding()
-    if (adapter.onViewportChanged(w, h, resources.configuration.fontScale)) sticky.refresh(force = true)
+    resizeRows()
     if (geometry.ready) opening.viewportReady(horizontal)?.let { open(it) }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
-    if (adapter.onViewportChanged(width, height, newConfig.fontScale)) sticky.refresh(force = true)
+    resizeRows(newConfig.fontScale)
   }
 
   override fun onDetachedFromWindow() {
