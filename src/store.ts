@@ -68,7 +68,7 @@ export function getHost(): FlumeHost {
   // Native warnings and renderCell errors surface in LogBox during development only.
   if (isDev) {
     host.setReporter((level, message) => {
-      (level >= 2 ? console.error : console.warn)(`react-native-flume: ${message}`);
+      (level >= 2 ? console.error : console.warn)(`[Flume] ${message}`);
     });
   }
   // The worklet captures the host object by reference, so install() runs on the flume runtime under its lock.

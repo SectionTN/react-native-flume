@@ -651,7 +651,7 @@ describe('Flume props', () => {
         width: 300,
         height: 0,
       });
-      expect(error).toHaveBeenCalledWith('react-native-flume: renderCell threw: no');
+      expect(error).toHaveBeenCalledWith('[Flume] renderCell threw: no');
     });
 
     it('insets its React rows by a percent of its width', async () => {
@@ -715,6 +715,38 @@ describe('Flume props', () => {
     );
     await sendSlots(tree, [rowEntry(1, 'a', 0)]);
     expect(slotViews(tree, 1)[0]?.props.style).toMatchObject({ left: 16, right: 16 });
+  });
+
+  it('warns once about a prop of another list that does not work yet', async () => {
+    installHost();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { Flume } = await import('../Flume');
+    const spread = { pagingEnabled: true, snapToInterval: 0, onContentSizeChange: undefined };
+    const list = () => createElement(Flume, { data: [item], renderCell, ...spread });
+    const tree = await mount(list());
+    await act(async () => {
+      tree.update(list());
+    });
+    expect(warn.mock.calls).toEqual([['[Flume] pagingEnabled does not work in Flume yet']]);
+  });
+
+  it('tells once in an app which props of another list it does not need', async () => {
+    installHost();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { Flume } = await import('../Flume');
+    const list = (props: object) =>
+      createElement(Flume, { data: [item], renderCell, maxToRenderPerBatch: undefined, ...props });
+    const tree = await mount(list({ windowSize: 5, removeClippedSubviews: false }));
+    await act(async () => {
+      tree.update(list({ windowSize: 5, removeClippedSubviews: false }));
+    });
+    await mount(list({ windowSize: 7, debug: true }));
+    const said = (names: string) => [
+      `[Flume] You can remove these props, Flume does not need them: ${names}`,
+    ];
+    expect(info.mock.calls).toEqual([said('windowSize, removeClippedSubviews'), said('debug')]);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('warns once when renderItem accompanies renderCell', async () => {
@@ -886,7 +918,7 @@ describe('Flume props', () => {
     await mount(createElement(Flume, { data: [item], renderCell }));
     expect(host.hasReporter()).toBe(true);
     host.report(2, 'boom');
-    expect(error).toHaveBeenCalledWith('react-native-flume: boom');
+    expect(error).toHaveBeenCalledWith('[Flume] boom');
   });
 });
 
@@ -1522,9 +1554,7 @@ describe('Flume ref', () => {
     ref.current?.scrollToIndex({ index: 5 });
     expect(warn).not.toHaveBeenCalled();
     nextFrame();
-    expect(warn).toHaveBeenCalledWith(
-      'react-native-flume: scrollToIndex: index 5 is out of range for 1 items',
-    );
+    expect(warn).toHaveBeenCalledWith('[Flume] scrollToIndex: index 5 is out of range for 1 items');
     warn.mockRestore();
   });
 

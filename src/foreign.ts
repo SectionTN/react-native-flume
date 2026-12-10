@@ -231,6 +231,52 @@ const everyIgnoredKey: [
   : never = true;
 void everyIgnoredKey;
 
+// What another list does with these, Flume does not do yet.
+const MISSING = [
+  'sections',
+  'pagingEnabled',
+  'snapToInterval',
+  'snapToOffsets',
+  'onContentSizeChange',
+  'viewabilityConfigCallbackPairs',
+  'automaticallyAdjustKeyboardInsets',
+  'fadingEdgeLength',
+  'endFillColor',
+  'stickyHeaderHiddenOnScroll',
+  'maintainScrollAtEnd',
+  'masonry',
+  'overrideItemLayout',
+  'renderScrollComponent',
+  'StickyHeaderComponent',
+  'automaticallyAdjustContentInsets',
+  'maximumZoomScale',
+  'minimumZoomScale',
+  'zoomScale',
+  'centerContent',
+  'onCommitLayoutEffect',
+  'alwaysRender',
+  'contentInsetEndAdjustment',
+  'overrideProps',
+  'innerViewRef',
+  'useWindowScroll',
+] as const;
+
+export function missingProps(props: object): string[] {
+  return MISSING.filter((name) => Boolean((props as Record<string, unknown>)[name]));
+}
+
+const UNNEEDED = IGNORED_KEYS.filter((name) => !(MISSING as readonly string[]).includes(name));
+const told = new Set<string>();
+
+// The props a list was given and has no use for, each one once in an app.
+export function unneededProps(props: object): string[] {
+  const names = UNNEEDED.filter(
+    (name) => (props as Record<string, unknown>)[name] != null && !told.has(name),
+  );
+  for (const name of names) told.add(name);
+  return names;
+}
+
 const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS]);
 
 // The plain view props a list may carry (nativeID, pointerEvents, accessibility), for the native view.
