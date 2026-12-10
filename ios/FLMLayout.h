@@ -47,6 +47,7 @@ struct FLMPendingOffset {
                       sticky:(std::vector<int>)sticky;
 - (void)invalidateLengths;
 - (CGFloat)bindCrossLengthForItem:(NSInteger)index;
+- (CGFloat)contentLength;  // without the space a short list is stretched by
 - (CGFloat)gridCellWidth;  // a column of a vertical grid, -1 for any other list
 
 @property (nonatomic, copy, nullable) CGFloat (^measureItem)(NSInteger index);  // a worklet row's length, negative for a React row

@@ -22,6 +22,7 @@ import { cellKinds, itemComponentCell, type ResolvedCell, resolveCell } from './
 import { createScrollCommands } from './commands';
 import { type DataState, diffData, itemOf, type NativeItems, typeOf } from './data';
 import { FlumeSlot } from './FlumeSlot';
+import { type Fit, fitLengthOf } from './fit';
 import { hostProps } from './foreign';
 import { useKeyboardEvent } from './keyboard';
 import { openingOf, openingWindow, screenRows, stacksFromBottom } from './opening';
@@ -362,6 +363,12 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const cellWidth =
     !horizontal && numColumns > 1 ? gridCellWidth(table, numColumns, padding, lanes) : -1;
   const inFlow = horizontal && !hasHeight(style);
+  const fits = !horizontal && !hasHeight(style);
+  const gridRows = Math.ceil(data.length / numColumns);
+  const [fit, setFit] = useState<Fit | null>(null);
+  const fitLength = fits
+    ? fitLengthOf(fit, gridRows, given.estimatedItemSize ?? -1, padding.top + padding.bottom)
+    : -1;
   const layout = useMemo<SlotLayout>(
     () => ({
       horizontal,
@@ -712,8 +719,13 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
             }
       }
       onSlotsChanged={onSlotsChanged}
+      fitLength={fitLength}
+      onFitLength={
+        fits ? (event) => setFit({ length: event.nativeEvent.length, rows: gridRows }) : undefined
+      }
     >
       {cells}
+      {fitLength > 0 ? <View key="fit" style={{ height: fitLength }} /> : null}
     </FlumeViewNativeComponent>
   );
 }

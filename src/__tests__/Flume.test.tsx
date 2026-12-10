@@ -302,6 +302,30 @@ describe('Flume props', () => {
     expect(slot()).toHaveProperty('position', 'absolute');
   });
 
+  it('asks its parent for the length of its content when it has no height', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const list = (props?: object) =>
+      createElement(Flume, { data: [item], renderCell, estimatedItemSize: 40, ...props });
+    const tree = await mount(list());
+    const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
+    const sizer = () => native().findAll((node) => String(node.type) === 'View')[0]?.props.style;
+    expect(native().props.fitLength).toBe(40);
+    expect(sizer()).toEqual({ height: 40 });
+    await act(async () => {
+      native().props.onFitLength({ nativeEvent: { length: 64 } });
+    });
+    expect(native().props.fitLength).toBe(64);
+    expect(sizer()).toEqual({ height: 64 });
+    for (const sized of [{ style: { height: 200 } }, { horizontal: true }]) {
+      await act(async () => {
+        tree.update(list(sized));
+      });
+      expect(native().props.fitLength).toBe(-1);
+      expect(sizer()).toBeUndefined();
+    }
+  });
+
   it('insets its React rows by the padding of its style', async () => {
     installHost();
     const { Flume } = await import('../Flume');

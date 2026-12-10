@@ -177,6 +177,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
       applyDrawDistance()
     }
 
+  // The length JS asks the parent for, -1 for none.
+  var fitLengthDp = -1.0
+    set(value) {
+      if (field != value) sentFitLengthDp = -1.0
+      field = value
+    }
+  private var sentFitLengthDp = -1.0
+
   var keyboardDismissOnDrag = false
 
   var rowsPressable = false
@@ -417,6 +425,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
     evaluateViewability()
     evaluateEdges()
+    evaluateFit()
     requestOrigins()
   }
 
@@ -561,6 +570,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
     ScrollRange(recycler.computeHorizontalScrollOffset(), recycler.computeHorizontalScrollRange(), recycler.computeHorizontalScrollExtent())
   } else {
     ScrollRange(recycler.computeVerticalScrollOffset(), recycler.computeVerticalScrollRange(), recycler.computeVerticalScrollExtent())
+  }
+
+  private fun evaluateFit() {
+    if (fitLengthDp < 0 || storeId == 0 || !geometry.ready) return
+    val content = model.contentLengthPx(0) / density
+    if (content <= 0 && rows.itemCount > 0) return
+    if (content == sentFitLengthDp || !ContentFit.changed(fitLengthDp, content, (recycler.height / density).toDouble())) return
+    sentFitLengthDp = content
+    dispatch(FlumeFitLengthEvent(UIManagerHelper.getSurfaceId(this), id, content))
   }
 
   private fun evaluateEdges() {

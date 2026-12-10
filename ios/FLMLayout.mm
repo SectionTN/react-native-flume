@@ -138,6 +138,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return _model.crossLength(static_cast<int>(index), [self crossLength:self.collectionView.bounds.size]);
 }
 
+- (CGFloat)contentLength
+{
+  return _model.contentLength(0);
+}
+
 - (CGFloat)gridCellWidth
 {
   const CGFloat width = self.collectionView.bounds.size.width;

@@ -19,7 +19,7 @@ type OpeningProps = Pick<
 >;
 
 // The engine's estimate for a row it has not measured, in dp.
-const ESTIMATE_FLOOR = 50;
+export const ESTIMATE_FLOOR = 50;
 // The most rows rendered before native asks, so a tiny estimate cannot render a whole list up front.
 const MAX_SCREEN_ROWS = 60;
 
