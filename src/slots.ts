@@ -14,6 +14,8 @@ export type SlotEntry = {
 
 export type SlotLayout = {
   horizontal: boolean;
+  // A horizontal list without a height takes the height of its rows, so they stay in Yoga's flow.
+  inFlow: boolean;
   numColumns: number;
   padding: { top: number; left: number; bottom: number; right: number };
   // A grid's lane insets from columnWrapperStyle, which native also gives its full-span data rows.
@@ -31,7 +33,9 @@ export function slotStyle(
   const { padding } = layout;
   const min = entry.minMain > 0 ? entry.minMain : undefined;
   if (layout.horizontal) {
-    const style: ViewStyle = { position: 'absolute', top: padding.top, bottom: padding.bottom };
+    const style: ViewStyle = layout.inFlow
+      ? { marginTop: padding.top, marginBottom: padding.bottom }
+      : { position: 'absolute', top: padding.top, bottom: padding.bottom };
     return min === undefined ? style : { ...style, minWidth: min };
   }
   if (layout.numColumns <= 1 || fullSpan) {

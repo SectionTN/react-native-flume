@@ -11,6 +11,7 @@ import {
 
 const layout = {
   horizontal: false,
+  inFlow: false,
   numColumns: 1,
   padding: { top: 0, left: 16, bottom: 0, right: 8 },
   lanes: { insetStart: 0, insetEnd: 0 },
@@ -57,6 +58,17 @@ describe('slotStyle', () => {
       padding: { top: 4, left: 0, bottom: 6, right: 0 },
     };
     expect(slotStyle(row, false, strip)).toEqual({ position: 'absolute', top: 4, bottom: 6 });
+  });
+
+  it('gives a horizontal list without a height its own', () => {
+    const strip = {
+      ...layout,
+      horizontal: true,
+      inFlow: true,
+      padding: { top: 4, left: 0, bottom: 6, right: 0 },
+    };
+    expect(slotStyle(row, false, strip)).toEqual({ marginTop: 4, marginBottom: 6 });
+    expect(slotStyle({ ...row, minMain: 300 }, false, strip)).toMatchObject({ minWidth: 300 });
   });
 });
 
