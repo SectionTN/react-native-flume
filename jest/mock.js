@@ -4,30 +4,38 @@ const {
   Fragment,
   isValidElement,
   useImperativeHandle,
+  useState,
 } = require('react');
 const { Image, Pressable, RefreshControl, ScrollView, Text, View } = require('react-native');
 
-const cell = {
-  view: (style, children) => ({ type: 'view', style, children }),
-  text: (text, style, options) => ({ ...options, type: 'text', text, style }),
+// Without what is undefined, as the real builders leave it out.
+const given = (props) =>
+  Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined));
+
+const cell = Object.freeze({
+  view: (style, children) => ({ type: 'view', ...given({ style, children }) }),
+  text: (text, style, options) => ({
+    type: 'text',
+    text,
+    ...given({ style, allowFontScaling: options?.allowFontScaling }),
+  }),
   image: ({ source, resizeMode, tintColor, ...style }) => ({
     type: 'image',
     source,
-    resizeMode,
-    tintColor,
     style,
+    ...given({ resizeMode, tintColor }),
   }),
   pressable: ({ id, pressedOpacity, ...style }, children) => ({
     type: 'pressable',
     id,
     style,
-    children,
+    ...given({ pressedOpacity, children }),
   }),
   spacer: (size) => ({
     type: 'view',
     style: size === undefined ? { flex: 1 } : { flexBasis: size },
   }),
-};
+});
 
 // A worklet cell's tree as the views native draws for it.
 function draw(node, press) {
@@ -72,8 +80,14 @@ function handle() {
     getScrollableNode: () => null,
     getAnimatableRef: () => null,
   };
-  const { scrollToEnd, flashScrollIndicators } = methods;
-  const responder = { scrollTo: nothing, scrollToEnd, flashScrollIndicators };
+  const { scrollToEnd, flashScrollIndicators, getScrollableNode, getNativeScrollRef } = methods;
+  const responder = {
+    scrollTo: nothing,
+    scrollToEnd,
+    flashScrollIndicators,
+    getScrollableNode,
+    getNativeScrollRef,
+  };
   return { ...methods, getScrollResponder: () => responder };
 }
 
@@ -84,13 +98,23 @@ const render = (component, props) =>
       ? component
       : createElement(component, props);
 
+// A list component, in a View when it has a style.
+const listComponent = (component, style) => {
+  const element = render(component);
+  return element === null || style == null ? element : createElement(View, { style }, element);
+};
+
 const separators = { highlight: nothing, unhighlight: nothing, updateProps: nothing };
 
 // Renders every row in a ScrollView, so a test finds them all.
 const Flume = forwardRef(function Flume(props, ref) {
-  useImperativeHandle(ref, handle, []);
+  const [methods] = useState(handle);
+  const responder = methods.getScrollResponder();
+  useImperativeHandle(ref, () => methods, [methods]);
+  useImperativeHandle(props.scrollViewRef, () => responder, [responder]);
+  useImperativeHandle(props.refScrollView, () => responder, [responder]);
   const {
-    data: given,
+    data: items,
     extraData,
     keyExtractor,
     getItemType,
@@ -100,8 +124,11 @@ const Flume = forwardRef(function Flume(props, ref) {
     reactCells,
     ListItemComponent,
     ListHeaderComponent,
+    ListHeaderComponentStyle,
     ListFooterComponent,
+    ListFooterComponentStyle,
     ListEmptyComponent,
+    ListEmptyComponentStyle,
     ItemSeparatorComponent,
     CellRendererComponent,
     onPress,
@@ -112,9 +139,11 @@ const Flume = forwardRef(function Flume(props, ref) {
     stickyHeaderIndices: _sticky,
     contentOffset: _offset,
     maintainVisibleContentPosition: _anchoring,
+    scrollViewRef: _scrollViewRef,
+    refScrollView: _refScrollView,
     ...list
   } = props;
-  const data = Array.from(given || []);
+  const data = Array.from(items || []);
   const row = (item, index) => {
     const type = String(getItemType?.(item, index) ?? 'default');
     const react = reactCells?.[type];
@@ -156,14 +185,19 @@ const Flume = forwardRef(function Flume(props, ref) {
     {
       ...list,
       onRefresh,
-      refreshControl:
-        refreshControl ??
-        (onRefresh &&
-          createElement(RefreshControl, { onRefresh, refreshing: Boolean(refreshing) })),
+      // A plain object is the style of the spinner alone.
+      refreshControl: isValidElement(refreshControl)
+        ? refreshControl
+        : onRefresh &&
+          createElement(RefreshControl, {
+            ...refreshControl,
+            onRefresh,
+            refreshing: Boolean(refreshing),
+          }),
     },
-    render(ListHeaderComponent),
-    data.length === 0 ? render(ListEmptyComponent) : data.map(row),
-    render(ListFooterComponent),
+    listComponent(ListHeaderComponent, ListHeaderComponentStyle),
+    data.length === 0 ? listComponent(ListEmptyComponent, ListEmptyComponentStyle) : data.map(row),
+    listComponent(ListFooterComponent, ListFooterComponentStyle),
   );
 });
 
