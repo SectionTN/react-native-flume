@@ -175,6 +175,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   UIView *_bay;  // the Fabric children no cell shows, out of sight
   FLMSlots *_slots;
   BOOL _slotsFlushPending;
+  NSInteger _batches;  // the batches UIKit still animates
   BOOL _reclaimSlots;  // slots lent around a reload go back to the pool after the next layout pass
   std::optional<std::pair<int, int>> _aheadRange;  // the first and last row of the last look-ahead, reset when rows change
   flume::ListLayoutConfig _layoutConfig;  // from the props, plus what the list components change in configureLayoutRows
@@ -595,8 +596,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 }
 
 // UIKit performs a reloadData at its next layout, so until then a batch would land on rows reloaded from the new data.
+// It drops one while a batch animates, when only another batch brings every row again.
 - (void)reloadCollection
 {
+  if (_batches > 0) {
+    [UIView performWithoutAnimation:^{
+      [self->_collectionView reloadSections:[NSIndexSet indexSetWithIndex:0]];
+    }];
+    return;
+  }
   [_collectionView reloadData];
   _layout.reloadPending = YES;
 }
@@ -891,6 +899,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const std::vector<int> fullSpan = [self fullSpanPositions:sticky];
   __block std::vector<int> retyped;
   void (^update)(void) = ^{
+    self->_batches++;
     [self->_collectionView performBatchUpdates:^{
       self->_itemCount = itemCount;
       retyped = [self->_layout applyOps:positions
@@ -905,7 +914,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                                        toIndexPath:[NSIndexPath indexPathForItem:to inSection:0]];
       }
     }
-                                    completion:nil];
+        completion:^(BOOL) {
+          self->_batches--;
+        }];
     // UIKit reconfigures within one cell type only, so a row whose type changed is reloaded instead.
     std::vector<int> reconfigures;
     for (int index : batch.reconfigures) {
