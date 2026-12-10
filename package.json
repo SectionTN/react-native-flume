@@ -10,6 +10,8 @@
       "types": "./lib/typescript/src/index.d.ts",
       "default": "./lib/module/index.js"
     },
+    "./jest": "./jest/setup.js",
+    "./jest/mock": "./jest/mock.js",
     "./package.json": "./package.json"
   },
   "swiftpmConfig": {
@@ -21,6 +23,7 @@
   "files": [
     "src",
     "lib",
+    "jest",
     "android",
     "ios",
     "cpp",
