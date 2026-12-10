@@ -58,7 +58,7 @@ export function slotStyle(
   return { position: 'absolute', width: layout.cellWidth };
 }
 
-// The slots that size a list without a height, one for each row it shows; null while a row has none, unless some do.
+// The slots that size a list without a height, one for each row it shows. Null while a row has none, unless partial.
 export function slotsInFlow(
   entries: readonly SlotEntry[],
   index: ReadonlyMap<string, number>,

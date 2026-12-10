@@ -6,6 +6,7 @@ import {
   memo,
   type ReactElement,
   type ReactNode,
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -26,6 +27,8 @@ type FlumeSlotProps = {
   fullSpan: boolean;
   layout: SlotLayout;
   inFlow: boolean;
+  // Hands the slot's view to the list, which measures it.
+  hold: (slot: number, view: unknown) => void;
   item: unknown;
   render: ReactCell<unknown> | undefined;
   type: string;
@@ -92,6 +95,7 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
     fullSpan,
     layout,
     inFlow,
+    hold,
     item,
     render,
     type,
@@ -146,6 +150,7 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
         : null,
     [cell, shown.render, shown.item, rowIndex, target, extraData, separators, shown.type, type],
   );
+  const holdView = useCallback((view: unknown) => hold(slot, view), [hold, slot]);
   const entry = { slot, kind, key: itemKey, index: rowIndex, bound: true, minMain };
   const style = slotStyle(entry, span, layout, inFlow);
   if (style === null) return null;
@@ -190,6 +195,7 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
   }
   return (
     <FlumeSlotViewNativeComponent
+      ref={holdView}
       slot={slot}
       itemKey={itemKey}
       kind={kind}

@@ -144,6 +144,14 @@ void ListLayout::invalidateLengths() {
   means_.clear();
 }
 
+bool ListLayout::measuredWithin(float length) const {
+  for (int index = 0; index < count(); index++) {
+    if (config_.paddingStart + rowStart(rowOf_[index]) >= length) return true;
+    if (!items_[index].measured) return false;
+  }
+  return true;
+}
+
 bool ListLayout::measured(int index) const { return index >= 0 && index < count() && items_[index].measured; }
 
 IndexRange ListLayout::itemsOfRows(int firstRow, int lastRow) const {

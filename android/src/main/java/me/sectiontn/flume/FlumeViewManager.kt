@@ -154,6 +154,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.drawDistanceDp = value
   }
 
+  @ReactProp(name = "fitCount", defaultInt = -1)
+  override fun setFitCount(view: FlumeView, value: Int) {
+    view.fitCount = value
+  }
+
   @ReactProp(name = "fitLength", defaultDouble = -1.0)
   override fun setFitLength(view: FlumeView, value: Double) {
     view.fitLengthDp = value

@@ -5,6 +5,7 @@
 #include <worklets/Compat/StableApi.h>
 
 #include <atomic>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -17,6 +18,7 @@
 #include "core/Node.h"
 #include "core/OnceSet.h"
 #include "core/OpBatch.h"
+#include "core/RowMeasurer.h"
 #include "core/TextMeasurer.h"
 
 namespace flume {
@@ -46,6 +48,10 @@ class Engine {
   void setReporter(int session, facebook::jsi::Function reporter);  // a function on the React runtime, development only
   void report(int level, const std::string& message);  // once per message: the reporter when set, else logcat
   void warn(const std::string& message) { report(1, message); }
+  // The platform's text measuring for rows measured on the JS thread, set once at load. Null with none.
+  using RowMeasurers = std::function<std::unique_ptr<RowMeasurer>(float fontScale)>;
+  void setRowMeasurers(RowMeasurers measurers);
+  std::unique_ptr<RowMeasurer> rowMeasurer(float fontScale);
 
   // Flume runtime, inside the install host function
   void onInstall(int session, facebook::jsi::Runtime& flumeRuntime);
@@ -104,6 +110,7 @@ class Engine {
   std::unordered_map<int, std::shared_ptr<Store>> releasing_;
   int nextStoreId_ = 1;
   Current current_;
+  RowMeasurers rowMeasurers_;
   std::atomic<bool> statsEnabled_{false};
   OnceSet logged_;
 };

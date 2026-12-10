@@ -79,6 +79,8 @@ export interface NativeProps extends ViewProps {
   drawDistance?: CodegenTypes.WithDefault<CodegenTypes.Double, -1>;
   // The length a list without a height asks its parent for, -1 for a list with one.
   fitLength?: CodegenTypes.WithDefault<CodegenTypes.Double, -1>;
+  // The data rows that length is for, so native reports another one only once it shows the same rows.
+  fitCount?: CodegenTypes.WithDefault<CodegenTypes.Int32, -1>;
   initialScrollIndex?: CodegenTypes.WithDefault<CodegenTypes.Int32, -1>;
   initialViewPosition?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
   // In dp, subtracted as FlatList does.

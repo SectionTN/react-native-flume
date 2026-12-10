@@ -183,6 +183,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
       if (field != value) sentFitLengthDp = -1.0
       field = value
     }
+
+  // The data rows that length is for: a report waits until the list shows the same ones.
+  var fitCount = -1
+    set(value) {
+      if (field == value) return
+      field = value
+      recycler.requestLayout()
+    }
   private var sentFitLengthDp = -1.0
 
   var keyboardDismissOnDrag = false
@@ -573,9 +581,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun evaluateFit() {
-    if (fitLengthDp < 0 || storeId == 0 || !geometry.ready) return
+    if (fitLengthDp < 0 || fitCount != rows.dataCount || storeId == 0 || !geometry.ready) return
     val content = model.contentLengthPx(0) / density
     if (content <= 0 && rows.itemCount > 0) return
+    if (!model.measuredWithin(recycler.height)) return
     if (content == sentFitLengthDp || !ContentFit.changed(fitLengthDp, content, (recycler.height / density).toDouble())) return
     sentFitLengthDp = content
     dispatch(FlumeFitLengthEvent(UIManagerHelper.getSurfaceId(this), id, content))

@@ -54,10 +54,10 @@ static NSTextAlignment FLMAlignment(int align)
   }
 }
 
-NSAttributedString *FLMAttributedString(std::string_view text, const FLMTextStyle &style)
+NSAttributedString *FLMAttributedString(std::string_view text, const FLMTextStyle &style, CGFloat fontScale)
 {
   NSString *string = [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding] ?: @"";
-  const CGFloat multiplier = style.scaling ? RCTFontSizeMultiplier() : 1;
+  const CGFloat multiplier = style.scaling ? fontScale : 1;
   UIFont *font = [RCTFont updateFont:nil
                           withFamily:style.family.empty() ? nil : @(style.family.c_str())
                                 size:@(style.size)
@@ -109,7 +109,9 @@ NSTextStorage *FLMTextStorage(NSAttributedString *text, CGFloat maxWidth, int nu
 flume::TextMetrics FLMTextMeasurer::measure(const flume::TextMeasureRequest &request)
 {
   FLMTextStyle style = FLMTextStyleOf(request);
-  NSTextStorage *storage = FLMTextStorage(FLMAttributedString(request.text, style), request.maxWidth, request.numberOfLines);
+  const CGFloat fontScale = fontScale_ > 0 ? fontScale_ : RCTFontSizeMultiplier();
+  NSAttributedString *text = FLMAttributedString(request.text, style, fontScale);
+  NSTextStorage *storage = FLMTextStorage(text, request.maxWidth, request.numberOfLines);
   NSLayoutManager *layoutManager = storage.layoutManagers.firstObject;
   NSTextContainer *container = layoutManager.textContainers.firstObject;
   [layoutManager ensureLayoutForTextContainer:container];

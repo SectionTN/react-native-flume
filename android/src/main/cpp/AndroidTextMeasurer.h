@@ -24,6 +24,20 @@ struct JFlumeTextMeasurer : facebook::jni::JavaClass<JFlumeTextMeasurer> {
   }
 };
 
+struct JFlumeMeasurers : facebook::jni::JavaClass<JFlumeMeasurers> {
+  static constexpr auto kJavaDescriptor = "Lme/sectiontn/flume/FlumeMeasurers;";
+
+  facebook::jni::local_ref<JFlumeTextMeasurer> create() const {
+    static const auto method = javaClassStatic()->getMethod<facebook::jni::local_ref<JFlumeTextMeasurer>()>("create");
+    return method(self());
+  }
+
+  jfloat density() const {
+    static const auto method = javaClassStatic()->getMethod<jfloat()>("density");
+    return method(self());
+  }
+};
+
 class AndroidTextMeasurer : public TextMeasurer {
  public:
   explicit AndroidTextMeasurer(facebook::jni::global_ref<JFlumeTextMeasurer> measurer) : measurer_(std::move(measurer)) {}

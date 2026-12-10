@@ -12,6 +12,7 @@
 #include "bindings/Engine.h"
 #include "bindings/FlumeHost.h"
 #include "core/OpBatch.h"
+#include "core/RowMeasurer.h"
 
 namespace facebook::react {
 
@@ -40,7 +41,12 @@ struct JFlumeBatch : jni::JavaClass<JFlumeBatch> {
 struct JFlumeJni : jni::JavaClass<JFlumeJni> {
   static constexpr auto kJavaDescriptor = "Lme/sectiontn/flume/FlumeJni;";
 
-  static jni::local_ref<BindingsInstallerHolder::javaobject> createBindingsInstaller(jni::alias_ref<jclass>) {
+  static jni::local_ref<BindingsInstallerHolder::javaobject> createBindingsInstaller(
+      jni::alias_ref<jclass>, jni::alias_ref<flume::android::JFlumeMeasurers> measurers) {
+    flume::Engine::instance().setRowMeasurers([held = jni::make_global(measurers)](float) {
+      return std::make_unique<flume::RowMeasurer>(
+          std::make_unique<flume::android::AndroidTextMeasurer>(jni::make_global(held->create())), held->density());
+    });
     return BindingsInstallerHolder::newObjectCxxArgs(
         [](jsi::Runtime& runtime, const std::shared_ptr<CallInvoker>& invoker) {
           flume::FlumeHost::install(runtime, invoker);

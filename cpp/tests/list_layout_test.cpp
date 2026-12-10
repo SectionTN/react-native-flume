@@ -75,6 +75,18 @@ TEST_CASE("an item keeps its estimate until it is measured") {
   CHECK(layout.measured(0));
 }
 
+TEST_CASE("a length shows measured rows only once every row that starts in it is measured") {
+  ListLayout layout = list(3);
+  CHECK_FALSE(layout.measuredWithin(10));
+  layout.setLength(0, 40, 0);
+  layout.setLength(1, 40, 0);
+  CHECK(layout.measuredWithin(80));
+  CHECK_FALSE(layout.measuredWithin(81));
+  layout.setLength(2, 40, 0);
+  CHECK(layout.measuredWithin(500));
+  CHECK(list(0).measuredWithin(500));
+}
+
 TEST_CASE("a length change above the anchor moves the anchor by the change") {
   ListLayout layout = measured(10, 100);
   CHECK(layout.setLength(2, 150, 5).anchorMoved == 50);

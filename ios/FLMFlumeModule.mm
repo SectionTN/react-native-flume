@@ -2,6 +2,9 @@
 
 #import "FLMBindStats.h"
 #import "FLMImages.h"
+#import "FLMText.h"
+
+#import <React/RCTUtils.h>
 
 #include "bindings/Engine.h"
 #include "bindings/FlumeHost.h"
@@ -27,6 +30,9 @@ RCT_EXPORT_MODULE(NativeFlume)
                           callInvoker:(const std::shared_ptr<facebook::react::CallInvoker> &)callInvoker
 {
   flume::FlumeHost::install(runtime, callInvoker);
+  flume::Engine::instance().setRowMeasurers([](float fontScale) {
+    return std::make_unique<flume::RowMeasurer>(std::make_unique<FLMTextMeasurer>(fontScale), RCTScreenScale());
+  });
   FLMImages.shared.loader = [self.moduleRegistry moduleForName:"ImageLoader"];
 }
 

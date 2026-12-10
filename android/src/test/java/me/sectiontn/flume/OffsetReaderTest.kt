@@ -25,6 +25,8 @@ class OffsetReaderTest {
     override fun startPx(position: Int, viewportPx: Int): Double = 16.0 + 100.0 * (if (inverted) count - 1 - position else position)
     override fun itemLengthPx(position: Int): Int = 100
     override fun contentLengthPx(viewportPx: Int): Double = 32.0 + 100.0 * count
+
+    override fun measuredWithin(lengthPx: Int): Boolean = true
     override fun landing(contentOffsetPx: Double, viewportPx: Int): OffsetLanding = OffsetLanding(-1, 0.0)
     override fun drop() = Unit
   }

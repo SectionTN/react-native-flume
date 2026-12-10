@@ -1,5 +1,6 @@
 import { isValidElement } from 'react';
 import type { ColorValue, RefreshControlProps, StyleProp, ViewStyle } from 'react-native';
+import type { Size } from './measure';
 import { openingOf } from './opening';
 import type { NativeProps } from './specs/FlumeViewNativeComponent';
 import type { FlumeProps, ViewabilityConfig } from './types';
@@ -200,6 +201,34 @@ export function hasHeight(style: StyleProp<ViewStyle> | undefined): boolean {
   flatten(style, flat);
   return flat.height != null && flat.height !== 'auto';
 }
+
+// Whether the style shares out its parent's space, so a list that gets less than its content is done.
+export function hasFlex(style: StyleProp<ViewStyle> | undefined): boolean {
+  const flat: Record<string, unknown> = {};
+  flatten(style, flat);
+  return typeof flat.flex === 'number' && flat.flex > 0;
+}
+
+// What the borders of the list's style take from its width and its height.
+export function borderOf(style: StyleProp<ViewStyle> | undefined): Size {
+  const flat: Record<string, unknown> = {};
+  flatten(style, flat);
+  const all = numberOf(flat, 'borderWidth') ?? 0;
+  const side = (...keys: string[]) => keys.map((key) => numberOf(flat, key)).find(isNumber) ?? all;
+  return {
+    width: side('borderStartWidth', 'borderLeftWidth') + side('borderEndWidth', 'borderRightWidth'),
+    height: side('borderTopWidth') + side('borderBottomWidth'),
+  };
+}
+
+// Whether the content's padding waits for the list's width.
+export function hasPercent(
+  props: Pick<FlumeProps<unknown>, 'style' | 'contentContainerStyle'>,
+): boolean {
+  return Object.values(listPadding(props).percent).some((fraction) => fraction !== 0);
+}
+
+const isNumber = (value: number | undefined) => value !== undefined;
 
 // The list view's style: it fills its parent as FlatList does, unless it has a height, which FlatList grows past.
 // With its rows in the flow, they run along the list as its content does.

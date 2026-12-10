@@ -2,11 +2,17 @@
 
 #include <worklets/Compat/StableApi.h>
 
+#include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "bindings/Engine.h"
 #include "bindings/JsiConverter.h"
+#include "core/SeparatorRule.h"
+#include "core/TreeParser.h"
 
 namespace flume {
 
@@ -16,7 +22,7 @@ namespace {
 
 const char* const kNames[] = {"install", "setScheduler", "createStore", "releaseStore", "setData",
                               "setCell", "setSeparatorCell", "setCellKinds", "setStickyHeaderIndices",
-                              "setReporter"};
+                              "setReporter", "measureRows"};
 
 std::vector<std::string> stringsOf(jsi::Runtime& rt, const jsi::Value& value) {
   std::vector<std::string> out;
@@ -45,6 +51,37 @@ std::vector<Value> valuesOf(jsi::Runtime& rt, const jsi::Value& value, Engine& e
   for (size_t i = 0; i < size; i++) out.push_back(toValue(rt, array.getValueAtIndex(rt, i), &truncated));
   if (truncated) engine.warn("an item nests deeper than 64 levels and was cut there, is there a cycle?");
   return out;
+}
+
+std::unique_ptr<Node> treeOf(jsi::Runtime& rt, const jsi::Value& value) {
+  if (value.isNull() || value.isUndefined()) return nullptr;
+  return parseTree(toValue(rt, value)).root;
+}
+
+// The width and height of each row, NaN for one that does not parse. With separators every row lays out composed.
+jsi::Value measureRows(jsi::Runtime& rt, RowMeasurer& measurer, const jsi::Value* args) {
+  jsi::Array rows = args[0].asObject(rt).asArray(rt);
+  std::optional<jsi::Array> separators;
+  if (args[1].isObject()) separators = args[1].getObject(rt).asArray(rt);
+  const bool horizontal = args[2].getBool();
+  const bool inverted = args[3].getBool();
+  const float width = static_cast<float>(args[4].asNumber());
+  const float height = static_cast<float>(args[5].asNumber());
+  const size_t size = rows.size(rt);
+  jsi::Array out(rt, size * 2);
+  for (size_t i = 0; i < size; i++) {
+    RowMeasurer::Size measured{NAN, NAN};
+    std::unique_ptr<Node> row = treeOf(rt, rows.getValueAtIndex(rt, i));
+    if (row != nullptr) {
+      if (separators) {
+        row = composeRow(std::move(row), treeOf(rt, separators->getValueAtIndex(rt, i)), horizontal, inverted);
+      }
+      measured = measurer.measure(std::move(row), width, height);
+    }
+    out.setValueAtIndex(rt, i * 2, jsi::Value(static_cast<double>(measured.width)));
+    out.setValueAtIndex(rt, i * 2 + 1, jsi::Value(static_cast<double>(measured.height)));
+  }
+  return jsi::Value(rt, out);
 }
 
 jsi::Function hostFunction(jsi::Runtime& rt, const char* name, unsigned argc, jsi::HostFunctionType body) {
@@ -178,6 +215,14 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
                           engine.setCellKinds(static_cast<int>(args[0].asNumber()), args[1].getBool(),
                                               stringsOf(rt, args[2]));
                           return jsi::Value::undefined();
+                        });
+  }
+  if (name == "measureRows") {
+    return hostFunction(rt, "measureRows", 7,
+                        [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
+                          if (count < 7) throw jsi::JSError(rt, "measureRows needs seven arguments");
+                          auto measurer = engine.rowMeasurer(static_cast<float>(args[6].asNumber()));
+                          return measurer == nullptr ? jsi::Value::null() : measureRows(rt, *measurer, args);
                         });
   }
   if (name == "setReporter") {

@@ -28,13 +28,17 @@ import { cellKinds, itemComponentCell, type ResolvedCell, resolveCell } from './
 import { createScrollCommands } from './commands';
 import { type DataState, diffData, itemOf, type NativeItems, typeOf } from './data';
 import { FlumeSlot } from './FlumeSlot';
-import { type Fit, fitLengthOf } from './fit';
+import { contentLength, type Fit, fitLengthOf } from './fit';
 import { hostProps } from './foreign';
 import { useKeyboardEvent } from './keyboard';
+import { MAX_ROWS, measureFirst, sizeOf } from './measure';
 import { openingOf, openingWindow, screenRows, stacksFromBottom } from './opening';
 import {
+  borderOf,
   gapsOf,
+  hasFlex,
   hasHeight,
+  hasPercent,
   listPadding,
   listStyle,
   nativeProps,
@@ -447,7 +451,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   );
   // Without a height the rows size the list, as FlatList's content does: a strip by its tallest one, a column by all.
   const sized = hasHeight(style);
-  const flows = !sized && (horizontal || numColumns === 1);
+  const flows = !sized && (horizontal || (numColumns === 1 && !hasFlex(style)));
   const fresh = useMemo(() => {
     const { next } = commit.diff;
     return prerender({
@@ -458,7 +462,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       start: opening.start,
       count: opening.count,
       nextId: nextSlot.current,
-      fill: flows && !horizontal && next.keys.length <= FLOW_ROWS,
+      fill: flows && next.keys.length <= (horizontal ? 0 : FLOW_ROWS),
       empty: empty !== null,
       react: (key) => {
         const type = typeOf(next, key);
@@ -518,12 +522,131 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       : -1;
   const shownRows = Math.max(data.length, Number(empty !== null));
   const gapCount = shownRows + Number(header !== null) + Number(footer !== null) - 1;
-  const sizer = inColumn ? spread + gaps.mainGap * Math.max(0, gapCount) : fitLength;
+  // A strip of worklet rows, whose tallest one gives its height, since no row of them is in the flow.
+  const [strip, setStrip] = useState(0);
+  const stripped = flows && horizontal && renderCell !== undefined;
+  const lines = (props.separator?.size ?? 0) * Math.max(0, data.length - 1);
+  const sizer = inColumn
+    ? spread + gaps.mainGap * Math.max(0, gapCount) + lines
+    : stripped
+      ? spread + strip
+      : fitLength;
   // Before every layout effect of the commit, and never from a render React throws away.
   useInsertionEffect(() => {
     separatorKeys.current = next;
   }, [next]);
   const lastStart = lastRowStart(next.keys.length, horizontal ? 1 : numColumns, stickyIndices);
+  const slotViews = useRef(new Map<number, unknown>());
+  const hold = useCallback((slot: number, view: unknown) => {
+    if (view === null) slotViews.current.delete(slot);
+    else slotViews.current.set(slot, view);
+  }, []);
+  // Before a list without a height draws, its first rows give it their length: the rows React rendered by their
+  // views, the worklet ones laid out natively. Native reports the length from then on.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what it set last is no reason to measure again
+  useLayoutEffect(() => {
+    if (sized || !(fits || stripped)) return;
+    if (data.length === 0) {
+      setStrip(0);
+      return;
+    }
+    if (inColumn && (table.width >= 0 || !hasPercent(props))) return;
+    const frame = sizeOf(nativeRef.current);
+    if (frame === undefined || frame.width <= 0) return;
+    // A list its parent sizes has another height than the one it asked for, and measures once, for the estimate it was.
+    const border = borderOf(style);
+    const spare = frame.height - Math.max(0, sizer);
+    const bounded = spare < -0.5 || spare > border.height + 0.5;
+    if (!inColumn && bounded && (fit !== null || hasFlex(style) || data.length > MAX_ROWS)) return;
+    if (table.width < 0) {
+      const width = frame.width - border.width;
+      setTable((current) => (current.width < 0 ? { ...current, width } : current));
+      return;
+    }
+    if (inColumn) return;
+    const isReact = (index: number) =>
+      resolveCell(typeOf(next, next.keys[index] ?? '') ?? '', latest.current).kind === 'react';
+    const spans = (index: number) => numColumns > 1 && sticky.has(index);
+    const inner = table.width - padding.left - padding.right;
+    const lengths = new Map<number, number>();
+    const ends = new Map<number, number>();
+    for (const { slot, kind, key } of horizontal ? [] : entries) {
+      const height = sizeOf(slotViews.current.get(slot))?.height;
+      const index = next.index.get(key);
+      if (height === undefined) continue;
+      if (kind !== SlotKind.row) ends.set(kind, height);
+      else if (index !== undefined) lengths.set(index, height);
+    }
+    measureFirst(
+      {
+        host,
+        renderCell,
+        renderSeparatorCell,
+        items: data,
+        lastStart,
+        isReact,
+        horizontal,
+        inverted: inverted === true,
+        columns: horizontal ? 1 : numColumns,
+        width: horizontal ? Number.NaN : numColumns > 1 ? cellWidth : inner,
+        spans,
+        spanWidth: inner - lanes.insetStart - lanes.insetEnd,
+        step: firstRows,
+        enough: horizontal ? Number.POSITIVE_INFINITY : screen.height,
+        // A row that binds reports its own error, but no row binds in a strip without a height.
+        onError: (message) => {
+          if (stripped) report('error', `renderCell threw: ${message}`);
+        },
+      },
+      lengths,
+    );
+    if (lengths.size === 0) return;
+    if (horizontal) {
+      setStrip(Math.max(...lengths.values()));
+      return;
+    }
+    const reported = fit?.native !== undefined;
+    if (reported && fit.native === data && lengths.size < data.length) return;
+    const content = contentLength({
+      count: data.length,
+      columns: numColumns,
+      fullSpan: spans,
+      length: (index) => lengths.get(index),
+      around: [
+        ...(header === null ? [] : [ends.get(SlotKind.header)]),
+        ...(footer === null ? [] : [ends.get(SlotKind.footer)]),
+      ],
+      padding: spread,
+      mainGap: gaps.mainGap,
+      rowGap: gaps.gridRowGap + (props.separator?.size ?? 0),
+      estimate: given.estimatedItemSize ?? -1,
+      mean: reported && fit.rows > 0 ? fit.length / fit.rows : undefined,
+    });
+    flowFit.current = null;
+    setFit((current) =>
+      current?.length === content && current.rows === gridRows
+        ? current
+        : { length: content, rows: gridRows },
+    );
+  }, [
+    host,
+    commit,
+    renderCell,
+    renderSeparatorCell,
+    layout,
+    sized,
+    inColumn,
+    fits,
+    stripped,
+    header,
+    footer,
+    sticky,
+    inverted,
+    extraData,
+    table.width,
+    gaps.mainGap,
+    gaps.gridRowGap,
+  ]);
   const cellRenderer = (CellRendererComponent ?? null) as ComponentType<
     CellRendererProps<unknown>
   > | null;
@@ -553,6 +676,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         inverted={inverted === true}
         layout={layout}
         inFlow={flow?.has(entry.slot) === true}
+        hold={hold}
         item={itemOf(next, entry.key)}
         render={resolved?.kind === 'react' ? (resolved.render as ReactCell<unknown>) : undefined}
         type={type ?? 'default'}
@@ -714,7 +838,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
 
   // The length its rows gave the list, for the estimate once some of them have no slot.
   const onFlowLayout = (event: LayoutChangeEvent) => {
-    flowFit.current = { length: event.nativeEvent.layout.height, rows: gridRows };
+    const length = event.nativeEvent.layout.height - borderOf(style).height;
+    flowFit.current = { length, rows: gridRows };
     onLayout?.(event);
   };
 
@@ -760,12 +885,13 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       }
       onSlotsChanged={onSlotsChanged}
       fitLength={fitLength}
+      fitCount={fitLength < 0 ? -1 : data.length}
       onFitLength={
         fitLength < 0
           ? undefined
           : (event) => {
               flowFit.current = null;
-              setFit({ length: event.nativeEvent.length, rows: gridRows });
+              setFit({ length: event.nativeEvent.length, rows: gridRows, native: data });
             }
       }
     >
