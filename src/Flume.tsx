@@ -50,7 +50,7 @@ import {
 import { createSeparatorLinks, lastRowStart } from './separators';
 import {
   applySnapshot,
-  FLOW_ROWS,
+  fillsColumn,
   gridCellWidth,
   prerender,
   type SlotEntry,
@@ -452,8 +452,12 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // Without a height the rows size the list, as FlatList's content does: a strip by its tallest one, a column by all.
   const sized = hasHeight(style);
   const flows = !sized && (horizontal || (numColumns === 1 && !hasFlex(style)));
+  // The data the rows on screen came from, and whether they size the list.
+  const column = useRef<{ commit: unknown; sizes: boolean }>({ commit: null, sizes: false });
   const fresh = useMemo(() => {
     const { next } = commit.diff;
+    // Only for new data, or a row native dropped would come back for it to drop again.
+    const grows = column.current.sizes && column.current.commit !== commit;
     return prerender({
       table,
       keys: next.keys,
@@ -462,7 +466,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       start: opening.start,
       count: opening.count,
       nextId: nextSlot.current,
-      fill: flows && next.keys.length <= (horizontal ? 0 : FLOW_ROWS),
+      fill: flows && (horizontal ? next.keys.length === 0 : fillsColumn(table, next.keys, grows)),
       empty: empty !== null,
       react: (key) => {
         const type = typeOf(next, key);
@@ -510,6 +514,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     return flows ? slotsInFlow(entries, next.index, shown, horizontal) : null;
   }, [flows, horizontal, entries, next, header, footer, empty]);
   const inColumn = flow !== null && !horizontal;
+  useLayoutEffect(() => {
+    column.current = { commit, sizes: inColumn };
+  }, [commit, inColumn]);
   // Past the rows in the flow, the list asks for the length native reports, or an estimate until it does.
   const fits = !sized && !horizontal;
   const gridRows = Math.ceil(data.length / numColumns);
@@ -620,7 +627,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       mainGap: gaps.mainGap,
       rowGap: gaps.gridRowGap + (props.separator?.size ?? 0),
       estimate: given.estimatedItemSize ?? -1,
-      mean: reported && fit.rows > 0 ? fit.length / fit.rows : undefined,
+      reported: reported ? fit : undefined,
     });
     flowFit.current = null;
     setFit((current) =>

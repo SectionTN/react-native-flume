@@ -41,6 +41,21 @@ describe('contentLength', () => {
     expect(contentLength({ ...rows, length: () => undefined, around: [undefined] })).toBe(200);
   });
 
+  it('takes the mean row of a reported length, without the parts around the rows', () => {
+    const header = {
+      ...rows,
+      count: 12,
+      length: () => undefined,
+      around: [30],
+      padding: 8,
+      mainGap: 4,
+    };
+    // Ten rows of 20, the header, the padding and ten gaps.
+    const reported = { length: 200 + 30 + 8 + 40, rows: 10 };
+    expect(contentLength({ ...header, reported })).toBe(240 + 30 + 8 + 48);
+    expect(contentLength({ ...header, reported: { length: 10, rows: 10 } })).toBe(30 + 8 + 48);
+  });
+
   it('gives a grid row the height of its tallest cell, and a full-span row its own', () => {
     const grid = { ...rows, count: 5, columns: 2, length: (i: number) => [10, 30, 5, 20, 20][i] };
     expect(contentLength(grid)).toBe(30 + 20 + 20);

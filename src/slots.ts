@@ -157,6 +157,17 @@ export type PrerenderArgs = {
   empty?: boolean;
 };
 
+// Whether a list without a height renders every row up front: a short one, or one that its rows size and that grows by
+// a few. Native's pool drops the rows past FLOW_ROWS that no cell shows.
+export function fillsColumn(table: SlotTable, keys: readonly string[], grows: boolean): boolean {
+  if (keys.length <= FLOW_ROWS) return true;
+  if (!grows) return false;
+  const held = new Set<string>();
+  for (const { kind, key } of [...table.native, ...table.pending])
+    if (kind === SlotKind.row) held.add(key);
+  return keys.reduce((missing, key) => missing + Number(!held.has(key)), 0) <= FLOW_ROWS;
+}
+
 // The cells native is about to show that have no slot: the keys now at the indices of the rows native binds, else
 // INITIAL_SLOTS rows from start; the header and footer once those rows reach them.
 export function prerender(args: PrerenderArgs): SlotEntry[] {
