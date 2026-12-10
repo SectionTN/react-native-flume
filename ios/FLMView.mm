@@ -609,9 +609,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [UIView performWithoutAnimation:^{
       [self->_collectionView reloadSections:[NSIndexSet indexSetWithIndex:0]];
     }];
-    return;
+  } else {
+    [_collectionView reloadData];
   }
-  [_collectionView reloadData];
   _layout.reloadPending = YES;
 }
 
