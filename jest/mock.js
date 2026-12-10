@@ -1,5 +1,11 @@
-const { createElement, forwardRef, Fragment, useImperativeHandle } = require('react');
-const { FlatList, Image, Pressable, Text, View } = require('react-native');
+const {
+  createElement,
+  forwardRef,
+  Fragment,
+  isValidElement,
+  useImperativeHandle,
+} = require('react');
+const { Image, Pressable, RefreshControl, ScrollView, Text, View } = require('react-native');
 
 const cell = {
   view: (style, children) => ({ type: 'view', style, children }),
@@ -25,7 +31,7 @@ const cell = {
 
 // A worklet cell's tree as the views native draws for it.
 function draw(node, press) {
-  const { testID, accessibilityLabel, accessible, ...style } = node.style ?? {};
+  const { testID, accessibilityLabel, accessible, style } = node;
   const props = { testID, accessibilityLabel, accessible, style };
   const children = (node.children ?? []).map((child, index) =>
     createElement(Fragment, { key: index }, draw(child, press)),
@@ -36,8 +42,12 @@ function draw(node, press) {
     return createElement(Image, { ...props, source, resizeMode: node.resizeMode });
   }
   if (node.type === 'pressable') {
-    const { onPress, onLongPress } = press(node.id);
-    return createElement(Pressable, { ...props, onPress, onLongPress }, children);
+    const handlers = press(node.id);
+    return createElement(
+      Pressable,
+      { ...props, ...handlers, accessibilityRole: 'button' },
+      children,
+    );
   }
   return createElement(View, props, children);
 }
@@ -45,71 +55,116 @@ function draw(node, press) {
 const done = () => Promise.resolve();
 const nothing = () => {};
 
-const HANDLE = {
-  scrollToIndex: done,
-  scrollToOffset: done,
-  scrollToEnd: done,
-  scrollToItem: done,
-  scrollToTop: done,
-  scrollIndexIntoView: done,
-  scrollItemIntoView: done,
-  recordInteraction: nothing,
-  flashScrollIndicators: nothing,
-  setNativeProps: nothing,
-  getScrollResponder: () => HANDLE,
-  getNativeScrollRef: () => null,
-  getScrollableNode: () => null,
-  getAnimatableRef: () => null,
-};
+// One for each list, so a spy on one list's ref does not see the calls of another.
+function handle() {
+  const methods = {
+    scrollToIndex: done,
+    scrollToOffset: done,
+    scrollToEnd: done,
+    scrollToItem: done,
+    scrollToTop: done,
+    scrollIndexIntoView: done,
+    scrollItemIntoView: done,
+    recordInteraction: nothing,
+    flashScrollIndicators: nothing,
+    setNativeProps: nothing,
+    getNativeScrollRef: () => null,
+    getScrollableNode: () => null,
+    getAnimatableRef: () => null,
+  };
+  const { scrollToEnd, flashScrollIndicators } = methods;
+  const responder = { scrollTo: nothing, scrollToEnd, flashScrollIndicators };
+  return { ...methods, getScrollResponder: () => responder };
+}
 
-// Renders every row with FlatList, so a test finds them all.
+const render = (component, props) =>
+  component == null || component === false
+    ? null
+    : isValidElement(component)
+      ? component
+      : createElement(component, props);
+
+const separators = { highlight: nothing, unhighlight: nothing, updateProps: nothing };
+
+// Renders every row in a ScrollView, so a test finds them all.
 const Flume = forwardRef(function Flume(props, ref) {
-  useImperativeHandle(ref, () => HANDLE, []);
+  useImperativeHandle(ref, handle, []);
   const {
+    data: given,
+    extraData,
+    keyExtractor,
+    getItemType,
     renderCell,
     renderSeparatorCell,
     renderItem,
     reactCells,
-    getItemType,
     ListItemComponent,
+    ListHeaderComponent,
+    ListFooterComponent,
+    ListEmptyComponent,
+    ItemSeparatorComponent,
+    CellRendererComponent,
     onPress,
     onLongPress,
-    columnWrapperStyle,
-    // FlatList would leave out the rows before the opening one.
-    initialScrollIndex: _index,
+    onRefresh,
+    refreshing,
+    refreshControl,
+    stickyHeaderIndices: _sticky,
     contentOffset: _offset,
     maintainVisibleContentPosition: _anchoring,
     ...list
   } = props;
-  const data = Array.from(props.data ?? []);
-  const row = (info) => {
-    const { item, index } = info;
-    const type = getItemType?.(item, index) ?? 'default';
-    const render = reactCells?.[type] ?? (renderCell ? undefined : renderItem);
-    const full = { ...info, data, type: String(type), target: 'Cell', extraData: props.extraData };
-    if (!renderCell && ListItemComponent) return createElement(ListItemComponent, full);
-    if (render) return render(full);
-    if (!renderCell) return null;
-    const press = (id) => ({
-      onPress: onPress && (() => onPress({ item, index, id })),
-      onLongPress: onLongPress && (() => onLongPress({ item, index, id })),
-    });
-    const drawn = draw(renderCell(item, index), press);
-    const separator =
-      index < data.length - 1 &&
-      renderSeparatorCell?.({ leadingItem: item, trailingItem: data[index + 1] });
-    const content =
-      onPress || onLongPress ? createElement(Pressable, press(undefined), drawn) : drawn;
-    return separator ? createElement(View, null, content, draw(separator, press)) : content;
+  const data = Array.from(given || []);
+  const row = (item, index) => {
+    const type = String(getItemType?.(item, index) ?? 'default');
+    const react = reactCells?.[type];
+    const key = String(keyExtractor?.(item, index) ?? item?.key ?? item?.id ?? index);
+    const trailingItem = data[index + 1];
+    const last = index === data.length - 1;
+    const info = { item, index, data, type, target: 'Cell', extraData, separators };
+    if (!react && renderCell) {
+      const press = (id) => ({
+        onPress: onPress && (() => onPress({ item, index, id })),
+        onLongPress: onLongPress && (() => onLongPress({ item, index, id })),
+      });
+      const cellTree = draw(renderCell(item, index), press);
+      const separator = last ? null : renderSeparatorCell?.({ leadingItem: item, trailingItem });
+      return createElement(
+        Fragment,
+        { key },
+        onPress || onLongPress ? createElement(Pressable, press(undefined), cellTree) : cellTree,
+        separator && draw(separator, press),
+      );
+    }
+    const content = createElement(
+      Fragment,
+      { key },
+      react
+        ? react(info)
+        : ListItemComponent
+          ? render(ListItemComponent, info)
+          : (renderItem?.(info) ?? null),
+      last
+        ? null
+        : render(ItemSeparatorComponent, { leadingItem: item, trailingItem, highlighted: false }),
+    );
+    if (!CellRendererComponent) return content;
+    return createElement(CellRendererComponent, { key, cellKey: key, index, item }, content);
   };
-  return createElement(FlatList, {
-    ...list,
-    data,
-    renderItem: row,
-    initialNumToRender: Math.max(1, data.length),
-    refreshing: props.onRefresh ? Boolean(props.refreshing) : props.refreshing,
-    columnWrapperStyle: props.numColumns > 1 ? columnWrapperStyle : undefined,
-  });
+  return createElement(
+    ScrollView,
+    {
+      ...list,
+      onRefresh,
+      refreshControl:
+        refreshControl ??
+        (onRefresh &&
+          createElement(RefreshControl, { onRefresh, refreshing: Boolean(refreshing) })),
+    },
+    render(ListHeaderComponent),
+    data.length === 0 ? render(ListEmptyComponent) : data.map(row),
+    render(ListFooterComponent),
+  );
 });
 
 module.exports = {
