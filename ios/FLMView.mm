@@ -492,10 +492,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
 }
 
-// Points plus a fraction of the list width, Yoga's base for a percent on every edge.
+// Points plus a fraction of the width inside the border, Yoga's base for a percent on every edge.
 - (UIEdgeInsets)paddingOf:(const FlumeViewProps &)props
 {
-  const float width = static_cast<float>(self.bounds.size.width);
+  const float width = static_cast<float>(_collectionView.bounds.size.width);
   return UIEdgeInsetsMake(flume::paddingOf(props.contentPaddingTop, props.paddingPercentTop, width),
                           flume::paddingOf(props.contentPaddingLeft, props.paddingPercentLeft, width),
                           flume::paddingOf(props.contentPaddingBottom, props.paddingPercentBottom, width),
@@ -663,10 +663,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 - (void)layoutSubviews
 {
-  // Percent padding follows the list width, resolved before the rows lay out.
+  // Percent padding follows the width inside the border, resolved before the rows lay out.
   const auto &props = static_cast<const FlumeViewProps &>(*_props);
-  if (self.bounds.size.width != _paddingWidth) {
-    _paddingWidth = self.bounds.size.width;
+  if (_collectionView.bounds.size.width != _paddingWidth) {
+    _paddingWidth = _collectionView.bounds.size.width;
     if (props.paddingPercentTop != 0 || props.paddingPercentLeft != 0 || props.paddingPercentBottom != 0 ||
         props.paddingPercentRight != 0) {
       [self configureLayout:props];
