@@ -264,12 +264,11 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 
 ## Testing
 
-In Jest, add the setup file. It renders every row in JavaScript, so your tests find them all:
+Add the setup file to your Jest config. It renders every row in JavaScript, so your tests find them all:
 
 ```json
 {
   "jest": {
-    "preset": "react-native",
     "setupFiles": ["react-native-flume/jest"]
   }
 }
