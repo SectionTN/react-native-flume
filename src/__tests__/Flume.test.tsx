@@ -764,14 +764,14 @@ describe('Flume props', () => {
     expect(native.props.onScroll).toBeUndefined();
   });
 
-  it('renders an empty list for null and undefined data', async () => {
+  it('renders an empty list for null, undefined and false data', async () => {
     const host = installHost();
     const { Flume } = await import('../Flume');
     const renderItem = () => null;
     const tree = await mount(createElement(Flume, { data: null, renderItem }));
-    for (const data of [undefined, [item], null]) {
+    for (const data of [undefined, [item], null, false, [item], null]) {
       await act(async () => {
-        tree.update(createElement(Flume, { data, renderItem }));
+        tree.update(createElement(Flume, { data: data as null, renderItem }));
       });
     }
     expect(host.data.at(-1)?.keys).toEqual([]);
