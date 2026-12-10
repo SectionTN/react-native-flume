@@ -783,4 +783,9 @@ describe('settleProps', () => {
     expect(settled).toEqual(['a', 'b']);
     expect(settleProps({ data }).data).toBe(settled);
   });
+
+  it('takes text as its characters and a number as nothing, as FlatList does', () => {
+    expect(settleProps({ data: 'ab' }).data).toEqual(['a', 'b']);
+    expect(settleProps({ data: 5 as unknown as string }).data).toEqual([]);
+  });
 });

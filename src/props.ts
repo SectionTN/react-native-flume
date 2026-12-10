@@ -506,6 +506,7 @@ function arrayOf<T>(data: ArrayLike<T> | null | undefined): readonly T[] {
   // Nothing too for false, from data={loaded && items}.
   if (!data) return EMPTY;
   if (Array.isArray(data)) return data;
+  if (typeof data !== 'object') return Array.from(data);
   const copy = copies.get(data) ?? Array.from(data);
   copies.set(data, copy);
   return copy as readonly T[];
