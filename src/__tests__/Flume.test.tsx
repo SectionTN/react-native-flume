@@ -428,14 +428,42 @@ describe('Flume props', () => {
       native().props.onLayout(event);
     });
     expect(onLayout).toHaveBeenCalledWith(event);
+    // Ten more rows still fit among the ones React renders up front, thirty more do not.
     await act(async () => {
       tree.update(list(30));
     });
-    expect(native().props.fitLength).toBe(2400);
+    expect(native().props.fitLength).toBe(-1);
     await act(async () => {
-      native().props.onFitLength({ nativeEvent: { length: 2500 } });
+      tree.update(list(60));
     });
-    expect(native().props.fitLength).toBe(2500);
+    expect(native().props.fitLength).toBe(4800);
+    await act(async () => {
+      native().props.onFitLength({ nativeEvent: { length: 5000 } });
+    });
+    expect(native().props.fitLength).toBe(5000);
+  });
+
+  it('does not render the rows native dropped again when a list that grew is past the screen', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { renderItem } = recordingCell();
+    const list = (n: number) =>
+      createElement(Flume, {
+        data: Array.from({ length: n }, (_, i) => ({ id: `r${i}` })),
+        renderItem,
+      });
+    const tree = await mount(list(18));
+    await act(async () => {
+      tree.update(list(35));
+    });
+    const rendered = () =>
+      tree.root
+        .findAll((node) => String(node.type) === 'FlumeSlotView')
+        .map((n) => n.props.itemKey);
+    expect(rendered()).toHaveLength(35);
+    const kept = Array.from({ length: 30 }, (_, i) => rowEntry(i + 1, `r${i}`, i));
+    await sendSlots(tree, kept, -1, -35);
+    expect(rendered()).toEqual(kept.map(({ key }) => key));
   });
 
   describe('before its first frame', () => {
@@ -575,6 +603,28 @@ describe('Flume props', () => {
         tree.update(list());
       });
       expect(native(tree).props.fitLength).toBe(1750);
+    });
+
+    it('leaves the header out of the mean row it takes from the length native measured', async () => {
+      installHost();
+      const { Flume } = await import('../Flume');
+      const ListHeaderComponent = () => createElement('Header');
+      const list = (n: number) =>
+        createElement(Flume, {
+          data: rows(...Array(n).fill(20)),
+          renderCell: cell,
+          ListHeaderComponent,
+        });
+      const frame = { width: 300, height: 4000 };
+      const tree = await mountMeasured(list(80), frame, 100);
+      await act(async () => {
+        native(tree).props.onFitLength({ nativeEvent: { length: 1700 } });
+      });
+      frame.height = (1700 / 80) * 90;
+      await act(async () => {
+        tree.update(list(90));
+      });
+      expect(native(tree).props.fitLength).toBe(1900);
     });
 
     it('gives up the height of a strip that emptied', async () => {

@@ -29,13 +29,13 @@ export type ContentRows = {
   // Between the data rows alone.
   rowGap: number;
   estimate: number;
-  // The mean length of a row native last reported, which counts every row it measured.
-  mean?: number;
+  // The length native last reported, with the grid rows it had, which counts every row it measured.
+  reported?: Fit;
 };
 
 // The content's length as native adds it up. A row that was not measured takes the mean of those that were.
 export function contentLength(rows: ContentRows): number {
-  const { count, columns, fullSpan, length, around } = rows;
+  const { count, columns, fullSpan, length, around, reported } = rows;
   let known = 0;
   let measured = 0;
   let total = 0;
@@ -52,9 +52,14 @@ export function contentLength(rows: ContentRows): number {
     measured++;
   }
   const estimate = rows.estimate > 0 ? rows.estimate : ESTIMATE_FLOOR;
-  const mean = rows.mean ?? (measured > 0 ? known / measured : estimate);
   const ends = around.reduce<number>((sum, one) => sum + (one ?? estimate), 0);
-  const gaps =
-    Math.max(0, total - 1) * rows.rowGap + Math.max(0, total + around.length - 1) * rows.mainGap;
-  return rows.padding + known + (total - measured) * mean + ends + gaps;
+  const besideRows = (gridRows: number) =>
+    rows.padding +
+    ends +
+    Math.max(0, gridRows - 1) * rows.rowGap +
+    Math.max(0, gridRows + around.length - 1) * rows.mainGap;
+  let mean = measured > 0 ? known / measured : estimate;
+  if (reported !== undefined && reported.rows > 0)
+    mean = Math.max(0, reported.length - besideRows(reported.rows)) / reported.rows;
+  return known + (total - measured) * mean + besideRows(total);
 }
