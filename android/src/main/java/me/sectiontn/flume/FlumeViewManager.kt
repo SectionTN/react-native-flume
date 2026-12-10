@@ -24,6 +24,22 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
 
   override fun createViewInstance(context: ThemedReactContext): FlumeView = FlumeView(context)
 
+  override fun updateProperties(view: FlumeView, props: ReactStylesDiffMap) {
+    ListBorder.update(view, props)
+    super.updateProperties(view, props)
+  }
+
+  // ListBorder sets these, and React Native warns that a view of its own does not take them.
+  override fun setBorderRadius(view: FlumeView, radius: Float) = Unit
+
+  override fun setBorderTopLeftRadius(view: FlumeView, radius: Float) = Unit
+
+  override fun setBorderTopRightRadius(view: FlumeView, radius: Float) = Unit
+
+  override fun setBorderBottomLeftRadius(view: FlumeView, radius: Float) = Unit
+
+  override fun setBorderBottomRightRadius(view: FlumeView, radius: Float) = Unit
+
   override fun onAfterUpdateTransaction(view: FlumeView) {
     super.onAfterUpdateTransaction(view)
     view.afterProps()
@@ -45,6 +61,9 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.setStateWrapper(null)
     super.onDropViewInstance(view)
   }
+
+  // Fabric's padding is the border here: the wrapper gives the style's padding to the content.
+  override fun setPadding(view: FlumeView, left: Int, top: Int, right: Int, bottom: Int) = view.setBorder(left, top, right, bottom)
 
   override fun addView(parent: FlumeView, child: View, index: Int) = parent.slots.add(child, index)
 

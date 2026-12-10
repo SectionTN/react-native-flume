@@ -294,7 +294,7 @@ describe('Flume props', () => {
     const { Flume } = await import('../Flume');
     const tree = await mount(createElement(Flume, { data: [item], renderCell }));
     const native = tree.root.find((node) => String(node.type) === 'FlumeView');
-    expect(native.props.style).toEqual({ flexGrow: 1, flexShrink: 1 });
+    expect(native.props.style).toEqual({ overflow: 'scroll', flexGrow: 1, flexShrink: 1 });
   });
 
   it('takes the height of its React rows in a horizontal list without one', async () => {
@@ -312,7 +312,7 @@ describe('Flume props', () => {
     await act(async () => {
       tree.update(strip({ height: 96 }));
     });
-    expect(native()).toEqual({ height: 96 });
+    expect(native()).toEqual({ overflow: 'scroll', height: 96 });
     expect(slot()).toHaveProperty('position', 'absolute');
   });
 
@@ -383,7 +383,7 @@ describe('Flume props', () => {
       tree.update(list(1, { style: { height: 200 } }));
     });
     expect(slots().every(([, position]) => position === 'absolute')).toBe(true);
-    expect(native().props.style).toEqual({ height: 200 });
+    expect(native().props.style).toEqual({ overflow: 'scroll', height: 200 });
     expect(sizer()).toBeUndefined();
   });
 

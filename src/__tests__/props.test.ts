@@ -41,8 +41,9 @@ describe('contentPadding', () => {
 
 describe('listStyle', () => {
   it('fills the free space of its parent, as FlatList does', () => {
-    expect(listStyle(undefined, null)).toEqual({ flexGrow: 1, flexShrink: 1 });
+    expect(listStyle(undefined, null)).toEqual({ overflow: 'scroll', flexGrow: 1, flexShrink: 1 });
     expect(listStyle([{ margin: 4 }, { height: 'auto' }], null)).toEqual({
+      overflow: 'scroll',
       flexGrow: 1,
       flexShrink: 1,
       margin: 4,
@@ -51,13 +52,27 @@ describe('listStyle', () => {
   });
 
   it('keeps the height and the flex it is given', () => {
-    expect(listStyle({ height: 96 }, null)).toEqual({ height: 96 });
-    expect(listStyle({ height: '50%' }, null)).toEqual({ height: '50%' });
-    expect(listStyle({ flexGrow: 0 }, null)).toEqual({ flexGrow: 0, flexShrink: 1 });
+    expect(listStyle({ height: 96 }, null)).toEqual({ overflow: 'scroll', height: 96 });
+    expect(listStyle({ height: '50%' }, null)).toEqual({ overflow: 'scroll', height: '50%' });
+    expect(listStyle({ flexGrow: 0 }, null)).toEqual({
+      overflow: 'scroll',
+      flexGrow: 0,
+      flexShrink: 1,
+    });
+  });
+
+  it('clips its rows, unless its style shows them past its edges', () => {
+    expect(listStyle({ height: 96, overflow: 'visible' }, null)).toEqual({
+      height: 96,
+      overflow: 'visible',
+    });
   });
 
   it('leaves its padding to the content', () => {
-    expect(listStyle({ height: 96, padding: 8, paddingStart: 4 }, null)).toEqual({ height: 96 });
+    expect(listStyle({ height: 96, padding: 8, paddingStart: 4 }, null)).toEqual({
+      overflow: 'scroll',
+      height: 96,
+    });
   });
 });
 
