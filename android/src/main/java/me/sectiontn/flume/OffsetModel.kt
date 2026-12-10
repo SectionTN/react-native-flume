@@ -75,6 +75,9 @@ interface OffsetModel {
 
   fun contentLengthPx(viewportPx: Int): Double
 
+  // No row in the content's first length is an estimate.
+  fun measuredWithin(lengthPx: Int): Boolean
+
   // An offset counted from the content start in content order.
   fun landing(contentOffsetPx: Double, viewportPx: Int): OffsetLanding
 
@@ -126,6 +129,8 @@ class NativeOffsetModel : OffsetModel {
   override fun itemLengthPx(position: Int): Int = if (handle == 0L) 0 else FlumeJni.modelItemLength(handle, position)
 
   override fun contentLengthPx(viewportPx: Int): Double = if (handle == 0L) 0.0 else FlumeJni.modelContentLength(handle, viewportPx)
+
+  override fun measuredWithin(lengthPx: Int): Boolean = handle != 0L && FlumeJni.modelMeasuredWithin(handle, lengthPx)
 
   override fun landing(contentOffsetPx: Double, viewportPx: Int): OffsetLanding {
     if (handle == 0L) return OffsetLanding(0, 0.0)

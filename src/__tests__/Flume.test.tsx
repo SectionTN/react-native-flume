@@ -44,6 +44,7 @@ vi.mock('react-native', () => ({
     dismiss: vi.fn(),
     addListener: vi.fn(() => ({ remove: vi.fn() })),
   },
+  PixelRatio: { getFontScale: () => 1 },
   View: 'View',
 }));
 
@@ -60,6 +61,13 @@ type DataCall = {
 };
 type CellCall = { storeId: number; alive: boolean };
 type KindsCall = { storeId: number; reactByDefault: boolean; reactTypes: string[] };
+type MeasureCall = {
+  rows: number;
+  separators: readonly unknown[] | null;
+  horizontal: boolean;
+  width: number;
+  height: number;
+};
 type StickyCall = { storeId: number; sticky: number[] };
 
 // Records what reaches the native host, in order, and whether the store was still alive when it did.
@@ -69,6 +77,7 @@ function installHost() {
   const cells: CellCall[] = [];
   const kinds: KindsCall[] = [];
   const stickies: StickyCall[] = [];
+  const measures: MeasureCall[] = [];
   const log: string[] = [];
   let reporter: ((level: number, message: string) => void) | undefined;
   let next = 1;
@@ -124,6 +133,10 @@ function installHost() {
     setReporter: (fn) => {
       reporter = fn;
     },
+    measureRows: (trees, separators, horizontal, _inverted, width, height) => {
+      measures.push({ rows: trees.length, separators, horizontal, width, height });
+      return trees.flatMap((tree) => [width, (tree as { style: { height: number } }).style.height]);
+    },
   };
   (globalThis as { __flume?: FlumeHost }).__flume = host;
   return {
@@ -132,6 +145,7 @@ function installHost() {
     cells,
     kinds,
     stickies,
+    measures,
     log,
     report: (level: number, message: string) => reporter?.(level, message),
     hasReporter: () => reporter !== undefined,
@@ -310,7 +324,7 @@ describe('Flume props', () => {
     const tree = await mount(list());
     const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
     const sizer = () => native().findAll((node) => String(node.type) === 'View')[0]?.props.style;
-    expect(native().props.fitLength).toBe(40);
+    expect(native().props).toMatchObject({ fitLength: 40, fitCount: 1 });
     expect(sizer()).toEqual({ height: 40 });
     await act(async () => {
       native().props.onFitLength({ nativeEvent: { length: 64 } });
@@ -321,7 +335,7 @@ describe('Flume props', () => {
       await act(async () => {
         tree.update(list(sized));
       });
-      expect(native().props.fitLength).toBe(-1);
+      expect(native().props).toMatchObject({ fitLength: -1, fitCount: -1 });
       expect(sizer()).toBeUndefined();
     }
   });
@@ -373,6 +387,28 @@ describe('Flume props', () => {
     expect(sizer()).toBeUndefined();
   });
 
+  it('leaves room for the lines between its React rows', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { renderItem } = recordingCell();
+    const data = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    const tree = await mount(createElement(Flume, { data, renderItem, separator: { size: 2 } }));
+    const native = tree.root.find((node) => String(node.type) === 'FlumeView');
+    const sizer = native.findAll((node) => String(node.type) === 'View')[0];
+    expect(sizer?.props.style).toEqual({ height: 4 });
+  });
+
+  it('keeps its React rows out of the flow when its style has a flex', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { renderItem } = recordingCell();
+    const tree = await mount(
+      createElement(Flume, { data: [item], renderItem, style: { flex: 1 } }),
+    );
+    const slot = tree.root.find((node) => String(node.type) === 'FlumeSlotView');
+    expect(slot.props.style).toHaveProperty('position', 'absolute');
+  });
+
   it('estimates a long list from the length its rows gave it', async () => {
     installHost();
     const { Flume } = await import('../Flume');
@@ -402,15 +438,222 @@ describe('Flume props', () => {
     expect(native().props.fitLength).toBe(2500);
   });
 
+  describe('before its first frame', () => {
+    const rows = (...heights: number[]) => heights.map((height, i) => ({ id: `r${i}`, height }));
+    const cell = (item: unknown) => ({
+      type: 'view' as const,
+      style: { height: (item as { height: number }).height },
+    });
+    // Native views whose size the test sets, as Fabric answers measure() in a layout effect.
+    const mountMeasured = async (
+      element: Parameters<typeof create>[0],
+      frame: { width: number; height: number },
+      slotHeight = 0,
+    ) => {
+      let tree: ReactTestRenderer | undefined;
+      const measureLayout = (type: unknown) => (_to: unknown, done: (...args: number[]) => void) =>
+        String(type) === 'FlumeView'
+          ? done(0, 0, frame.width, frame.height)
+          : done(0, 0, frame.width, slotHeight);
+      await act(async () => {
+        tree = create(element, {
+          createNodeMock: ({ type }) => ({ measureLayout: measureLayout(type) }),
+        });
+      });
+      return tree as ReactTestRenderer;
+    };
+    const native = (tree: ReactTestRenderer) =>
+      tree.root.find((node) => String(node.type) === 'FlumeView');
+    const sizer = (tree: ReactTestRenderer) =>
+      native(tree).findAll((node) => String(node.type) === 'View')[0]?.props.style;
+
+    it('asks for the length of its worklet rows and its header', async () => {
+      const { measures } = installHost();
+      const { Flume } = await import('../Flume');
+      const ListHeaderComponent = () => createElement('Header');
+      const list = (...heights: number[]) =>
+        createElement(Flume, {
+          data: rows(...heights),
+          renderCell: cell,
+          ListHeaderComponent,
+          contentContainerStyle: { paddingHorizontal: 10 },
+        });
+      const frame = { width: 300, height: 150 };
+      const tree = await mountMeasured(list(20, 20, 30), frame, 12);
+      expect(measures).toEqual([
+        { rows: 3, separators: null, horizontal: false, width: 280, height: Number.NaN },
+      ]);
+      expect(native(tree).props.fitLength).toBe(82);
+      expect(sizer(tree)).toEqual({ height: 82 });
+      // The list asks for one more row at the mean of the others.
+      frame.height = (82 / 3) * 4;
+      await act(async () => {
+        tree.update(list(20, 20, 30, 40));
+      });
+      expect(native(tree).props.fitLength).toBe(122);
+    });
+
+    it('measures nothing when its parent sizes it', async () => {
+      const { measures } = installHost();
+      const { Flume } = await import('../Flume');
+      const list = (n: number, style?: object) =>
+        createElement(Flume, { data: rows(...Array(n).fill(20)), renderCell: cell, style });
+      await mountMeasured(list(20, { flex: 1 }), { width: 300, height: 700 });
+      await mountMeasured(list(500), { width: 300, height: 700 });
+      expect(measures).toEqual([]);
+    });
+
+    it('asks for less when its rows are shorter than the most it may take', async () => {
+      installHost();
+      const { Flume } = await import('../Flume');
+      const list = createElement(Flume, {
+        data: rows(20, 20, 20),
+        renderCell: cell,
+        style: { maxHeight: 100 },
+      });
+      const tree = await mountMeasured(list, { width: 300, height: 100 });
+      expect(native(tree).props.fitLength).toBe(60);
+    });
+
+    it('takes the height of its worklet rows when it is horizontal', async () => {
+      const { measures } = installHost();
+      const { Flume } = await import('../Flume');
+      const list = createElement(Flume, {
+        data: rows(40, 96, 60),
+        renderCell: cell,
+        horizontal: true,
+        contentContainerStyle: { paddingVertical: 8 },
+      });
+      const tree = await mountMeasured(list, { width: 300, height: 16 });
+      expect(measures).toEqual([
+        {
+          rows: 3,
+          separators: null,
+          horizontal: true,
+          width: Number.NaN,
+          height: Number.NaN,
+        },
+      ]);
+      expect(sizer(tree)).toEqual({ height: 112 });
+    });
+
+    it('measures once when its parent sizes it', async () => {
+      const { measures } = installHost();
+      const { Flume } = await import('../Flume');
+      const list = () =>
+        createElement(Flume, {
+          data: rows(20, 20),
+          renderCell: cell,
+          keyExtractor: (item) => (item as { id: string }).id,
+        });
+      const tree = await mountMeasured(list(), { width: 300, height: 700 });
+      await act(async () => {
+        tree.update(list());
+      });
+      expect(measures).toHaveLength(1);
+      expect(native(tree).props.fitLength).toBe(40);
+    });
+
+    it('keeps the length native measured over an estimate of its own', async () => {
+      installHost();
+      const { Flume } = await import('../Flume');
+      const data = rows(...Array(80).fill(20));
+      const list = () =>
+        createElement(Flume, {
+          data,
+          renderCell: cell,
+          keyExtractor: (item) => (item as { id: string }).id,
+        });
+      const frame = { width: 300, height: 4000 };
+      const tree = await mountMeasured(list(), frame);
+      expect(native(tree).props.fitLength).toBe(1600);
+      await act(async () => {
+        native(tree).props.onFitLength({ nativeEvent: { length: 1750 } });
+      });
+      frame.height = 1750;
+      await act(async () => {
+        tree.update(list());
+      });
+      expect(native(tree).props.fitLength).toBe(1750);
+    });
+
+    it('gives up the height of a strip that emptied', async () => {
+      installHost();
+      const { Flume } = await import('../Flume');
+      const list = (...heights: number[]) =>
+        createElement(Flume, { data: rows(...heights), renderCell: cell, horizontal: true });
+      const tree = await mountMeasured(list(40), { width: 300, height: 0 });
+      expect(sizer(tree)).toEqual({ height: 40 });
+      await act(async () => {
+        tree.update(list());
+      });
+      expect(sizer(tree)).toBeUndefined();
+    });
+
+    it('reports a renderCell that throws when its strip gets no height', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      installHost();
+      const { Flume } = await import('../Flume');
+      const renderCell = () => {
+        throw new Error('no');
+      };
+      await mountMeasured(createElement(Flume, { data: rows(20), renderCell, horizontal: true }), {
+        width: 300,
+        height: 0,
+      });
+      expect(error).toHaveBeenCalledWith('react-native-flume: renderCell threw: no');
+    });
+
+    it('insets its React rows by a percent of its width', async () => {
+      installHost();
+      const { Flume } = await import('../Flume');
+      const { renderItem } = recordingCell();
+      const tree = await mountMeasured(
+        createElement(Flume, {
+          data: rows(1),
+          renderItem,
+          contentContainerStyle: { paddingHorizontal: '10%' },
+        }),
+        { width: 300, height: 100 },
+      );
+      const slot = native(tree).findAll((node) => String(node.type) === 'FlumeSlotView')[0];
+      expect(slot?.props.style).toEqual({ marginLeft: 30, marginRight: 30 });
+    });
+
+    it('keeps its estimate when renderCell throws', async () => {
+      installHost();
+      const { Flume } = await import('../Flume');
+      const renderCell = () => {
+        throw new Error('no');
+      };
+      const list = createElement(Flume, { data: rows(20), renderCell });
+      const tree = await mountMeasured(list, { width: 300, height: 50 });
+      expect(native(tree).props.fitLength).toBe(50);
+    });
+
+    it('asks for the length of its React grid rows', async () => {
+      installHost();
+      const { Flume } = await import('../Flume');
+      const { renderItem } = recordingCell();
+      const list = createElement(Flume, { data: rows(1, 2, 3), renderItem, numColumns: 2 });
+      const tree = await mountMeasured(list, { width: 300, height: 100 }, 70);
+      const slot = native(tree).findAll((node) => String(node.type) === 'FlumeSlotView')[0];
+      expect(slot?.props.style).toEqual({ position: 'absolute', width: 150 });
+      expect(native(tree).props.fitLength).toBe(140);
+    });
+  });
+
   it('shows the empty component of a list without a height in its first commit', async () => {
     installHost();
     const { Flume } = await import('../Flume');
     const { renderItem } = recordingCell();
     const ListEmptyComponent = () => createElement('Empty');
-    const tree = await mount(createElement(Flume, { data: [], renderItem, ListEmptyComponent }));
-    const slot = tree.root.find((node) => String(node.type) === 'FlumeSlotView');
-    expect(slot.props.kind).toBe(3);
-    expect(slot.props.style).toMatchObject({ flexGrow: 1 });
+    const list = (horizontal: boolean) =>
+      createElement(Flume, { data: [], renderItem, ListEmptyComponent, horizontal });
+    const slot = async (horizontal: boolean) =>
+      (await mount(list(horizontal))).root.find((node) => String(node.type) === 'FlumeSlotView');
+    expect((await slot(false)).props).toMatchObject({ kind: 3, style: { flexGrow: 1 } });
+    expect((await slot(true)).props).toMatchObject({ kind: 3, style: { marginTop: 0 } });
   });
 
   it('insets its React rows by the padding of its style', async () => {

@@ -1,5 +1,7 @@
 #import "FLMCellViews.h"
 
+#import <React/RCTUtils.h>
+
 #import "FLMBoxView.h"
 #import "FLMColor.h"
 #import "FLMImageView.h"
@@ -108,7 +110,7 @@ void FLMCellViews::text(flume::ViewHandle handle, const flume::TextSpec &text, f
   if (![view isKindOfClass:FLMTextView.class]) {
     return;
   }
-  [(FLMTextView *)view setText:FLMAttributedString(text.text, FLMTextStyleOf(text))
+  [(FLMTextView *)view setText:FLMAttributedString(text.text, FLMTextStyleOf(text), RCTFontSizeMultiplier())
                          lines:text.numberOfLines
                       maxWidth:text.maxWidth
                          inset:CGPointMake(insetLeft, insetTop)];

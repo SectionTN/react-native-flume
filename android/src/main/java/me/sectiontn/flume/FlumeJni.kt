@@ -10,7 +10,7 @@ object FlumeJni {
     SoLoader.loadLibrary("flume")
   }
 
-  @JvmStatic external fun createBindingsInstaller(): BindingsInstallerHolder
+  @JvmStatic external fun createBindingsInstaller(measurers: FlumeMeasurers): BindingsInstallerHolder
 
   // Returns the store's item count; the listener and measurer are held until detach.
   @JvmStatic
@@ -99,6 +99,9 @@ object FlumeJni {
   @JvmStatic external fun modelItemLength(handle: Long, position: Int): Int
 
   @JvmStatic external fun modelContentLength(handle: Long, viewportPx: Int): Double
+
+  // No row in the content's first length is an estimate.
+  @JvmStatic external fun modelMeasuredWithin(handle: Long, lengthPx: Int): Boolean
 
   // The landing's position and remainder.
   @JvmStatic external fun modelLanding(handle: Long, contentOffsetPx: Double, viewportPx: Int): DoubleArray

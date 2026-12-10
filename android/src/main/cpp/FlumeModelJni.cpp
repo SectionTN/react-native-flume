@@ -158,6 +158,10 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     return modelOf(handle).layout.contentLength(static_cast<float>(viewportPx));
   }
 
+  static jboolean modelMeasuredWithin(jni::alias_ref<jclass>, jlong handle, jint lengthPx) {
+    return modelOf(handle).layout.measuredWithin(static_cast<float>(lengthPx)) ? JNI_TRUE : JNI_FALSE;
+  }
+
   static jni::local_ref<jni::JArrayDouble> modelLanding(jni::alias_ref<jclass>, jlong handle, jdouble contentOffsetPx,
                                                         jint viewportPx) {
     const OffsetLanding landing = modelOf(handle).layout.landingAt(contentOffsetPx, static_cast<float>(viewportPx));
@@ -180,6 +184,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelStart", JFlumeModel::modelStart),
         makeNativeMethod("modelItemLength", JFlumeModel::modelItemLength),
         makeNativeMethod("modelContentLength", JFlumeModel::modelContentLength),
+        makeNativeMethod("modelMeasuredWithin", JFlumeModel::modelMeasuredWithin),
         makeNativeMethod("modelLanding", JFlumeModel::modelLanding),
     });
   }

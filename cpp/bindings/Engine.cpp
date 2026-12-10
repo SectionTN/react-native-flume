@@ -67,6 +67,20 @@ void Engine::setScheduler(int session, std::shared_ptr<worklets::UIScheduler> sc
   if (it != sessions_.end()) it->second.scheduler = std::move(scheduler);
 }
 
+void Engine::setRowMeasurers(RowMeasurers measurers) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  rowMeasurers_ = std::move(measurers);
+}
+
+std::unique_ptr<RowMeasurer> Engine::rowMeasurer(float fontScale) {
+  RowMeasurers measurers;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    measurers = rowMeasurers_;
+  }
+  return measurers ? measurers(fontScale) : nullptr;
+}
+
 int Engine::createStore(int session) {
   std::lock_guard<std::mutex> lock(mutex_);
   int id = nextStoreId_++;

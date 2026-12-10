@@ -380,8 +380,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       [self rebind];
     }
   }
-  if (next.fitLength != old.fitLength) {
+  if (next.fitLength != old.fitLength || next.fitCount != old.fitCount) {
     _sentFitLength = -1;
+    [_collectionView setNeedsLayout];
   }
   _emitScrollEvents = next.emitScrollEvents;
   _emitViewability = next.emitViewabilityEvents;
@@ -1446,13 +1447,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)evaluateFit
 {
   auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter);
-  const double asked = static_cast<const FlumeViewProps &>(*_props).fitLength;
-  if (!_attached || emitter == nullptr || asked < 0) {
+  const auto &props = static_cast<const FlumeViewProps &>(*_props);
+  const double asked = props.fitLength;
+  if (!_attached || emitter == nullptr || asked < 0 || props.fitCount != _rows.dataCount) {
     return;
   }
   const CGFloat content = [_layout contentLength];
-  if (content == _sentFitLength ||
-      !flume::contentFitChanged(asked, content, _collectionView.bounds.size.height)) {
+  const CGFloat frame = _collectionView.bounds.size.height;
+  if (content == _sentFitLength || ![_layout measuredWithin:frame] ||
+      !flume::contentFitChanged(asked, content, frame)) {
     return;
   }
   _sentFitLength = content;

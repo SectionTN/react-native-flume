@@ -93,6 +93,7 @@ class ListLayout {
   float itemLength(int index) const { return items_[index].length; }  // its own, measured or estimated
   IndexRange itemsOfRows(int firstRow, int lastRow) const;
   bool measured(int index) const;
+  bool measuredWithin(float length) const;  // every row that starts in the content's first length, so nothing there is an estimate
   float estimate(int type) const;
   double contentLength(float viewportLength) const;
   // From the start of the padding to the end of it, at the bottom of a short list that sits there.

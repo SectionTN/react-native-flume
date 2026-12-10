@@ -39,6 +39,16 @@ export type FlumeHost = {
   // Sticky indices for the data native holds, applied with any pending data or alone.
   setStickyHeaderIndices(storeId: number, sticky: number[]): void;
   setReporter(reporter: (level: number, message: string) => void): void;
+  // The width and height of each tree in turn, NaN for one that is no cell. Null when native cannot measure.
+  measureRows(
+    trees: readonly CellNode[],
+    separators: readonly (CellNode | null)[] | null,
+    horizontal: boolean,
+    inverted: boolean,
+    width: number,
+    height: number,
+    fontScale: number,
+  ): number[] | null;
 };
 
 export const isDev =
@@ -79,6 +89,7 @@ export function getHost(): FlumeHost {
     setCellKinds: host.setCellKinds,
     setStickyHeaderIndices: host.setStickyHeaderIndices,
     setReporter: host.setReporter,
+    measureRows: host.measureRows,
   };
   return state.host;
 }

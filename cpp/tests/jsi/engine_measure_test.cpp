@@ -1,0 +1,55 @@
+#include <memory>
+#include <string>
+
+#include "bindings/Engine.h"
+#include "bindings/FlumeHost.h"
+#include "core/RowMeasurer.h"
+#include "doctest.h"
+#include "fake_measurer.h"
+#include "fake_worklets.h"
+#include "hermes_rig.h"
+
+namespace {
+
+struct MeasureSide {
+  HermesRig rig;
+  float fontScale = 0;
+  MeasureSide() {
+    flume::FlumeHost::install(rig.rt(), std::make_shared<QueueInvoker>());
+    flume::Engine::instance().setRowMeasurers([this](float scale) {
+      fontScale = scale;
+      return std::make_unique<flume::RowMeasurer>(std::make_unique<FakeMeasurer>(), 1);
+    });
+  }
+  ~MeasureSide() { flume::Engine::instance().setRowMeasurers(nullptr); }
+  std::string measure(const std::string& args) {
+    return rig.stringify(rig.eval("__flume.measureRows(" + args + ")"));
+  }
+};
+
+}  // namespace
+
+TEST_CASE("measureRows gives the width and the height of each tree") {
+  MeasureSide side;
+  CHECK(side.measure("[{type: 'view', style: {height: 10}}, {type: 'text', text: 'aaaaaaaaaaaaaaaaaaaa'}],"
+                     " null, false, false, 100, NaN, 1.5") == "[100,10,100,36]");
+  CHECK(side.fontScale == 1.5f);
+}
+
+TEST_CASE("measureRows gives a tree no one can parse no size") {
+  MeasureSide side;
+  CHECK(side.measure("[null, {type: 'view', style: {height: 10}}], null, false, false, 100, NaN, 1") ==
+        "[null,null,100,10]");
+}
+
+TEST_CASE("measureRows lays a row out with its separator") {
+  MeasureSide side;
+  CHECK(side.measure("[{type: 'view', style: {height: 10}}, {type: 'view', style: {height: 10}}],"
+                     " [{type: 'view', style: {height: 3}}, null], false, false, 100, NaN, 1") == "[100,13,100,10]");
+}
+
+TEST_CASE("measureRows without a measurer gives null") {
+  MeasureSide side;
+  flume::Engine::instance().setRowMeasurers(nullptr);
+  CHECK(side.measure("[], null, false, false, 100, NaN, 1") == "null");
+}

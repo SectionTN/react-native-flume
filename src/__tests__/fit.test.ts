@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitLengthOf } from '../fit';
+import { contentLength, fitLengthOf } from '../fit';
 
 describe('fitLengthOf', () => {
   it('estimates the rows before the list has measured any', () => {
@@ -12,5 +12,38 @@ describe('fitLengthOf', () => {
     expect(fitLengthOf({ length: 360, rows: 10 }, 12, -1, 0)).toBe(432);
     expect(fitLengthOf({ length: 360, rows: 10 }, 0, -1, 0)).toBe(0);
     expect(fitLengthOf({ length: 40, rows: 0 }, 2, 30, 0)).toBe(100);
+  });
+});
+
+describe('contentLength', () => {
+  const rows = {
+    count: 3,
+    columns: 1,
+    fullSpan: () => false,
+    length: () => 20,
+    around: [],
+    padding: 0,
+    mainGap: 0,
+    rowGap: 0,
+    estimate: 50,
+  };
+
+  it('adds the rows, the header, the footer, the padding and the gaps', () => {
+    expect(contentLength(rows)).toBe(60);
+    // Five rows with the header and the footer, so four gaps between them, and two lines between the data rows.
+    expect(contentLength({ ...rows, around: [30, 10], padding: 8, mainGap: 4, rowGap: 1 })).toBe(
+      60 + 40 + 8 + 16 + 2,
+    );
+  });
+
+  it('takes the mean of the measured rows for the others, or the estimate', () => {
+    expect(contentLength({ ...rows, length: (i) => [20, 40][i] })).toBe(90);
+    expect(contentLength({ ...rows, length: () => undefined, around: [undefined] })).toBe(200);
+  });
+
+  it('gives a grid row the height of its tallest cell, and a full-span row its own', () => {
+    const grid = { ...rows, count: 5, columns: 2, length: (i: number) => [10, 30, 5, 20, 20][i] };
+    expect(contentLength(grid)).toBe(30 + 20 + 20);
+    expect(contentLength({ ...grid, fullSpan: (i: number) => i === 2 })).toBe(30 + 5 + 20);
   });
 });

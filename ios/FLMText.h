@@ -24,12 +24,17 @@ struct FLMTextStyle {
 FLMTextStyle FLMTextStyleOf(const flume::TextMeasureRequest &request);
 FLMTextStyle FLMTextStyleOf(const flume::TextSpec &spec);
 
-NSAttributedString *FLMAttributedString(std::string_view text, const FLMTextStyle &style);
+NSAttributedString *FLMAttributedString(std::string_view text, const FLMTextStyle &style, CGFloat fontScale);
 
 // The one TextKit stack that both measuring and drawing use, so their line breaks agree.
 NSTextStorage *FLMTextStorage(NSAttributedString *text, CGFloat maxWidth, int numberOfLines);
 
 class FLMTextMeasurer final : public flume::TextMeasurer {
  public:
+  // With no font scale it reads the app's, which only the main thread can.
+  explicit FLMTextMeasurer(CGFloat fontScale = 0) : fontScale_(fontScale) {}
   flume::TextMetrics measure(const flume::TextMeasureRequest &request) override;
+
+ private:
+  const CGFloat fontScale_;
 };
