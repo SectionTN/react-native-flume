@@ -29,7 +29,7 @@ import { createScrollCommands } from './commands';
 import { type DataState, diffData, itemOf, type NativeItems, typeOf } from './data';
 import { FlumeSlot } from './FlumeSlot';
 import { contentLength, type Fit, fitLengthOf } from './fit';
-import { hostProps } from './foreign';
+import { hostProps, missingProps, unneededProps } from './foreign';
 import { useKeyboardEvent } from './keyboard';
 import { MAX_ROWS, measureFirst, sizeOf } from './measure';
 import { openingOf, openingWindow, screenRows, stacksFromBottom } from './opening';
@@ -203,7 +203,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const report = useCallback((level: 'warn' | 'error', message: string) => {
     if (!isDev || warned.current.messages.has(message)) return;
     warned.current.messages.add(message);
-    console[level](`react-native-flume: ${message}`);
+    console[level](`[Flume] ${message}`);
   }, []);
   const warn = useCallback((message: string) => report('warn', message), [report]);
   // Memoized on the component, so every slot keeps its memo while it stays the same.
@@ -224,6 +224,13 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     );
   }
 
+  if (isDev) {
+    for (const name of missingProps(given)) warn(`${name} does not work in Flume yet`);
+    const unneeded = unneededProps(given).join(', ');
+    // Not a warning, so LogBox does not show it over the app.
+    if (unneeded !== '')
+      console.info(`[Flume] You can remove these props, Flume does not need them: ${unneeded}`);
+  }
   if (renderCell !== undefined && renderItem !== undefined) {
     warn('renderItem is ignored when renderCell is given; use reactCells to mix the two');
   }
@@ -309,7 +316,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     if (isDev && diff.duplicates.length > 0 && !warned.current.duplicates) {
       warned.current.duplicates = true;
       console.warn(
-        `react-native-flume: duplicate keys (${diff.duplicates.join(', ')}); later items got a numeric suffix`,
+        `[Flume] duplicate keys (${diff.duplicates.join(', ')}); later items got a numeric suffix`,
       );
     }
     if (!commit.first && diff.sameForNative) return;
