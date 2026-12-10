@@ -77,6 +77,8 @@ export interface NativeProps extends ViewProps {
   listEmpty?: CodegenTypes.WithDefault<boolean, false>;
   // In dp; -1 means one viewport.
   drawDistance?: CodegenTypes.WithDefault<CodegenTypes.Double, -1>;
+  // The length a list without a height asks its parent for, -1 for a list with one.
+  fitLength?: CodegenTypes.WithDefault<CodegenTypes.Double, -1>;
   initialScrollIndex?: CodegenTypes.WithDefault<CodegenTypes.Int32, -1>;
   initialViewPosition?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
   // In dp, subtracted as FlatList does.
@@ -173,6 +175,7 @@ export interface NativeProps extends ViewProps {
   >;
   onRefresh?: CodegenTypes.DirectEventHandler<null>;
   onSlotsChanged?: CodegenTypes.DirectEventHandler<SlotsEvent>;
+  onFitLength?: CodegenTypes.DirectEventHandler<Readonly<{ length: CodegenTypes.Double }>>;
   // Every scroll command up to id has ended.
   onScrollCommandEnd?: CodegenTypes.DirectEventHandler<Readonly<{ id: CodegenTypes.Int32 }>>;
 }

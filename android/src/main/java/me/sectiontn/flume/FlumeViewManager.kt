@@ -154,6 +154,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.drawDistanceDp = value
   }
 
+  @ReactProp(name = "fitLength", defaultDouble = -1.0)
+  override fun setFitLength(view: FlumeView, value: Double) {
+    view.fitLengthDp = value
+  }
+
   @ReactProp(name = "listHeader")
   override fun setListHeader(view: FlumeView, value: Boolean) {
     view.listHeader = value

@@ -28,6 +28,7 @@
 #include <unordered_set>
 
 #include "adapter/BatchUpdates.h"
+#include "adapter/ContentFit.h"
 #include "adapter/EdgeTracker.h"
 #include "adapter/JumpGate.h"
 #include "core/ListRows.h"
@@ -215,6 +216,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   flume::ViewabilityTracker _viewability;
   BOOL _emitViewability;
   flume::EdgeTracker _edges;
+  CGFloat _sentFitLength;  // what JS is already told, until it asks for another length
   FLMRefresh *_refresh;
   FLMKeyboardTaps *_keyboardTaps;
   int _measureHolder;  // binds rows no cell shows, for their lengths; 0 until the first measure
@@ -377,6 +379,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     if (shape || next.inverted != old.inverted) {
       [self rebind];
     }
+  }
+  if (next.fitLength != old.fitLength) {
+    _sentFitLength = -1;
   }
   _emitScrollEvents = next.emitScrollEvents;
   _emitViewability = next.emitViewabilityEvents;
@@ -1310,6 +1315,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [self sizeEmptyRow];
   [self evaluateViewability];
   [self evaluateEdges];
+  [self evaluateFit];
   if (_realign) {
     __weak FLMView *weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1435,6 +1441,22 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       [view writeOrigin:CGPointMake(list.x + cell.frame.origin.x, list.y + cell.frame.origin.y)];
     }
   }
+}
+
+- (void)evaluateFit
+{
+  auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter);
+  const double asked = static_cast<const FlumeViewProps &>(*_props).fitLength;
+  if (!_attached || emitter == nullptr || asked < 0) {
+    return;
+  }
+  const CGFloat content = [_layout contentLength];
+  if (content == _sentFitLength ||
+      !flume::contentFitChanged(asked, content, _collectionView.bounds.size.height)) {
+    return;
+  }
+  _sentFitLength = content;
+  emitter->onFitLength({content});
 }
 
 - (void)evaluateEdges
