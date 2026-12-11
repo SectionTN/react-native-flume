@@ -27,6 +27,12 @@ class LengthFeedTest {
   }
 
   @Test
+  fun theLastRowLaidOutCountsUnrenderedOnesButNotLeavingOnes() {
+    assertEquals(5, LengthFeed.lastPosition(listOf(sample(4, 80), sample(5, 0, measured = false), sample(9, 80, leaving = true))))
+    assertEquals(-1, LengthFeed.lastPosition(emptyList()))
+  }
+
+  @Test
   fun aReloadResetsTheModelWithTheNewRows() {
     assertTrue(ModelOps.reloads(true, ListRows(dataCount = 3), ListRows(dataCount = 3)))
     assertTrue(ModelOps.reloads(false, ListRows(dataCount = 1, emptyComponent = true), ListRows(dataCount = 0, emptyComponent = true)))

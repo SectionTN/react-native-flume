@@ -1,6 +1,7 @@
 #include "core/ListLayout.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace flume {
 
@@ -8,6 +9,8 @@ namespace {
 
 // A row edge within half a point of the viewport's edge counts as on it.
 constexpr float kEdgeSlop = 0.5f;
+// A mean that moved by less is not worth a pass over every row.
+constexpr float kSettledShare = 0.01f;
 
 }  // namespace
 
@@ -28,11 +31,12 @@ void ListLayout::configure(const ListLayoutConfig& config, std::vector<int> full
 
 ListLayout::Item ListLayout::make(int index, const TypeOf& typeOf) const {
   const int type = typeOf(index);
-  return Item{type, estimate(type), false};
+  return Item{type, estimate(type), false, true};
 }
 
 void ListLayout::reset(int count, const TypeOf& typeOf) {
   items_.clear();
+  settled_.clear();
   items_.reserve(std::max(0, count));
   for (int i = 0; i < count; i++) items_.push_back(make(i, typeOf));
   rebuildRows();
@@ -92,7 +96,7 @@ LengthChange ListLayout::setLength(int index, float length, int anchor, float vi
   const auto edge = [&] { return anchorEdge(rowOf_[anchor], viewportLength) - (recenters ? slack(viewportLength) : 0); };
   const double before = hasAnchor ? edge() : 0;
   const double contentBefore = contentLength(viewportLength);
-  record(index, length);
+  if (record(index, length)) settleEstimates();
   const double moved = hasAnchor ? edge() - before : 0;
   return LengthChange{moved, contentLength(viewportLength) - contentBefore};
 }
@@ -109,17 +113,51 @@ bool ListLayout::record(int index, float length) {
   mean.sum += length;
   item.length = length;
   item.measured = true;
+  item.guessed = false;
   updateRow(rowOf_[index]);
   return true;
 }
 
-int ListLayout::setLengths(const int* pairs, int pairCount) {
+int ListLayout::setLengths(const int* pairs, int pairCount, int laidOut) {
   int changed = 0;
   for (int i = 0; i < pairCount; i++) {
     const int index = pairs[2 * i];
     if (index >= 0 && index < count() && record(index, static_cast<float>(pairs[2 * i + 1]))) changed++;
   }
+  if (changed > 0) settleEstimates(laidOut);
   return changed;
+}
+
+void ListLayout::confirm(int index, float length, float slop) {
+  if (index < 0 || index >= count() || std::fabs(length - items_[index].length) > slop) return;
+  record(index, items_[index].length);
+}
+
+// Only the rows after the visible ones, so a scroll offset holds. An inverted list counts its offset from the far end, so it takes no mean.
+void ListLayout::settleEstimates(int laidOut) {
+  if (config_.estimatedItemLength >= 0 || config_.inverted) return;
+  bool moved = false;
+  for (const auto& [type, mean] : means_) {
+    if (mean.count == 0) continue;
+    const float now = estimate(type);
+    auto [it, first] = settled_.try_emplace(type, now);
+    if (!first && std::fabs(now - it->second) <= kSettledShare * it->second) continue;
+    it->second = now;
+    moved = true;
+  }
+  if (!moved) return;
+  int last = count() - 1;
+  while (last >= 0 && !(isData(last) && items_[last].measured)) last--;
+  if (last < 0) return;
+  last = std::clamp(laidOut, last, count() - 1);
+  int type = 0;
+  float length = -1;
+  for (int i = last + 1; i < count(); i++) {
+    if (!items_[i].guessed || !isData(i)) continue;
+    if (length < 0 || items_[i].type != type) length = estimate(type = items_[i].type);
+    items_[i].length = length;
+  }
+  for (int row = rowOf_[last]; row < rowCount(); row++) updateRow(row);
 }
 
 double ListLayout::contentStartOf(int index, float viewportLength) const {
@@ -142,6 +180,7 @@ OffsetLanding ListLayout::landingAt(double contentOffset, float viewportLength) 
 void ListLayout::invalidateLengths() {
   for (auto& item : items_) item.measured = false;
   means_.clear();
+  settled_.clear();
 }
 
 bool ListLayout::measuredWithin(float length) const {
@@ -160,10 +199,14 @@ IndexRange ListLayout::itemsOfRows(int firstRow, int lastRow) const {
 }
 
 float ListLayout::estimate(int type) const {
-  if (config_.estimatedItemLength >= 0) return config_.estimatedItemLength;
+  const auto onGrid = [&](double length) {
+    return static_cast<float>(config_.pixel > 0 ? std::round(length / config_.pixel) * config_.pixel : length);
+  };
+  if (config_.estimatedItemLength >= 0) return onGrid(config_.estimatedItemLength);
   auto it = means_.find(type);
   if (it == means_.end() || it->second.count == 0) return config_.estimateFloor;
-  return std::max(config_.estimateFloor, static_cast<float>(it->second.sum / it->second.count));
+  // Rows that measure near nothing must not put a whole list on one screen.
+  return std::max(config_.estimateFloor / 3, onGrid(it->second.sum / it->second.count));
 }
 
 double ListLayout::contentLength(float viewportLength) const {

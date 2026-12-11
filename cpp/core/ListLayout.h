@@ -20,6 +20,7 @@ struct ListLayoutConfig {
   float paddingCrossStart = 0, paddingCrossEnd = 0;
   float estimatedItemLength = -1;  // estimatedItemSize; negative for the per-type mean
   float estimateFloor = 50;
+  float pixel = 0;  // the grid an estimate lands on, 0 for none
   float separator = 0;  // the gap after every data row but the last, along the scroll axis
   float mainGap = 0;  // after every row but the last, after the separator, the header and footer included
   float gridRowGap = 0;  // after the separator of every data row but the last
@@ -80,7 +81,10 @@ class ListLayout {
   // The anchor's move is its top edge's, or its bottom edge's when inverted.
   LengthChange setLength(int index, float length, int anchor, float viewportLength = 0);
   // Position and length pairs, with no anchor. Skips a position out of range and an unchanged measured length, returns how many changed.
-  int setLengths(const int* pairs, int pairCount);
+  // The estimates up to laidOut stay, as the rows on screen were laid out at them.
+  int setLengths(const int* pairs, int pairCount, int laidOut = -1);
+  // An item that measured its estimate, give or take slop. It counts as measured and nothing moves.
+  void confirm(int index, float length, float slop);
   // An offset counted from the content start in content order, which is the visual bottom when inverted.
   OffsetLanding landingAt(double contentOffset, float viewportLength) const;
   double contentStartOf(int index, float viewportLength) const;  // in content order from the content start
@@ -121,6 +125,7 @@ class ListLayout {
     int type;
     float length;
     bool measured;
+    bool guessed;  // never measured, so the length is its type's estimate
   };
   struct Row {
     int first;
@@ -134,6 +139,7 @@ class ListLayout {
 
   Item make(int index, const TypeOf& typeOf) const;
   bool record(int index, float length);  // a measured length and its type's mean, false when nothing changed
+  void settleEstimates(int laidOut = -1);  // the rows after the last measured or laid out one take their type's mean
   bool fullSpan(int index) const;
   void rebuildRows();
   void updateRow(int row);
@@ -153,6 +159,7 @@ class ListLayout {
   std::vector<int> fullSpan_;
   std::vector<Item> items_;
   std::unordered_map<int, Mean> means_;
+  std::unordered_map<int, float> settled_;  // the mean each type's rows last took
   std::vector<Row> rows_;
   std::vector<int> rowOf_;
   mutable std::vector<double> starts_;  // rows_.size() + 1 prefix sums, valid up to dirtyFrom_

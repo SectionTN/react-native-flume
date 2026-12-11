@@ -508,7 +508,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val samples = childSamples()
     if (lengthPairs.size < 2 * samples.size) lengthPairs = IntArray(4 * samples.size)
     val count = LengthFeed.pairs(samples, lengthPairs)
-    if (count > 0) model.push(lengthPairs, count)
+    if (count > 0) model.push(lengthPairs, count, LengthFeed.lastPosition(samples))
     return samples
   }
 

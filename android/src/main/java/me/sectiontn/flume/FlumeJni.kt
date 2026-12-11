@@ -90,7 +90,7 @@ object FlumeJni {
     fullSpan: IntArray,
   )
 
-  @JvmStatic external fun modelPush(handle: Long, pairs: IntArray, count: Int): Int
+  @JvmStatic external fun modelPush(handle: Long, pairs: IntArray, count: Int, laidOut: Int): Int
 
   @JvmStatic external fun modelInvalidate(handle: Long)
 

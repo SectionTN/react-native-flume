@@ -100,6 +100,12 @@
   return YES;
 }
 
+// Its own, not the row length a grid stretches it to.
+- (CGFloat)length
+{
+  return _horizontal ? _tree->rootWidth() : _natural;
+}
+
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:
     (UICollectionViewLayoutAttributes *)layoutAttributes
 {
@@ -112,9 +118,9 @@
   }
   CGSize size = attributes.size;
   if (_horizontal) {
-    size.width = _tree->rootWidth();
+    size.width = self.length;
   } else {
-    size.height = _natural;  // its own, not the row length a grid stretches it to
+    size.height = self.length;
   }
   attributes.size = size;
   return attributes;

@@ -56,23 +56,143 @@ TEST_CASE("a new estimatedItemSize re-estimates the unmeasured items and keeps t
   CHECK(y(layout, 2) == 320);
 }
 
-TEST_CASE("a type's estimate is the mean of its measured items above the floor") {
+TEST_CASE("a type's estimate is the mean of its measured items") {
   ListLayout layout = list(4);
+  CHECK(layout.estimate(0) == 50);
   layout.setLength(0, 80, 0);
   layout.setLength(1, 120, 0);
   CHECK(layout.estimate(0) == 100);
   ListLayout small = list(2);
   small.setLength(0, 30, 0);
-  CHECK(small.estimate(0) == 50);
+  CHECK(small.estimate(0) == 30);
 }
 
-TEST_CASE("an item keeps its estimate until it is measured") {
-  ListLayout layout = list(3);
+TEST_CASE("an estimate lands on the pixel grid, where a scroll offset can follow it") {
+  ListLayoutConfig config;
+  config.pixel = 1.0f / 3;
+  ListLayout layout = list(4, config);
+  layout.setLength(0, 84, 0);
+  layout.setLength(1, 84, 0);
+  layout.setLength(2, 84.6667f, 0);
+  CHECK(layout.estimate(0) == doctest::Approx(84.3333));
+  config.estimatedItemLength = 72.4f;
+  layout.configure(config, {});
+  CHECK(length(layout, 3) == doctest::Approx(72.3333));
+}
+
+TEST_CASE("rows that measure near nothing leave an estimate a screen of rows can fill") {
+  ListLayout layout = list(1000);
+  layout.setLength(0, 0, 0);
+  CHECK(layout.estimate(0) == doctest::Approx(50.0 / 3));
+}
+
+TEST_CASE("the rows after a measured one take the mean of their type") {
+  ListLayout tall = list(2000);
+  tall.setLength(0, 72, 0);
+  CHECK(tall.contentLength(500) == 144000);
+  CHECK(tall.landingAt(72000, 500).index == 1000);
+  CHECK_FALSE(tall.measured(1));
+  ListLayout small = list(2000);
+  small.setLength(0, 44, 0);
+  CHECK(small.contentLength(500) == 88000);
+  CHECK(small.landingAt(44000, 500).index == 1000);
+}
+
+TEST_CASE("a batch of lengths moves the rows after it to their mean") {
+  ListLayout layout = list(100);
+  const int pairs[] = {0, 60, 1, 100};
+  CHECK(layout.setLengths(pairs, 2) == 2);
+  CHECK(length(layout, 2) == 80);
+  CHECK(layout.contentLength(500) == 60 + 100 + 98 * 80);
+}
+
+TEST_CASE("the rows before a measured one keep their estimate, so a jump does not move the offset") {
+  ListLayout layout = list(2000);
+  layout.setLength(0, 72, 0);
+  const float start = y(layout, 1000);
+  layout.setLength(1000, 172, 1000);
+  CHECK(y(layout, 1000) == start);
+  CHECK(length(layout, 999) == 72);
+  CHECK(length(layout, 1001) == 122);
+}
+
+TEST_CASE("the rows after a measured one keep a given estimatedItemSize") {
+  ListLayoutConfig config;
+  config.estimatedItemLength = 60;
+  ListLayout layout = list(10, config);
+  layout.setLength(0, 72, 0);
+  CHECK(length(layout, 1) == 60);
+}
+
+TEST_CASE("a type no row has measured keeps the floor") {
+  ListLayout layout;
+  layout.configure({}, {});
+  layout.reset(10, [](int index) { return index % 2; });
   layout.setLength(0, 200, 0);
   CHECK(length(layout, 1) == 50);
-  CHECK(y(layout, 2) == 250);
+  CHECK(length(layout, 2) == 200);
+}
+
+TEST_CASE("a measured footer does not hold back the rows before it") {
+  ListLayoutConfig config;
+  config.dataStart = 1;
+  config.afterData = 1;
+  ListLayout layout;
+  layout.configure(config, {});
+  layout.reset(12, [](int index) { return index == 0 ? 1 : index == 11 ? 2 : 0; });
+  layout.setLength(0, 30, 0);
+  layout.setLength(11, 40, 0);
+  layout.setLength(1, 72, 0);
+  CHECK(layout.contentLength(500) == 30 + 10 * 72 + 40);
+}
+
+TEST_CASE("the rows after a measured grid cell take the mean, its own row's cells included") {
+  ListLayoutConfig config;
+  config.lanes = 2;
+  ListLayout layout = list(8, config);
+  layout.setLength(0, 72, 0);
+  CHECK(layout.rowCount() == 4);
+  CHECK(layout.contentLength(500) == 4 * 72);
+}
+
+TEST_CASE("an inverted list keeps its estimates, since the rows on screen would move with them") {
+  ListLayoutConfig config;
+  config.inverted = true;
+  ListLayout layout = list(10, config);
+  CHECK(layout.setLength(0, 72, 0).anchorMoved == 22);
+  CHECK(length(layout, 1) == 50);
+}
+
+TEST_CASE("the rows already laid out keep the estimate they were laid out at") {
+  ListLayout layout = list(10);
+  const int pairs[] = {0, 72};
+  CHECK(layout.setLengths(pairs, 1, 4) == 1);
+  CHECK(length(layout, 4) == 50);
+  CHECK(length(layout, 5) == 72);
+}
+
+TEST_CASE("a row as long as its estimate counts as measured, and stays put when others measure") {
+  ListLayout layout = list(10);
+  layout.setLength(0, 44, 0);
+  layout.confirm(1, 60, 0.5);
   CHECK_FALSE(layout.measured(1));
-  CHECK(layout.measured(0));
+  layout.confirm(4, 44.2f, 0.5);
+  CHECK(layout.measured(4));
+  CHECK(length(layout, 4) == 44);
+  layout.confirm(10, 44, 0.5);
+  layout.setLength(1, 200, 4);
+  CHECK(length(layout, 4) == 44);
+  CHECK(length(layout, 5) == 96);
+}
+
+TEST_CASE("a row measured before a resize keeps its own length as its estimate") {
+  ListLayout layout = list(4);
+  layout.setLength(0, 100, 0);
+  layout.setLength(1, 300, 0);
+  layout.invalidateLengths();
+  layout.setLength(0, 100, 0);
+  CHECK(length(layout, 1) == 300);
+  CHECK(length(layout, 3) == 100);
 }
 
 TEST_CASE("a length shows measured rows only once every row that starts in it is measured") {
@@ -109,7 +229,7 @@ TEST_CASE("removes, inserts and moves keep measured lengths with their items") {
   REQUIRE_FALSE(ops.reset);
   layout.apply(ops, 4, kOneType, {});
   CHECK(layout.count() == 4);
-  CHECK(length(layout, 0) == 50);
+  CHECK(length(layout, 0) == 25);
   CHECK(length(layout, 1) == 40);
   CHECK(length(layout, 2) == 10);
   CHECK(length(layout, 3) == 30);
@@ -328,6 +448,7 @@ TEST_CASE("apply reports the changed items whose type changed, to be measured ag
 TEST_CASE("in a grid an item shorter than its row leaves the content length") {
   ListLayoutConfig config;
   config.lanes = 2;
+  config.estimatedItemLength = 50;
   ListLayout layout = list(4, config);
   CHECK(layout.setLength(0, 100, 0, 1000).contentMoved == 50);
   CHECK(layout.setLength(1, 80, 0, 1000).contentMoved == 0);
@@ -691,6 +812,7 @@ TEST_CASE("end justification moves short content to the end without stacking the
 
 TEST_CASE("end-justified short content moves with its slack, so a length change moves no anchor") {
   ListLayoutConfig config;
+  config.estimatedItemLength = 50;
   config.justify = ListLayoutConfig::Justify::End;
   ListLayout layout = list(3, config);
   CHECK(layout.setLength(0, 100, 0, 600).anchorMoved == 0);
@@ -709,6 +831,7 @@ TEST_CASE("a growing footer takes what the other rows leave of the viewport") {
 
 TEST_CASE("centered short content recenters itself, so a length change moves no anchor") {
   ListLayoutConfig config;
+  config.estimatedItemLength = 50;
   config.justify = ListLayoutConfig::Justify::Center;
   ListLayout layout = list(3, config);
   CHECK(layout.setLength(0, 100, 0, 600).anchorMoved == 0);
