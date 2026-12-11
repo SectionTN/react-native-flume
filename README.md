@@ -122,13 +122,14 @@ Layout:
 | `ListHeaderComponentStyle` | `StyleProp<ViewStyle>` | | Styles the view that wraps the header. |
 | `ListFooterComponentStyle` | `StyleProp<ViewStyle>` | | Styles the view that wraps the footer. |
 | `ListEmptyComponentStyle` | `StyleProp<ViewStyle>` | | Styles the view that wraps the empty component. |
-| `estimatedItemSize` | `number` | The mean of the item's type, at least 50 | Sets the length in dp that a React row takes until it's measured. |
+| `estimatedItemSize` | `number` | The mean of the measured rows, 50 before the first | Sets the length in dp that a row takes until it's measured. |
+| `getItemLayout` | `(data, index) => { length, offset, index }` | | Tells the list the length of your rows when they all share one, as on FlatList, so `scrollToOffset` lands on the same row. `estimatedItemSize` wins over it. |
 | `drawDistance` | `number` | One screen | Sets how far past the screen edges, in dp, rows are prepared ahead of scrolling. |
 | `initialScrollIndex` | `number \| { index, viewPosition?, viewOffset? }` | | Opens the list at this item. The object form places it as FlatList's `scrollToIndex` does: `viewPosition` 0 puts the item at the top, 0.5 in the middle and 1 at the bottom, and `viewOffset` moves it down by that many dp. |
 | `initialScrollIndexParams` | `{ viewOffset? }` | | Moves the item that `initialScrollIndex` opens on up by `viewOffset` dp, as on FlashList. |
 | `initialScrollAtEnd` | `boolean` | `false` | Opens the list at the end of its content, with the footer and the end padding shown, as on LegendList. It wins over `contentOffset` and `initialScrollIndex`. |
 | `initialScrollOffset` | `number` | | Moves the item that a number `initialScrollIndex` opens on down by this many dp, as on LegendList. Without `initialScrollIndex`, it opens the list at this offset in dp. |
-| `contentOffset` | `{ x, y }` | | Opens the list at this offset in dp, `x` for a horizontal list and `y` otherwise, before any `initialScrollIndex`, as FlatList does. An offset past the content opens the list at its end. When the value changes after the list opened, the list moves there at once, as a ScrollView does. Rows the list has not measured yet count at `estimatedItemSize`, so set it when your rows share one length. |
+| `contentOffset` | `{ x, y }` | | Opens the list at this offset in dp, `x` for a horizontal list and `y` otherwise, before any `initialScrollIndex`, as FlatList does. An offset past the content opens the list at its end. When the value changes after the list opened, the list moves there at once, as a ScrollView does. Rows the list has not measured yet count at `estimatedItemSize`, so set it or `getItemLayout` when your rows share one length. |
 | `maintainVisibleContentPosition` | `boolean \| MaintainVisibleContentPosition` | On | Keeps the visible rows in place when items are added above them. Pass `false` to turn it off. |
 
 `maintainVisibleContentPosition` takes these options:
@@ -261,7 +262,7 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 - Coming from FlashList, flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
 - `scrollsToTop` is on by default for vertical lists only, and a value you pass applies to any list. FlatList turns it on for horizontal lists too.
 - `getScrollResponder()` returns an object with ScrollView's scroll methods, not the ScrollView itself.
-- In development, Flume warns about each prop it doesn't support yet. It also logs the ones it doesn't need, such as `getItemLayout`, so you can remove them.
+- In development, Flume warns about each prop it doesn't support yet. It also logs the ones it doesn't need, such as `windowSize`, so you can remove them.
 
 ## Testing
 
