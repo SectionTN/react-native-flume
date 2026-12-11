@@ -7,6 +7,7 @@
   FLMLayoutAttributes *copy = [super copyWithZone:zone];
   copy.separatorFrame = _separatorFrame;
   copy.separatorColor = _separatorColor;
+  copy.fitted = _fitted;
   return copy;
 }
 

@@ -107,6 +107,9 @@
     return layoutAttributes;
   }
   UICollectionViewLayoutAttributes *attributes = [layoutAttributes copy];
+  if ([attributes isKindOfClass:FLMLayoutAttributes.class]) {
+    ((FLMLayoutAttributes *)attributes).fitted = YES;
+  }
   CGSize size = attributes.size;
   if (_horizontal) {
     size.width = _tree->rootWidth();

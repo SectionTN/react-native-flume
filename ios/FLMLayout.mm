@@ -705,7 +705,9 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
                                     withOriginalAttributes:(UICollectionViewLayoutAttributes *)original
 {
   const int index = static_cast<int>(original.indexPath.item);
-  if (index < 0 || index >= _model.count()) {
+  // A React row's length comes from its slot. UIKit can ask to self-size it with the cell's old attributes after that.
+  const BOOL fitted = [preferred isKindOfClass:FLMLayoutAttributes.class] && ((FLMLayoutAttributes *)preferred).fitted;
+  if (!fitted || index < 0 || index >= _model.count()) {
     return NO;
   }
   const CGFloat scale = self.collectionView.traitCollection.displayScale;
