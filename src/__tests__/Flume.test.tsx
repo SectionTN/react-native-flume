@@ -340,6 +340,25 @@ describe('Flume props', () => {
     }
   });
 
+  it('opens at an offset on the rows getItemLayout puts there', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const rendered: number[] = [];
+    const renderItem = ({ index }: { index: number }) => {
+      rendered.push(index);
+      return null;
+    };
+    const getItemLayout = (_: unknown, index: number) => ({
+      length: 100,
+      offset: 100 * index,
+      index,
+    });
+    const data = Array.from({ length: 200 }, (_, i) => ({ id: String(i) }));
+    const props = { data, renderItem, getItemLayout, contentOffset: { x: 0, y: 10000 } };
+    await mount(createElement(Flume<{ id: string }>, props));
+    expect(rendered).toContain(100);
+  });
+
   it('takes the length of its React rows once each of them is rendered', async () => {
     installHost();
     const { Flume } = await import('../Flume');
@@ -741,7 +760,12 @@ describe('Flume props', () => {
     await act(async () => {
       tree.update(list({ windowSize: 5, removeClippedSubviews: false }));
     });
-    await mount(list({ windowSize: 7, debug: true }));
+    const getItemLayout = (_: unknown, index: number) => ({
+      length: 44,
+      offset: 44 * index,
+      index,
+    });
+    await mount(list({ windowSize: 7, debug: true, getItemLayout }));
     const said = (names: string) => [
       `[Flume] You can remove these props, Flume does not need them: ${names}`,
     ];

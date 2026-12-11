@@ -445,14 +445,14 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const screen = Dimensions.get('window');
   const firstRows = screenRows(
     horizontal ? screen.width : screen.height,
-    given.estimatedItemSize ?? -1,
+    props.estimatedItemSize ?? -1,
     horizontal ? 1 : numColumns,
   );
   const opening = openingWindow(
     filled.current ? { kind: 'none' } : openingOf(given, data.length),
     data.length,
     fromBottom,
-    given.estimatedItemSize ?? -1,
+    props.estimatedItemSize ?? -1,
     horizontal ? 1 : numColumns,
     firstRows,
   );
@@ -532,7 +532,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const spread = padding.top + padding.bottom;
   const fitLength =
     fits && !inColumn
-      ? fitLengthOf(flowFit.current ?? fit, gridRows, given.estimatedItemSize ?? -1, spread)
+      ? fitLengthOf(flowFit.current ?? fit, gridRows, props.estimatedItemSize ?? -1, spread)
       : -1;
   const shownRows = Math.max(data.length, Number(empty !== null));
   const gapCount = shownRows + Number(header !== null) + Number(footer !== null) - 1;
@@ -633,7 +633,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       padding: spread,
       mainGap: gaps.mainGap,
       rowGap: gaps.gridRowGap + (props.separator?.size ?? 0),
-      estimate: given.estimatedItemSize ?? -1,
+      estimate: props.estimatedItemSize ?? -1,
       reported: reported ? fit : undefined,
     });
     flowFit.current = null;

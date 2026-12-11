@@ -521,10 +521,31 @@ const OPENING_KEYS = [
   'initialViewOffset',
 ] as const;
 
+// The one length FlatList's getItemLayout gives its rows, less what Flume puts between them. Rows that differ have none.
+function lengthFromLayout<T>(props: FlumeProps<T>, data: readonly T[]): number | undefined {
+  const { getItemLayout } = props;
+  const horizontal = props.horizontal === true;
+  const columns = horizontal ? 1 : Math.max(1, props.numColumns ?? 1);
+  const last = Math.ceil(data.length / columns) - 1;
+  if (typeof getItemLayout !== 'function' || last < 0) return undefined;
+  const first = getItemLayout(data, 0);
+  let length = first.length;
+  if (last > 0) {
+    const distance = getItemLayout(data, 1).offset - first.offset;
+    const total = getItemLayout(data, last).offset - first.offset;
+    if (Math.abs(total - distance * last) > 0.5) return undefined;
+    const between = gapsOf(props, horizontal, columns).mainGap + (props.separator?.size ?? 0);
+    length = distance - between;
+  }
+  return length > 0 && Number.isFinite(length) ? length : undefined;
+}
+
 // The props in one shape: data defaulted, nulls removed, the opening settled. Unchanged props pass as is.
 export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   const initial = props.initialScrollIndex;
+  const measures = props.getItemLayout != null && props.estimatedItemSize == null;
   if (
+    !measures &&
     Array.isArray(props.data) &&
     (initial === undefined || typeof initial === 'number') &&
     props.initialScrollIndexParams == null &&
@@ -539,6 +560,9 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   const data = arrayOf(props.data);
   const opening = openingOf(props, data.length);
   const settled: Record<string, unknown> = { ...props, data };
+  if (measures) settled.estimatedItemSize = lengthFromLayout(props, data);
+  // Settled props settle to themselves.
+  delete settled.getItemLayout;
   for (const key of OPENING_KEYS) delete settled[key];
   if (opening.kind === 'end') settled.initialScrollAtEnd = true;
   if (opening.kind === 'index') {

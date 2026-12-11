@@ -396,6 +396,84 @@ describe('nativeProps estimates', () => {
     expect(nativeProps({ data: [], estimatedItemSize: 72 }, warn).estimatedItemSize).toBe(72);
     expect(nativeProps({ data: [] }, warn).estimatedItemSize).toBe(-1);
   });
+
+  describe('estimatedItemSize from getItemLayout', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => i);
+    const every =
+      (stride: number, length = stride) =>
+      (_: unknown, index: number) => ({
+        length,
+        offset: 100 + stride * index,
+        index,
+      });
+    const sizeOf = (props: object) =>
+      nativeProps({ data: ten, ...props } as never, vi.fn()).estimatedItemSize;
+
+    it('takes the distance between two rows', () => {
+      expect(sizeOf({ getItemLayout: every(44) })).toBe(44);
+      expect(sizeOf({ getItemLayout: every(45, 44) })).toBe(45);
+    });
+
+    it('leaves rows of different lengths to be measured', () => {
+      const offsets = [0, 30, 90];
+      const getItemLayout = (_: unknown, index: number) => ({
+        length: 60,
+        offset: offsets[index] as number,
+        index,
+      });
+      expect(sizeOf({ data: [1, 2, 3], getItemLayout })).toBe(-1);
+    });
+
+    it('stays the same when rows are added', () => {
+      const sizes = [2, 10, 333].map((length) =>
+        sizeOf({ data: Array.from({ length }, (_, i) => i), getItemLayout: every(44.3) }),
+      );
+      expect(new Set(sizes).size).toBe(1);
+      expect(sizes[0]).toBeCloseTo(44.3);
+    });
+
+    it('keeps the opening position of a list it has no length for', () => {
+      const initialScrollIndex = { index: 5, viewPosition: 0.5, viewOffset: 10 };
+      const props = settleProps({ data: [], initialScrollIndex, getItemLayout: every(44) });
+      expect(nativeProps(props, vi.fn())).toMatchObject({
+        initialScrollIndex: 5,
+        initialViewPosition: 0.5,
+        initialViewOffset: 10,
+      });
+    });
+
+    it('leaves out the gap and the separator, which Flume adds itself', () => {
+      const props = { getItemLayout: every(52), contentContainerStyle: { gap: 8 } };
+      expect(sizeOf(props)).toBe(44);
+      expect(sizeOf({ ...props, separator: { size: 2 } })).toBe(42);
+    });
+
+    it('takes the length of an only row', () => {
+      expect(sizeOf({ data: [1], getItemLayout: every(45, 44) })).toBe(44);
+    });
+
+    it('asks for the rows of a grid, as FlatList does', () => {
+      const getItemLayout = vi.fn(every(44));
+      expect(sizeOf({ getItemLayout, numColumns: 3 })).toBe(44);
+      expect(Math.max(...getItemLayout.mock.calls.map(([, index]) => index))).toBe(3);
+    });
+
+    it('yields to an estimatedItemSize', () => {
+      expect(sizeOf({ getItemLayout: every(44), estimatedItemSize: 72 })).toBe(72);
+    });
+
+    it('is not asked without rows', () => {
+      const getItemLayout = vi.fn(every(44));
+      expect(sizeOf({ data: [], getItemLayout })).toBe(-1);
+      expect(getItemLayout).not.toHaveBeenCalled();
+    });
+
+    it('ignores a length that cannot be one', () => {
+      expect(sizeOf({ getItemLayout: every(0) })).toBe(-1);
+      expect(sizeOf({ getItemLayout: every(Number.NaN) })).toBe(-1);
+      expect(sizeOf({ getItemLayout: null })).toBe(-1);
+    });
+  });
 });
 
 describe('nativeProps list components', () => {
