@@ -11,7 +11,7 @@ import type {
   ViewProps,
   ViewStyle,
 } from 'react-native';
-import type { IgnoredProps } from './foreign';
+import type { GetItemLayout, IgnoredProps } from './foreign';
 
 export type CellDimension = number | `${number}%`;
 // Yoga takes auto on these keys only, as React Native does.
@@ -333,8 +333,10 @@ export type FlumeOwnProps<T> = {
   contentContainerStyle?: StyleProp<ViewStyle>;
   // A grid row's gap or columnGap between its columns, its horizontal padding, and rowGap between grid rows.
   columnWrapperStyle?: StyleProp<ViewStyle>;
-  // React cells only: the length in dp a cell takes until it measures; else the mean of its type, at least 50.
+  // The length in dp a row takes until it measures; else the mean of its type's measured rows, or 50 before any.
   estimatedItemSize?: number;
+  // FlatList's, read as an estimatedItemSize when every row has one length.
+  getItemLayout?: GetItemLayout<T> | null;
   // How far past the viewport, in dp, cells are bound ahead; the default is one viewport.
   drawDistance?: number;
   // Opens with this row at the top. The object form also places it by FlatList's viewPosition and viewOffset.
