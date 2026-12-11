@@ -20,7 +20,7 @@ class OffsetReaderTest {
       changed: IntArray,
       fullSpanPositions: IntArray,
     ) = Unit
-    override fun push(pairs: IntArray, count: Int): Int = 0
+    override fun push(pairs: IntArray, count: Int, laidOut: Int): Int = 0
     override fun invalidateLengths() = Unit
     override fun startPx(position: Int, viewportPx: Int): Double = 16.0 + 100.0 * (if (inverted) count - 1 - position else position)
     override fun itemLengthPx(position: Int): Int = 100

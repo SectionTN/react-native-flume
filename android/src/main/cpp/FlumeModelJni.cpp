@@ -134,10 +134,11 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     model.layout.apply(before.componentOps(model.rows), model.rows.itemCount(), typeOf(storeId, model.rows), model.fullSpan);
   }
 
-  static jint modelPush(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> pairs, jint count) {
+  static jint modelPush(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> pairs, jint count,
+                        jint laidOut) {
     const std::vector<int> values = intsOf(pairs);
     const int pairCount = std::min(static_cast<int>(count), static_cast<int>(values.size() / 2));
-    return modelOf(handle).layout.setLengths(values.data(), pairCount);
+    return modelOf(handle).layout.setLengths(values.data(), pairCount, laidOut);
   }
 
   static void modelInvalidate(jni::alias_ref<jclass>, jlong handle) { modelOf(handle).layout.invalidateLengths(); }

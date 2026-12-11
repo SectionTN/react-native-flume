@@ -24,6 +24,8 @@ object LengthFeed {
     }
     return count
   }
+
+  fun lastPosition(samples: List<ChildSample>): Int = samples.maxOfOrNull { if (it.leaving) -1 else it.position } ?: -1
 }
 
 object ModelOps {
