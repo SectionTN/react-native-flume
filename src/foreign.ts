@@ -3,7 +3,7 @@ import type { ScrollViewProps, ViewProps } from 'react-native';
 import type { FlumeOwnProps, FlumeProps } from './types';
 
 // Taken from a method, whose parameters compare both ways: FlatList's own type has no null in data.
-type GetItemLayout<T> = {
+export type GetItemLayout<T> = {
   layout(
     data: Readonly<ArrayLike<T>> | null | undefined,
     index: number,
@@ -12,8 +12,6 @@ type GetItemLayout<T> = {
 
 // The names other lists use to tune their JS rendering, accepted so their code type-checks.
 export type IgnoredProps<T> = {
-  /** @deprecated Flume lays rows out natively and does not use this. */
-  getItemLayout?: GetItemLayout<T> | null;
   /** @deprecated Flume lays rows out natively and does not use this. */
   initialNumToRender?: number | null;
   /** @deprecated Flume lays rows out natively and does not use this. */
@@ -92,7 +90,6 @@ export type IgnoredProps<T> = {
 };
 
 export const IGNORED_KEYS = [
-  'getItemLayout',
   'initialNumToRender',
   'maxToRenderPerBatch',
   'updateCellsBatchingPeriod',
@@ -147,6 +144,7 @@ export const OWN_KEYS = [
   'contentContainerStyle',
   'columnWrapperStyle',
   'estimatedItemSize',
+  'getItemLayout',
   'drawDistance',
   'initialScrollIndex',
   'initialScrollIndexParams',
