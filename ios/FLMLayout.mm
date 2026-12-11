@@ -714,7 +714,17 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const CGFloat pixel = scale > 0 ? 1 / scale : 1;
   const CGFloat length = [self mainLength:preferred.size];
   // A grid frame is its row's length, so the cell's own length is what a self-size compares with.
-  return std::fabs(length - _model.itemLength(index)) > pixel;
+  if (std::fabs(length - _model.itemLength(index)) > pixel) {
+    return YES;
+  }
+  _model.confirm(index, static_cast<float>(length), static_cast<float>(pixel));
+  return NO;
+}
+
+- (void)confirmLength:(CGFloat)length forItem:(NSInteger)index
+{
+  const CGFloat scale = self.collectionView.traitCollection.displayScale;
+  _model.confirm(static_cast<int>(index), static_cast<float>(length), scale > 0 ? static_cast<float>(1 / scale) : 1);
 }
 
 - (UICollectionViewLayoutInvalidationContext *)

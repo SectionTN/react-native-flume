@@ -62,8 +62,8 @@ interface OffsetModel {
   // The header, footer and empty row changed with the same data: each comes or goes as one row.
   fun components(storeId: Int, rows: ListRows, fullSpanPositions: IntArray)
 
-  // Position and length pairs, count pairs long. Returns how many lengths changed.
-  fun push(pairs: IntArray, count: Int): Int
+  // Position and length pairs, count pairs long. Rows up to the last laid out one keep their estimates. Returns how many lengths changed.
+  fun push(pairs: IntArray, count: Int, laidOut: Int): Int
 
   fun invalidateLengths()
 
@@ -117,7 +117,8 @@ class NativeOffsetModel : OffsetModel {
     FlumeJni.modelComponents(handle, storeId, rows.header, rows.dataCount, rows.emptyComponent, rows.footer, fullSpanPositions)
   }
 
-  override fun push(pairs: IntArray, count: Int): Int = if (handle == 0L) 0 else FlumeJni.modelPush(handle, pairs, count)
+  override fun push(pairs: IntArray, count: Int, laidOut: Int): Int =
+    if (handle == 0L) 0 else FlumeJni.modelPush(handle, pairs, count, laidOut)
 
   override fun invalidateLengths() {
     if (handle != 0L) FlumeJni.modelInvalidate(handle)
