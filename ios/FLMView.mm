@@ -561,6 +561,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   config.dataStart = _rows.headerCount();
   config.afterData = _rows.footer ? 1 : 0;
   config.emptyIndex = _rows.hasEmptyRow() ? _rows.headerCount() : -1;
+  const CGFloat scale = self.traitCollection.displayScale;
+  config.pixel = scale > 0 ? static_cast<float>(1 / scale) : 0;
   std::vector<int> sticky = [self stickyPositions];
   [_layout configure:config fullSpan:[self fullSpanPositions:sticky] sticky:sticky];
 }
@@ -1024,6 +1026,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                height:_horizontal ? cross : NAN
            horizontal:_horizontal]) {
     _holders.insert(cell.holderId);
+    // UIKit asks the layout nothing when a cell is as long as its estimate.
+    [_layout confirmLength:cell.length forItem:position];
   }
   return cell;
 }
