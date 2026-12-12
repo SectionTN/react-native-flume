@@ -195,6 +195,14 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun onlyAnIndexStartingBeforeThePaddedEdgeRestsOverThePadding() {
+    assertTrue(ScrollTargets.overPadding(JumpTarget.Index(50), -262, 262))
+    assertFalse(ScrollTargets.overPadding(JumpTarget.Index(50), 0, 262))
+    assertFalse(ScrollTargets.overPadding(JumpTarget.Index(50), -20, 0))
+    assertFalse(ScrollTargets.overPadding(JumpTarget.Offset(4000.0), -362, 262))
+  }
+
+  @Test
   fun aStartAlignedTargetRealignsWhenTheListStacksFromTheEnd() {
     val pending = PendingAlign(12, 0f, 0, 150, anchoredAtEnd = true)
     assertEquals(0, AlignCorrection.offsetPx(pending, targetReady = true, targetLengthPx = 240, targetStartPx = 230, viewportPx = 1000))
