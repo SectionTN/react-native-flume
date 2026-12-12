@@ -27,12 +27,14 @@ class ViewabilityTracker(var config: ViewabilityConfig) {
   private var current = emptyList<ViewToken>()
   private var lastReported = emptyList<ViewToken>()
 
-  fun compute(viewportLength: Int, children: List<ChildFrame>): IntArray {
+  // The viewport starts at startPx in the frames' coordinates, as a padded list's frames count from its padded start.
+  fun compute(viewportLength: Int, children: List<ChildFrame>, startPx: Int = 0): IntArray {
     if (viewportLength <= 0 || (config.waitForInteraction && !interacted)) return IntArray(0)
     val areaThreshold = config.viewAreaCoveragePercentThreshold
     val areaMode = areaThreshold != null || config.itemVisiblePercentThreshold == null
     val threshold = areaThreshold ?: config.itemVisiblePercentThreshold ?: 0.0
     return children
+      .map { it.copy(start = it.start - startPx, end = it.end - startPx) }
       .filter { it.start < viewportLength && it.end > 0 && isViewable(it, viewportLength, areaMode, threshold) }
       .map { it.position }
       .sorted()
