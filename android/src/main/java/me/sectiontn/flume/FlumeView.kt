@@ -632,12 +632,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
     beginCommand(id)
     val target = JumpTarget.Index(index)
     val position = target.position(rows)
-    val first = layoutManager.findFirstCompletelyVisibleItemPosition()
-    val last = layoutManager.findLastCompletelyVisibleItemPosition()
-    val lastVisible = maxOf(layoutManager.findFirstVisibleItemPosition(), layoutManager.findLastVisibleItemPosition())
+    // In view counts the whole list, padding included, as an index lands in it. The frames count from the padded start.
+    val paddingPx = if (geometry.horizontal) recycler.paddingLeft else recycler.paddingTop
     val viewPosition = when {
       position == null || target.waitsForData(rows) -> 1f
-      else -> IntoView.target(position, minOf(first, last), maxOf(first, last), lastVisible)
+      else -> IntoView.target(position, childFrames(), -paddingPx, axisLengthPx() - paddingPx)
     }
     if (viewPosition == null) {
       // As any new scroll does: an earlier command's realign or glide must not move the row back out.
@@ -679,7 +678,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // The slots of the React rows the jump shows that have not rendered yet.
   private fun reserveJump(jump: Jump): Set<Int> {
     val at = landingOf(jump.target, jump.viewOffsetDp) ?: return emptySet()
-    val window = jumpWindow(at.position, jump.animated, jump.viewPosition, at.deeperPx).let { window ->
+    val window = jumpWindow(at.position, jump.animated, jump.viewPosition, at.deeperPx, at.padded).let { window ->
       // An offset counts the rows before it, so those the extra layout space binds there measure before it lands.
       if (jump.target !is JumpTarget.Offset || window.isEmpty()) return@let window
       val drawDistancePx = if (drawDistanceDp < 0) -1 else (drawDistanceDp * density).roundToInt()
@@ -710,15 +709,17 @@ class FlumeView(context: Context) : FrameLayout(context) {
       landing = jump
       aimedAt = at
     }
-    startScroll(at.position, jump.animated, jump.viewPosition, at.viewOffsetPx, jump.command)
+    startScroll(at.position, jump.animated, jump.viewPosition, at.viewOffsetPx, at.padded, jump.command)
   }
 
   private fun landingOf(target: JumpTarget, viewOffsetDp: Double): JumpLanding? = when (target) {
     is JumpTarget.Offset -> model.landing(landingOffsetPx(target), axisLengthPx()).takeIf { it.position >= 0 }?.let {
       JumpLanding(it.position, ScrollTargets.landingViewOffsetPx(it, contentStartPaddingPx()), it.remainderPx.roundToInt().coerceAtLeast(0))
     }
-    is JumpTarget.Index, is JumpTarget.Position, JumpTarget.End ->
-      target.position(rows)?.let { JumpLanding(it, (viewOffsetDp * density).roundToInt(), 0) }
+    is JumpTarget.Index, is JumpTarget.Position, JumpTarget.End -> target.position(rows)?.let {
+      val padded = ScrollTargets.padded(target)
+      JumpLanding(it, ScrollTargets.targetViewOffsetPx((viewOffsetDp * density).roundToInt(), padded, contentStartPaddingPx()), 0, padded)
+    }
   }
 
   // Rows measured on the way move where an offset lands, so the seeking glide aims at the row that now holds it.
@@ -793,8 +794,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   // An instant jump shows one screen around its target; an animated one also its landing screen and the rows it glides over.
-  private fun jumpWindow(target: Int, animated: Boolean, viewPosition: Float, deeperPx: Int): IntRange {
-    val viewportPx = if (geometry.horizontal) geometry.innerWidthPx else geometry.innerHeightPx
+  private fun jumpWindow(target: Int, animated: Boolean, viewPosition: Float, deeperPx: Int, padded: Boolean): IntRange {
+    val viewportPx = boxLengthPx(padded)
     val window = ScrollTargets.jumpWindow(target, viewPosition, viewportPx + deeperPx, rows.itemCount, ::windowLengthPx)
     if (!animated) return window
     val first = layoutManager.findFirstVisibleItemPosition()
@@ -816,13 +817,21 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return model.itemLengthPx(position)
   }
 
-  private fun startScroll(position: Int, animated: Boolean, viewPosition: Float, viewOffsetPx: Int, command: Boolean = true) {
+  private fun startScroll(
+    position: Int,
+    animated: Boolean,
+    viewPosition: Float,
+    viewOffsetPx: Int,
+    padded: Boolean,
+    command: Boolean = true,
+  ) {
     val target = ScrollTargets.clampIndex(position, rows.itemCount) ?: return if (command) landCommand() else Unit
     val token = scrollToken
     if (command) viewability.interacted = true
     recycler.stopScroll()
     val anchoredAtEnd = layoutManager.stackFromEnd
-    val realigns = ScrollTargets.realigns(isReactRow(target), viewPosition, anchoredAtEnd)
+    val overPadding = !padded && contentStartPaddingPx() > 0
+    val realigns = ScrollTargets.realigns(isReactRow(target), viewPosition, anchoredAtEnd, overPadding)
     pendingAlign = null
     if (animated) {
       val frames = childFrames()
@@ -836,17 +845,19 @@ class FlumeView(context: Context) : FrameLayout(context) {
       val rowsCrossed = ScrollTargets.rowSpan(first, target) { adapter.fullSpans.groupIndex(it, spanCount) }
       val distancePx = if (first == RecyclerView.NO_POSITION) 0 else rowsCrossed * rowPx
       val speed = ScrollTargets.speedMsPerPx(25f / resources.displayMetrics.densityDpi, distancePx, SMOOTH_SCROLL_BUDGET_MS)
-      val scroller = FlumeSmoothScroller(context, viewPosition, viewOffsetPx, inverted, speed)
+      val scroller = FlumeSmoothScroller(context, viewPosition, viewOffsetPx, inverted, speed, padded)
       scroller.targetPosition = target
       scroller.onTarget = { view ->
         val found = scroller.targetPosition
-        if (ScrollTargets.realigns(isReactRow(found), viewPosition, anchoredAtEnd)) {
+        if (ScrollTargets.realigns(isReactRow(found), viewPosition, anchoredAtEnd, overPadding)) {
           pendingAlign = PendingAlign(
             found,
             viewPosition,
             scroller.viewOffsetPx,
             if (geometry.horizontal) view.width else view.height,
             anchoredAtEnd = anchoredAtEnd,
+            padded = padded,
+            overPadding = overPadding,
           )
         }
       }
@@ -858,9 +869,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
       layoutManager.startSmoothScroll(scroller)
       return
     }
-    val viewportPx = if (geometry.horizontal) geometry.innerWidthPx else geometry.innerHeightPx
+    val viewportPx = boxLengthPx(padded)
     val itemPx = if (ScrollTargets.needsLength(viewPosition)) rowLengthPx(target) else 0
-    if (realigns) pendingAlign = PendingAlign(target, viewPosition, viewOffsetPx, itemPx, anchoredAtEnd = anchoredAtEnd)
+    if (realigns) pendingAlign = PendingAlign(target, viewPosition, viewOffsetPx, itemPx, anchoredAtEnd = anchoredAtEnd, padded = padded, overPadding = overPadding)
     layoutManager.scrollToPositionWithOffset(target, ScrollTargets.offsetPx(viewPosition, viewOffsetPx, viewportPx, itemPx))
     if (command) landOnLayout = true
   }
@@ -875,7 +886,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val item = recycler.findViewHolderForAdapterPosition(pending.position) as? FlumeAdapter.Holder
     val target = item?.slot?.let { slot -> slot.view?.takeIf { slot.ready } }
     val horizontal = geometry.horizontal
-    val viewportPx = if (horizontal) geometry.innerWidthPx else geometry.innerHeightPx
+    val viewportPx = boxLengthPx(pending.padded)
     val startPx = item?.let { alignedStartPx(it.itemView) }
     val offset = AlignCorrection.offsetPx(pending, target != null, target?.lengthPx(horizontal) ?: 0, startPx, viewportPx)
     if (offset != null && pending.corrections < MAX_REALIGNS) {
@@ -992,7 +1003,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
     requestJump(offsetTarget(ScrollTargets.commandOffsetDp(offsetDp)), animated, 0f, 0.0)
   }
 
-  private fun axisLengthPx(): Int = if (geometry.horizontal) recycler.width else recycler.height
+  // From the geometry, which has the size before the RecyclerView is laid out, as when the list opens.
+  private fun axisLengthPx(): Int = if (geometry.horizontal) geometry.widthPx else geometry.heightPx
+
+  // The length a target spreads over by viewPosition: the whole list, or inside the padding for a padded one.
+  private fun boxLengthPx(padded: Boolean): Int = when {
+    !padded -> axisLengthPx()
+    geometry.horizontal -> geometry.innerWidthPx
+    else -> geometry.innerHeightPx
+  }
 
   // The padding at the content start, the visual end when inverted, where a landing's view offset counts from.
   private fun contentStartPaddingPx(): Int = when {
@@ -1187,8 +1206,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val end = target == JumpTarget.End
     val viewPosition = if (end) 1f else opening.viewPosition
     val viewOffsetDp = if (end) 0.0 else opening.viewOffsetDp
-    val position = target.position(rows) ?: return
-    startScroll(position, false, viewPosition, (viewOffsetDp * density).roundToInt(), command = false)
+    val at = landingOf(target, viewOffsetDp) ?: return
+    startScroll(at.position, false, viewPosition, at.viewOffsetPx, at.padded, command = false)
     requestJump(target, false, viewPosition, viewOffsetDp, command = false)
   }
 
@@ -1210,7 +1229,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun placeOffset(offsetDp: Double) {
     val target = offsetTarget(offsetDp)
     val at = landingOf(target, 0.0) ?: return
-    startScroll(at.position, false, 0f, at.viewOffsetPx, command = false)
+    startScroll(at.position, false, 0f, at.viewOffsetPx, at.padded, command = false)
     requestJump(target, false, 0f, 0.0, command = false)
   }
 

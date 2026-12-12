@@ -15,6 +15,29 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun anIndexSmoothScrollAimsInTheWholeViewport() {
+    // A 1000 px list with 100 px of padding at the top and 40 at the bottom, so the box RecyclerView passes is 100 to 960.
+    assertEquals(-200, ScrollTargets.smoothDt(200, 300, 100, 960, 0f, -100, reverse = false, viewportPx = 1000))
+    assertEquals(700, ScrollTargets.smoothDt(200, 300, 100, 960, 1f, -100, reverse = false, viewportPx = 1000))
+    assertEquals(700, ScrollTargets.smoothDt(200, 300, 100, 960, 0f, -40, reverse = true, viewportPx = 1000))
+    assertEquals(-200, ScrollTargets.smoothDt(200, 300, 100, 960, 1f, -40, reverse = true, viewportPx = 1000))
+  }
+
+  @Test
+  fun anIndexLandsOnTheViewportEdgeAndTheEndKeepsThePadding() {
+    // A 1934 px list with 262 px of padding at the top and 105 at the bottom, rows of 189 px, as at 2.625 with 100 and 40 dp.
+    val top = 262
+    fun startPx(target: JumpTarget, viewPosition: Float, spreadPx: Int): Int {
+      val padded = ScrollTargets.padded(target)
+      return top + ScrollTargets.offsetPx(viewPosition, ScrollTargets.targetViewOffsetPx(0, padded, top), spreadPx, 189)
+    }
+    assertEquals(0, startPx(JumpTarget.Index(50), 0f, 1934))
+    assertEquals(1934 - 189, startPx(JumpTarget.Index(50), 1f, 1934))
+    assertEquals(1934 - 105 - 189, startPx(JumpTarget.End, 1f, 1934 - 262 - 105))
+    assertEquals(top, startPx(JumpTarget.Position(0), 0f, 1934 - 262 - 105))
+  }
+
+  @Test
   fun theSmoothDeltaAimsAtTheSameSpot() {
     assertEquals(-200, ScrollTargets.smoothDt(200, 300, 0, 1000, 0f, 0, reverse = false))
     assertEquals(700, ScrollTargets.smoothDt(200, 300, 0, 1000, 1f, 0, reverse = false))
@@ -160,6 +183,15 @@ class ScrollTargetsTest {
     assertTrue(ScrollTargets.realigns(reactTarget = true, viewPosition = 0f, stacksFromEnd = true))
     assertTrue(ScrollTargets.realigns(reactTarget = true, viewPosition = 0.5f, stacksFromEnd = false))
     assertFalse(ScrollTargets.realigns(reactTarget = false, viewPosition = 1f, stacksFromEnd = true))
+  }
+
+  @Test
+  fun aStartAlignedTargetOverThePaddingRealigns() {
+    // RecyclerView anchors a relayout on a row inside the padded box, so a row resting over the padding can move.
+    assertTrue(ScrollTargets.realigns(reactTarget = true, viewPosition = 0f, stacksFromEnd = false, overPadding = true))
+    val pending = PendingAlign(0, 0f, -262, 189, overPadding = true)
+    assertEquals(-262, AlignCorrection.offsetPx(pending, targetReady = true, targetLengthPx = 189, targetStartPx = -191, viewportPx = 1934))
+    assertNull(AlignCorrection.offsetPx(pending, targetReady = true, targetLengthPx = 189, targetStartPx = -262, viewportPx = 1934))
   }
 
   @Test
