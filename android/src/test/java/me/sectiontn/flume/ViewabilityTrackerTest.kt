@@ -22,6 +22,14 @@ class ViewabilityTrackerTest {
     assertArrayEquals(intArrayOf(1), tracker.compute(100, listOf(ChildFrame(0, -50, 40), ChildFrame(1, 40, 160))))
   }
 
+  @Test
+  fun aRowOverThePaddingCountsAsOnScreen() {
+    // A 1934 px list with 262 px of padding at the top and 105 at the bottom. The frames count from the padded start.
+    val tracker = ViewabilityTracker(ViewabilityConfig(itemVisiblePercentThreshold = 100.0))
+    val frames = listOf(ChildFrame(0, -262, -73), ChildFrame(1, -73, 116), ChildFrame(2, 1400, 1589))
+    assertArrayEquals(intArrayOf(0, 1, 2), tracker.compute(1934, frames, startPx = -262))
+  }
+
   @Test fun aZeroViewportReportsNothing() = assertArrayEquals(intArrayOf(), ViewabilityTracker(ViewabilityConfig()).compute(0, rows))
 
   @Test fun waitsForAnInteraction() {

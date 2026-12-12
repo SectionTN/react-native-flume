@@ -1071,9 +1071,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // A changed set is reported after minimumViewTime with the rows still in view then, the way FlatList does.
   private fun evaluateViewability() {
     if (!emitViewabilityEvents || storeId == 0) return
-    val viewport = if (geometry.horizontal) geometry.innerWidthPx else geometry.innerHeightPx
+    // As FlatList, the whole list counts, padding included. The frames count from the padded start.
+    val paddingPx = if (geometry.horizontal) recycler.paddingLeft else recycler.paddingTop
     val frames = childFrames().mapNotNull { frame -> rows.dataIndex(frame.position).takeIf { it >= 0 }?.let { frame.copy(position = it) } }
-    val tokens = viewability.keyed(viewability.compute(viewport, frames)) { FlumeJni.keyAt(storeId, it) } ?: return
+    val tokens = viewability.keyed(viewability.compute(axisLengthPx(), frames, -paddingPx)) { FlumeJni.keyAt(storeId, it) } ?: return
     val delay = viewability.config.minimumViewTime
     if (delay > 0) postDelayed({ emitViewability(viewability.reportDelayed(tokens)) }, delay) else emitViewability(viewability.report(tokens))
   }
