@@ -709,7 +709,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       landing = jump
       aimedAt = at
     }
-    startScroll(at.position, jump.animated, jump.viewPosition, at.viewOffsetPx, at.padded, jump.command)
+    startScroll(at, jump.animated, jump.viewPosition, jump.command)
   }
 
   private fun landingOf(target: JumpTarget, viewOffsetDp: Double): JumpLanding? = when (target) {
@@ -718,7 +718,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
     is JumpTarget.Index, is JumpTarget.Position, JumpTarget.End -> target.position(rows)?.let {
       val padded = ScrollTargets.padded(target)
-      JumpLanding(it, ScrollTargets.targetViewOffsetPx((viewOffsetDp * density).roundToInt(), padded, contentStartPaddingPx()), 0, padded)
+      val paddingPx = contentStartPaddingPx()
+      val offsetPx = ScrollTargets.targetViewOffsetPx((viewOffsetDp * density).roundToInt(), padded, paddingPx)
+      JumpLanding(it, offsetPx, 0, padded, ScrollTargets.overPadding(target, offsetPx, paddingPx))
     }
   }
 
@@ -817,20 +819,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return model.itemLengthPx(position)
   }
 
-  private fun startScroll(
-    position: Int,
-    animated: Boolean,
-    viewPosition: Float,
-    viewOffsetPx: Int,
-    padded: Boolean,
-    command: Boolean = true,
-  ) {
-    val target = ScrollTargets.clampIndex(position, rows.itemCount) ?: return if (command) landCommand() else Unit
+  private fun startScroll(at: JumpLanding, animated: Boolean, viewPosition: Float, command: Boolean = true) {
+    val viewOffsetPx = at.viewOffsetPx
+    val padded = at.padded
+    val overPadding = at.overPadding
+    val target = ScrollTargets.clampIndex(at.position, rows.itemCount) ?: return if (command) landCommand() else Unit
     val token = scrollToken
     if (command) viewability.interacted = true
     recycler.stopScroll()
     val anchoredAtEnd = layoutManager.stackFromEnd
-    val overPadding = !padded && contentStartPaddingPx() > 0
     val realigns = ScrollTargets.realigns(isReactRow(target), viewPosition, anchoredAtEnd, overPadding)
     pendingAlign = null
     if (animated) {
@@ -1207,7 +1204,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val viewPosition = if (end) 1f else opening.viewPosition
     val viewOffsetDp = if (end) 0.0 else opening.viewOffsetDp
     val at = landingOf(target, viewOffsetDp) ?: return
-    startScroll(at.position, false, viewPosition, at.viewOffsetPx, at.padded, command = false)
+    startScroll(at, false, viewPosition, command = false)
     requestJump(target, false, viewPosition, viewOffsetDp, command = false)
   }
 
@@ -1229,7 +1226,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun placeOffset(offsetDp: Double) {
     val target = offsetTarget(offsetDp)
     val at = landingOf(target, 0.0) ?: return
-    startScroll(at.position, false, 0f, at.viewOffsetPx, at.padded, command = false)
+    startScroll(at, false, 0f, command = false)
     requestJump(target, false, 0f, 0.0, command = false)
   }
 

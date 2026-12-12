@@ -13,7 +13,13 @@ import kotlin.math.roundToInt
 
 // Where a jump lands in the current rows. An offset lands its row a remainder deeper, which the reserved rows reach too.
 // padded: placed inside the content padding, else in the whole viewport.
-data class JumpLanding(val position: Int, val viewOffsetPx: Int, val deeperPx: Int, val padded: Boolean = false)
+data class JumpLanding(
+  val position: Int,
+  val viewOffsetPx: Int,
+  val deeperPx: Int,
+  val padded: Boolean = false,
+  val overPadding: Boolean = false,
+)
 
 // viewPosition is in content order: 0 puts the item's start edge at the list's start edge, 1 its end at the end.
 object ScrollTargets {
@@ -52,6 +58,10 @@ object ScrollTargets {
 
   // FlatList places an index in the whole viewport, padding included. The ends and an anchor's edge keep the padding in view.
   fun padded(target: JumpTarget): Boolean = target == JumpTarget.End || target is JumpTarget.Position
+
+  // An index whose start rests before the padded edge, where RecyclerView does not anchor a relayout. An offset holds an offset, not a row.
+  fun overPadding(target: JumpTarget, viewOffsetPx: Int, contentStartPaddingPx: Int): Boolean =
+    target is JumpTarget.Index && contentStartPaddingPx > 0 && viewOffsetPx < 0
 
   // The view offset from the padded edge, where scrollToPositionWithOffset counts. In the whole viewport the padding comes off.
   fun targetViewOffsetPx(viewOffsetPx: Int, padded: Boolean, contentStartPaddingPx: Int): Int =
