@@ -98,6 +98,39 @@ describe('nativeProps', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('flips the padding along the axis of an inverted list, as FlatList flips the whole list', () => {
+    const vertical = nativeProps(
+      {
+        data: [],
+        inverted: true,
+        style: { paddingTop: 4 },
+        contentContainerStyle: { paddingTop: 100, paddingBottom: '10%', paddingLeft: 16 },
+      },
+      vi.fn(),
+    );
+    expect(vertical).toMatchObject({
+      contentPaddingTop: 0,
+      contentPaddingBottom: 104,
+      contentPaddingLeft: 16,
+      paddingPercentTop: 0.1,
+      paddingPercentBottom: 0,
+    });
+    const horizontal = nativeProps(
+      {
+        data: [],
+        horizontal: true,
+        inverted: true,
+        contentContainerStyle: { paddingLeft: 100, paddingRight: 40, paddingTop: 8 },
+      },
+      vi.fn(),
+    );
+    expect(horizontal).toMatchObject({
+      contentPaddingLeft: 40,
+      contentPaddingRight: 100,
+      contentPaddingTop: 8,
+    });
+  });
+
   it('maps the layout props and warns on a horizontal grid', () => {
     const warn = vi.fn();
     const out = nativeProps(

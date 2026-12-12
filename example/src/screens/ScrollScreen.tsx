@@ -180,7 +180,11 @@ export default function ScrollScreen() {
           data={rows}
           keyExtractor={(r) => r.id}
           renderCell={horizontal ? renderColumn : renderRow}
-          contentContainerStyle={{ paddingTop: HEADER_HEIGHT }}
+          contentContainerStyle={
+            inverted && !horizontal
+              ? { paddingBottom: HEADER_HEIGHT }
+              : { paddingTop: HEADER_HEIGHT }
+          }
           onPress={({ item, id }) => {
             const message = id === 'like' ? `like ${item.title}` : item.title;
             setPressed(message);
