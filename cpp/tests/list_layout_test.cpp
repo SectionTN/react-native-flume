@@ -80,6 +80,23 @@ TEST_CASE("an estimate lands on the pixel grid, where a scroll offset can follow
   CHECK(length(layout, 3) == doctest::Approx(72.3333));
 }
 
+TEST_CASE("the least estimate lands on the pixel grid too") {
+  ListLayoutConfig config;
+  config.pixel = 0.5f;
+  ListLayout layout = list(4, config);
+  layout.setLength(0, 0, 0);
+  CHECK(layout.estimate(0) == 16.5f);
+}
+
+TEST_CASE("an estimate under half a pixel still gives its rows a pixel") {
+  ListLayoutConfig config;
+  config.pixel = 0.5f;
+  config.estimatedItemLength = 0.125f;
+  ListLayout layout = list(4, config);
+  CHECK(length(layout, 0) == 0.5f);
+  CHECK(layout.itemsIn(0, 500, 500).size() == 4);
+}
+
 TEST_CASE("rows that measure near nothing leave an estimate a screen of rows can fill") {
   ListLayout layout = list(1000);
   layout.setLength(0, 0, 0);

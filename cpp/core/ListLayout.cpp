@@ -11,6 +11,8 @@ namespace {
 constexpr float kEdgeSlop = 0.5f;
 // A mean that moved by less is not worth a pass over every row.
 constexpr float kSettledShare = 0.01f;
+// Of the floor, the least a mean gives, so rows that measure near nothing do not put a whole list on one screen.
+constexpr float kLeastEstimateShare = 1.0f / 3;
 
 }  // namespace
 
@@ -199,14 +201,15 @@ IndexRange ListLayout::itemsOfRows(int firstRow, int lastRow) const {
 }
 
 float ListLayout::estimate(int type) const {
+  // A positive length keeps at least a pixel, so its rows still take cells.
   const auto onGrid = [&](double length) {
-    return static_cast<float>(config_.pixel > 0 ? std::round(length / config_.pixel) * config_.pixel : length);
+    if (config_.pixel <= 0 || length <= 0) return static_cast<float>(length);
+    return static_cast<float>(std::max(1.0, std::round(length / config_.pixel)) * config_.pixel);
   };
   if (config_.estimatedItemLength >= 0) return onGrid(config_.estimatedItemLength);
   auto it = means_.find(type);
   if (it == means_.end() || it->second.count == 0) return config_.estimateFloor;
-  // Rows that measure near nothing must not put a whole list on one screen.
-  return std::max(config_.estimateFloor / 3, onGrid(it->second.sum / it->second.count));
+  return onGrid(std::max<double>(config_.estimateFloor * kLeastEstimateShare, it->second.sum / it->second.count));
 }
 
 double ListLayout::contentLength(float viewportLength) const {
