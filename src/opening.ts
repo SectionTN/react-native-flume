@@ -51,22 +51,27 @@ export function openingOf(props: OpeningProps, _dataLength: number): Opening {
     const offset = props.initialScrollOffset;
     return offset == null ? { kind: 'none' } : { kind: 'offset', offset: atLeastZero(offset) };
   }
+  let index: Opening & { kind: 'index' };
   if (typeof initial === 'number') {
     const added = props.initialScrollIndexParams?.viewOffset;
     const viewOffset = added != null ? -added : (props.initialScrollOffset ?? 0);
-    return {
+    index = {
       kind: 'index',
       index: initial,
       viewPosition: 0,
       viewOffset: viewOffset === 0 ? 0 : viewOffset,
     };
+  } else {
+    index = {
+      kind: 'index',
+      index: initial.index,
+      viewPosition: initial.viewPosition ?? 0,
+      viewOffset: initial.viewOffset ?? 0,
+    };
   }
-  return {
-    kind: 'index',
-    index: initial.index,
-    viewPosition: initial.viewPosition ?? 0,
-    viewOffset: initial.viewOffset ?? 0,
-  };
+  // FlatList does not scroll for index 0, so the list opens at its content start with the padding in view.
+  const atStart = index.index === 0 && index.viewPosition === 0 && index.viewOffset === 0;
+  return atStart ? { kind: 'offset', offset: 0 } : index;
 }
 
 // The rows rendered before native asks, placed where the opening row lands, with the row each screen edge cuts.
