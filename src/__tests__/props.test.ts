@@ -763,6 +763,17 @@ describe('openingOf', () => {
     });
   });
 
+  it('index 0 opens at the content start with its padding, as FlatList does not scroll for it', () => {
+    expect(openingOf({ initialScrollIndex: 0 }, 100)).toEqual({ kind: 'offset', offset: 0 });
+    expect(openingOf({ initialScrollIndex: { index: 0 } }, 100)).toEqual({
+      kind: 'offset',
+      offset: 0,
+    });
+    expect(
+      openingOf({ initialScrollIndex: 0, initialScrollIndexParams: { viewOffset: 20 } }, 100),
+    ).toEqual({ kind: 'index', index: 0, viewPosition: 0, viewOffset: -20 });
+  });
+
   it('no index or a null index opens nowhere', () => {
     expect(openingOf({}, 100)).toEqual({ kind: 'none' });
     expect(openingOf({ initialScrollIndex: null }, 100)).toEqual({ kind: 'none' });
@@ -865,5 +876,11 @@ describe('settleProps', () => {
   it('takes text as its characters and a number as nothing, as FlatList does', () => {
     expect(settleProps({ data: 'ab' }).data).toEqual(['a', 'b']);
     expect(settleProps({ data: 5 as unknown as string }).data).toEqual([]);
+  });
+
+  it('sends an initialScrollIndex of 0 as an opening at offset 0', () => {
+    const settled = settleProps({ data: ['a'], initialScrollIndex: 0 });
+    expect(settled.initialOffset).toBe(0);
+    expect(settled.initialScrollIndex).toBeUndefined();
   });
 });

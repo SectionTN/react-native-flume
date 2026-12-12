@@ -547,7 +547,7 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   if (
     !measures &&
     Array.isArray(props.data) &&
-    (initial === undefined || typeof initial === 'number') &&
+    (initial === undefined || (typeof initial === 'number' && initial !== 0)) &&
     props.initialScrollIndexParams == null &&
     props.initialScrollAtEnd == null &&
     props.initialScrollOffset == null &&
