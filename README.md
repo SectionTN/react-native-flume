@@ -110,7 +110,7 @@ Layout:
 | `horizontal` | `boolean` | `false` | Scrolls the list sideways. |
 | `numColumns` | `number` | `1` | Lays the rows out in a grid with this many columns. It works on vertical lists only. |
 | `columnWrapperStyle` | `StyleProp<ViewStyle>` | | Sets the gaps between a grid's columns and rows and its horizontal padding. Other style keys are ignored. |
-| `inverted` | `boolean` | `false` | Flips the list so the first item shows at the bottom, as in a chat. |
+| `inverted` | `boolean` | `false` | Flips the list so the first item shows at the bottom, as in a chat. The padding in the scroll direction flips with it, as on FlatList: `paddingTop` shows below the first item, and a horizontal list shows `paddingLeft` at the right. |
 | `contentContainerStyle` | `StyleProp<ViewStyle>` | | Sets the padding, the gaps between rows and the background behind them. `flexGrow` with `justifyContent` places short content, as on FlatList. Other style keys are ignored. |
 | `alignItemsAtEnd` | `boolean` | `false` | Places content shorter than the list at its end, as on LegendList. A `contentContainerStyle` with `flexGrow` and its own `justifyContent` places it instead. |
 | `ItemSeparatorComponent` | `ComponentType \| ReactElement` | | Renders a component between React rows, with `leadingItem`, `trailingItem` and `highlighted` as props. Worklet rows take `renderSeparatorCell` instead. |

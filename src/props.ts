@@ -175,25 +175,31 @@ export function contentPadding(style: StyleProp<ViewStyle> | undefined): Content
   };
 }
 
-// A list's own padding insets its content, as FlatList's does, so it adds to contentContainerStyle's.
+// The list's own padding adds to contentContainerStyle's, and inverted flips it along the axis, as FlatList's transform does.
 export function listPadding(
-  props: Pick<FlumeProps<unknown>, 'style' | 'contentContainerStyle'>,
+  props: Pick<FlumeProps<unknown>, 'style' | 'contentContainerStyle' | 'horizontal' | 'inverted'>,
 ): ContentPadding {
   const outer = contentPadding(props.style);
   const inner = contentPadding(props.contentContainerStyle);
-  return {
+  const summed = {
     top: outer.top + inner.top,
     left: outer.left + inner.left,
     bottom: outer.bottom + inner.bottom,
     right: outer.right + inner.right,
-    percent: {
-      top: outer.percent.top + inner.percent.top,
-      left: outer.percent.left + inner.percent.left,
-      bottom: outer.percent.bottom + inner.percent.bottom,
-      right: outer.percent.right + inner.percent.right,
-    },
-    unsupported: inner.unsupported,
   };
+  const percent = {
+    top: outer.percent.top + inner.percent.top,
+    left: outer.percent.left + inner.percent.left,
+    bottom: outer.percent.bottom + inner.percent.bottom,
+    right: outer.percent.right + inner.percent.right,
+  };
+  const flip = props.inverted !== true ? undefined : props.horizontal === true ? 'x' : 'y';
+  const flipped = <T extends typeof summed>(edges: T): T => {
+    if (flip === 'y') return { ...edges, top: edges.bottom, bottom: edges.top };
+    if (flip === 'x') return { ...edges, left: edges.right, right: edges.left };
+    return edges;
+  };
+  return { ...flipped(summed), percent: flipped(percent), unsupported: inner.unsupported };
 }
 
 export function hasHeight(style: StyleProp<ViewStyle> | undefined): boolean {
