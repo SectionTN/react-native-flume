@@ -773,6 +773,42 @@ describe('Flume props', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('tells that it does not need a getItemLayout whose rows differ, once it has rows', async () => {
+    installHost();
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { Flume } = await import('../Flume');
+    const getItemLayout = (_: unknown, index: number) => ({
+      length: index === 0 ? 30 : 60,
+      offset: index === 0 ? 0 : 30 + 60 * (index - 1),
+      index,
+    });
+    const tree = await mount(createElement(Flume, { data: [], renderCell, getItemLayout }));
+    expect(info).not.toHaveBeenCalled();
+    const data = [item, { id: 'b' }, { id: 'c' }];
+    await act(async () => {
+      tree.update(createElement(Flume, { data, renderCell, getItemLayout }));
+    });
+    expect(info.mock.calls).toEqual([
+      ['[Flume] You can remove these props, Flume does not need them: getItemLayout'],
+    ]);
+  });
+
+  it('tells that it does not need a getItemLayout next to an estimatedItemSize', async () => {
+    installHost();
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { Flume } = await import('../Flume');
+    const getItemLayout = (_: unknown, index: number) => ({
+      length: 44,
+      offset: 44 * index,
+      index,
+    });
+    const props = { data: [item, { id: 'b' }], renderCell, getItemLayout, estimatedItemSize: 44 };
+    await mount(createElement(Flume, props));
+    expect(info.mock.calls).toEqual([
+      ['[Flume] You can remove these props, Flume does not need them: getItemLayout'],
+    ]);
+  });
+
   it('warns once when renderItem accompanies renderCell', async () => {
     installHost();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

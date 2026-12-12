@@ -266,9 +266,9 @@ export function missingProps(props: object): string[] {
 const UNNEEDED = IGNORED_KEYS.filter((name) => !(MISSING as readonly string[]).includes(name));
 const told = new Set<string>();
 
-// The props a list was given and has no use for, each one once in an app.
-export function unneededProps(props: object): string[] {
-  const names = UNNEEDED.filter(
+// The props a list was given and has no use for, with the unused ones it names, each one once in an app.
+export function unneededProps(props: object, unused: readonly string[] = []): string[] {
+  const names = [...UNNEEDED, ...unused].filter(
     (name) => (props as Record<string, unknown>)[name] != null && !told.has(name),
   );
   for (const name of names) told.add(name);

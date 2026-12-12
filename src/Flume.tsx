@@ -226,7 +226,10 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
 
   if (isDev) {
     for (const name of missingProps(given)) warn(`${name} does not work in Flume yet`);
-    const unneeded = unneededProps(given).join(', ');
+    // An estimatedItemSize or rows that differ leave getItemLayout unused, which an empty list cannot tell yet.
+    const layoutUnused =
+      data.length > 0 && (given.estimatedItemSize != null || props.estimatedItemSize == null);
+    const unneeded = unneededProps(given, layoutUnused ? ['getItemLayout'] : []).join(', ');
     // Not a warning, so LogBox does not show it over the app.
     if (unneeded !== '')
       console.info(`[Flume] You can remove these props, Flume does not need them: ${unneeded}`);
