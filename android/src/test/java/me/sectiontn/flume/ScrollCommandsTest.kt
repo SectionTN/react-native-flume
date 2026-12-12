@@ -90,6 +90,15 @@ class ScrollCommandsTest {
   }
 
   @Test
+  fun intoViewCountsTheRowsInThePaddingAsInView() {
+    // Rows of 72 px from 100 px above the padded edge, in a 637 px list with 100 px of padding at the top.
+    val frames = (0..9).map { ChildFrame(it, -100 + 72 * it, -28 + 72 * it) }
+    assertNull(IntoView.target(0, frames, -100, 537))
+    assertNull(IntoView.target(7, frames, -100, 537))
+    assertEquals(1f, IntoView.target(8, frames, -100, 537))
+  }
+
+  @Test
   fun intoViewScrollsWithViewPosition0BeforeTheVisibleRowsAnd1AfterThem() {
     assertEquals(0f, IntoView.target(2, 3, 8))
     assertEquals(1f, IntoView.target(9, 3, 8))

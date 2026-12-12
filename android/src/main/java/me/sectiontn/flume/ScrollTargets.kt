@@ -12,7 +12,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 // Where a jump lands in the current rows. An offset lands its row a remainder deeper, which the reserved rows reach too.
-data class JumpLanding(val position: Int, val viewOffsetPx: Int, val deeperPx: Int)
+// padded: placed inside the content padding, else in the whole viewport.
+data class JumpLanding(val position: Int, val viewOffsetPx: Int, val deeperPx: Int, val padded: Boolean = false)
 
 // viewPosition is in content order: 0 puts the item's start edge at the list's start edge, 1 its end at the end.
 object ScrollTargets {
@@ -48,6 +49,13 @@ object ScrollTargets {
 
   // The view offset that puts a landing row where its content offset sits, from the padded content-start edge.
   fun landingViewOffsetPx(landing: OffsetLanding, contentStartPaddingPx: Int): Int = (-landing.remainderPx).roundToInt() - contentStartPaddingPx
+
+  // FlatList places an index in the whole viewport, padding included. The ends and an anchor's edge keep the padding in view.
+  fun padded(target: JumpTarget): Boolean = target == JumpTarget.End || target is JumpTarget.Position
+
+  // The view offset from the padded edge, where scrollToPositionWithOffset counts. In the whole viewport the padding comes off.
+  fun targetViewOffsetPx(viewOffsetPx: Int, padded: Boolean, contentStartPaddingPx: Int): Int =
+    if (padded) viewOffsetPx else viewOffsetPx - contentStartPaddingPx
 
   fun clampIndex(index: Int, count: Int): Int? = if (count <= 0) null else index.coerceIn(0, count - 1)
 
@@ -107,9 +115,9 @@ object ScrollTargets {
     }
   }
 
-  // A list that stacks from the end anchors relayouts on its last row, so even a start-aligned React target drifts.
-  fun realigns(reactTarget: Boolean, viewPosition: Float, stacksFromEnd: Boolean): Boolean =
-    reactTarget && (needsLength(viewPosition) || stacksFromEnd)
+  // Relayouts anchor on the last row when stacking from the end, and on a row inside the padding, so those targets drift.
+  fun realigns(reactTarget: Boolean, viewPosition: Float, stacksFromEnd: Boolean, overPadding: Boolean = false): Boolean =
+    reactTarget && (needsLength(viewPosition) || stacksFromEnd || overPadding)
 
   // A ScrollView animates any distance in a fixed time; a long jump speeds up so it fits the budget.
   fun speedMsPerPx(defaultMsPerPx: Float, distancePx: Int, budgetMs: Int): Float =
@@ -119,9 +127,18 @@ object ScrollTargets {
   fun offsetPx(viewPosition: Float, viewOffsetPx: Int, viewportPx: Int, itemPx: Int): Int =
     (viewPosition * (viewportPx - itemPx)).roundToInt() + viewOffsetPx
 
-  // The delta for calculateDtToFit, in visual pixels: under a reversed layout the content start is the box end.
-  fun smoothDt(viewStart: Int, viewEnd: Int, boxStart: Int, boxEnd: Int, viewPosition: Float, viewOffsetPx: Int, reverse: Boolean): Int {
-    val slack = (boxEnd - boxStart) - (viewEnd - viewStart)
+  // The delta for calculateDtToFit in visual pixels, with viewPosition spread over viewportPx. Reversed, the content start is the box end.
+  fun smoothDt(
+    viewStart: Int,
+    viewEnd: Int,
+    boxStart: Int,
+    boxEnd: Int,
+    viewPosition: Float,
+    viewOffsetPx: Int,
+    reverse: Boolean,
+    viewportPx: Int = boxEnd - boxStart,
+  ): Int {
+    val slack = viewportPx - (viewEnd - viewStart)
     val shift = (viewPosition * slack).roundToInt()
     return if (reverse) (boxEnd - shift - viewOffsetPx) - viewEnd else (boxStart + shift + viewOffsetPx) - viewStart
   }
@@ -137,13 +154,15 @@ data class PendingAlign(
   val assumedLengthPx: Int,
   val corrections: Int = 0,
   val anchoredAtEnd: Boolean = false,
+  val padded: Boolean = false,
+  val overPadding: Boolean = false,
 )
 
 object AlignCorrection {
   // The offset to apply again when the target does not start where its length puts it (targetStartPx null: out of the
-  // layout); null where it sits, and at viewPosition 0 when the anchor keeps it (not under stackFromEnd).
+  // layout); null where it sits, and at viewPosition 0 when the anchor keeps it (not under stackFromEnd or over the padding).
   fun offsetPx(pending: PendingAlign, targetReady: Boolean, targetLengthPx: Int, targetStartPx: Int?, viewportPx: Int): Int? {
-    if (pending.viewPosition == 0f && !pending.anchoredAtEnd) return null
+    if (pending.viewPosition == 0f && !pending.anchoredAtEnd && !pending.overPadding) return null
     val length = if (targetReady) targetLengthPx else pending.assumedLengthPx
     val desired = ScrollTargets.offsetPx(pending.viewPosition, pending.viewOffsetPx, viewportPx, length)
     return if (targetStartPx == desired) null else desired
@@ -165,6 +184,7 @@ class FlumeSmoothScroller(
   viewOffsetPx: Int,
   private val reverse: Boolean,
   private val msPerPx: Float? = null,
+  private val padded: Boolean = false,
 ) : LinearSmoothScroller(context) {
   var viewOffsetPx = viewOffsetPx
     private set
@@ -209,8 +229,16 @@ class FlumeSmoothScroller(
 
   fun decelerationMs(px: Int): Int = calculateTimeForDeceleration(px)
 
-  override fun calculateDtToFit(viewStart: Int, viewEnd: Int, boxStart: Int, boxEnd: Int, snapPreference: Int): Int =
-    ScrollTargets.smoothDt(viewStart, viewEnd, boxStart, boxEnd, viewPosition, viewOffsetPx, reverse)
+  // The box RecyclerView passes is inside the padding. A target placed in the whole viewport spreads over the whole list.
+  override fun calculateDtToFit(viewStart: Int, viewEnd: Int, boxStart: Int, boxEnd: Int, snapPreference: Int): Int {
+    val lm = layoutManager
+    val viewportPx = when {
+      padded || lm == null -> boxEnd - boxStart
+      lm.canScrollHorizontally() -> lm.width
+      else -> lm.height
+    }
+    return ScrollTargets.smoothDt(viewStart, viewEnd, boxStart, boxEnd, viewPosition, viewOffsetPx, reverse, viewportPx)
+  }
 
   override fun getVerticalSnapPreference(): Int = SNAP_TO_START
 
