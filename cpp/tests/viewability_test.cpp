@@ -21,9 +21,14 @@ TEST_CASE("any visible pixel counts by default") {
   CHECK(tracker.compute(100, kRows) == std::vector<int>{0, 1, 2});
 }
 
-TEST_CASE("a row that reaches in by a fraction of a point does not count, as FlatList floors both edges") {
+TEST_CASE("a row that reaches in by a fraction of a point does not count, as on FlatList") {
   ViewabilityTracker tracker;
   CHECK(tracker.compute(700, {{299, -95.998f, 0.002f}, {300, 0.002f, 150}}) == std::vector<int>{300});
+}
+
+TEST_CASE("a row starting a fraction of a point before the far edge counts, as FlatList floors the top") {
+  ViewabilityTracker tracker;
+  CHECK(tracker.compute(700, {{0, 550, 699.99f}, {1, 699.99f, 800}}) == std::vector<int>{0, 1});
 }
 
 TEST_CASE("the item threshold needs that much of the item") {
