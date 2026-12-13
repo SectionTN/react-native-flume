@@ -21,6 +21,11 @@ TEST_CASE("any visible pixel counts by default") {
   CHECK(tracker.compute(100, kRows) == std::vector<int>{0, 1, 2});
 }
 
+TEST_CASE("a row that reaches in by a fraction of a point does not count, as FlatList floors both edges") {
+  ViewabilityTracker tracker;
+  CHECK(tracker.compute(700, {{299, -95.998f, 0.002f}, {300, 0.002f, 150}}) == std::vector<int>{300});
+}
+
 TEST_CASE("the item threshold needs that much of the item") {
   ViewabilityTracker tracker;
   tracker.config.itemVisiblePercentThreshold = 50;
