@@ -13,7 +13,7 @@ std::vector<int> ViewabilityTracker::compute(float viewportLength, const std::ve
   const bool areaMode = config.viewAreaCoveragePercentThreshold > 0;
   const double threshold = areaMode ? config.viewAreaCoveragePercentThreshold : config.itemVisiblePercentThreshold;
   for (const ItemSpan& item : items) {
-    // As FlatList, the edges are floored to whole points, so a row reaching in by a fraction of one does not count.
+    // As FlatList: top = floor(start), bottom = floor(top + length), so a fraction of a point does not count.
     const double length = item.end - item.start;
     const double top = std::floor(item.start);
     const double bottom = std::floor(top + length);
