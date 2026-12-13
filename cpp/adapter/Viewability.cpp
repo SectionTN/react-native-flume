@@ -1,6 +1,7 @@
 #include "adapter/Viewability.h"
 
 #include <algorithm>
+#include <cmath>
 #include <unordered_set>
 
 namespace flume {
@@ -12,11 +13,15 @@ std::vector<int> ViewabilityTracker::compute(float viewportLength, const std::ve
   const bool areaMode = config.viewAreaCoveragePercentThreshold > 0;
   const double threshold = areaMode ? config.viewAreaCoveragePercentThreshold : config.itemVisiblePercentThreshold;
   for (const ItemSpan& item : items) {
-    if (item.start >= viewportLength || item.end <= 0) continue;
-    const bool inside = item.start >= 0 && item.end <= viewportLength && item.end > item.start;
+    // As FlatList, the edges are floored to whole points, so a row reaching in by a fraction of one does not count.
+    const double length = item.end - item.start;
+    const double top = std::floor(item.start);
+    const double bottom = std::floor(top + length);
+    if (top >= viewportLength || bottom <= 0) continue;
+    const bool inside = top >= 0 && bottom <= viewportLength && bottom > top;
     if (!inside) {
-      const double visible = std::max(0.f, std::min(item.end, viewportLength) - std::max(item.start, 0.f));
-      const double whole = areaMode ? viewportLength : item.end - item.start;
+      const double visible = std::max(0.0, std::min(bottom, static_cast<double>(viewportLength)) - std::max(top, 0.0));
+      const double whole = areaMode ? viewportLength : length;
       if (whole <= 0 || 100.0 * visible / whole < threshold) continue;
     }
     out.push_back(item.index);
