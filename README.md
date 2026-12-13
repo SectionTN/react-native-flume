@@ -45,6 +45,7 @@ Requirements:
 The example uses `SafeAreaView` from `react-native-safe-area-context`, which new React Native apps already include:
 
 ```tsx
+import { Alert } from 'react-native';
 import { type CellNode, cell, Flume } from 'react-native-flume';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -73,7 +74,7 @@ export default function App() {
       <Flume
         data={contacts}
         renderCell={contactCell}
-        onPress={({ item, id }) => console.log(id ?? 'row', item.name)}
+        onPress={({ item, id }) => Alert.alert(id ?? 'row', item.name)}
         style={{ flex: 1 }}
       />
     </SafeAreaView>
