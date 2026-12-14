@@ -43,8 +43,10 @@ jobs:
 
       # The staged version goes live once approved on npmjs.com. A version already on npm is skipped.
       # npm rejects a prerelease without --tag, so 1.0.0-beta.2 goes out under beta and 0.2.0-0 under next.
-      # npm says why a trusted publishing login failed only at verbose level.
+      # npm says why a trusted publishing login failed only at verbose level, so a debug re-run logs at that level.
       - name: Stage with provenance
+        env:
+          NPM_CONFIG_LOGLEVEL: ${{ runner.debug == '1' && 'verbose' || 'notice' }}
         run: |
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
@@ -54,5 +56,5 @@ jobs:
             tag=latest
             case "$version" in *-*) tag="${version#*-}"; tag="${tag%%.*}" ;; esac
             case "$tag" in [0-9]*) tag=next ;; esac
-            npm stage publish --provenance --access public --ignore-scripts --tag "$tag" --loglevel verbose
+            npm stage publish --provenance --access public --ignore-scripts --tag "$tag"
           fi
