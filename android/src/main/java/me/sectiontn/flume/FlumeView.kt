@@ -355,6 +355,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         lm.onScrolledBy = {
           pushLengths()
           retargetGlide()
+          evaluateContentSize()
         }
         lm.offsets = offsetReader
       }
@@ -363,6 +364,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         lm.onScrolledBy = {
           pushLengths()
           retargetGlide()
+          evaluateContentSize()
         }
         lm.offsets = offsetReader
       }
@@ -435,6 +437,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     evaluateViewability()
     evaluateEdges()
     evaluateFit()
+    evaluateContentSize()
     requestOrigins()
   }
 
@@ -590,6 +593,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
     if (content == sentFitLengthDp || !ContentFit.changed(fitLengthDp, content, (recycler.height / density).toDouble())) return
     sentFitLengthDp = content
     dispatch(FlumeFitLengthEvent(UIManagerHelper.getSurfaceId(this), id, content))
+  }
+
+  private fun contentBoxPx(): Int = model.contentBoxPx(if (geometry.horizontal) recycler.width else recycler.height).roundToInt()
+
+  private fun evaluateContentSize() {
+    if (!emitContentSize || storeId == 0 || !geometry.ready) return
+    val (widthPx, heightPx) = ScrollMetrics.contentSizePx(geometry.horizontal, contentBoxPx(), recycler.width, recycler.height)
+    val (sentWidth, sentHeight) = contentSizeWatch.report(widthPx, heightPx) ?: return
+    dispatch(FlumeContentSizeEvent(UIManagerHelper.getSurfaceId(this), id, sentWidth / density.toDouble(), sentHeight / density.toDouble()))
   }
 
   private fun evaluateEdges() {
@@ -950,9 +962,18 @@ class FlumeView(context: Context) : FrameLayout(context) {
       if (field == value) return
       field = value
       pushModelConfig()
+      // No row moves when only the growth changes, so no layout pass would send the new box.
+      evaluateContentSize()
     }
 
   var emitContentSize = false
+    set(value) {
+      if (field == value) return
+      field = value
+      contentSizeWatch.reset()
+      if (value) recycler.requestLayout()
+    }
+  private val contentSizeWatch = ContentSizeWatch()
 
   // A growing footer takes what the laid-out rows above it leave of the viewport, an upright list only.
   private fun updateFooterLength() {
@@ -1267,7 +1288,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val horizontal = geometry.horizontal
     val (offsetPx, rangePx, extentPx) = metrics
     val offsetDp = ScrollMetrics.fromContentStart(offsetPx, rangePx, extentPx, inverted) / density
-    val (contentWidthPx, contentHeightPx) = ScrollMetrics.contentSizePx(horizontal, rangePx, geometry.paddingPx, recycler.width, recycler.height)
+    val (contentWidthPx, contentHeightPx) = ScrollMetrics.contentSizePx(horizontal, contentBoxPx(), recycler.width, recycler.height)
     val (velocityX, velocityY) = velocity.of(kind, horizontal, afterDrag)
     dispatch(FlumeScrollEvent(UIManagerHelper.getSurfaceId(this), id, kind, horizontal, offsetDp, contentWidthPx / density, contentHeightPx / density, recycler.width / density, recycler.height / density, velocityX / density, velocityY / density))
   }

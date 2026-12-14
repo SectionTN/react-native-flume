@@ -41,12 +41,10 @@ class ScrollEventsTest {
   }
 
   @Test
-  fun theLastOffsetPlusTheViewLengthReachesTheContentSize() {
-    // 1000 px of rows in a 300 px list padded 10 above and 20 below: extent 270, so the last offset is 730.
-    val padding = intArrayOf(4, 10, 6, 20)
-    assertEquals(Pair(360, 730 + 300), ScrollMetrics.contentSizePx(false, 1000, padding, 360, 300))
-    // Across a horizontal list: 4 left and 6 right of a 360 px viewport leave an extent of 350.
-    assertEquals(Pair(1000 - 350 + 360, 300), ScrollMetrics.contentSizePx(true, 1000, padding, 360, 300))
+  fun contentSizeReportsTheBoxNotTheRange() {
+    // A short inverted list: the range fills the 1050 px list, the box is the content's own 446 px.
+    assertEquals(Pair(1080, 446), ScrollMetrics.contentSizePx(false, 446, 1080, 1050))
+    assertEquals(Pair(2400, 300), ScrollMetrics.contentSizePx(true, 2400, 360, 300))
   }
 
   @Test
