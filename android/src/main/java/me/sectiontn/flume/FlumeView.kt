@@ -952,6 +952,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
       pushModelConfig()
     }
 
+  var emitContentSize = false
+
   // A growing footer takes what the laid-out rows above it leave of the viewport, an upright list only.
   private fun updateFooterLength() {
     if (!rows.footer || !geometry.ready) return

@@ -29,6 +29,7 @@
 
 #include "adapter/BatchUpdates.h"
 #include "adapter/ContentFit.h"
+#include "adapter/ContentSizeWatch.h"
 #include "adapter/EdgeTracker.h"
 #include "adapter/JumpGate.h"
 #include "core/ListRows.h"
@@ -217,6 +218,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _emitViewability;
   flume::EdgeTracker _edges;
   CGFloat _sentFitLength;  // what JS is already told, until it asks for another length
+  flume::ContentSizeWatch _contentSizeWatch;  // the content box JS was last told
   FLMRefresh *_refresh;
   FLMKeyboardTaps *_keyboardTaps;
   int _measureHolder;  // binds rows no cell shows, for their lengths; 0 until the first measure
@@ -380,6 +382,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     if (shape || next.inverted != old.inverted) {
       [self rebind];
     }
+  }
+  if (next.emitContentSize != old.emitContentSize) {
+    _contentSizeWatch.reset();
+    [_collectionView setNeedsLayout];
   }
   if (next.fitLength != old.fitLength || next.fitCount != old.fitCount) {
     _sentFitLength = -1;
@@ -1223,7 +1229,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       continue;
     }
     const CGPoint released = kind == flume::ScrollEventKind::EndDrag ? velocity : CGPointZero;
-    FLMEmitScrollEvent(*emitter, kind, _collectionView, _horizontal, _inverted, released);
+    FLMEmitScrollEvent(*emitter, kind, _collectionView, _horizontal, _inverted, released, [_layout contentBox]);
   }
 }
 
@@ -1323,6 +1329,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [self evaluateViewability];
   [self evaluateEdges];
   [self evaluateFit];
+  [self evaluateContentSize];
   if (_realign) {
     __weak FLMView *weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1466,6 +1473,26 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   _sentFitLength = content;
   emitter->onFitLength({content});
+}
+
+- (void)evaluateContentSize
+{
+  auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter);
+  const auto &props = static_cast<const FlumeViewProps &>(*_props);
+  if (!_attached || emitter == nullptr || !props.emitContentSize) {
+    return;
+  }
+  const CGSize bounds = _collectionView.bounds.size;
+  const flume::ContentSize size = flume::contentSizeFor(_horizontal, [_layout contentBox], bounds.width, bounds.height);
+  if (auto sent = _contentSizeWatch.report(size.width, size.height, 1.0 / MAX(self.traitCollection.displayScale, 1.0))) {
+    // Unique, so sizes queued while JS is busy collapse to the latest one, as Android's coalescing does.
+    emitter->dispatchUniqueEvent("contentSizeChange", [width = sent->width, height = sent->height](facebook::jsi::Runtime &runtime) {
+      auto payload = facebook::jsi::Object(runtime);
+      payload.setProperty(runtime, "width", width);
+      payload.setProperty(runtime, "height", height);
+      return payload;
+    });
+  }
 }
 
 - (void)evaluateEdges
