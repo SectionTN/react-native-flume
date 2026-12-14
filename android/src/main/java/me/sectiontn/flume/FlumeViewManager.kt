@@ -148,6 +148,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.growFooter = value
   }
 
+  @ReactProp(name = "contentGrows")
+  override fun setContentGrows(view: FlumeView, value: Boolean) {
+    view.contentGrows = value
+  }
+
   @ReactProp(name = "contentBackgroundColor", customType = "Color")
   override fun setContentBackgroundColor(view: FlumeView, value: Int?) {
     view.recycler.contentBackground = value ?: 0

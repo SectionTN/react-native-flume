@@ -20,6 +20,7 @@ data class OffsetModelConfig(
   val stackFromEnd: Boolean = false,
   val justify: ContentJustify = ContentJustify.Start,
   val growFooter: Boolean = false,
+  val contentGrows: Boolean = false,
 ) {
   // Padding start, end, cross start, cross end, estimate, floor, separator, main gap, grid row gap, column gap, lane insets.
   fun floats(): FloatArray = floatArrayOf(
@@ -28,9 +29,10 @@ data class OffsetModelConfig(
     crossGapPx.toFloat(), laneInsetStartPx.toFloat(), laneInsetEndPx.toFloat(),
   )
 
-  // Horizontal, inverted, lanes, stack from end, justify as 0 start, 1 center or 2 end, growing footer.
+  // Horizontal, inverted, lanes, stack from end, justify as 0 start, 1 center or 2 end, growing footer, growing content.
   fun ints(): IntArray = intArrayOf(
     if (horizontal) 1 else 0, if (inverted) 1 else 0, lanes, if (stackFromEnd) 1 else 0, justify.ordinal, if (growFooter) 1 else 0,
+    if (contentGrows) 1 else 0,
   )
 
   companion object {
@@ -74,6 +76,7 @@ interface OffsetModel {
   fun itemLengthPx(position: Int): Int
 
   fun contentLengthPx(viewportPx: Int): Double
+  fun contentBoxPx(viewportPx: Int): Double
 
   // No row in the content's first length is an estimate.
   fun measuredWithin(lengthPx: Int): Boolean
@@ -130,6 +133,7 @@ class NativeOffsetModel : OffsetModel {
   override fun itemLengthPx(position: Int): Int = if (handle == 0L) 0 else FlumeJni.modelItemLength(handle, position)
 
   override fun contentLengthPx(viewportPx: Int): Double = if (handle == 0L) 0.0 else FlumeJni.modelContentLength(handle, viewportPx)
+  override fun contentBoxPx(viewportPx: Int): Double = if (handle == 0L) 0.0 else FlumeJni.modelContentBox(handle, viewportPx)
 
   override fun measuredWithin(lengthPx: Int): Boolean = handle != 0L && FlumeJni.modelMeasuredWithin(handle, lengthPx)
 

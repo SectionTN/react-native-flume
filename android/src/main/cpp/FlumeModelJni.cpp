@@ -99,6 +99,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     config.stackFromEnd = i[3] != 0;
     config.justify = static_cast<ListLayoutConfig::Justify>(std::clamp(i[4], 0, 2));
     config.growFooter = i[5] != 0;
+    config.contentGrows = i.size() > 6 && i[6] != 0;
     model.fullSpan = intsOf(fullSpan);
     model.layout.configure(config, model.fullSpan);
   }
@@ -159,6 +160,10 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     return modelOf(handle).layout.contentLength(static_cast<float>(viewportPx));
   }
 
+  static jdouble modelContentBox(jni::alias_ref<jclass>, jlong handle, jint viewportPx) {
+    return modelOf(handle).layout.contentBox(static_cast<float>(viewportPx));
+  }
+
   static jboolean modelMeasuredWithin(jni::alias_ref<jclass>, jlong handle, jint lengthPx) {
     return modelOf(handle).layout.measuredWithin(static_cast<float>(lengthPx)) ? JNI_TRUE : JNI_FALSE;
   }
@@ -185,6 +190,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelStart", JFlumeModel::modelStart),
         makeNativeMethod("modelItemLength", JFlumeModel::modelItemLength),
         makeNativeMethod("modelContentLength", JFlumeModel::modelContentLength),
+        makeNativeMethod("modelContentBox", JFlumeModel::modelContentBox),
         makeNativeMethod("modelMeasuredWithin", JFlumeModel::modelMeasuredWithin),
         makeNativeMethod("modelLanding", JFlumeModel::modelLanding),
     });

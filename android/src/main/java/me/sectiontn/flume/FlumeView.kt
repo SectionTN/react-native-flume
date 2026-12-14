@@ -497,6 +497,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         stackFromEnd = shape?.stackFromEnd == true,
         justify = contentJustify,
         growFooter = growFooter && !inverted,
+        contentGrows = contentGrows,
       ),
       rows.fullSpanPositions(adapter.stickyIndices),
     )
@@ -942,6 +943,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
       field = value
       pushModelConfig()
       updateFooterLength()
+    }
+
+  var contentGrows = false
+    set(value) {
+      if (field == value) return
+      field = value
+      pushModelConfig()
     }
 
   // A growing footer takes what the laid-out rows above it leave of the viewport, an upright list only.

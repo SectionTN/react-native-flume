@@ -14,7 +14,13 @@ class OffsetModelConfigTest {
   @Test
   fun packsTheFlagsInTheOrderTheNativeReads() {
     val config = OffsetModelConfig(horizontal = true, inverted = true, lanes = 2, justify = ContentJustify.Center, growFooter = true)
-    assertArrayEquals(intArrayOf(1, 1, 2, 0, 1, 1), config.ints())
+    assertArrayEquals(intArrayOf(1, 1, 2, 0, 1, 1, 0), config.ints())
+  }
+
+  @Test
+  fun contentGrowsTravelsInTheConfigArray() {
+    assertEquals(1, OffsetModelConfig(contentGrows = true).ints()[6])
+    assertEquals(0, OffsetModelConfig().ints()[6])
   }
 
   @Test

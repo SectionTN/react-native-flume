@@ -940,3 +940,50 @@ TEST_CASE("a header toggle keeps the data rows' measured lengths") {
   CHECK(layout.measured(0));
   CHECK(length(layout, 2) == 30);
 }
+
+TEST_CASE("contentBox of short upright content is its own length") {
+  ListLayoutConfig config;
+  config.paddingStart = 10;
+  config.paddingEnd = 10;
+  ListLayout layout = measured(3, 50, config);
+  CHECK(layout.contentBox(400) == 170);
+  CHECK(layout.contentLength(400) == 170);
+}
+
+TEST_CASE("contentBox of short inverted content is its own length") {
+  ListLayoutConfig config;
+  config.paddingStart = 10;
+  config.paddingEnd = 10;
+  config.inverted = true;
+  ListLayout layout = measured(3, 50, config);
+  CHECK(layout.contentBox(400) == 170);
+  CHECK(layout.contentLength(400) == 400);
+}
+
+TEST_CASE("contentBox of short stack-from-end content is its own length") {
+  ListLayoutConfig config;
+  config.paddingStart = 10;
+  config.paddingEnd = 10;
+  config.stackFromEnd = true;
+  ListLayout layout = measured(3, 50, config);
+  CHECK(layout.contentBox(400) == 170);
+  CHECK(layout.contentLength(400) == 400);
+}
+
+TEST_CASE("contentBox of short justified content is its own length without growth") {
+  ListLayoutConfig config;
+  config.paddingStart = 10;
+  config.paddingEnd = 10;
+  config.justify = ListLayoutConfig::Justify::End;
+  ListLayout layout = measured(3, 50, config);
+  CHECK(layout.contentBox(400) == 170);
+}
+
+TEST_CASE("contentBox stretches to the viewport when the content grows") {
+  ListLayoutConfig config;
+  config.paddingStart = 10;
+  config.paddingEnd = 10;
+  config.contentGrows = true;
+  CHECK(measured(3, 50, config).contentBox(400) == 400);
+  CHECK(measured(20, 50, config).contentBox(400) == 1020);
+}
