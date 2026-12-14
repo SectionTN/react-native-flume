@@ -142,6 +142,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     onMomentumScrollBegin,
     onMomentumScrollEnd,
     onScrollToTop,
+    onContentSizeChange,
     onViewableItemsChanged,
     onEndReached,
     onStartReached,
@@ -880,6 +881,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       onMomentumScrollBegin={onMomentumScrollBegin as NativeProps['onMomentumScrollBegin']}
       onMomentumScrollEnd={onMomentumScrollEnd as NativeProps['onMomentumScrollEnd']}
       onScrollToTop={onScrollToTop as NativeProps['onScrollToTop']}
+      onContentSizeChange={
+        onContentSizeChange
+          ? (event) => onContentSizeChange(event.nativeEvent.width, event.nativeEvent.height)
+          : undefined
+      }
       onViewableItemsChanged={viewability}
       onEndReached={
         onEndReached === undefined

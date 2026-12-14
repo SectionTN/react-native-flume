@@ -209,6 +209,13 @@ describe('stickyIndicesOf', () => {
 });
 
 describe('nativeProps scroll events', () => {
+  it('emitContentSize is on only with a handler', () => {
+    expect(nativeProps({ data: [] }, vi.fn()).emitContentSize).toBe(false);
+    expect(nativeProps({ data: [], onContentSizeChange: () => {} }, vi.fn()).emitContentSize).toBe(
+      true,
+    );
+  });
+
   it('enables scroll events only with a handler', () => {
     const warn = vi.fn();
     expect(nativeProps({ data: [] }, warn).emitScrollEvents).toBe(false);
