@@ -116,3 +116,16 @@ export function FlatListRefExample() {
 // The component's ref type is Flume's handle, so scrollToTop is there and returns a Promise.
 export const scrollToTop = (handle: ComponentRef<typeof Flume>): Promise<void> =>
   handle.scrollToTop();
+
+// The chat idiom from FlatList code: scroll to the end whenever the content grows.
+export function FlatListChat() {
+  const ref = useRef<FlatList<ItemData>>(null);
+  return (
+    <Flume
+      ref={ref}
+      data={DATA}
+      renderItem={renderItem}
+      onContentSizeChange={() => ref.current?.scrollToEnd()}
+    />
+  );
+}

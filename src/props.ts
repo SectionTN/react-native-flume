@@ -57,6 +57,7 @@ export type FlatProps = Pick<
   | 'separatorInsetEnd'
   | 'scrollEventThrottle'
   | 'emitScrollEvents'
+  | 'emitContentSize'
   | 'emitViewabilityEvents'
   | 'viewabilityConfig'
   | 'endReachedThreshold'
@@ -455,6 +456,7 @@ const HANDLERS = [
   'onMomentumScrollBegin',
   'onMomentumScrollEnd',
   'onScrollToTop',
+  'onContentSizeChange',
   'onViewableItemsChanged',
   'onEndReached',
   'onStartReached',
@@ -672,6 +674,7 @@ export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
       props.onScrollEndDrag !== undefined ||
       props.onMomentumScrollBegin !== undefined ||
       props.onMomentumScrollEnd !== undefined,
+    emitContentSize: props.onContentSizeChange != null,
     emitViewabilityEvents: props.onViewableItemsChanged !== undefined,
     viewabilityConfig: viewability(props.viewabilityConfig, warn),
     endReachedThreshold: props.onEndReachedThreshold ?? 2,

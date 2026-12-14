@@ -378,6 +378,8 @@ export type FlumeOwnProps<T> = {
   onMomentumScrollEnd?: ScrollHandler | null;
   // iOS: after the status bar tap scrolled the list to its top.
   onScrollToTop?: ScrollHandler | null;
+  // The content container's width and height, as ScrollView reports them, on the first layout and on every change.
+  onContentSizeChange?: ((width: number, height: number) => void) | null;
   scrollEventThrottle?: number;
   onViewableItemsChanged?:
     | ((info: { viewableItems: ViewToken<T>[]; changed: ViewToken<T>[] }) => void)

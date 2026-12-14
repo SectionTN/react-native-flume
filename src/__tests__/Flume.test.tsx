@@ -279,6 +279,18 @@ describe('Flume props', () => {
     vi.restoreAllMocks();
   });
 
+  it('calls onContentSizeChange with the native width and height', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const onContentSizeChange = vi.fn();
+    const tree = await mount(
+      createElement(Flume, { data: [item], renderCell, onContentSizeChange }),
+    );
+    const native = tree.root.find((node) => String(node.type) === 'FlumeView');
+    native.props.onContentSizeChange({ nativeEvent: { width: 390, height: 1200 } });
+    expect(onContentSizeChange).toHaveBeenCalledWith(390, 1200);
+  });
+
   it('maps a press event to the item by key', async () => {
     installHost();
     const { Flume } = await import('../Flume');
@@ -740,7 +752,12 @@ describe('Flume props', () => {
     installHost();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { Flume } = await import('../Flume');
-    const spread = { pagingEnabled: true, snapToInterval: 0, onContentSizeChange: undefined };
+    const spread = {
+      pagingEnabled: true,
+      snapToInterval: 0,
+      snapToOffsets: undefined,
+      onContentSizeChange: () => {},
+    };
     const list = () => createElement(Flume, { data: [item], renderCell, ...spread });
     const tree = await mount(list());
     await act(async () => {
