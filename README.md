@@ -281,18 +281,20 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
 
 - [x] 0.1: Android and iOS
 - [ ] 0.2: Move from FlatList, SectionList, FlashList or LegendList by changing the import
-  - [x] FlatList's `refreshControl` element, `data={null}` and the other props that differed
-  - [x] `ItemSeparatorComponent`, `columnWrapperStyle` and container styles
-  - [x] Scroll methods that return Promises, and the remaining ref methods
-  - [x] Starting offsets
-  - [x] Lists without a height, and a Jest setup
-  - [ ] Paging and snapping
-  - [ ] `onContentSizeChange`, and lists that stay at the end as their content grows
-  - [ ] A pinned `ListHeaderComponent` and `viewabilityConfigCallbackPairs`
-  - [ ] `automaticallyAdjustKeyboardInsets`, `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
-  - [ ] `SectionList`
-  - [ ] Masonry layouts and items that span columns
-  - [ ] Migration notes for FlashList and LegendList
+  - [x] 0.2.0
+    - [x] FlatList's `refreshControl` element, `data={null}` and the other props that differed
+    - [x] `ItemSeparatorComponent`, `columnWrapperStyle` and container styles
+    - [x] Scroll methods that return Promises, and the remaining ref methods
+    - [x] Starting offsets
+    - [x] Lists without a height, and a Jest setup
+  - [ ] Later 0.2 releases
+    - [ ] Paging and snapping
+    - [ ] `onContentSizeChange`, and lists that stay at the end as their content grows
+    - [ ] A pinned `ListHeaderComponent` and `viewabilityConfigCallbackPairs`
+    - [ ] `automaticallyAdjustKeyboardInsets`, `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
+    - [ ] `SectionList`
+    - [ ] Masonry layouts and items that span columns
+    - [ ] Migration notes for FlashList and LegendList
 - [ ] 0.3: Native views in worklet rows, starting with Lottie, blur and gradients
 - [ ] 0.4: A compiler that runs your `renderItem` on the UI thread
 - [ ] 0.5: Faster rows and no flash when the list changes
