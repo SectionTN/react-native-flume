@@ -34,6 +34,7 @@ export type FlatProps = Pick<
   | 'contentBackgroundColor'
   | 'contentJustify'
   | 'growFooter'
+  | 'contentGrows'
   | 'mainGap'
   | 'gridRowGap'
   | 'crossGap'
@@ -589,12 +590,19 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
 // FlatList's flexGrow content: justifyContent places short content, and a footer with flex takes the slack.
 function contentGrowth<T>(
   props: SettledProps<T>,
-): Pick<FlatProps, 'contentJustify' | 'growFooter'> {
+): Pick<FlatProps, 'contentJustify' | 'growFooter' | 'contentGrows'> {
   const content: Record<string, unknown> = {};
   flatten(props.contentContainerStyle, content);
   const grows = typeof content.flexGrow === 'number' && content.flexGrow > 0;
-  // LegendList's alignItemsAtEnd places short content without growing it, so a footer keeps its length.
-  if (!grows) return { contentJustify: props.alignItemsAtEnd ? 'end' : 'start', growFooter: false };
+  // LegendList's alignItemsAtEnd places short content at the end without a growing footer.
+  // FlatList's content container fills the viewport with flexGrow, LegendList's with alignItemsAtEnd.
+  const contentGrows = grows || props.alignItemsAtEnd === true;
+  if (!grows)
+    return {
+      contentJustify: props.alignItemsAtEnd ? 'end' : 'start',
+      growFooter: false,
+      contentGrows,
+    };
   const footer: Record<string, unknown> = {};
   flatten(props.ListFooterComponentStyle, footer);
   // Yoga takes an explicit flexGrow, 0 included, before the flex shorthand.
@@ -603,6 +611,7 @@ function contentGrowth<T>(
   return {
     contentJustify: justify === 'center' ? 'center' : justify === 'flex-end' ? 'end' : 'start',
     growFooter: props.ListFooterComponent != null && typeof grow === 'number' && grow > 0,
+    contentGrows,
   };
 }
 export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {

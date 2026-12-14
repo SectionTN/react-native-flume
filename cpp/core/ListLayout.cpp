@@ -212,13 +212,22 @@ float ListLayout::estimate(int type) const {
   return onGrid(std::max<double>(config_.estimateFloor * kLeastEstimateShare, it->second.sum / it->second.count));
 }
 
+double ListLayout::ownLength() const {
+  return config_.paddingStart + rowStart(static_cast<int>(rows_.size())) + config_.paddingEnd;
+}
+
 double ListLayout::contentLength(float viewportLength) const {
-  const double length = config_.paddingStart + rowStart(static_cast<int>(rows_.size())) + config_.paddingEnd;
+  const double length = ownLength();
   return bottomAnchored() || justified() ? std::max(static_cast<double>(viewportLength), length) : length;
 }
 
+double ListLayout::contentBox(float viewportLength) const {
+  const double length = ownLength();
+  return config_.contentGrows ? std::max(static_cast<double>(viewportLength), length) : length;
+}
+
 std::pair<double, double> ListLayout::contentSpan(float viewportLength) const {
-  const double length = config_.paddingStart + rowStart(static_cast<int>(rows_.size())) + config_.paddingEnd;
+  const double length = ownLength();
   if (!config_.inverted) return {slack(viewportLength), slack(viewportLength) + length};
   const double end = contentLength(viewportLength);
   return {end - length, end};

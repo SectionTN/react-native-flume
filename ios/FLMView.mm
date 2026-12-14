@@ -322,6 +322,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const BOOL layout = shape || next.inverted != old.inverted || next.mainGap != old.mainGap ||
       next.gridRowGap != old.gridRowGap || next.contentPaddingTop != old.contentPaddingTop ||
       next.contentJustify != old.contentJustify || next.growFooter != old.growFooter ||
+      next.contentGrows != old.contentGrows ||
       next.paddingPercentTop != old.paddingPercentTop || next.paddingPercentLeft != old.paddingPercentLeft ||
       next.paddingPercentBottom != old.paddingPercentBottom || next.paddingPercentRight != old.paddingPercentRight ||
       next.contentPaddingLeft != old.contentPaddingLeft || next.contentPaddingBottom != old.contentPaddingBottom ||
@@ -533,6 +534,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                    : props.contentJustify == FlumeViewContentJustify::End  ? flume::ListLayoutConfig::Justify::End
                                                                           : flume::ListLayoutConfig::Justify::Start;
   config.growFooter = props.growFooter;
+  config.contentGrows = props.contentGrows;
   config.stackFromEnd =
       !props.inverted && config.lanes == 1 && props.maintainVisibleContentPosition.startRenderingFromBottom;
   _layoutConfig = config;

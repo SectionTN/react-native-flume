@@ -35,6 +35,7 @@ struct ListLayoutConfig {
   enum class Justify : uint8_t { Start, Center, End };
   Justify justify = Justify::Start;
   bool growFooter = false;  // the footer takes what the other rows leave of the viewport
+  bool contentGrows = false;  // contentContainerStyle flexGrow or alignItemsAtEnd: the content box fills the viewport
 };
 
 // Percent padding is a fraction of the list width on every edge, as Yoga resolves it.
@@ -100,6 +101,8 @@ class ListLayout {
   bool measuredWithin(float length) const;  // every row that starts in the content's first length, so nothing there is an estimate
   float estimate(int type) const;
   double contentLength(float viewportLength) const;
+  // FlatList's content container: its own length, or the viewport's when the content grows.
+  double contentBox(float viewportLength) const;
   // From the start of the padding to the end of it, at the bottom of a short list that sits there.
   std::pair<double, double> contentSpan(float viewportLength) const;
   float crossLength(int index, float listCrossLength) const;  // the size a cell binds at across the scroll axis
@@ -147,6 +150,7 @@ class ListLayout {
   bool isData(int index) const;  // not the header, the footer or the empty row
   float lineAfter(int row) const;  // the separator after the row, 0 when it has none
   double rowStart(int row) const;  // from the start of item 0, inside the padding
+  double ownLength() const;  // the padding and every row
   double slack(float viewportLength) const;  // the space short content leaves above its rows: all of it at the end, half centered
   bool growsFooter() const;
   // What the other rows leave of the viewport, split evenly between the empty row and a growing footer, as two flex: 1 rows.

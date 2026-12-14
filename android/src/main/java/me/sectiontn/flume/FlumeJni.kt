@@ -99,6 +99,7 @@ object FlumeJni {
   @JvmStatic external fun modelItemLength(handle: Long, position: Int): Int
 
   @JvmStatic external fun modelContentLength(handle: Long, viewportPx: Int): Double
+  @JvmStatic external fun modelContentBox(handle: Long, viewportPx: Int): Double
 
   // No row in the content's first length is an estimate.
   @JvmStatic external fun modelMeasuredWithin(handle: Long, lengthPx: Int): Boolean

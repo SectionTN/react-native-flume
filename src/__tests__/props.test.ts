@@ -687,6 +687,18 @@ describe('flexGrow and justifyContent', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('contentGrows follows flexGrow', () => {
+    const grows = (contentContainerStyle?: object) =>
+      nativeProps({ data: [], contentContainerStyle }, vi.fn()).contentGrows;
+    expect(grows({ flexGrow: 1 })).toBe(true);
+    expect(grows({ flexGrow: 0 })).toBe(false);
+    expect(grows()).toBe(false);
+  });
+
+  it('contentGrows follows alignItemsAtEnd', () => {
+    expect(nativeProps({ data: [], alignItemsAtEnd: true }, vi.fn()).contentGrows).toBe(true);
+  });
+
   it('lets an explicit flexGrow on the footer win over flex, as Yoga does', () => {
     const Footer = () => null;
     const footer = (ListFooterComponentStyle: object) =>

@@ -26,7 +26,8 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
       a.paddingCrossStart != b.paddingCrossStart || a.paddingCrossEnd != b.paddingCrossEnd ||
       a.estimatedItemLength != b.estimatedItemLength || a.separator != b.separator || a.mainGap != b.mainGap ||
       a.gridRowGap != b.gridRowGap || a.crossGap != b.crossGap || a.laneInsetStart != b.laneInsetStart ||
-      a.laneInsetEnd != b.laneInsetEnd || a.justify != b.justify || a.growFooter != b.growFooter;
+      a.laneInsetEnd != b.laneInsetEnd || a.justify != b.justify || a.growFooter != b.growFooter ||
+      a.contentGrows != b.contentGrows;
 }
 
 }  // namespace
@@ -141,6 +142,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 - (CGFloat)contentLength
 {
   return _model.contentLength(0);
+}
+
+- (CGFloat)contentBox
+{
+  return _model.contentBox(static_cast<float>([self viewportFor:self.collectionView.bounds].length));
 }
 
 - (BOOL)measuredWithin:(CGFloat)length
