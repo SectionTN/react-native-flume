@@ -3,6 +3,13 @@ on:
   push:
     tags:
       - 'v*'
+  # Stages an existing tag again, for a run that failed.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to stage, such as v0.2.0
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -16,12 +23,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Setup
         uses: ./.github/actions/setup
 
       - name: Check the tag against package.json
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: test "v$(node -p "require('./package.json').version")" = "$TAG"
 
       # Staged publishing needs npm 11.15 or newer.
       - name: Update npm
@@ -32,6 +43,7 @@ jobs:
 
       # The staged version goes live once approved on npmjs.com. A version already on npm is skipped.
       # npm rejects a prerelease without --tag, so 1.0.0-beta.2 goes out under beta and 0.2.0-0 under next.
+      # npm says why a trusted publishing login failed only at verbose level.
       - name: Stage with provenance
         run: |
           name=$(node -p "require('./package.json').name")
@@ -42,5 +54,5 @@ jobs:
             tag=latest
             case "$version" in *-*) tag="${version#*-}"; tag="${tag%%.*}" ;; esac
             case "$tag" in [0-9]*) tag=next ;; esac
-            npm stage publish --provenance --access public --ignore-scripts --tag "$tag"
+            npm stage publish --provenance --access public --ignore-scripts --tag "$tag" --loglevel verbose
           fi
