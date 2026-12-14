@@ -98,6 +98,7 @@ export interface NativeProps extends ViewProps {
   scrollEventThrottle?: CodegenTypes.WithDefault<CodegenTypes.Double, 16>;
   // Scroll events reach JS only when a handler is set; drag and momentum events are per gesture.
   emitScrollEvents?: CodegenTypes.WithDefault<boolean, false>;
+  emitContentSize?: CodegenTypes.WithDefault<boolean, false>;
   emitViewabilityEvents?: CodegenTypes.WithDefault<boolean, false>;
   // In viewports, as FlatList counts them.
   endReachedThreshold?: CodegenTypes.WithDefault<CodegenTypes.Double, 2>;
@@ -179,6 +180,9 @@ export interface NativeProps extends ViewProps {
   onRefresh?: CodegenTypes.DirectEventHandler<null>;
   onSlotsChanged?: CodegenTypes.DirectEventHandler<SlotsEvent>;
   onFitLength?: CodegenTypes.DirectEventHandler<Readonly<{ length: CodegenTypes.Double }>>;
+  onContentSizeChange?: CodegenTypes.DirectEventHandler<
+    Readonly<{ width: CodegenTypes.Double; height: CodegenTypes.Double }>
+  >;
   // Every scroll command up to id has ended.
   onScrollCommandEnd?: CodegenTypes.DirectEventHandler<Readonly<{ id: CodegenTypes.Int32 }>>;
 }

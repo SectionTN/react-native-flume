@@ -34,7 +34,7 @@ jsi::Object FLMPair(jsi::Runtime &runtime, const char *first, double a, const ch
 }  // namespace
 
 void FLMEmitScrollEvent(const react::FlumeViewEventEmitter &emitter, flume::ScrollEventKind kind,
-                        UIScrollView *scrollView, BOOL horizontal, BOOL inverted, CGPoint velocity)
+                        UIScrollView *scrollView, BOOL horizontal, BOOL inverted, CGPoint velocity, CGFloat boxLength)
 {
   const CGSize content = scrollView.contentSize;
   const CGSize bounds = scrollView.bounds.size;
@@ -50,7 +50,9 @@ void FLMEmitScrollEvent(const react::FlumeViewEventEmitter &emitter, flume::Scro
   auto payload = [=](jsi::Runtime &runtime) {
     auto object = jsi::Object(runtime);
     object.setProperty(runtime, "contentOffset", FLMPair(runtime, "x", offset.x, "y", offset.y));
-    object.setProperty(runtime, "contentSize", FLMPair(runtime, "width", content.width, "height", content.height));
+    // FlatList's content box on the scroll axis: a short anchored list reports its own length, not the scroll range.
+    const CGSize reported = horizontal ? CGSizeMake(boxLength, content.height) : CGSizeMake(content.width, boxLength);
+    object.setProperty(runtime, "contentSize", FLMPair(runtime, "width", reported.width, "height", reported.height));
     object.setProperty(runtime, "layoutMeasurement", FLMPair(runtime, "width", bounds.width, "height", bounds.height));
     auto contentInset = jsi::Object(runtime);
     contentInset.setProperty(runtime, "top", inset.top);
