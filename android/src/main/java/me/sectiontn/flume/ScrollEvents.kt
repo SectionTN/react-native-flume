@@ -91,13 +91,9 @@ object ScrollMetrics {
   fun fromContentStart(offsetPx: Int, rangePx: Int, extentPx: Int, inverted: Boolean): Int =
     if (inverted) max(0, rangePx - extentPx - offsetPx) else offsetPx
 
-  // ScrollView's content size holds its padding, so the last offset plus the view's length reaches it.
-  fun contentSizePx(horizontal: Boolean, rangePx: Int, paddingPx: IntArray, widthPx: Int, heightPx: Int): Pair<Int, Int> =
-    if (horizontal) {
-      Pair(rangePx + paddingPx[0] + paddingPx[2], heightPx)
-    } else {
-      Pair(widthPx, rangePx + paddingPx[1] + paddingPx[3])
-    }
+  // FlatList's content box on the scroll axis: a short anchored list reports its own length, not the scroll range.
+  fun contentSizePx(horizontal: Boolean, boxPx: Int, widthPx: Int, heightPx: Int): Pair<Int, Int> =
+    if (horizontal) Pair(boxPx, heightPx) else Pair(widthPx, boxPx)
 }
 
 // ScrollView's velocities in px per ms: a scroll from the offset change, a drag's end from the finger, momentum from that release.
