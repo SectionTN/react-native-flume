@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, FlatList, type FlatListProps, Text, View, type ViewStyle } from 'react-native';
-import { type CellNode, cell, Flume } from 'react-native-flume';
+import { type CellNode, cell, Flume, type FlumeRef } from 'react-native-flume';
 
 type Item = { id: string; n: number };
 type Case = {
@@ -24,6 +24,10 @@ type Case = {
   // ScrollView's contentOffset in dp, which FlatList passes on, with the estimate that lands Flume on the same row.
   contentOffset?: number;
   estimate?: number;
+  inverted?: boolean;
+  horizontal?: boolean;
+  // Every list calls scrollToEnd on each content size change, the usual chat idiom.
+  chat?: boolean;
 };
 
 const FIRST: Case = { name: 'flex 1', tile: { flex: 1 } };
@@ -129,13 +133,16 @@ const CASES: Case[] = [
     contentOffset: 1200,
     estimate: 60,
   },
+  { name: 'inverted, short', tile: {}, columns: 1, count: 3, inverted: true },
+  { name: 'horizontal', tile: { width: 100 }, columns: 1, count: 10, horizontal: true },
+  { name: 'chat idiom', tile: {}, columns: 1, count: 200, uneven: true, chat: true },
 ];
 
 const IMPLS = ['FlatList', 'Flume React', 'Flume worklet'] as const;
 type Impl = (typeof IMPLS)[number];
 
 const COLORS = ['#ef9a9a', '#90caf9', '#a5d6a7'];
-const DATA: Item[] = Array.from({ length: 100 }, (_, n) => ({ id: `i${n}`, n }));
+const DATA: Item[] = Array.from({ length: 200 }, (_, n) => ({ id: `i${n}`, n }));
 
 // The tile's own height: aspectRatio or its text decides it in those cases, the row's index otherwise.
 function tileStyle(c: Case, n: number): ViewStyle {
@@ -148,6 +155,13 @@ function tileStyle(c: Case, n: number): ViewStyle {
     justifyContent: 'center',
     alignItems: 'center',
   };
+}
+
+function blockJs(ms: number) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    // Busy loop: the list keeps measuring rows and queueing events while JS is stuck here.
+  }
 }
 
 const Divider = () => <View style={{ height: 4, backgroundColor: '#333333' }} />;
@@ -185,11 +199,26 @@ function unevenLayout(
 }
 
 type Opening = NonNullable<Case['opening']>;
+type Report = (width: number, height: number) => void;
+
+// The calls onContentSizeChange made since the list mounted and the last size it gave.
+function SizeReadout({ bind }: { bind: RefObject<Report> }) {
+  const [state, setState] = useState({ calls: 0, width: 0, height: 0 });
+  useLayoutEffect(() => {
+    bind.current = (width, height) => setState((s) => ({ calls: s.calls + 1, width, height }));
+  }, [bind]);
+  return (
+    <Text testID="content-size" style={{ textAlign: 'center', padding: 4 }}>
+      {`onContentSizeChange ${state.calls}x, last ${state.width.toFixed(1)} x ${state.height.toFixed(1)}`}
+    </Text>
+  );
+}
 
 // FlatList opens at the index or the end, then scrolls with the same params once, after its own index scroll on the first content size change.
-function OpenedFlatList(props: FlatListProps<Item> & { opening: Opening }) {
-  const { opening, ...rest } = props;
-  const ref = useRef<FlatList<Item>>(null);
+function OpenedFlatList(
+  props: FlatListProps<Item> & { opening: Opening; listRef: RefObject<FlatList<Item> | null> },
+) {
+  const { opening, listRef: ref, ...rest } = props;
   const placed = useRef(false);
   const size = useRef({ content: 0, viewport: 0 });
   // An empty list waits for its rows. FlatList's scrollToEnd leaves out the bottom padding, so the end comes from the content height.
@@ -215,9 +244,10 @@ function OpenedFlatList(props: FlatListProps<Item> & { opening: Opening }) {
         size.current.viewport = e.nativeEvent.layout.height;
         place();
       }}
-      onContentSizeChange={(_, height) => {
+      onContentSizeChange={(width, height) => {
         size.current.content = height;
         place();
+        rest.onContentSizeChange?.(width, height);
       }}
     />
   );
@@ -237,8 +267,19 @@ export default function CompareScreen() {
   // Emptying the data and filling it again must not run the opening a second time.
   const [cleared, setCleared] = useState(false);
   const [moved, setMoved] = useState(false);
+  // Adds flexGrow to the case's content container without a remount.
+  const [grow, setGrow] = useState(false);
   const c = CASES[index] ?? FIRST;
   const opening = c.opening;
+  const flatRef = useRef<FlatList<Item>>(null);
+  const flumeRef = useRef<FlumeRef<Item>>(null);
+  const report = useRef<Report>(() => {});
+  const onContentSizeChange = (width: number, height: number) => {
+    report.current(width, height);
+    if (!c.chat) return;
+    if (impl === 'FlatList') flatRef.current?.scrollToEnd();
+    else void flumeRef.current?.scrollToEnd();
+  };
   const renderItem = ({ item }: { item: Item }) => (
     <View
       testID={`tile-${item.n}`}
@@ -274,7 +315,9 @@ export default function CompareScreen() {
     data: cleared ? [] : DATA.slice(0, c.count ?? 10).filter((item) => !removed || item.n !== 2),
     numColumns: c.columns ?? 3,
     keyExtractor: (item: Item) => item.id,
-    contentContainerStyle: c.contentContainerStyle,
+    contentContainerStyle: grow
+      ? { ...c.contentContainerStyle, flexGrow: 1 }
+      : c.contentContainerStyle,
     contentOffset:
       c.contentOffset === undefined ? undefined : { x: 0, y: moved ? 600 : c.contentOffset },
     columnWrapperStyle: c.columnWrapperStyle,
@@ -282,6 +325,9 @@ export default function CompareScreen() {
     ListFooterComponentStyle: c.footer && !c.fixedFooter ? { flex: 1 } : undefined,
     ListEmptyComponent: c.empty ? Empty : undefined,
     ItemSeparatorComponent: separated ? Divider : undefined,
+    inverted: c.inverted,
+    horizontal: c.horizontal,
+    onContentSizeChange,
     style: { flex: 1 },
   };
   return (
@@ -304,6 +350,8 @@ export default function CompareScreen() {
         />
         <Button title={removed ? 'Restore 2' : 'Remove 2'} onPress={() => setRemoved((r) => !r)} />
         <Button title={cleared ? 'Refill' : 'Clear'} onPress={() => setCleared((v) => !v)} />
+        <Button title={grow ? 'Grow on' : 'Grow off'} onPress={() => setGrow((v) => !v)} />
+        <Button title="Block JS 3 s" onPress={() => blockJs(3000)} />
         {c.contentOffset !== undefined && (
           <Button
             title={moved ? 'Move to 1200' : 'Move to 600'}
@@ -316,11 +364,12 @@ export default function CompareScreen() {
       </Text>
       {impl === 'FlatList' ? (
         opening === undefined ? (
-          <FlatList key={`flat-${index}`} {...shared} renderItem={renderItem} />
+          <FlatList key={`flat-${index}`} ref={flatRef} {...shared} renderItem={renderItem} />
         ) : (
           <OpenedFlatList
             key={`flat-${index}`}
             {...shared}
+            listRef={flatRef}
             opening={opening}
             renderItem={renderItem}
           />
@@ -328,6 +377,7 @@ export default function CompareScreen() {
       ) : impl === 'Flume React' ? (
         <Flume
           key={`react-${index}`}
+          ref={flumeRef}
           {...shared}
           initialScrollIndex={opening === 'end' ? undefined : opening}
           initialScrollAtEnd={opening === 'end'}
@@ -337,6 +387,7 @@ export default function CompareScreen() {
       ) : (
         <Flume
           key={`worklet-${index}`}
+          ref={flumeRef}
           {...shared}
           initialScrollIndex={opening === 'end' ? undefined : opening}
           initialScrollAtEnd={opening === 'end'}
@@ -345,6 +396,7 @@ export default function CompareScreen() {
           renderSeparatorCell={separated ? renderSeparatorCell : null}
         />
       )}
+      <SizeReadout key={`${impl}-${index}`} bind={report} />
     </View>
   );
 }
