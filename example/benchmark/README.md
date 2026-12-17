@@ -11,7 +11,7 @@ All five render the same rows from the same data:
 | `flume` | Flume | Worklet cells through `renderCell`. |
 | `flume-react` | Flume | React cells through `renderItem`. |
 | `flashlist` | FlashList 2.3.3 | React cells through `renderItem`. |
-| `legendlist` | LegendList 3.6.0 | React cells through `renderItem`, with `recycleItems`. |
+| `legendlist` | LegendList 3.9.4 | React cells through `renderItem`, with `recycleItems`. |
 | `native` | RecyclerView | Rows built in Kotlin with the chat cell's values. Chat only. |
 
 ## Scenarios
@@ -54,7 +54,7 @@ The summary shows the median of each value over the repeats.
 
 Device: Redmi Note 15 Pro+ 5G (2510ERA8BG), Qualcomm SM7635, Android 16, 1280x2772 at 520 dpi and 120 Hz, on AC power.
 
-The results come from three repeats on a release build. The flings ran on 2026-10-25, and the `setData` rounds and the jumps ran on 2026-10-26. The raw runs are in [`results/2026-10-26-redmi.json`](results/2026-10-26-redmi.json).
+The results come from three repeats on a release build. The flings ran on 2026-10-25, and the `setData` rounds and the jumps ran on 2026-10-26. LegendList was 3.6.0 in these runs. The raw runs are in [`results/2026-10-26-redmi.json`](results/2026-10-26-redmi.json).
 
 Limits:
 
