@@ -2562,9 +2562,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@legendapp/list@npm:3.6.0":
-  version: 3.6.0
-  resolution: "@legendapp/list@npm:3.6.0"
+"@legendapp/list@npm:3.9.4":
+  version: 3.9.4
+  resolution: "@legendapp/list@npm:3.9.4"
   dependencies:
     use-sync-external-store: "npm:^1.5.0"
   peerDependencies:
@@ -2574,7 +2574,7 @@ __metadata:
       optional: true
     react-native:
       optional: true
-  checksum: 10c0/6ac6dba160a08eba13e9096a8dbcf2a749c43f7da2ea67206a9f265e4d870b6000645233623f2f24466e37e146ae5fe729672ae97125e74dee3ebdbe841beb10
+  checksum: 10c0/c76e1a89f55318f2b2f4e12ee980e563430750848896ab769d21ddd43f1ef03e91a867b8ef76938b27a0fe4f79b12bddfc7d3eef461fb0647c68ac66cec33cc3
   languageName: node
   linkType: hard
 
@@ -7968,7 +7968,7 @@ __metadata:
   resolution: "react-native-flume-example@workspace:example"
   dependencies:
     "@babel/core": "npm:^7.25.2"
-    "@legendapp/list": "npm:3.6.0"
+    "@legendapp/list": "npm:3.9.4"
     "@react-native/babel-preset": "npm:0.86.3"
     "@react-native/metro-config": "npm:0.86.3"
     "@react-navigation/bottom-tabs": "npm:^7.21.0"
