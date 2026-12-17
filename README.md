@@ -148,6 +148,7 @@ Scrolling:
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `onScroll` | `(event) => void` | | Called while the list scrolls, with the ScrollView event. |
+| `onContentSizeChange` | `(width, height) => void` | | Called with the width and height of the list's content when they change, and once when the list first lays out. `onScroll` reports the same size in `contentSize`. |
 | `scrollEventThrottle` | `number` | `16` | Sets the minimum time in ms between two `onScroll` calls. |
 | `onScrollBeginDrag` | `(event) => void` | | Called when the user starts dragging the list. |
 | `onScrollEndDrag` | `(event) => void` | | Called when the user lifts their finger. |
@@ -259,6 +260,7 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 - `stickyHeaderIndices` counts items only. With a `ListHeaderComponent`, subtract 1 from FlatList's indices.
 - `contentContainerStyle` takes padding, gaps, a background, and `flexGrow` with `justifyContent` to place short content. Other style keys are ignored.
 - Rows animate when `data` changes and stay in place when items load above them. `itemAnimations` and `maintainVisibleContentPosition` turn this off.
+- `onContentSizeChange` also fires when a row the list hasn't measured yet comes on screen, so calling `scrollToEnd()` from it pulls a user who scrolls up back to the end. Open a chat at its end with `initialScrollAtEnd`, and follow new items with `maintainVisibleContentPosition`'s `autoscrollToBottomThreshold`.
 - The scroll methods return a Promise. A ref typed as `FlatList<Item>`, `FlashListRef<Item>` or `LegendListRef` still fits the `ref` prop.
 - Coming from FlashList, flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
 - `scrollsToTop` is on by default for vertical lists only, and a value you pass applies to any list. FlatList turns it on for horizontal lists too.
@@ -289,7 +291,8 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] Lists without a height, and a Jest setup
   - [ ] Later 0.2 releases
     - [ ] Paging and snapping
-    - [ ] `onContentSizeChange`, and lists that stay at the end as their content grows
+    - [x] `onContentSizeChange`
+    - [ ] Lists that stay at the end as their content grows
     - [ ] A pinned `ListHeaderComponent` and `viewabilityConfigCallbackPairs`
     - [ ] `automaticallyAdjustKeyboardInsets`, `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
     - [ ] `SectionList`
