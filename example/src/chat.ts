@@ -7,7 +7,14 @@ export type Chat = {
   time: string;
   avatar: string;
   duration?: string;
+  // The newest message draws END_MARK on its bottom edge, so a capture shows where the end is.
+  last?: boolean;
 };
+
+// Solid colors a frame script finds: the newest message's bottom edge and the typing indicator's.
+export const END_MARK = '#ff00ff';
+export const TYPING_MARK = '#00ffff';
+export const MARK_HEIGHT = 4;
 
 const WORDS =
   'the quick brown fox jumps over a lazy dog while the river keeps running past old stones and new bridges under a pale evening sky where swallows turn and the town settles into its slow quiet hour'.split(
@@ -106,12 +113,14 @@ export function makeRenderCell(dark: boolean) {
             cell.text(item.text, { fontSize: 16, color: textColor }),
             cell.text(item.time, { fontSize: 12, color: timeColor }),
           ]);
-    return cell.view({ flexDirection: 'row', padding: 12, gap: 12, alignItems: 'center' }, [
+    const row = cell.view({ flexDirection: 'row', padding: 12, gap: 12, alignItems: 'center' }, [
       cell.image({ source: item.avatar, width: 40, height: 40, borderRadius: 20 }),
       body,
       cell.pressable({ id: 'like', padding: 8 }, [
         cell.text('Like', { color: accent, fontWeight: '600' }),
       ]),
     ]);
+    if (!item.last) return row;
+    return cell.view({}, [row, cell.view({ height: MARK_HEIGHT, backgroundColor: END_MARK })]);
   };
 }
