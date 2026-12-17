@@ -106,4 +106,21 @@ object FlumeJni {
 
   // The landing's position and remainder.
   @JvmStatic external fun modelLanding(handle: Long, contentOffsetPx: Double, viewportPx: Int): DoubleArray
+
+  // The end follow on the same model, see EndFollow.h.
+  @JvmStatic external fun modelFollowConfigure(handle: Long, thresholds: DoubleArray, flags: IntArray)
+
+  @JvmStatic external fun modelFollowRested(handle: Long, distancePx: Double, viewportPx: Int)
+
+  @JvmStatic external fun modelFollowDragBegan(handle: Long)
+
+  @JvmStatic external fun modelFollowDragEnded(handle: Long, distancePx: Double, viewportPx: Int)
+
+  @JvmStatic external fun modelFollowCommandStarted(handle: Long, toEnd: Boolean)
+
+  @JvmStatic external fun modelFollowCommandEnded(handle: Long, distancePx: Double, viewportPx: Int)
+
+  @JvmStatic external fun modelFollowing(handle: Long): Boolean
+
+  @JvmStatic external fun modelFollows(handle: Long, trigger: Int): Boolean
 }

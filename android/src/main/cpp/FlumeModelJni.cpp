@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "bindings/Engine.h"
+#include "core/EndFollow.h"
 #include "core/ListLayout.h"
 #include "core/ListOpsArrays.h"
 #include "core/ListRows.h"
@@ -17,12 +18,13 @@ namespace jni = facebook::jni;
 
 namespace {
 
-// One view's model in px: the layout, its geometry, and the rows and full-span positions it was last given.
+// One view's model in px: the layout, its geometry, the rows and full-span positions it was last given, and the end follow.
 struct ViewModel {
   ListLayout layout;
   ListLayoutConfig config;
   ListRows rows;
   std::vector<int> fullSpan;
+  EndFollow follow;
 };
 
 ViewModel& modelOf(jlong handle) { return *reinterpret_cast<ViewModel*>(handle); }
@@ -39,6 +41,13 @@ std::vector<float> floatsOf(jni::alias_ref<jni::JArrayFloat> array) {
   const auto size = array->size();
   auto region = array->getRegion(0, size);
   return std::vector<float>(region.get(), region.get() + size);
+}
+
+std::vector<double> doublesOf(jni::alias_ref<jni::JArrayDouble> array) {
+  if (!array) return {};
+  const auto size = array->size();
+  auto region = array->getRegion(0, size);
+  return std::vector<double>(region.get(), region.get() + size);
 }
 
 // The header, footer and empty row positions follow the rows, which change with the data.
@@ -177,6 +186,57 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     return out;
   }
 
+  // The order of FollowConfig.thresholds and flags.
+  static void modelFollowConfigure(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayDouble> thresholds,
+                                   jni::alias_ref<jni::JArrayInt> flags) {
+    const std::vector<double> t = doublesOf(thresholds);
+    const std::vector<int> f = intsOf(flags);
+    if (t.size() < 2 || f.size() < 7) return;
+    FollowConfig config;
+    config.thresholdViewports = t[0];
+    config.thresholdPoints = t[1];
+    config.enabled = f[0] != 0;
+    config.animateAppend = f[1] != 0;
+    config.onData = f[2] != 0;
+    config.appendOnly = f[3] != 0;
+    config.onItemLayout = f[4] != 0;
+    config.onComponentLayout = f[5] != 0;
+    config.onViewport = f[6] != 0;
+    modelOf(handle).follow.configure(config);
+  }
+
+  static void modelFollowRested(jni::alias_ref<jclass>, jlong handle, jdouble distancePx, jint viewportPx) {
+    modelOf(handle).follow.rested(distancePx, viewportPx);
+  }
+
+  static void modelFollowDragBegan(jni::alias_ref<jclass>, jlong handle) { modelOf(handle).follow.dragBegan(); }
+
+  static void modelFollowDragEnded(jni::alias_ref<jclass>, jlong handle, jdouble distancePx, jint viewportPx) {
+    modelOf(handle).follow.dragEnded(distancePx, viewportPx);
+  }
+
+  static void modelFollowCommandStarted(jni::alias_ref<jclass>, jlong handle, jboolean toEnd) {
+    modelOf(handle).follow.commandStarted(toEnd != JNI_FALSE);
+  }
+
+  static void modelFollowCommandEnded(jni::alias_ref<jclass>, jlong handle, jdouble distancePx, jint viewportPx) {
+    modelOf(handle).follow.commandEnded(distancePx, viewportPx);
+  }
+
+  static jboolean modelFollowing(jni::alias_ref<jclass>, jlong handle) {
+    return modelOf(handle).follow.following() ? JNI_TRUE : JNI_FALSE;
+  }
+
+  static_assert(static_cast<int>(FollowTrigger::Data) == 0 && static_cast<int>(FollowTrigger::Append) == 1 &&
+                    static_cast<int>(FollowTrigger::ItemLayout) == 2 &&
+                    static_cast<int>(FollowTrigger::ComponentLayout) == 3 && static_cast<int>(FollowTrigger::Viewport) == 4,
+                "Kotlin sends FollowTrigger.ordinal");
+
+  static jboolean modelFollows(jni::alias_ref<jclass>, jlong handle, jint trigger) {
+    if (trigger < 0 || trigger > static_cast<jint>(FollowTrigger::Viewport)) return JNI_FALSE;
+    return modelOf(handle).follow.follows(static_cast<FollowTrigger>(trigger)) ? JNI_TRUE : JNI_FALSE;
+  }
+
   static void registerNatives() {
     javaClassStatic()->registerNatives({
         makeNativeMethod("modelCreate", JFlumeModel::modelCreate),
@@ -193,6 +253,14 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelContentBox", JFlumeModel::modelContentBox),
         makeNativeMethod("modelMeasuredWithin", JFlumeModel::modelMeasuredWithin),
         makeNativeMethod("modelLanding", JFlumeModel::modelLanding),
+        makeNativeMethod("modelFollowConfigure", JFlumeModel::modelFollowConfigure),
+        makeNativeMethod("modelFollowRested", JFlumeModel::modelFollowRested),
+        makeNativeMethod("modelFollowDragBegan", JFlumeModel::modelFollowDragBegan),
+        makeNativeMethod("modelFollowDragEnded", JFlumeModel::modelFollowDragEnded),
+        makeNativeMethod("modelFollowCommandStarted", JFlumeModel::modelFollowCommandStarted),
+        makeNativeMethod("modelFollowCommandEnded", JFlumeModel::modelFollowCommandEnded),
+        makeNativeMethod("modelFollowing", JFlumeModel::modelFollowing),
+        makeNativeMethod("modelFollows", JFlumeModel::modelFollows),
     });
   }
 };

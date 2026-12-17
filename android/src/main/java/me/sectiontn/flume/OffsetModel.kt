@@ -44,6 +44,56 @@ data class OffsetModelConfig(
 // The first item of the row that holds a content-start offset, and how far past that row's start the offset is.
 data class OffsetLanding(val position: Int, val remainderPx: Double)
 
+// What can move the visual bottom while a list follows it, in the order of the core's FollowTrigger.
+enum class FollowTrigger { Data, Append, ItemLayout, ComponentLayout, Viewport }
+
+// The end follow's config. Thresholds are fractions of the viewport or px, negative means none.
+data class FollowConfig(
+  val enabled: Boolean = false,
+  val thresholdViewports: Double = -1.0,
+  val thresholdPx: Double = -1.0,
+  val animateAppend: Boolean = false,
+  val onData: Boolean = true,
+  val appendOnly: Boolean = false,
+  val onItemLayout: Boolean = true,
+  val onComponentLayout: Boolean = true,
+  val onViewport: Boolean = true,
+) {
+  // Viewports, px.
+  fun thresholds(): DoubleArray = doubleArrayOf(thresholdViewports, thresholdPx)
+
+  // Enabled, animated append, data, appends only, item layout, component layout, viewport.
+  fun flags(): IntArray = intArrayOf(
+    if (enabled) 1 else 0, if (animateAppend) 1 else 0, if (onData) 1 else 0, if (appendOnly) 1 else 0,
+    if (onItemLayout) 1 else 0, if (onComponentLayout) 1 else 0, if (onViewport) 1 else 0,
+  )
+
+  companion object {
+    // The model works in px, so a threshold in points crosses multiplied by the density.
+    fun thresholdPx(points: Double, density: Float): Double = if (points < 0) -1.0 else points * density
+  }
+}
+
+// The core's end follow on the same native model, see EndFollow.h. Distances and viewports in px.
+interface EndFollowModel {
+  fun configureFollow(config: FollowConfig)
+
+  fun rested(distancePx: Double, viewportPx: Int)
+
+  fun dragBegan()
+
+  // The user's scroll settled, after any momentum.
+  fun dragEnded(distancePx: Double, viewportPx: Int)
+
+  fun commandStarted(toEnd: Boolean)
+
+  fun commandEnded(distancePx: Double, viewportPx: Int)
+
+  fun following(): Boolean
+
+  fun follows(trigger: FollowTrigger): Boolean
+}
+
 // The C++ list model that mirrors what RecyclerView lays out, in px, one per FlumeView.
 interface OffsetModel {
   fun configure(config: OffsetModelConfig, fullSpanPositions: IntArray)
@@ -87,8 +137,36 @@ interface OffsetModel {
   fun drop()
 }
 
-class NativeOffsetModel : OffsetModel {
+class NativeOffsetModel : OffsetModel, EndFollowModel {
   private var handle = FlumeJni.modelCreate()
+
+  override fun configureFollow(config: FollowConfig) {
+    if (handle != 0L) FlumeJni.modelFollowConfigure(handle, config.thresholds(), config.flags())
+  }
+
+  override fun rested(distancePx: Double, viewportPx: Int) {
+    if (handle != 0L) FlumeJni.modelFollowRested(handle, distancePx, viewportPx)
+  }
+
+  override fun dragBegan() {
+    if (handle != 0L) FlumeJni.modelFollowDragBegan(handle)
+  }
+
+  override fun dragEnded(distancePx: Double, viewportPx: Int) {
+    if (handle != 0L) FlumeJni.modelFollowDragEnded(handle, distancePx, viewportPx)
+  }
+
+  override fun commandStarted(toEnd: Boolean) {
+    if (handle != 0L) FlumeJni.modelFollowCommandStarted(handle, toEnd)
+  }
+
+  override fun commandEnded(distancePx: Double, viewportPx: Int) {
+    if (handle != 0L) FlumeJni.modelFollowCommandEnded(handle, distancePx, viewportPx)
+  }
+
+  override fun following(): Boolean = handle != 0L && FlumeJni.modelFollowing(handle)
+
+  override fun follows(trigger: FollowTrigger): Boolean = handle != 0L && FlumeJni.modelFollows(handle, trigger.ordinal)
 
   override fun configure(config: OffsetModelConfig, fullSpanPositions: IntArray) {
     if (handle != 0L) FlumeJni.modelConfigure(handle, config.floats(), config.ints(), fullSpanPositions)
