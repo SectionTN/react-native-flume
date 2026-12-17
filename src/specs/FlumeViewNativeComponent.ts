@@ -156,6 +156,18 @@ export interface NativeProps extends ViewProps {
     animateAutoScrollToBottom?: boolean;
     startRenderingFromBottom?: boolean;
   }>;
+  // Keeps the visual bottom in view, from maintainScrollAtEnd or the bottom thresholds. -1 means no threshold.
+  endFollow?: Readonly<{
+    enabled?: boolean;
+    thresholdViewports?: CodegenTypes.Double;
+    thresholdPoints?: CodegenTypes.Double;
+    animateAppend?: boolean;
+    onData?: boolean;
+    appendOnly?: boolean;
+    onItemLayout?: boolean;
+    onComponentLayout?: boolean;
+    onViewport?: boolean;
+  }>;
   viewabilityConfig?: Readonly<{
     itemVisiblePercentThreshold?: CodegenTypes.Double;
     viewAreaCoveragePercentThreshold?: CodegenTypes.Double;

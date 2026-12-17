@@ -16,6 +16,7 @@ export type {
   ListRef,
   ListRenderItem,
   ListRenderItemInfo,
+  MaintainScrollAtEndOptions,
   MaintainVisibleContentPosition,
   PressInfo,
   ReactCell,

@@ -90,6 +90,7 @@ export type FlatProps = Pick<
   | 'keyboardShouldPersistTaps'
   | 'rowsPressable'
   | 'maintainVisibleContentPosition'
+  | 'endFollow'
 >;
 
 const PADDING_KEYS = new Set([
@@ -373,18 +374,72 @@ function anchoring<T>(
   inverted: boolean,
 ): NonNullable<FlatProps['maintainVisibleContentPosition']> {
   const config: AnchoringFields = typeof given === 'object' && given !== null ? given : {};
-  // FlatList measures its top threshold from the content start, the visual bottom of an inverted list.
-  const flatListInverted = inverted && 'minIndexForVisible' in config;
   return {
     disabled:
       given === false ||
       config.disabled === true ||
       (config.data === false && config.size === false),
-    autoscrollToTopThreshold: flatListInverted ? -1 : (config.autoscrollToTopThreshold ?? -1),
+    // An inverted list's top threshold is the end follow's, see follow().
+    autoscrollToTopThreshold: inverted ? -1 : (config.autoscrollToTopThreshold ?? -1),
     autoscrollToBottomThreshold: config.autoscrollToBottomThreshold ?? -1,
     animateAutoScrollToBottom: config.animateAutoScrollToBottom !== false,
     startRenderingFromBottom: config.startRenderingFromBottom === true,
   };
+}
+
+type FollowFields = NonNullable<FlatProps['endFollow']>;
+
+const FOLLOW_OFF: FollowFields = {
+  enabled: false,
+  thresholdViewports: -1,
+  thresholdPoints: -1,
+  animateAppend: false,
+  onData: true,
+  appendOnly: false,
+  onItemLayout: true,
+  onComponentLayout: true,
+  onViewport: true,
+};
+
+// LegendList's maintainScrollAtEnd, FlashList's bottom threshold or FlatList's inverted top threshold, as one config.
+function follow<T>(props: SettledProps<T>, warn: Warn): FollowFields {
+  const given = props.maintainVisibleContentPosition;
+  const config: AnchoringFields = typeof given === 'object' && given !== null ? given : {};
+  const bottom = config.autoscrollToBottomThreshold ?? -1;
+  const atEnd = props.maintainScrollAtEnd;
+  if (atEnd) {
+    if (bottom >= 0) warn('maintainScrollAtEnd takes precedence over autoscrollToBottomThreshold');
+    const options = atEnd === true ? {} : atEnd;
+    const on = 'on' in options ? options.on : undefined;
+    return {
+      ...FOLLOW_OFF,
+      enabled: true,
+      thresholdViewports: props.maintainScrollAtEndThreshold ?? 0.1,
+      animateAppend: options.animated === true,
+      // LegendList's on.dataChange follows every change, on.dataAppend alone the appends only.
+      ...('on' in options && {
+        onData: on?.dataChange === true,
+        appendOnly: on?.dataChange !== true && on?.dataAppend === true,
+        onItemLayout: on?.itemLayout === true,
+        onComponentLayout: on?.footerLayout === true,
+        onViewport: on?.layout === true,
+      }),
+    };
+  }
+  if (bottom >= 0) {
+    return {
+      ...FOLLOW_OFF,
+      enabled: true,
+      thresholdViewports: bottom,
+      animateAppend: config.animateAutoScrollToBottom !== false,
+    };
+  }
+  // React Native counts the top threshold from the content start, the visual bottom of an inverted list.
+  const top = config.autoscrollToTopThreshold;
+  if (props.inverted === true && typeof top === 'number') {
+    return { ...FOLLOW_OFF, enabled: true, thresholdPoints: top, animateAppend: true };
+  }
+  return FOLLOW_OFF;
 }
 
 // React Native's constants: normal is 0.998 and fast 0.99.
@@ -711,5 +766,6 @@ export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
       props.maintainVisibleContentPosition,
       props.inverted === true,
     ),
+    endFollow: follow(props, warn),
   };
 }

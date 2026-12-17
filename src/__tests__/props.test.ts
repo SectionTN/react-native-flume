@@ -377,15 +377,6 @@ describe('nativeProps anchoring', () => {
     ).toBe(0);
   });
 
-  it('drops the FlatList top threshold on an inverted list, where FlatList measures it at the bottom', () => {
-    const flatList = { minIndexForVisible: 0, autoscrollToTopThreshold: 10 };
-    const sent = (inverted: boolean) =>
-      nativeProps({ data: [], inverted, maintainVisibleContentPosition: flatList }, vi.fn())
-        .maintainVisibleContentPosition?.autoscrollToTopThreshold;
-    expect(sent(false)).toBe(10);
-    expect(sent(true)).toBe(-1);
-  });
-
   it('treats the nullable props of FlatList and FlashList as not given', () => {
     expect(
       nativeProps(
@@ -427,6 +418,168 @@ describe('nativeProps anchoring', () => {
       anchoring({ minIndexForVisible: 0, autoscrollToTopThreshold: null })
         ?.autoscrollToTopThreshold,
     ).toBe(-1);
+  });
+});
+
+describe('nativeProps end follow', () => {
+  const follow = (props: Omit<FlumeProps<unknown>, 'data'>, warn = vi.fn()) =>
+    nativeProps({ data: [], ...props }, warn).endFollow;
+  const every = {
+    onData: true,
+    appendOnly: false,
+    onItemLayout: true,
+    onComponentLayout: true,
+    onViewport: true,
+  };
+
+  it('sends the follow config complete, and off unless a list asks for it', () => {
+    const off = {
+      enabled: false,
+      thresholdViewports: -1,
+      thresholdPoints: -1,
+      animateAppend: false,
+      ...every,
+    };
+    expect(follow({})).toEqual(off);
+    expect(follow({ maintainScrollAtEnd: false })).toEqual(off);
+    expect(follow({ maintainScrollAtEndThreshold: 0.25 })).toEqual(off);
+  });
+
+  it('maintainScrollAtEnd true follows every trigger without animation', () => {
+    expect(follow({ maintainScrollAtEnd: true })).toEqual({
+      enabled: true,
+      thresholdViewports: 0.1,
+      thresholdPoints: -1,
+      animateAppend: false,
+      ...every,
+    });
+    expect(follow({ maintainScrollAtEnd: {} })).toEqual(follow({ maintainScrollAtEnd: true }));
+  });
+
+  it('maintainScrollAtEnd on picks its triggers', () => {
+    expect(follow({ maintainScrollAtEnd: { on: { itemLayout: true } } })).toMatchObject({
+      enabled: true,
+      onData: false,
+      appendOnly: false,
+      onItemLayout: true,
+      onComponentLayout: false,
+      onViewport: false,
+    });
+    expect(
+      follow({ maintainScrollAtEnd: { on: { footerLayout: true, layout: true } } }),
+    ).toMatchObject({
+      onData: false,
+      onItemLayout: false,
+      onComponentLayout: true,
+      onViewport: true,
+    });
+    expect(follow({ maintainScrollAtEnd: { on: { dataAppend: true } } })).toMatchObject({
+      onData: false,
+      appendOnly: true,
+    });
+    expect(
+      follow({ maintainScrollAtEnd: { on: { dataChange: true, dataAppend: true } } }),
+    ).toMatchObject({ onData: true, appendOnly: false });
+  });
+
+  it('maintainScrollAtEnd animated animates appends only', () => {
+    expect(follow({ maintainScrollAtEnd: { animated: true } })).toMatchObject({
+      animateAppend: true,
+      ...every,
+    });
+  });
+
+  it('maintainScrollAtEndThreshold sets the viewport threshold', () => {
+    expect(
+      follow({ maintainScrollAtEnd: true, maintainScrollAtEndThreshold: 0.25 })?.thresholdViewports,
+    ).toBe(0.25);
+  });
+
+  it('autoscrollToBottomThreshold follows every trigger', () => {
+    expect(
+      follow({ maintainVisibleContentPosition: { autoscrollToBottomThreshold: 0.2 } }),
+    ).toEqual({
+      enabled: true,
+      thresholdViewports: 0.2,
+      thresholdPoints: -1,
+      animateAppend: true,
+      ...every,
+    });
+    expect(
+      follow({
+        maintainVisibleContentPosition: {
+          autoscrollToBottomThreshold: 0.2,
+          animateAutoScrollToBottom: false,
+        },
+      })?.animateAppend,
+    ).toBe(false);
+  });
+
+  // FlatList measures its top threshold from the content start, the visual bottom of an inverted list.
+  it('inverted FlatList top threshold follows the visual bottom in points', () => {
+    const flatList = { minIndexForVisible: 0, autoscrollToTopThreshold: 10 };
+    const sent = nativeProps(
+      { data: [], inverted: true, maintainVisibleContentPosition: flatList },
+      vi.fn(),
+    );
+    expect(sent.endFollow).toEqual({
+      enabled: true,
+      thresholdViewports: -1,
+      thresholdPoints: 10,
+      animateAppend: true,
+      ...every,
+    });
+    expect(sent.maintainVisibleContentPosition?.autoscrollToTopThreshold).toBe(-1);
+    expect(follow({ maintainVisibleContentPosition: flatList })?.enabled).toBe(false);
+    expect(
+      follow({
+        inverted: true,
+        maintainVisibleContentPosition: { minIndexForVisible: 0, autoscrollToTopThreshold: null },
+      })?.enabled,
+    ).toBe(false);
+  });
+
+  // FlashList hands its top threshold to React Native's ScrollView, which counts it from the content start too.
+  it('inverted FlashList top threshold follows the visual bottom in points', () => {
+    const top = { autoscrollToTopThreshold: 10 };
+    const sent = nativeProps(
+      { data: [], inverted: true, maintainVisibleContentPosition: top },
+      vi.fn(),
+    );
+    expect(sent.endFollow).toMatchObject({
+      enabled: true,
+      thresholdViewports: -1,
+      thresholdPoints: 10,
+      animateAppend: true,
+    });
+    expect(sent.maintainVisibleContentPosition?.autoscrollToTopThreshold).toBe(-1);
+    expect(follow({ maintainVisibleContentPosition: top })?.enabled).toBe(false);
+  });
+
+  it('following stays on when anchoring is off', () => {
+    expect(
+      follow({ maintainVisibleContentPosition: false, maintainScrollAtEnd: true })?.enabled,
+    ).toBe(true);
+    expect(
+      follow({
+        maintainVisibleContentPosition: { disabled: true, autoscrollToBottomThreshold: 0.2 },
+      })?.enabled,
+    ).toBe(true);
+  });
+
+  it('maintainScrollAtEnd wins over autoscrollToBottomThreshold with one warning', () => {
+    const warn = vi.fn();
+    expect(
+      follow(
+        {
+          maintainScrollAtEnd: true,
+          maintainVisibleContentPosition: { autoscrollToBottomThreshold: 0.2 },
+        },
+        warn,
+      ),
+    ).toMatchObject({ thresholdViewports: 0.1, animateAppend: false });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('maintainScrollAtEnd');
   });
 });
 
