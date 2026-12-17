@@ -959,8 +959,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     // Anchoring's own scroll replaces the command in flight, as on Android.
     [self endCommand];
     _pendingTarget.reset();
-    [self dropJump];
-    [self scrollTo:[_layout offsetForVisualEdge:anchor.edge] animated:anchor.animated];
+    // Through the jump gate, so a React row added at the edge renders before the list lands on it.
+    [self jumpTo:[self targetForVisualEdge:anchor.edge] animated:anchor.animated];
   }
   [self reindexSlotCells];
   [self retargetJump];
@@ -1797,6 +1797,14 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   return [_layout targetOffsetForIndex:_rows.position(target.index)
                           viewPosition:target.viewPosition
                             viewOffset:target.viewOffset];
+}
+
+// The visual bottom is the content end, or the content start when inverted.
+- (FLMPendingTarget)targetForVisualEdge:(flume::VisualEdge)edge
+{
+  const BOOL end = (edge == flume::VisualEdge::Bottom) != _inverted;
+  return FLMPendingTarget{end ? FLMPendingTarget::Kind::End : FLMPendingTarget::Kind::Start,
+                          end ? std::max(0, _rows.dataCount - 1) : 0, end ? 1.0 : 0.0, 0};
 }
 
 // A command or a status bar tap counts as an interaction for viewability, as a drag does.
