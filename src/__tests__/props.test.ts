@@ -581,6 +581,44 @@ describe('nativeProps end follow', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]?.[0]).toContain('maintainScrollAtEnd');
   });
+
+  it('maintainScrollAtEnd wins over an inverted top threshold with one warning', () => {
+    const flatList = { minIndexForVisible: 0, autoscrollToTopThreshold: 10 };
+    const warn = vi.fn();
+    expect(
+      follow(
+        { inverted: true, maintainScrollAtEnd: true, maintainVisibleContentPosition: flatList },
+        warn,
+      ),
+    ).toMatchObject({ thresholdViewports: 0.1, thresholdPoints: -1 });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toBe(
+      'maintainScrollAtEnd takes precedence over autoscrollToTopThreshold',
+    );
+    const upright = vi.fn();
+    follow({ maintainScrollAtEnd: true, maintainVisibleContentPosition: flatList }, upright);
+    expect(upright).not.toHaveBeenCalled();
+  });
+
+  it('the bottom threshold wins over an inverted top threshold with one warning', () => {
+    const warn = vi.fn();
+    expect(
+      follow(
+        {
+          inverted: true,
+          maintainVisibleContentPosition: {
+            autoscrollToBottomThreshold: 0.2,
+            autoscrollToTopThreshold: 10,
+          },
+        },
+        warn,
+      ),
+    ).toMatchObject({ thresholdViewports: 0.2, thresholdPoints: -1 });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toBe(
+      'autoscrollToBottomThreshold takes precedence over autoscrollToTopThreshold',
+    );
+  });
 });
 
 describe('nativeProps estimates', () => {

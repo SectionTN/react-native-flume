@@ -406,9 +406,13 @@ function follow<T>(props: SettledProps<T>, warn: Warn): FollowFields {
   const given = props.maintainVisibleContentPosition;
   const config: AnchoringFields = typeof given === 'object' && given !== null ? given : {};
   const bottom = config.autoscrollToBottomThreshold ?? -1;
+  // React Native counts the top threshold from the content start, the visual bottom of an inverted list.
+  const top = props.inverted === true ? config.autoscrollToTopThreshold : undefined;
+  const hasTop = typeof top === 'number';
   const atEnd = props.maintainScrollAtEnd;
   if (atEnd) {
     if (bottom >= 0) warn('maintainScrollAtEnd takes precedence over autoscrollToBottomThreshold');
+    if (hasTop) warn('maintainScrollAtEnd takes precedence over autoscrollToTopThreshold');
     const options = atEnd === true ? {} : atEnd;
     const on = 'on' in options ? options.on : undefined;
     return {
@@ -427,6 +431,7 @@ function follow<T>(props: SettledProps<T>, warn: Warn): FollowFields {
     };
   }
   if (bottom >= 0) {
+    if (hasTop) warn('autoscrollToBottomThreshold takes precedence over autoscrollToTopThreshold');
     return {
       ...FOLLOW_OFF,
       enabled: true,
@@ -434,11 +439,7 @@ function follow<T>(props: SettledProps<T>, warn: Warn): FollowFields {
       animateAppend: config.animateAutoScrollToBottom !== false,
     };
   }
-  // React Native counts the top threshold from the content start, the visual bottom of an inverted list.
-  const top = config.autoscrollToTopThreshold;
-  if (props.inverted === true && typeof top === 'number') {
-    return { ...FOLLOW_OFF, enabled: true, thresholdPoints: top, animateAppend: true };
-  }
+  if (hasTop) return { ...FOLLOW_OFF, enabled: true, thresholdPoints: top, animateAppend: true };
   return FOLLOW_OFF;
 }
 
