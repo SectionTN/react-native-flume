@@ -265,6 +265,19 @@ export type LegendListAnchoring<T> = {
   shouldRestorePosition?: (item: T, index: number, data: readonly T[]) => boolean;
 };
 
+// LegendList's. Without on every trigger follows, with it only the ones set to true. Growth never animates.
+export type MaintainScrollAtEndOptions = {
+  animated?: boolean;
+  on?: {
+    dataChange?: boolean;
+    // Only additions that keep every earlier key in order.
+    dataAppend?: boolean;
+    footerLayout?: boolean;
+    itemLayout?: boolean;
+    layout?: boolean;
+  };
+};
+
 export type ScrollHandler = (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 
 // FlatList's: highlight and unhighlight reach this row's separator and the one before it.
@@ -443,6 +456,10 @@ export type FlumeOwnProps<T> = {
     | FlatListAnchoring
     | LegendListAnchoring<T>
     | null;
+  // LegendList's: a list resting near its visual bottom stays there as rows arrive or grow, until a drag away or a scroll elsewhere.
+  maintainScrollAtEnd?: boolean | MaintainScrollAtEndOptions;
+  // How near, in viewports. Defaults to 0.1.
+  maintainScrollAtEndThreshold?: number;
   onLayout?: ((event: LayoutChangeEvent) => void) | null;
   testID?: string;
   accessibilityLabel?: string;

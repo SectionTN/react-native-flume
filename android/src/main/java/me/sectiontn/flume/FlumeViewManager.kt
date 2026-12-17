@@ -300,6 +300,21 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     )
   }
 
+  @ReactProp(name = "endFollow")
+  override fun setEndFollow(view: FlumeView, value: ReadableMap?) {
+    view.followConfig = FollowConfig(
+      enabled = value.boolOr("enabled", false),
+      thresholdViewports = value.doubleOrNull("thresholdViewports") ?: -1.0,
+      thresholdPx = FollowConfig.thresholdPx(value.doubleOrNull("thresholdPoints") ?: -1.0, view.resources.displayMetrics.density),
+      animateAppend = value.boolOr("animateAppend", false),
+      onData = value.boolOr("onData", true),
+      appendOnly = value.boolOr("appendOnly", false),
+      onItemLayout = value.boolOr("onItemLayout", true),
+      onComponentLayout = value.boolOr("onComponentLayout", true),
+      onViewport = value.boolOr("onViewport", true),
+    )
+  }
+
   @ReactProp(name = "endReachedThreshold", defaultDouble = 2.0)
   override fun setEndReachedThreshold(view: FlumeView, value: Double) {
     view.endReachedThresholdViewports = value

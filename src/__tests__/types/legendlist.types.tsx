@@ -70,3 +70,33 @@ export function LegendListScrollComponentExample() {
     </Flume>
   );
 }
+
+export function LegendListChatExample({ data }: { data: UserData[] }) {
+  return (
+    <>
+      <Flume
+        data={data}
+        renderItem={({ item }) => <Text>{item.name}</Text>}
+        keyExtractor={(item) => item.id}
+        alignItemsAtEnd
+        initialScrollAtEnd
+        maintainScrollAtEnd
+        maintainScrollAtEndThreshold={0.1}
+      />
+      <Flume
+        data={data}
+        renderItem={({ item }) => <Text>{item.name}</Text>}
+        maintainScrollAtEnd={{
+          animated: true,
+          on: {
+            dataChange: false,
+            dataAppend: true,
+            footerLayout: true,
+            layout: true,
+            itemLayout: true,
+          },
+        }}
+      />
+    </>
+  );
+}

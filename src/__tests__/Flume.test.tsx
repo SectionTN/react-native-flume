@@ -766,6 +766,21 @@ describe('Flume props', () => {
     expect(warn.mock.calls).toEqual([['[Flume] pagingEnabled does not work in Flume yet']]);
   });
 
+  it('takes maintainScrollAtEnd without a warning', async () => {
+    installHost();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { Flume } = await import('../Flume');
+    await mount(
+      createElement(Flume, {
+        data: [item],
+        renderCell,
+        maintainScrollAtEnd: { on: { dataAppend: true } },
+        maintainScrollAtEndThreshold: 0.2,
+      }),
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('tells once in an app which props of another list it does not need', async () => {
     installHost();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

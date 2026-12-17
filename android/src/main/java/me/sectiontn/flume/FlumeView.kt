@@ -44,7 +44,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var refreshProgressViewOffsetDp = 0.0
   val slots = FlumeSlots(this)
   // Mirrors what RecyclerView lays out, in px, so offsets come from row lengths instead of its average.
-  private val model: OffsetModel = NativeOffsetModel()
+  private val model = NativeOffsetModel()
   private val adapter = FlumeAdapter(context, measurer, recycler, slots, model)
   private var estimatedPx = -1f
   private var lengthPairs = IntArray(64)
@@ -209,6 +209,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
       field = value
       adapter.anchorConfig = value
       rebuildLayoutManager()
+    }
+
+  // The end follow lives in the core, on the same model as the offsets.
+  var followConfig = FollowConfig()
+    set(value) {
+      field = value
+      model.configureFollow(value)
     }
 
   var decelerationRate = 0.998

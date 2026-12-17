@@ -23,6 +23,7 @@ export function FlashListExample() {
       initialScrollIndexParams={{ viewOffset: 20 }}
       maintainVisibleContentPosition={{
         autoscrollToBottomThreshold: 0.2,
+        animateAutoScrollToBottom: false,
         startRenderingFromBottom: true,
       }}
     />
