@@ -52,6 +52,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   CGFloat _keptEdge;  // the edge keepEdge last kept, before UIKit rounded the offset to whole pixels
   CGRect _keptEdgeBounds;
   UIEdgeInsets _keptEdgeInsets;
+  CGFloat _keptShift;
 }
 
 - (instancetype)init
@@ -350,6 +351,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     return;
   }
   if (_measureMoved != 0) {
+    _keptShift += _measureMoved;
     CGPoint offset = self.collectionView.contentOffset;
     if (_config.horizontal) {
       offset.x += _measureMoved;
@@ -382,6 +384,13 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return flume::clampOffset(offset, content, static_cast<float>([self mainLength:size]),
                             static_cast<float>(_config.horizontal ? insets.left : insets.top),
                             static_cast<float>(_config.horizontal ? insets.right : insets.bottom));
+}
+
+// The visual bottom is the end of the scroll range in every list: upright, inverted and stacked from the end.
+- (CGFloat)distanceToVisualBottom
+{
+  const CGPoint offset = self.collectionView.contentOffset;
+  return std::max<CGFloat>(0, [self clampedOffset:INFINITY] - (_config.horizontal ? offset.x : offset.y));
 }
 
 - (CGFloat)targetOffsetForIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition viewOffset:(CGFloat)viewOffset
@@ -538,6 +547,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 - (BOOL)hasPendingOffset
 {
   return _pendingOffset.has_value();
+}
+
+- (CGFloat)keptShift
+{
+  return _keptShift;
 }
 
 - (void)prepareLayout
@@ -798,6 +812,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const int anchor = _model.anchorAt([self viewportFor:self.collectionView.bounds].start, _viewportLength);
   const flume::LengthChange change =
       _model.setLength(index, [self mainLength:preferred.size], anchor, _viewportLength);
+  _keptShift += change.anchorMoved;
   const CGFloat moved = change.anchorMoved;
   const CGFloat grown = change.contentMoved;
   context.contentOffsetAdjustment = _config.horizontal ? CGPointMake(moved, 0) : CGPointMake(0, moved);
@@ -853,6 +868,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   [super finalizeCollectionViewUpdates];
   _updating = NO;
   _update.reset();
+  _keptShift += _appearShift;
   _appearShift = 0;
   const std::vector<std::pair<NSInteger, CGFloat>> late = std::move(_lateLengths);
   _lateLengths.clear();
@@ -882,6 +898,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const int anchor = _model.anchorAt([self viewportFor:self.collectionView.bounds].start, _viewportLength);
   const flume::LengthChange change = _model.setLength(item, static_cast<float>(length), anchor, _viewportLength);
   UICollectionViewLayoutInvalidationContext *context = [UICollectionViewLayoutInvalidationContext new];
+  _keptShift += change.anchorMoved;
   const CGFloat moved = change.anchorMoved;
   const CGFloat grown = change.contentMoved;
   context.contentOffsetAdjustment = _config.horizontal ? CGPointMake(moved, 0) : CGPointMake(0, moved);
