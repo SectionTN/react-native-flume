@@ -50,4 +50,15 @@ EdgeInserts insertedAtEdges(const ListOps& ops, int newCount, bool inverted) {
   return inverted ? EdgeInserts{atEnd, atStart} : EdgeInserts{atStart, atEnd};
 }
 
+FollowTrigger followTriggerOf(const ListOps& ops, int newCount, bool inverted) {
+  if (ops.reset || !ops.removed.empty() || !ops.moved.empty() || ops.inserted.empty()) return FollowTrigger::Data;
+  int added = 0;
+  for (const auto& range : ops.inserted) added += range.count;
+  const int first = inverted ? 0 : newCount - added;
+  for (const auto& range : ops.inserted) {
+    if (range.index < first || range.index + range.count > first + added) return FollowTrigger::Data;
+  }
+  return FollowTrigger::Append;
+}
+
 }  // namespace flume

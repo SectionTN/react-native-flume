@@ -1,5 +1,7 @@
 #include "doctest.h"
 
+#include <cmath>
+
 #include "adapter/ScrollTargets.h"
 
 using namespace flume;
@@ -126,4 +128,25 @@ TEST_CASE("a kept anchor holds its distance from the end of a list anchored ther
   // The edge at 1500 sat 100 above the end of a 900 viewport from 700, then the viewport lost 45 at its top.
   CHECK(keptViewportStart(1500, 100, true, 855) == 745);
   CHECK(keptViewportStart(1500, 800, false, 855) == 700);
+}
+
+TEST_CASE("an upright list that follows lands on its new end when a row grows") {
+  ListLayout layout = rows(30, {});
+  const float viewport = 500;
+  const float offset = 2470;  // 30 short of the end, inside the threshold
+  const LengthChange change = layout.setLength(29, 140, layout.anchorAt(offset, viewport), viewport);
+  const float high = clampOffset(INFINITY, layout.contentLength(viewport), viewport, 0, 0);
+  CHECK(offsetAfterLengthChange(true, offset, change.anchorMoved, 0, high) == doctest::Approx(2540));
+  CHECK(offsetAfterLengthChange(false, offset, change.anchorMoved, 0, high) == doctest::Approx(2470));
+}
+
+TEST_CASE("short content that follows stays at its start until it outgrows the viewport") {
+  ListLayout layout = rows(3, {});
+  const float viewport = 500;
+  LengthChange change = layout.setLength(2, 140, layout.anchorAt(0, viewport), viewport);
+  float high = clampOffset(INFINITY, layout.contentLength(viewport), viewport, 0, 0);
+  CHECK(offsetAfterLengthChange(true, 0, change.anchorMoved, 0, high) == doctest::Approx(0));
+  change = layout.setLength(2, 400, layout.anchorAt(0, viewport), viewport);
+  high = clampOffset(INFINITY, layout.contentLength(viewport), viewport, 0, 0);
+  CHECK(offsetAfterLengthChange(true, 0, change.anchorMoved, 0, high) == doctest::Approx(100));
 }

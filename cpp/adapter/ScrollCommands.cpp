@@ -25,6 +25,14 @@ void ScrollCommands::reset() {
   landed_ = false;
 }
 
+bool ScrollInFlight::settle(const Rest& rest) {
+  const auto& list = rest.list;
+  if (!open_ || list.moving || list.dragging || list.jumpWaiting || list.realignPending) return false;
+  if (rest.positionPending || rest.systemGlide) return false;
+  open_ = false;
+  return true;
+}
+
 }  // namespace flume
 
 namespace flume {
