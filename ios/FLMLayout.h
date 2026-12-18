@@ -50,6 +50,7 @@ struct FLMPendingOffset {
 - (CGFloat)bindCrossLengthForItem:(NSInteger)index;
 - (CGFloat)contentLength;  // without the space a short list is stretched by
 - (CGFloat)contentBox;  // FlatList's content container on the scroll axis, at the current viewport
+- (CGFloat)distanceToVisualBottom;  // in points, 0 at the end and for content shorter than the viewport
 - (CGFloat)gridCellWidth;  // a column of a vertical grid, -1 for any other list
 
 @property (nonatomic, copy, nullable) CGFloat (^measureItem)(NSInteger index);  // a worklet row's length, negative for a React row
@@ -71,6 +72,7 @@ struct FLMPendingOffset {
 // A list anchored at its end keeps the viewport's end where it was when the end inset moves, as a keyboard inset does.
 - (void)keepVisibleEnd:(CGFloat)visibleEnd;
 @property (nonatomic, readonly) BOOL hasPendingOffset;
+@property (nonatomic, readonly) CGFloat keptShift;  // the offset moves that kept content in place, summed
 
 @property (nonatomic) flume::AnchorConfig anchorConfig;
 // Before performBatchUpdates, at list positions: records the rows in view and decides what the batch keeps.

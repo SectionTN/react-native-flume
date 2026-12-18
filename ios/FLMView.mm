@@ -32,6 +32,7 @@
 #include "adapter/ContentSizeWatch.h"
 #include "adapter/EdgeTracker.h"
 #include "adapter/JumpGate.h"
+#include "core/EndFollow.h"
 #include "core/ListRows.h"
 #include "adapter/ScrollCommands.h"
 #include "adapter/ScrollTargets.h"
@@ -236,6 +237,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _scrollToOverflowEnabled;
   BOOL _commandGlides;  // the command in flight started the glide running, so its end lands the command
   BOOL _replacingGlide;  // inside the setContentOffset that starts a glide
+  flume::EndFollow _follow;
+  flume::ScrollInFlight _scrollInFlight;  // any scroll the app or the system started, for the end follow
+  BOOL _systemGlide;  // UIKit's own status bar glide runs
+  std::optional<CGFloat> _liftLength;  // the content length when a fling began, to credit its growth
+  CGFloat _liftShift;  // the layout's kept shift when that fling began
 }
 
 + (ComponentDescriptorProvider)componentDescriptorProvider
@@ -354,6 +360,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (next.inverted != old.inverted) {
     [_layout scheduleOffset:FLMPendingOffset{FLMPendingOffset::Kind::Edge, 0, 0,
                                              next.inverted ? flume::VisualEdge::Bottom : flume::VisualEdge::Top}];
+    [self startFollowScroll:next.inverted];
   }
   // Read when the opening runs, so a change after it moves nothing.
   _initialScrollIndex = next.initialScrollIndex;
@@ -404,6 +411,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _layout.anchorConfig = flume::AnchorConfig{anchoring.disabled, anchoring.autoscrollToTopThreshold,
                                              anchoring.autoscrollToBottomThreshold,
                                              anchoring.animateAutoScrollToBottom};
+  const auto &follow = next.endFollow;
+  _follow.configure(flume::FollowConfig{.enabled = follow.enabled,
+                                        .thresholdViewports = follow.thresholdViewports,
+                                        .thresholdPoints = follow.thresholdPoints,
+                                        .animateAppend = follow.animateAppend,
+                                        .onData = follow.onData,
+                                        .appendOnly = follow.appendOnly,
+                                        .onItemLayout = follow.onItemLayout,
+                                        .onComponentLayout = follow.onComponentLayout,
+                                        .onViewport = follow.onViewport});
   _itemAnimations = next.itemAnimations;
   _rowsPressable = next.rowsPressable;
   _collectionView.allowsSelection = _rowsPressable;
@@ -724,10 +741,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     FLMPendingOffset pending{FLMPendingOffset::Kind::Offset};
     pending.contentOffset = *moved;
     [_layout scheduleOffset:pending];
+    [self startFollowScroll:_inverted && *moved <= 0];
     return;
   }
   [_collectionView layoutIfNeeded];
   [self jumpTo:[self offsetTarget:*moved overflow:NO] animated:NO];
+  // The content start is the visual bottom of an inverted list.
+  [self startFollowScroll:_inverted && *moved <= 0];
 }
 
 - (void)mountChildComponentView:(UIView<RCTComponentViewProtocol> *)childComponentView index:(NSInteger)index
@@ -850,6 +870,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     return;
   }
   [_layout scheduleOffset:pending];
+  [self startFollowScroll:pending.kind == FLMPendingOffset::Kind::Edge && pending.edge == flume::VisualEdge::Bottom];
 }
 
 - (void)detach
@@ -857,6 +878,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // Leaving the window or the store ends the command in flight, as a drag does.
   _topTap.cancel();
   [self endCommand];
+  // Whatever scroll or fling was under way ends here, measured only once the opening has landed.
+  _systemGlide = NO;
+  const BOOL measured = _opened && !_layout.hasPendingOffset;
+  if (_scrollInFlight.end() && measured) {
+    _follow.commandEnded([_layout distanceToVisualBottom], [self followViewport]);
+  }
+  if (_liftLength && measured) {
+    _follow.dragEnded([self followDistanceSinceLift], [self followViewport]);
+  }
   if (!_attached) {
     return;
   }
@@ -1266,11 +1296,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _gliding = NO;
   [self dropJump];
   [self reclaimGlideSlots];
+  // UIKit glides on y to the top inset unless the list is already there, and reports it in scrollViewDidScrollToTop:.
+  [self startFollowScroll:NO
+              systemGlide:std::fabs(_collectionView.contentOffset.y + _collectionView.adjustedContentInset.top) > 0.5];
   return YES;
 }
 
 - (void)scrollViewDidScrollToTop:(UIScrollView *)scrollView
 {
+  _systemGlide = NO;
+  [self settleCommand];
   [self emitScrollEvents:std::vector<flume::ScrollEventKind>{flume::ScrollEventKind::ScrollToTop} velocity:CGPointZero];
 }
 
@@ -1281,6 +1316,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView
 {
+  // The finger takes the list from any scroll in flight, so that scroll reports no end of its own.
+  _follow.dragBegan();
+  _scrollInFlight.end();
+  _systemGlide = NO;
+  _liftLength.reset();
   _pendingTarget.reset();
   _gliding = NO;
   [self dropJump];
@@ -1300,6 +1340,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL stops = NO;
   if (_collectionView.scrollEnabled) {
     stops = _collectionView.isDecelerating || _gliding;
+    _systemGlide = NO;
+    // A touch that stops a fling settles the drag behind it, whatever UIKit reports next.
+    if (_collectionView.isDecelerating) {
+      _follow.dragEnded([self followDistanceSinceLift], [self followViewport]);
+    }
     // The touch stops a glide in place, so neither the re-land nor the realign moves the list to the target.
     if (_gliding) {
       _topTap.cancel();
@@ -1338,6 +1383,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   // As Android settles on each layout pass, so a realign that new data cleared still ends its command.
   [self settleCommand];
+  [self restFollow];
   // A press starts only at rest, so the shadow tree learns where React rows show only then.
   const BOOL moving = _collectionView.isDragging || _collectionView.isDecelerating || _pendingTarget.has_value() || _gliding;
   if (!moving || !_collectionView.scrollEnabled) {
@@ -1583,6 +1629,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)scrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate
 {
   _scrollEvents.didEndDragging(decelerate);
+  if (decelerate) {
+    _liftLength = [_layout contentLength];
+    _liftShift = _layout.keptShift;
+  } else {
+    _follow.dragEnded([_layout distanceToVisualBottom], [self followViewport]);
+  }
   // The finger had the list, so no realign pulls it back to a jump's target, as a drag drops it on Android.
   _realign.reset();
   if (!decelerate) {
@@ -1599,6 +1651,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 - (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView
 {
+  _follow.dragEnded([self followDistanceSinceLift], [self followViewport]);
   [self emitScrollEvents:_scrollEvents.didEndDecelerating() velocity:CGPointZero];
   [self writeShadowOrigins];
   // No layout follows the end of momentum, so a realign resumes and the command in flight ends here, as on Android.
@@ -1609,6 +1662,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // Rows measured during the glide can move the target, so an animated command lands on it again.
 - (void)scrollViewDidEndScrollingAnimation:(UIScrollView *)scrollView
 {
+  _systemGlide = NO;
   // The glide a new one replaces ends inside the new setContentOffset, and the new glide carries on.
   if (_replacingGlide) {
     return;
@@ -1812,11 +1866,14 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   _viewability.interacted = true;
   [self jumpTo:target animated:animated];
+  [self startFollowScroll:[self reachesVisualBottom:target]];
 }
 
 // React rows paint a frame or more after their bind, so a jump first has the rows it will show rendered, as on Android.
 - (void)jumpTo:(const FLMPendingTarget &)target animated:(BOOL)animated
 {
+  // A newer scroll takes the list from UIKit's own status bar glide.
+  _systemGlide = NO;
   [self dropJump];
   const int owner = ++_nextHolderId;
   const std::unordered_set<int> waiting = [self reserveJumpTo:[self landingFor:target] animated:animated owner:owner];
@@ -2080,15 +2137,23 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [self settleCommand];
 }
 
-// Ends the command once its own movement landed and the list rests.
-- (void)settleCommand
+// What still moves the list, so neither a command nor a scroll in flight ends under it.
+- (flume::ScrollCommands::Rest)listRest
 {
   flume::ScrollCommands::Rest rest;
   rest.moving = _collectionView.isDecelerating || _gliding || _pendingTarget.has_value();
   rest.dragging = _collectionView.isDragging;
   rest.jumpWaiting = _jumps.pending().has_value() || _readyJump.has_value();
   rest.realignPending = _realign.has_value();
+  return rest;
+}
+
+// Ends the command once its own movement landed and the list rests.
+- (void)settleCommand
+{
+  const flume::ScrollCommands::Rest rest = [self listRest];
   [self emitCommandEnd:_commands.settle(rest)];
+  [self settleFollowScroll:rest];
 }
 
 // A drag, the status bar, anchoring's own scroll or leaving the window ends the command in flight.
@@ -2102,6 +2167,68 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter);
   if (commandId != 0 && emitter != nullptr) {
     emitter->onScrollCommandEnd(FlumeViewEventEmitter::OnScrollCommandEnd{commandId});
+  }
+}
+
+#pragma mark - End follow
+
+// Called once a scroll the app or the system started is issued with its moving state set.
+- (void)startFollowScroll:(BOOL)toEnd systemGlide:(BOOL)glide
+{
+  _systemGlide = glide;
+  _follow.commandStarted(toEnd, _collectionView.isTracking);
+  _scrollInFlight.start();
+  // A scroll that landed at once has no layout pass after it to settle it.
+  [self settleFollowScroll:[self listRest]];
+}
+
+- (void)startFollowScroll:(BOOL)toEnd
+{
+  [self startFollowScroll:toEnd systemGlide:NO];
+}
+
+// The visual bottom is the content end upright and the content start inverted.
+- (BOOL)reachesVisualBottom:(const FLMPendingTarget &)target
+{
+  return (target.kind == FLMPendingTarget::Kind::End && !_inverted) ||
+         (target.kind == FLMPendingTarget::Kind::Start && _inverted);
+}
+
+- (CGFloat)followViewport
+{
+  return [_layout viewportFor:_collectionView.bounds].length;
+}
+
+// Content that grew below the viewport since the finger lifted does not count against a fling, as LegendList credits it.
+- (CGFloat)followDistanceSinceLift
+{
+  const CGFloat distance = [_layout distanceToVisualBottom];
+  const std::optional<CGFloat> lift = std::exchange(_liftLength, std::nullopt);
+  if (!lift) {
+    return distance;
+  }
+  // Growth above the viewport moved the offset with it, so only the rest of the growth pushed the end away.
+  const CGFloat grown = [_layout contentLength] - *lift - (_layout.keptShift - _liftShift);
+  return std::max<CGFloat>(0, distance - std::max<CGFloat>(0, grown));
+}
+
+// A layout pass after the opening tells the end follow how far the visual bottom is, while no jump or realign waits.
+- (void)restFollow
+{
+  const CGFloat viewport = [self followViewport];
+  if (!_attached || !_opened || _layout.hasPendingOffset || _jumps.pending() || _readyJump || _realign || viewport <= 0) {
+    return;
+  }
+  _follow.rested([_layout distanceToVisualBottom], viewport);
+}
+
+// A scroll the app or the system started ends once the list rests, whether or not it carries a command id.
+- (void)settleFollowScroll:(const flume::ScrollCommands::Rest &)list
+{
+  const flume::ScrollInFlight::Rest rest{list, static_cast<bool>(_layout.hasPendingOffset),
+                                         static_cast<bool>(_systemGlide)};
+  if (_scrollInFlight.settle(rest)) {
+    _follow.commandEnded([_layout distanceToVisualBottom], [self followViewport]);
   }
 }
 
@@ -2242,6 +2369,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self dropJump];
     _pendingTarget.reset();
     [self stopGlide];
+    // Still the newest command, so the end follow settles it here like one that moved.
+    [self startFollowScroll:NO];
     [self landCommand];
     return;
   }
