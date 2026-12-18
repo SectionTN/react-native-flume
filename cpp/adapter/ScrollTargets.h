@@ -22,6 +22,8 @@ float alignedViewportStart(float itemStart, float itemLength, float viewportLeng
 float clampOffset(float offset, float contentLength, float boundsLength, float insetStart, float insetEnd);
 // After the viewport's end moves (a resize or an end inset), a list anchored at its end keeps that end in place.
 float offsetAfterViewportChange(bool keepsEnd, float offset, float oldEnd, float newEnd, float low, float high);
+// The offset after a row's new length: the anchor's move, or the content end while the list follows it.
+float offsetAfterLengthChange(bool following, float offset, float anchorMoved, float low, float high);
 // The edge a list rests at (the top, the bottom when inverted or stacked) when the viewport sits on it, else none.
 std::optional<VisualEdge> restingEdgeAt(const ListLayout& layout, float viewportStart, float viewportLength);
 // Where the viewport starts so an anchor edge keeps its distance from the viewport start, or from its end.

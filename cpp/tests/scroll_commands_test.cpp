@@ -116,3 +116,48 @@ TEST_CASE("TopTap: a drag or a newer scroll cancels the report") {
   tap.cancel();
   CHECK_FALSE(tap.glideEnded());
 }
+
+TEST_CASE("ScrollInFlight ends an open scroll once, when the list rests") {
+  ScrollInFlight scroll;
+  CHECK_FALSE(scroll.settle({}));
+  scroll.start();
+  CHECK(scroll.open());
+  CHECK(scroll.settle({}));
+  CHECK_FALSE(scroll.open());
+  CHECK_FALSE(scroll.settle({}));
+}
+
+TEST_CASE("ScrollInFlight stays open while anything still moves the list") {
+  ScrollInFlight::Rest moving;
+  moving.list.moving = true;
+  ScrollInFlight::Rest dragging;
+  dragging.list.dragging = true;
+  ScrollInFlight::Rest jump;
+  jump.list.jumpWaiting = true;
+  ScrollInFlight::Rest realign;
+  realign.list.realignPending = true;
+  ScrollInFlight::Rest position;
+  position.positionPending = true;
+  ScrollInFlight::Rest system;
+  system.systemGlide = true;
+  ScrollInFlight scroll;
+  scroll.start();
+  for (const auto& rest : {moving, dragging, jump, realign, position, system}) CHECK_FALSE(scroll.settle(rest));
+  CHECK(scroll.settle({}));
+}
+
+TEST_CASE("ScrollInFlight keeps one open scroll for a newer one") {
+  ScrollInFlight scroll;
+  scroll.start();
+  scroll.start();
+  CHECK(scroll.settle({}));
+  CHECK_FALSE(scroll.settle({}));
+}
+
+TEST_CASE("ScrollInFlight end closes an open scroll at once") {
+  ScrollInFlight scroll;
+  CHECK_FALSE(scroll.end());
+  scroll.start();
+  CHECK(scroll.end());
+  CHECK_FALSE(scroll.open());
+}

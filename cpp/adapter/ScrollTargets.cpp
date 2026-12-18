@@ -26,6 +26,10 @@ float offsetAfterViewportChange(bool keepsEnd, float offset, float oldEnd, float
   return std::clamp(keepsEnd ? offset + oldEnd - newEnd : offset, low, std::max(low, high));
 }
 
+float offsetAfterLengthChange(bool following, float offset, float anchorMoved, float low, float high) {
+  return following ? std::max(low, high) : offset + anchorMoved;
+}
+
 std::optional<VisualEdge> restingEdgeAt(const ListLayout& layout, float viewportStart, float viewportLength) {
   constexpr float slop = 0.5f;
   if (layout.count() == 0 || viewportLength <= 0) return std::nullopt;

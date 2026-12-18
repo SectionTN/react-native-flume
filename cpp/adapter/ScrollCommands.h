@@ -35,6 +35,27 @@ class ScrollCommands {
   bool landed_ = false;
 };
 
+// Any scroll the app or the system started, as the end follow counts it: open until the list rests.
+class ScrollInFlight {
+ public:
+  struct Rest {
+    ScrollCommands::Rest list;
+    bool positionPending = false;  // an offset that the next layout pass applies
+    bool systemGlide = false;      // UIKit's own glide, such as its status bar scroll to the top
+  };
+
+  // Called once the scroll was issued with its moving state set, so a list found at rest has finished it.
+  void start() { open_ = true; }
+  // True once, when the open scroll finds the list at rest.
+  bool settle(const Rest& rest);
+  // Closes an open scroll at once, as leaving the window does, and says whether there was one.
+  bool end() { return std::exchange(open_, false); }
+  bool open() const { return open_; }
+
+ private:
+  bool open_ = false;
+};
+
 // The status bar tap that scrolls through the jump gate: the end of its glide reports the scroll to top, once.
 class TopTap {
  public:

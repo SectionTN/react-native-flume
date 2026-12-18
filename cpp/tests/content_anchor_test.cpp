@@ -97,3 +97,48 @@ TEST_CASE("the top threshold is in points") {
   config.autoscrollToTopThreshold = 99;
   CHECK(decideAnchor(config, at(100, 500), true, false).outcome == AnchorOutcome::KeepAnchor);
 }
+
+namespace {
+
+ListOps upright() {
+  ListOps ops;
+  ops.inserted = {{8, 2}};
+  return ops;
+}
+
+}  // namespace
+
+TEST_CASE("rows that only arrive at the visual bottom are an append") {
+  ListOps appended;
+  appended.inserted = {{8, 2}};
+  appended.changed = {7};
+  CHECK(followTriggerOf(appended, 10, false) == FollowTrigger::Append);
+  ListOps inverted;
+  inverted.inserted = {{0, 2}};
+  CHECK(followTriggerOf(inverted, 10, true) == FollowTrigger::Append);
+}
+
+TEST_CASE("an insert anywhere else, a remove, a move or a reset is a data change") {
+  ListOps atTop;
+  atTop.inserted = {{0, 1}};
+  CHECK(followTriggerOf(atTop, 10, false) == FollowTrigger::Data);
+  CHECK(followTriggerOf(upright(), 10, true) == FollowTrigger::Data);
+  ListOps split;
+  split.inserted = {{4, 1}, {9, 1}};
+  CHECK(followTriggerOf(split, 10, false) == FollowTrigger::Data);
+  ListOps removed = upright();
+  removed.removed = {{3, 1}};
+  CHECK(followTriggerOf(removed, 10, false) == FollowTrigger::Data);
+  ListOps moved = upright();
+  moved.moved = {{1, 4}};
+  CHECK(followTriggerOf(moved, 10, false) == FollowTrigger::Data);
+  ListOps reset = upright();
+  reset.reset = true;
+  CHECK(followTriggerOf(reset, 10, false) == FollowTrigger::Data);
+}
+
+TEST_CASE("a change with no insert is a data change") {
+  ListOps changed;
+  changed.changed = {9};
+  CHECK(followTriggerOf(changed, 10, false) == FollowTrigger::Data);
+}

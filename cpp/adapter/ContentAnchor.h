@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "adapter/ScrollTargets.h"
+#include "core/EndFollow.h"
 #include "core/KeyDiff.h"
 
 namespace flume {
@@ -42,5 +43,7 @@ struct EdgeInserts {
 };
 
 EdgeInserts insertedAtEdges(const ListOps& ops, int newCount, bool inverted);
+// An append when rows only arrive at the visual bottom with every other row kept in place, as LegendList's dataAppend, else a data change.
+FollowTrigger followTriggerOf(const ListOps& ops, int newCount, bool inverted);
 
 }  // namespace flume
