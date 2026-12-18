@@ -556,6 +556,22 @@ describe('nativeProps end follow', () => {
     expect(follow({ maintainVisibleContentPosition: top })?.enabled).toBe(false);
   });
 
+  // React Native never autoscrolls when the offset cannot fall under the threshold.
+  it('a negative or NaN inverted top threshold does not follow', () => {
+    for (const threshold of [-1, Number.NaN]) {
+      const warn = vi.fn();
+      const anchoring = { minIndexForVisible: 0, autoscrollToTopThreshold: threshold };
+      expect(
+        follow({ inverted: true, maintainVisibleContentPosition: anchoring }, warn)?.enabled,
+      ).toBe(false);
+      follow(
+        { inverted: true, maintainScrollAtEnd: true, maintainVisibleContentPosition: anchoring },
+        warn,
+      );
+      expect(warn).not.toHaveBeenCalled();
+    }
+  });
+
   it('following stays on when anchoring is off', () => {
     expect(
       follow({ maintainVisibleContentPosition: false, maintainScrollAtEnd: true })?.enabled,

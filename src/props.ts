@@ -401,14 +401,14 @@ const FOLLOW_OFF: FollowFields = {
   onViewport: true,
 };
 
-// LegendList's maintainScrollAtEnd, FlashList's bottom threshold or FlatList's inverted top threshold, as one config.
+// One config from LegendList's maintainScrollAtEnd, else FlashList's bottom threshold, else an inverted top threshold.
 function follow<T>(props: SettledProps<T>, warn: Warn): FollowFields {
   const given = props.maintainVisibleContentPosition;
   const config: AnchoringFields = typeof given === 'object' && given !== null ? given : {};
   const bottom = config.autoscrollToBottomThreshold ?? -1;
   // React Native counts the top threshold from the content start, the visual bottom of an inverted list.
   const top = props.inverted === true ? config.autoscrollToTopThreshold : undefined;
-  const hasTop = typeof top === 'number';
+  const hasTop = typeof top === 'number' && top >= 0;
   const atEnd = props.maintainScrollAtEnd;
   if (atEnd) {
     if (bottom >= 0) warn('maintainScrollAtEnd takes precedence over autoscrollToBottomThreshold');
