@@ -64,6 +64,10 @@ struct FLMPendingOffset {
 - (flume::IndexRange)jumpItemsToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition glideStart:(CGFloat)glideStart;
 // Applied at the end of the next prepareLayout with rows and a size, so the rows at the wrong end never bind.
 - (void)scheduleOffset:(const FLMPendingOffset &)pending;
+// The viewport edge the list keeps across a resize, in content coordinates: the end when it is anchored there, else the start.
+- (CGFloat)keptEdge;
+// After a resize, puts that edge back in one write, since UIKit moves the offset inside the resize on its own.
+- (void)keepEdge:(CGFloat)edge;
 // A list anchored at its end keeps the viewport's end where it was when the end inset moves, as a keyboard inset does.
 - (void)keepVisibleEnd:(CGFloat)visibleEnd;
 @property (nonatomic, readonly) BOOL hasPendingOffset;

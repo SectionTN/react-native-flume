@@ -49,12 +49,16 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   std::optional<FLMAnchorUpdate> _update;
   std::vector<std::pair<NSInteger, CGFloat>> _lateLengths;  // slot lengths that arrived during a batch
   CGFloat _appearShift;  // the anchored offset minus the one UIKit proposed, during an update
+  CGFloat _keptEdge;  // the edge keepEdge last kept, before UIKit rounded the offset to whole pixels
+  CGRect _keptEdgeBounds;
+  UIEdgeInsets _keptEdgeInsets;
 }
 
 - (instancetype)init
 {
   if (self = [super init]) {
     _pinnedIndex = -1;
+    _keptEdge = NAN;
   }
   return self;
 }
@@ -62,6 +66,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 // A new column count or axis keeps the row in view where it was.
 - (void)configure:(const flume::ListLayoutConfig &)config fullSpan:(std::vector<int>)fullSpan sticky:(std::vector<int>)sticky
 {
+  _keptEdge = NAN;  // which edge a resize keeps can change with the config
   const bool reshaped = config.lanes != _config.lanes || config.horizontal != _config.horizontal;
   // A position still waiting for layout lands on the new lengths instead.
   const bool keep = !_pendingOffset && (reshaped || FLMLengthsDiffer(config, _config));
@@ -651,6 +656,60 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return kept - offset;
 }
 
+- (CGFloat)keptEdge
+{
+  const CGRect bounds = self.collectionView.bounds;
+  if ([self mainLength:bounds.size] <= 0) {
+    return NAN;
+  }
+  const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
+  // UIKit rounds each kept offset to whole pixels, so a run of resizes starts from the unrounded edge instead of drifting.
+  if (!std::isnan(_keptEdge) && CGRectEqualToRect(bounds, _keptEdgeBounds) &&
+      UIEdgeInsetsEqualToEdgeInsets(insets, _keptEdgeInsets)) {
+    return _keptEdge;
+  }
+  return [self edgeDistanceIn:bounds insets:insets] + (_config.horizontal ? bounds.origin.x : bounds.origin.y);
+}
+
+// From the content offset to the kept edge: the end inside the insets for a list anchored there, else the start.
+- (CGFloat)edgeDistanceIn:(CGRect)bounds insets:(UIEdgeInsets)insets
+{
+  if (_model.bottomAnchored()) {
+    return [self mainLength:bounds.size] - (_config.horizontal ? insets.right : insets.bottom);
+  }
+  return _config.horizontal ? insets.left : insets.top;
+}
+
+- (void)keepEdge:(CGFloat)edge
+{
+  if (std::isnan(edge) || _pendingOffset) {
+    return;
+  }
+  const CGRect bounds = self.collectionView.bounds;
+  const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
+  const CGFloat lead = [self edgeDistanceIn:bounds insets:insets];
+  const float content = _model.contentLength(static_cast<float>([self viewportFor:bounds].length));
+  const float length = static_cast<float>([self mainLength:bounds.size]);
+  const float start = static_cast<float>(_config.horizontal ? insets.left : insets.top);
+  const float end = static_cast<float>(_config.horizontal ? insets.right : insets.bottom);
+  const CGFloat low = flume::clampOffset(-INFINITY, content, length, start, end);
+  const CGFloat high = flume::clampOffset(INFINITY, content, length, start, end);
+  const CGFloat target = std::clamp(edge - lead, low, high);
+  CGPoint point = self.collectionView.contentOffset;
+  const CGFloat scale = self.collectionView.traitCollection.displayScale;
+  if (std::fabs((_config.horizontal ? point.x : point.y) - target) >= (scale > 0 ? 0.5 / scale : 0.5)) {
+    if (_config.horizontal) {
+      point.x = target;
+    } else {
+      point.y = target;
+    }
+    self.collectionView.contentOffset = point;
+  }
+  _keptEdge = target + lead;
+  _keptEdgeBounds = self.collectionView.bounds;
+  _keptEdgeInsets = insets;
+}
+
 // UIKit may already have clamped the offset into a shrunk range, which keeps the end, so this restores the end itself.
 - (void)keepVisibleEnd:(CGFloat)visibleEnd
 {
@@ -684,12 +743,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 {
   UICollectionViewLayoutInvalidationContext *context = [super invalidationContextForBoundsChange:newBounds];
   if (!CGSizeEqualToSize(newBounds.size, _bounds)) {
-    // A list anchored at its end keeps the end in view, as a reversed RecyclerView lays out from its end.
-    const CGFloat old = [self mainLength:_bounds];
-    if (old > 0) {
-      const CGFloat shift = [self endKeepingShiftFrom:old to:[self mainLength:newBounds.size] bounds:newBounds];
-      context.contentOffsetAdjustment = _config.horizontal ? CGPointMake(shift, 0) : CGPointMake(0, shift);
-    }
+    // FLMCollectionView puts the kept edge back after the resize, once UIKit has moved the offset itself.
     return context;
   }
   NSMutableArray<NSIndexPath *> *paths = [NSMutableArray array];
