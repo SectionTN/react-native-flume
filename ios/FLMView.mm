@@ -887,6 +887,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (_liftLength && measured) {
     _follow.dragEnded([self followDistanceSinceLift], [self followViewport]);
   }
+  // A fling that never settled leaves with the list, so a later rest cannot spend its credit.
+  _liftLength.reset();
   if (!_attached) {
     return;
   }
@@ -2176,6 +2178,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)startFollowScroll:(BOOL)toEnd systemGlide:(BOOL)glide
 {
   _systemGlide = glide;
+  // The scroll takes over from any fling, so its lift no longer credits growth.
+  _liftLength.reset();
   _follow.commandStarted(toEnd, _collectionView.isTracking);
   _scrollInFlight.start();
   // A scroll that landed at once has no layout pass after it to settle it.
