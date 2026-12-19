@@ -11,6 +11,7 @@
 #import "FLMCell.h"
 #import "FLMLayout.h"
 #import "FLMCollectionView.h"
+#import "FLMGlideLink.h"
 #import "FLMKeyboardTaps.h"
 #import "FLMPressableView.h"
 #import "FLMRefresh.h"
@@ -33,6 +34,7 @@
 #include "adapter/EdgeTracker.h"
 #include "adapter/JumpGate.h"
 #include "core/EndFollow.h"
+#include "core/Glide.h"
 #include "core/ListRows.h"
 #include "adapter/ScrollCommands.h"
 #include "adapter/ScrollTargets.h"
@@ -155,6 +157,8 @@ struct FLMJump {
 };
 
 constexpr int kFLMMaxRealigns = 4;
+// UIKit's status bar sweep covers this share of the distance left per second, measured on a worklet list on iOS 27.2.
+constexpr double kFLMStatusBarSweep = 9.0;
 
 static double FLMNowMs()
 {
@@ -262,8 +266,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   int _measureHolder;  // binds rows no cell shows, for their lengths; 0 until the first measure
   flume::OpBatch _measureBatch;
   std::optional<FLMPendingTarget> _pendingTarget;
-  BOOL _gliding;  // an animated scroll runs, isDecelerating reads NO through it
+  flume::Glide _glide;  // every animated scroll Flume starts, isDecelerating reads NO through it
   BOOL _startingGlide;  // an animated scroll between its pre-jump and its glide
+  FLMGlideLink *_glideLink;
+  CGFloat _glideTarget;  // the offset the glide aims at when it has no pending target to read
+  double _releaseSpeed;  // points per second on the scroll axis when the last drag let go
+  CFTimeInterval _releaseTime;
   flume::JumpGate<FLMJump> _jumps;
   std::optional<FLMJump> _readyJump;  // its rows rendered inside a Fabric mount, so it runs a turn later
   BOOL _reclaimAfterGlide;  // a glide's lent slots go back to the pool when it ends
@@ -319,6 +327,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _collectionView.keepsStill = ^BOOL {
       return [weakSelf keepsStill];
     };
+    _glideLink = [[FLMGlideLink alloc] initWithTick:^(CFTimeInterval at) {
+      [weakSelf glideFrameAt:at];
+    }];
     _layout.followsLengthAt = ^BOOL(NSInteger index) {
       return [weakSelf followsLengthAt:index];
     };
@@ -368,6 +379,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)dealloc
 {
   [self detach];
+  [_glideLink invalidate];
 }
 
 - (void)updateProps:(const Props::Shared &)props oldProps:(const Props::Shared &)oldProps
@@ -855,7 +867,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   } else {
     [self landSnap];
     _pendingTarget.reset();
-    _gliding = NO;
+    [self stopGlide];
     [self dropJump];
     _reclaimAfterGlide = NO;
     [self emitScrollEvents:_scrollEvents.leftWindow() velocity:CGPointZero];
@@ -1021,6 +1033,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   // Leaving the window or the store ends the command in flight, as a drag does.
   _topTap.cancel();
+  [self stopGlide];
+  _pendingTarget.reset();
   [self endCommand];
   // Whatever scroll or fling was under way ends here, measured only once the opening has landed.
   _systemGlide = NO;
@@ -1142,7 +1156,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     self->_updating = NO;
   };
   // An animated batch draws rows twice under a drag or a glide, and replays the growth after the end moved while it follows.
-  if (_itemAnimations && !_collectionView.isDragging && !_collectionView.isDecelerating && !_pendingTarget && !following) {
+  if (_itemAnimations && !_collectionView.isDragging && !_collectionView.isDecelerating && !_pendingTarget &&
+      !_glide.running() && !following) {
     update();
   } else {
     [UIView performWithoutAnimation:update];
@@ -1154,6 +1169,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     // Anchoring's own scroll replaces the command in flight, as on Android.
     [self endCommand];
     _pendingTarget.reset();
+    _topTap.cancel();
     // Through the jump gate, so a React row added at the edge renders before the list lands on it.
     [self jumpTo:[self targetForVisualEdge:anchor.edge] animated:anchor.animated];
   }
@@ -1460,16 +1476,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _pendingTarget.reset();
     // Nor end while the jump waits, which would report the scroll to top before the list gets there.
     [self stopGlide];
+    // Marked first, as a jump with its rows ready glides at once, and this glide's end reports the scroll to top.
+    _topTap.begin();
     [self scrollToTarget:FLMPendingTarget{end ? FLMPendingTarget::Kind::End : FLMPendingTarget::Kind::Start,
                                           end ? _rows.dataCount - 1 : 0, end ? 1.0 : 0.0, 0}
                 animated:YES];
-    // UIKit never calls scrollViewDidScrollToTop: for this glide, so its end reports the scroll to top.
-    _topTap.begin();
     return NO;
   }
-  // The status bar tap's own animation ends in scrollViewDidScrollToTop:, never in a command's re-land.
+  // The status bar tap's own animation ends in scrollViewDidScrollToTop:, never in a command's glide.
   _pendingTarget.reset();
-  _gliding = NO;
+  [self stopGlide];
   [self dropJump];
   [self reclaimGlideSlots];
   // UIKit glides on y to the top inset unless the list is already there, and reports it in scrollViewDidScrollToTop:.
@@ -1498,7 +1514,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _systemGlide = NO;
   _liftLength.reset();
   _pendingTarget.reset();
-  _gliding = NO;
+  [self stopGlide];
   _snapPoint.reset();
   [_layout scrollBegan];
   [self dropJump];
@@ -1518,19 +1534,20 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   BOOL stops = NO;
   if (_collectionView.scrollEnabled) {
-    stops = _collectionView.isDecelerating || _gliding;
+    stops = _collectionView.isDecelerating || _glide.running();
     _systemGlide = NO;
     // A touch that stops a fling settles the drag behind it, whatever UIKit reports next.
     if (_collectionView.isDecelerating) {
       _follow.dragEnded([self followDistanceSinceLift], [self followViewport]);
     }
-    // The touch stops a glide in place, so neither the re-land nor the realign moves the list to the target.
-    if (_gliding) {
+    // The touch stops a glide in place and ends it there, once, since hitTest runs twice per touch.
+    if (_glide.running()) {
       _topTap.cancel();
+      _snap.reset();
       _pendingTarget.reset();
       _realign.reset();
+      [self endGlide];
     }
-    _gliding = NO;
   }
   if (stops || [self swallowsTapsOn:hit]) {
     FLMWithholdJSTouch(self);
@@ -1565,7 +1582,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [self keepSnapPoint];
   [self restFollow];
   // A press starts only at rest, so the shadow tree learns where React rows show only then.
-  const BOOL moving = _collectionView.isDragging || _collectionView.isDecelerating || _pendingTarget.has_value() || _gliding;
+  const BOOL moving =
+      _collectionView.isDragging || _collectionView.isDecelerating || _pendingTarget.has_value() || _glide.running();
   if (!moving || !_collectionView.scrollEnabled) {
     [self writeShadowOrigins];
   }
@@ -1804,7 +1822,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
               targetContentOffset:(inout CGPoint *)targetContentOffset
 {
   [self emitScrollEvents:_scrollEvents.willEndDragging() velocity:velocity];
-  [self snapRelease:_horizontal ? &targetContentOffset->x : &targetContentOffset->y velocity:_horizontal ? velocity.x : velocity.y];
+  CGFloat *landing = _horizontal ? &targetContentOffset->x : &targetContentOffset->y;
+  [self snapRelease:landing velocity:_horizontal ? velocity.x : velocity.y];
+  // UIKit decays from the speed that covers the way to the landing, a snap point included.
+  _releaseSpeed = (*landing - [self currentOffset]) * (1 - _collectionView.decelerationRate) * 1000;
+  _releaseTime = CACurrentMediaTime();
 }
 
 - (void)scrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate
@@ -1847,31 +1869,31 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [self scrollRested];
 }
 
-// Rows measured during the glide can move the target, so an animated command lands on it again.
+// Only scrolls UIKit animates itself end here, since Flume's own glide never goes through UIKit's animation.
 - (void)scrollViewDidEndScrollingAnimation:(UIScrollView *)scrollView
 {
   _systemGlide = NO;
-  // The glide a new one replaces ends inside the new setContentOffset, and the new glide carries on.
+  // A system motion stopped for a command ends inside that stop, and the command carries on.
   if (_replacingGlide) {
     return;
   }
-  _gliding = NO;
+  [self emitScrollEvents:_scrollEvents.didEndScrollingAnimation() velocity:CGPointZero];
+  [self writeShadowOrigins];
+  [self settleCommand];
+}
+
+// The end of Flume's glide: at its landing, or where a touch or an empty list stopped it.
+- (void)endGlide
+{
+  [_glideLink stop];
+  _glide.stop();
   if ([self finishSnap]) {
     return;
-  }
-  if (_pendingTarget && _rows.dataCount > 0) {
-    FLMPendingTarget target = *_pendingTarget;
-    target.index = *flume::clampIndex(target.index, _rows.dataCount);
-    const CGFloat offset = [self offsetOf:target];
-    if (std::fabs(offset - [self currentOffset]) > 0.5) {
-      [_collectionView setContentOffset:[self pointAt:offset] animated:NO];
-    }
   }
   _pendingTarget.reset();
   [self reclaimGlideSlots];
   [self emitScrollEvents:_scrollEvents.didEndScrollingAnimation() velocity:CGPointZero];
   [self writeShadowOrigins];
-  // Also after a touch stopped the glide, which UIKit ends here too.
   if (std::exchange(_commandGlides, NO)) {
     [self landCommand];
   } else {
@@ -1883,6 +1905,67 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                   velocity:CGPointZero];
   }
   [self scrollRested];
+}
+
+// Each frame aims at the target as it is now, read before the offset since measuring rows can write the offset.
+- (void)glideFrameAt:(CFTimeInterval)at
+{
+  if (!_glide.running()) {
+    [_glideLink stop];
+    return;
+  }
+  // A header or footer alone still scrolls, so only an index target needs data.
+  const BOOL index = _pendingTarget && _pendingTarget->kind == FLMPendingTarget::Kind::Index;
+  if (_rows.itemCount() == 0 || (index && _rows.dataCount == 0)) {
+    [self endGlide];
+    return;
+  }
+  // The range first, since reading an edge measures rows and can write the offset.
+  const CGFloat top = [_layout offsetForVisualEdge:flume::VisualEdge::Top];
+  const CGFloat bottom = [_layout offsetForVisualEdge:flume::VisualEdge::Bottom];
+  CGFloat target = _glideTarget;
+  if (_pendingTarget) {
+    FLMPendingTarget pending = *_pendingTarget;
+    if (index) {
+      pending.index = *flume::clampIndex(pending.index, _rows.dataCount);
+    }
+    target = [self offsetOf:pending];
+    _glideTarget = target;
+  }
+  const flume::GlideFrame frame =
+      _glide.frame(at, [self currentOffset], target, std::min(top, bottom), std::max(top, bottom));
+  _collectionView.contentOffset = [self pointAt:frame.position];
+  if (frame.landed) {
+    [self endGlide];
+  }
+}
+
+// A fling's speed now, from its release speed and UIKit's decay per millisecond, while it runs inside the range.
+- (double)flingSpeedAt:(CFTimeInterval)now
+{
+  // UIKit's status bar sweep is no fling, whatever isDecelerating reads.
+  if (!_collectionView.isDecelerating || _systemGlide) {
+    return 0;
+  }
+  const CGFloat offset = [self currentOffset];
+  const CGFloat top = [_layout offsetForVisualEdge:flume::VisualEdge::Top];
+  const CGFloat bottom = [_layout offsetForVisualEdge:flume::VisualEdge::Bottom];
+  if (offset < std::min(top, bottom) || offset > std::max(top, bottom)) {
+    return 0;
+  }
+  return _releaseSpeed * std::pow(_collectionView.decelerationRate, (now - _releaseTime) * 1000);
+}
+
+// setContentOffset:animated:NO stops a fling or UIKit's own glide where it is, which a plain contentOffset write does not.
+- (void)stopSystemMotion
+{
+  if (!_collectionView.isDecelerating && !_systemGlide) {
+    return;
+  }
+  _replacingGlide = YES;
+  [_collectionView setContentOffset:_collectionView.contentOffset animated:NO];
+  _replacingGlide = NO;
+  _systemGlide = NO;
 }
 
 #pragma mark - Snapping
@@ -1989,7 +2072,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _snapPoint.reset();
   }
   // UIKit stops a glide when the list changes size, and may not tell.
-  if (_snap && !_collectionView.isDragging && !_collectionView.isDecelerating && !_gliding && [self finishSnap]) {
+  if (_snap && !_collectionView.isDragging && !_collectionView.isDecelerating && !_glide.running() && [self finishSnap]) {
     return;
   }
   if (![self restsForSnapping]) {
@@ -2143,38 +2226,50 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // An earlier command's glide stops where it is, as Android stops its scroller, so it cannot carry the list past a new target.
 - (void)stopGlide
 {
-  if (!_gliding) {
+  if (!_glide.running()) {
     return;
   }
-  _gliding = NO;
-  _replacingGlide = YES;
-  [_collectionView setContentOffset:_collectionView.contentOffset animated:NO];
-  _replacingGlide = NO;
+  [_glideLink stop];
+  _glide.stop();
 }
 
-// React Native sends nothing for a move under half a point; an animated scroll's events come from its frames.
 - (void)scrollTo:(CGFloat)offset animated:(BOOL)animated
 {
-  // No animation will end, so no command waits to land again.
+  [self scrollTo:offset animated:animated startVelocity:0];
+}
+
+// React Native sends nothing for a move under half a point. An animated scroll's events come from its frames.
+- (void)scrollTo:(CGFloat)offset animated:(BOOL)animated startVelocity:(double)startVelocity
+{
+  // No glide will end, so no command waits to land again.
   if (std::fabs(offset - [self currentOffset]) <= 0.5) {
     [self stopGlide];
     _pendingTarget.reset();
     [self reclaimGlideSlots];
     [self landCommand];
+    // A status bar tap on a list already at its top reports at once, as UIKit does.
+    if (_topTap.glideEnded()) {
+      [self emitScrollEvents:std::vector<flume::ScrollEventKind>{flume::ScrollEventKind::ScrollToTop}
+                    velocity:CGPointZero];
+    }
     return;
   }
   if (animated) {
     _scrollEvents.scrolledProgrammatically(true);
-    _replacingGlide = YES;
-    [_collectionView setContentOffset:[self pointAt:offset] animated:YES];
-    _replacingGlide = NO;
-    _gliding = YES;
+    [self stopSystemMotion];
+    // A running glide keeps its speed toward the new target, one at rest may start at the given speed.
+    _glide.aim(CACurrentMediaTime(), [self currentOffset], offset, flume::kGlideSeconds, startVelocity);
+    _glideTarget = offset;
+    [_glideLink start];
     // The end of this glide lands the command that started it.
     _commandGlides = _commands.pending() != 0;
     return;
   }
-  _gliding = NO;
+  // An instant scroll takes the list from any glide, Flume's or UIKit's.
+  _topTap.cancel();
+  [self stopGlide];
   [_collectionView setContentOffset:[self pointAt:offset] animated:NO];
+  _systemGlide = NO;
   [self emitScrollEvents:_scrollEvents.scrolledProgrammatically(false) velocity:CGPointZero];
   [self landCommand];
 }
@@ -2216,8 +2311,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // React rows paint a frame or more after their bind, so a jump first has the rows it will show rendered, as on Android.
 - (void)jumpTo:(const FLMPendingTarget &)target animated:(BOOL)animated
 {
-  // A newer scroll takes the list from UIKit's own status bar glide.
-  _systemGlide = NO;
+  // UIKit's own status bar glide runs until the jump stops it, in stopSystemMotion or its instant write.
   [self dropJump];
   const int owner = ++_nextHolderId;
   const std::unordered_set<int> waiting = [self reserveJumpTo:[self landingFor:target] animated:animated owner:owner];
@@ -2454,7 +2548,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // While the list rests, a jump that ran before its rows rendered goes back to its target until the rows in view render.
 - (void)realignIfIdle
 {
-  if (!_realign || _collectionView.isDragging || _collectionView.isDecelerating || _gliding || _pendingTarget) {
+  if (!_realign || _collectionView.isDragging || _collectionView.isDecelerating || _glide.running() || _pendingTarget) {
     return;
   }
   const CGFloat offset = [self offsetOf:*_realign];
@@ -2490,7 +2584,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (flume::ScrollCommands::Rest)listRest
 {
   flume::ScrollCommands::Rest rest;
-  rest.moving = _collectionView.isDecelerating || _gliding || _pendingTarget.has_value();
+  rest.moving = _collectionView.isDecelerating || _glide.running() || _pendingTarget.has_value();
   rest.dragging = _collectionView.isDragging;
   rest.jumpWaiting = _jumps.pending().has_value() || _readyJump.has_value();
   rest.realignPending = _realign.has_value();
@@ -2539,7 +2633,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // A jump in the gate or a glide lands on the end itself, and keeping the end before its rows render would show them bare.
 - (BOOL)landingOnItsOwn
 {
-  return _jumps.pending() || _readyJump || _pendingTarget || _gliding || _startingGlide;
+  return _jumps.pending() || _readyJump || _pendingTarget || _glide.running() || _startingGlide;
 }
 
 // After a reload a list that follows its end lands on it in the next layout pass instead of on the kept rows.
@@ -2563,6 +2657,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self endCommand];
   }
   _pendingTarget.reset();
+  // A waiting status bar jump gives way, so its mark cannot start this glide at the sweep speed.
+  _topTap.cancel();
   [self jumpTo:[self targetForVisualEdge:flume::VisualEdge::Bottom] animated:animated || replacesGlide];
   [self startFollowScroll:YES];
 }
@@ -2647,6 +2743,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self scrollTo:[self offsetOf:target] animated:NO];
     return;
   }
+  // Read before the fling stops: a glide toward where the fling heads carries its speed on.
+  const double flingSpeed = [self flingSpeedAt:CACurrentMediaTime()];
+  [self stopSystemMotion];
   const CGFloat viewport = [_layout viewportFor:_collectionView.bounds].length;
   const std::optional<float> near = flume::preJumpOffset(static_cast<float>([self currentOffset]),
                                                          static_cast<float>([self offsetOf:target]),
@@ -2654,8 +2753,14 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // The end follow hears of this scroll only once it starts, so rows sized before then must not pull the list back to the end.
   _startingGlide = YES;
   if (near) {
-    [_collectionView setContentOffset:[self pointAt:*near] animated:NO];
+    _collectionView.contentOffset = [self pointAt:*near];
     [_collectionView layoutIfNeeded];
+    // A retarget far away keeps gliding toward it, at no more than a from-rest glide over one viewport.
+    if (_glide.running() && _glide.velocity() * ([self offsetOf:target] - [self currentOffset]) > 0) {
+      _glide.capSpeed(1.5 * viewport / flume::kGlideSeconds);
+    } else {
+      [self stopGlide];
+    }
   }
   if (target.kind == FLMPendingTarget::Kind::Offset) {
     [_layout measureGlideToIndex:[self positionAt:[self offsetOf:target]] viewPosition:0.5];
@@ -2665,7 +2770,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _startingGlide = NO;
   const CGFloat offset = [self offsetOf:target];
   _pendingTarget = target;
-  [self scrollTo:offset animated:YES];
+  // The status bar tap leaves its jump at the speed UIKit's own sweep has at that distance, so both settle alike.
+  const double start = _topTap.pending() ? kFLMStatusBarSweep * (offset - [self currentOffset]) : flingSpeed;
+  [self scrollTo:offset animated:YES startVelocity:start];
 }
 
 - (void)scrollToIndex:(NSInteger)requestId

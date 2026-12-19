@@ -64,6 +64,7 @@ class TopTap {
   void cancel() { pending_ = false; }
   // True once, for the glide the tap started.
   bool glideEnded() { return std::exchange(pending_, false); }
+  bool pending() const { return pending_; }
 
  private:
   bool pending_ = false;
