@@ -682,6 +682,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 
 - (void)keepEdge:(CGFloat)edge
 {
+  // A pending offset lands in the next prepareLayout and replaces whatever UIKit did to the offset.
   if (std::isnan(edge) || _pendingOffset) {
     return;
   }
