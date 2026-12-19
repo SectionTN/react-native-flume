@@ -215,8 +215,8 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     modelOf(handle).follow.dragEnded(distancePx, viewportPx);
   }
 
-  static void modelFollowCommandStarted(jni::alias_ref<jclass>, jlong handle, jboolean toEnd) {
-    modelOf(handle).follow.commandStarted(toEnd != JNI_FALSE);
+  static void modelFollowCommandStarted(jni::alias_ref<jclass>, jlong handle, jboolean toEnd, jboolean underFinger) {
+    modelOf(handle).follow.commandStarted(toEnd != JNI_FALSE, underFinger != JNI_FALSE);
   }
 
   static void modelFollowCommandEnded(jni::alias_ref<jclass>, jlong handle, jdouble distancePx, jint viewportPx) {

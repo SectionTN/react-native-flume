@@ -71,13 +71,39 @@ TEST_CASE("a command during momentum ignores the drag's end") {
   EndFollow follow = followingAtEnd();
   REQUIRE(follow.following());
   follow.dragBegan();
-  follow.commandStarted(false);
+  follow.commandStarted(false, false);
   follow.dragEnded(0, 800);
   CHECK_FALSE(follow.following());
   follow.commandEnded(3000, 800);
   CHECK_FALSE(follow.following());
   follow.rested(0, 800);
   CHECK(follow.following());
+}
+
+// The app scrolls to the end while the finger drags away from it: the finger keeps the list and its release decides.
+TEST_CASE("a scroll to the end under a dragging finger leaves following to the release") {
+  EndFollow follow;
+  follow.configure(viewports(0.2));
+  follow.dragBegan();
+  follow.commandStarted(true, true);
+  CHECK_FALSE(follow.following());
+  follow.dragEnded(484.7, 430);
+  CHECK_FALSE(follow.following());
+  follow.commandEnded(484.7, 430);
+  CHECK_FALSE(follow.following());
+}
+
+// A far scrollToIndex can wait for its React rows and land after a release near the end: that release must not follow.
+TEST_CASE("a command away from the end under a dragging finger decides at its own end") {
+  EndFollow follow;
+  follow.configure(viewports(0.2));
+  follow.dragBegan();
+  follow.commandStarted(false, true);
+  follow.dragEnded(40, 430);
+  CHECK_FALSE(follow.following());
+  follow.rested(3000, 430);
+  follow.commandEnded(3000, 430);
+  CHECK_FALSE(follow.following());
 }
 
 TEST_CASE("a drag that ends at the end keeps following") {
@@ -91,7 +117,7 @@ TEST_CASE("a drag that ends at the end keeps following") {
 TEST_CASE("a command that is not to the end ends following") {
   EndFollow follow = followingAtEnd();
   REQUIRE(follow.following());
-  follow.commandStarted(false);
+  follow.commandStarted(false, false);
   CHECK_FALSE(follow.following());
   follow.rested(10, 800);
   CHECK_FALSE(follow.following());
@@ -104,14 +130,14 @@ TEST_CASE("a command that is not to the end ends following") {
 TEST_CASE("a command that lands within the threshold follows") {
   EndFollow follow;
   follow.configure(viewports(0.1));
-  follow.commandStarted(false);
+  follow.commandStarted(false, false);
   follow.commandEnded(30, 800);
   CHECK(follow.following());
 }
 
 TEST_CASE("a drag replaces a running command") {
   EndFollow follow = followingAtEnd();
-  follow.commandStarted(false);
+  follow.commandStarted(false, false);
   follow.dragBegan();
   follow.dragEnded(300, 800);
   REQUIRE_FALSE(follow.following());
@@ -122,7 +148,7 @@ TEST_CASE("a drag replaces a running command") {
 TEST_CASE("scrollToEnd keeps following") {
   EndFollow follow = followingAtEnd();
   REQUIRE(follow.following());
-  follow.commandStarted(true);
+  follow.commandStarted(true, false);
   CHECK(follow.following());
   follow.rested(900, 800);
   CHECK(follow.following());
@@ -133,7 +159,7 @@ TEST_CASE("scrollToEnd starts following") {
   follow.configure(viewports(0.1));
   follow.rested(5000, 800);
   REQUIRE_FALSE(follow.following());
-  follow.commandStarted(true);
+  follow.commandStarted(true, false);
   CHECK(follow.following());
 }
 
@@ -175,7 +201,7 @@ TEST_CASE("disabled config never follows") {
   follow.configure(config);
   follow.rested(0, 800);
   CHECK_FALSE(follow.following());
-  follow.commandStarted(true);
+  follow.commandStarted(true, false);
   CHECK_FALSE(follow.following());
   CHECK_FALSE(follow.follows(FollowTrigger::Data));
 }

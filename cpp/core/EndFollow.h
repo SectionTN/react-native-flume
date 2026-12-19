@@ -29,7 +29,9 @@ class EndFollow {
   // The user's scroll settled after any momentum, less the growth since the finger lifted.
   void dragEnded(double distanceToVisualBottom, double viewportLength);
   // Every scroll the app or the system starts: scroll methods, a reset's opening position, the status bar, accessibility.
-  void commandStarted(bool toEnd);  // the end is the visual bottom: scrollToEnd upright, offset 0 inverted
+  // The end is the visual bottom: scrollToEnd upright, offset 0 inverted.
+  // Under a dragging finger, a scroll to the end leaves the decision to the drag's release.
+  void commandStarted(bool toEnd, bool underFinger);
   void commandEnded(double distanceToVisualBottom, double viewportLength);
   bool following() const;
   bool follows(FollowTrigger trigger) const;
