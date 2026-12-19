@@ -274,6 +274,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _collectionView.touchDown = ^(UIView *hit) {
       [weakSelf listTouchedDown:hit];
     };
+    _layout.followsLengthAt = ^BOOL(NSInteger index) {
+      return [weakSelf followsLengthAt:index];
+    };
     _refresh = [[FLMRefresh alloc] initWithScrollView:_collectionView
                                             onRefresh:^{
                                               [weakSelf emitRefresh];
@@ -345,6 +348,17 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (next.separatorColor != old.separatorColor) {
     _layout.separatorColor = RCTUIColorFromSharedColor(next.separatorColor);
   }
+  // The follow decides a component change in this same render, so it takes its config first.
+  const auto &follow = next.endFollow;
+  _follow.configure(flume::FollowConfig{.enabled = follow.enabled,
+                                        .thresholdViewports = follow.thresholdViewports,
+                                        .thresholdPoints = follow.thresholdPoints,
+                                        .animateAppend = follow.animateAppend,
+                                        .onData = follow.onData,
+                                        .appendOnly = follow.appendOnly,
+                                        .onItemLayout = follow.onItemLayout,
+                                        .onComponentLayout = follow.onComponentLayout,
+                                        .onViewport = follow.onViewport});
   const BOOL components = next.listHeader != old.listHeader || next.listFooter != old.listFooter ||
       next.listEmpty != old.listEmpty;
   const flume::ListRows rowsBefore = _rows;
@@ -411,16 +425,6 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _layout.anchorConfig = flume::AnchorConfig{anchoring.disabled, anchoring.autoscrollToTopThreshold,
                                              anchoring.autoscrollToBottomThreshold,
                                              anchoring.animateAutoScrollToBottom};
-  const auto &follow = next.endFollow;
-  _follow.configure(flume::FollowConfig{.enabled = follow.enabled,
-                                        .thresholdViewports = follow.thresholdViewports,
-                                        .thresholdPoints = follow.thresholdPoints,
-                                        .animateAppend = follow.animateAppend,
-                                        .onData = follow.onData,
-                                        .appendOnly = follow.appendOnly,
-                                        .onItemLayout = follow.onItemLayout,
-                                        .onComponentLayout = follow.onComponentLayout,
-                                        .onViewport = follow.onViewport});
   _itemAnimations = next.itemAnimations;
   _rowsPressable = next.rowsPressable;
   _collectionView.allowsSelection = _rowsPressable;
@@ -652,6 +656,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [self dropJump];
   _itemCount = _rows.itemCount();
   [_layout resetWithCount:_itemCount typeOf:[self typeOf]];
+  if (_follow.follows(flume::FollowTrigger::ComponentLayout)) {
+    [self scheduleVisualBottom];
+  }
   [self lendSlotCells];
   [self reloadCollection];
 }
@@ -681,6 +688,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }];
   [self reindexSlotCells];
   [self retargetJump];
+  // The component at the visual bottom, a footer or an inverted list's header, keeps the end while the list follows.
+  if (_follow.follows(flume::FollowTrigger::ComponentLayout)) {
+    [self followToEndAnimated:NO];
+  }
 }
 
 - (void)contentSizeCategoryChanged:(NSNotification *)notification
@@ -929,6 +940,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // The store holds the new data from here on, and the layout measures the rows a batch can show from it.
   _rows.dataCount = count;
   const NSInteger itemCount = _rows.itemCount();
+  // The follow keeps the visual bottom itself, so anchoring's bottom autoscroll stays out of the way while it is on.
+  const auto &follow = static_cast<const FlumeViewProps &>(*_props).endFollow;
+  flume::EdgeInserts edges = flume::insertedAtEdges(ops, count, _inverted);
+  edges.visualBottom = edges.visualBottom && !follow.enabled;
+  const bool append = flume::followTriggerOf(ops, count, _inverted) == flume::FollowTrigger::Append;
+  const BOOL follows = _follow.follows(append ? flume::FollowTrigger::Append : flume::FollowTrigger::Data);
+  const BOOL following = _follow.following();
   // The first rows and an empty row change reset and reload, so an armed opening lands before any of them binds.
   if (batch.reload || first || _rows.hasEmptyRow() != hadEmptyRow) {
     _realign.reset();
@@ -938,11 +956,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self lendSlotCells];
     [self reloadCollection];
     [self scheduleOpening];
+    if (follows && !first) {
+      [self scheduleVisualBottom];
+    }
     [self retargetJump];
     return;
   }
-  const flume::AnchorDecision anchor =
-      [_layout prepareForOps:positions count:itemCount edges:flume::insertedAtEdges(ops, count, _inverted)];
+  const flume::AnchorDecision anchor = [_layout prepareForOps:positions count:itemCount edges:edges];
   const std::vector<int> sticky = [self stickyPositions];
   const std::vector<int> fullSpan = [self fullSpanPositions:sticky];
   __block std::vector<int> retyped;
@@ -980,14 +1000,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       [self->_collectionView reconfigureItemsAtIndexPaths:FLMIndexPaths(reconfigures)];
     }
   };
-  // While the list moves on its own an animated batch draws its rows twice, or slides them out of view under a glide.
-  if (_itemAnimations && !_collectionView.isDragging && !_collectionView.isDecelerating && !_pendingTarget) {
+  // An animated batch draws rows twice under a drag or a glide, and replays the growth after the end moved while it follows.
+  if (_itemAnimations && !_collectionView.isDragging && !_collectionView.isDecelerating && !_pendingTarget && !following) {
     update();
   } else {
     [UIView performWithoutAnimation:update];
   }
   _realign.reset();
-  if (anchor.outcome == flume::AnchorOutcome::ScrollToEdge) {
+  if (follows) {
+    [self followToEndAnimated:append && follow.animateAppend];
+  } else if (anchor.outcome == flume::AnchorOutcome::ScrollToEdge) {
     // Anchoring's own scroll replaces the command in flight, as on Android.
     [self endCommand];
     _pendingTarget.reset();
@@ -2173,6 +2195,42 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 }
 
 #pragma mark - End follow
+
+// A data row's new length follows as item layout, a header, footer or empty row's as component layout.
+- (BOOL)followsLengthAt:(NSInteger)position
+{
+  // A jump in the gate or a glide lands on the end itself, and a pin would move the rows under it before they render.
+  if (position < 0 || position >= _rows.itemCount() || _jumps.pending() || _readyJump || _pendingTarget || _gliding) {
+    return NO;
+  }
+  const bool component = _rows.kind(static_cast<int>(position)) != flume::RowKind::Data;
+  return _follow.follows(component ? flume::FollowTrigger::ComponentLayout : flume::FollowTrigger::ItemLayout);
+}
+
+// After a reload a list that follows its end lands on it in the next layout pass instead of on the kept rows.
+- (void)scheduleVisualBottom
+{
+  FLMPendingOffset bottom{FLMPendingOffset::Kind::Edge};
+  bottom.edge = flume::VisualEdge::Bottom;
+  [_layout scheduleOffset:bottom];
+}
+
+// Lands on the visual bottom through the gate, where a jump to it already waiting lands on the new end itself.
+- (void)followToEndAnimated:(BOOL)animated
+{
+  const std::optional<FLMJump> &waiting = _jumps.pending();
+  if ((waiting && [self reachesVisualBottom:waiting->target]) || (_readyJump && [self reachesVisualBottom:_readyJump->target])) {
+    return;
+  }
+  // A glide to the visual bottom gives way to a glide to the new end, which lands the command that owns it.
+  const BOOL replacesGlide = _pendingTarget && [self reachesVisualBottom:*_pendingTarget];
+  if (!replacesGlide) {
+    [self endCommand];
+  }
+  _pendingTarget.reset();
+  [self jumpTo:[self targetForVisualEdge:flume::VisualEdge::Bottom] animated:animated || replacesGlide];
+  [self startFollowScroll:YES];
+}
 
 // Called once a scroll the app or the system started is issued with its moving state set.
 - (void)startFollowScroll:(BOOL)toEnd systemGlide:(BOOL)glide

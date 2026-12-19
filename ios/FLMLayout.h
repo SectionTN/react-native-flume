@@ -54,6 +54,8 @@ struct FLMPendingOffset {
 - (CGFloat)gridCellWidth;  // a column of a vertical grid, -1 for any other list
 
 @property (nonatomic, copy, nullable) CGFloat (^measureItem)(NSInteger index);  // a worklet row's length, negative for a React row
+// Whether the list follows its end when this row's length changes, so the offset lands on the new content end.
+@property (nonatomic, copy, nullable) BOOL (^followsLengthAt)(NSInteger index);
 // The clamped content offset that lands the item per viewPosition, after measuring the rows the landing shows.
 - (CGFloat)targetOffsetForIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition viewOffset:(CGFloat)viewOffset;
 // The content offset of a visual edge, after measuring the rows it shows; the content end includes the padding.
