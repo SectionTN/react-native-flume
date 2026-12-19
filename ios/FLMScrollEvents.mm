@@ -34,9 +34,9 @@ jsi::Object FLMPair(jsi::Runtime &runtime, const char *first, double a, const ch
 }  // namespace
 
 void FLMEmitScrollEvent(const react::FlumeViewEventEmitter &emitter, flume::ScrollEventKind kind,
-                        UIScrollView *scrollView, BOOL horizontal, BOOL inverted, CGPoint velocity, CGFloat boxLength)
+                        UIScrollView *scrollView, BOOL horizontal, BOOL inverted, CGPoint velocity, CGSize content,
+                        CGFloat boxLength)
 {
-  const CGSize content = scrollView.contentSize;
   const CGSize bounds = scrollView.bounds.size;
   const UIEdgeInsets inset = scrollView.contentInset;
   CGPoint offset = scrollView.contentOffset;

@@ -1283,7 +1283,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       continue;
     }
     const CGPoint released = kind == flume::ScrollEventKind::EndDrag ? velocity : CGPointZero;
-    FLMEmitScrollEvent(*emitter, kind, _collectionView, _horizontal, _inverted, released, [_layout contentBox]);
+    // UIKit's content size can lag the layout's by a batch, so an inverted offset written in between counts from the old end.
+    FLMEmitScrollEvent(*emitter, kind, _collectionView, _horizontal, _inverted, released,
+                       [_layout collectionViewContentSize], [_layout contentBox]);
   }
 }
 
