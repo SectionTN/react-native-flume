@@ -117,6 +117,18 @@ TEST_CASE("TopTap: a drag or a newer scroll cancels the report") {
   CHECK_FALSE(tap.glideEnded());
 }
 
+TEST_CASE("TopTap: the tap's glide is pending until it ends or is cancelled") {
+  TopTap tap;
+  CHECK_FALSE(tap.pending());
+  tap.begin();
+  CHECK(tap.pending());
+  tap.glideEnded();
+  CHECK_FALSE(tap.pending());
+  tap.begin();
+  tap.cancel();
+  CHECK_FALSE(tap.pending());
+}
+
 TEST_CASE("ScrollInFlight ends an open scroll once, when the list rests") {
   ScrollInFlight scroll;
   CHECK_FALSE(scroll.settle({}));
