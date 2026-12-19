@@ -116,7 +116,7 @@ object FlumeJni {
 
   @JvmStatic external fun modelFollowDragEnded(handle: Long, distancePx: Double, viewportPx: Int)
 
-  @JvmStatic external fun modelFollowCommandStarted(handle: Long, toEnd: Boolean)
+  @JvmStatic external fun modelFollowCommandStarted(handle: Long, toEnd: Boolean, underFinger: Boolean)
 
   @JvmStatic external fun modelFollowCommandEnded(handle: Long, distancePx: Double, viewportPx: Int)
 

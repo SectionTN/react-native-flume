@@ -34,7 +34,9 @@ void EndFollow::dragEnded(double distanceToVisualBottom, double viewportLength) 
   intent_ = within(distanceToVisualBottom, viewportLength);
 }
 
-void EndFollow::commandStarted(bool toEnd) {
+void EndFollow::commandStarted(bool toEnd, bool underFinger) {
+  // A scroll to the end under a dragging finger leaves the drag in charge, so its release decides.
+  if (toEnd && underFinger && dragging_) return;
   dragging_ = false;
   commanding_ = !toEnd;
   intent_ = toEnd;

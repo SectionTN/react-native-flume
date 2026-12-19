@@ -85,7 +85,8 @@ interface EndFollowModel {
   // The user's scroll settled, after any momentum.
   fun dragEnded(distancePx: Double, viewportPx: Int)
 
-  fun commandStarted(toEnd: Boolean)
+  // Under a dragging finger, a scroll to the end leaves the decision to the drag's release.
+  fun commandStarted(toEnd: Boolean, underFinger: Boolean)
 
   fun commandEnded(distancePx: Double, viewportPx: Int)
 
@@ -156,8 +157,8 @@ class NativeOffsetModel : OffsetModel, EndFollowModel {
     if (handle != 0L) FlumeJni.modelFollowDragEnded(handle, distancePx, viewportPx)
   }
 
-  override fun commandStarted(toEnd: Boolean) {
-    if (handle != 0L) FlumeJni.modelFollowCommandStarted(handle, toEnd)
+  override fun commandStarted(toEnd: Boolean, underFinger: Boolean) {
+    if (handle != 0L) FlumeJni.modelFollowCommandStarted(handle, toEnd, underFinger)
   }
 
   override fun commandEnded(distancePx: Double, viewportPx: Int) {
