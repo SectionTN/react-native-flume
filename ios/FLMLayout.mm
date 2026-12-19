@@ -52,6 +52,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   CGFloat _keptEdge;  // the edge keepEdge last kept, before UIKit rounded the offset to whole pixels
   CGRect _keptEdgeBounds;
   UIEdgeInsets _keptEdgeInsets;
+  BOOL _keptEdgeFromEnd;
   CGFloat _keptShift;
 }
 
@@ -98,6 +99,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 // The edge the list rests at when the viewport sits on it, as a list at its newest row stays there, else the row in view.
 - (std::optional<FLMPendingOffset>)keptOffset
 {
+  // A list that follows its end lands back on it.
+  if (!_model.bottomAnchored() && [self followsViewportNow] && _model.count() > 0) {
+    return FLMPendingOffset{FLMPendingOffset::Kind::Edge, 0, 0, flume::VisualEdge::Bottom};
+  }
   const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
   const auto edge =
       flume::restingEdgeAt(_model, static_cast<float>(viewport.start), static_cast<float>(viewport.length));
@@ -655,7 +660,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 // How far a list anchored at its end moves to keep that end in view, inside the scroll range at these bounds.
 - (CGFloat)endKeepingShiftFrom:(CGFloat)oldEnd to:(CGFloat)newEnd bounds:(CGRect)bounds
 {
-  if (!_model.bottomAnchored() || _pendingOffset || _model.count() == 0) {
+  if (![self keepsEnd] || _pendingOffset || _model.count() == 0) {
     return 0;
   }
   const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
@@ -679,16 +684,27 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
   // UIKit rounds each kept offset to whole pixels, so a run of resizes starts from the unrounded edge instead of drifting.
   if (!std::isnan(_keptEdge) && CGRectEqualToRect(bounds, _keptEdgeBounds) &&
-      UIEdgeInsetsEqualToEdgeInsets(insets, _keptEdgeInsets)) {
+      UIEdgeInsetsEqualToEdgeInsets(insets, _keptEdgeInsets) && _keptEdgeFromEnd == [self keepsEnd]) {
     return _keptEdge;
   }
   return [self edgeDistanceIn:bounds insets:insets] + (_config.horizontal ? bounds.origin.x : bounds.origin.y);
 }
 
-// From the content offset to the kept edge: the end inside the insets for a list anchored there, else the start.
+// A list anchored at its end, or one that follows it, keeps that end through a viewport change.
+- (BOOL)keepsEnd
+{
+  return _model.bottomAnchored() || [self followsViewportNow];
+}
+
+- (BOOL)followsViewportNow
+{
+  return _followsViewport != nil && _followsViewport();
+}
+
+// From the content offset to the kept edge: the end inside the insets for a list that keeps it, else the start.
 - (CGFloat)edgeDistanceIn:(CGRect)bounds insets:(UIEdgeInsets)insets
 {
-  if (_model.bottomAnchored()) {
+  if ([self keepsEnd]) {
     return [self mainLength:bounds.size] - (_config.horizontal ? insets.right : insets.bottom);
   }
   return _config.horizontal ? insets.left : insets.top;
@@ -723,6 +739,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   _keptEdge = target + lead;
   _keptEdgeBounds = self.collectionView.bounds;
   _keptEdgeInsets = insets;
+  _keptEdgeFromEnd = [self keepsEnd];
 }
 
 // UIKit may already have clamped the offset into a shrunk range, which keeps the end, so this restores the end itself.

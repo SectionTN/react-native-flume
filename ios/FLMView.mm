@@ -277,6 +277,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _layout.followsLengthAt = ^BOOL(NSInteger index) {
       return [weakSelf followsLengthAt:index];
     };
+    _layout.followsViewport = ^BOOL {
+      return [weakSelf followsViewport];
+    };
     _refresh = [[FLMRefresh alloc] initWithScrollView:_collectionView
                                             onRefresh:^{
                                               [weakSelf emitRefresh];
@@ -2201,12 +2204,22 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // A data row's new length follows as item layout, a header, footer or empty row's as component layout.
 - (BOOL)followsLengthAt:(NSInteger)position
 {
-  // A jump in the gate or a glide lands on the end itself, and a pin would move the rows under it before they render.
-  if (position < 0 || position >= _rows.itemCount() || _jumps.pending() || _readyJump || _pendingTarget || _gliding) {
+  if (position < 0 || position >= _rows.itemCount() || [self landingOnItsOwn]) {
     return NO;
   }
   const bool component = _rows.kind(static_cast<int>(position)) != flume::RowKind::Data;
   return _follow.follows(component ? flume::FollowTrigger::ComponentLayout : flume::FollowTrigger::ItemLayout);
+}
+
+- (BOOL)followsViewport
+{
+  return ![self landingOnItsOwn] && _follow.follows(flume::FollowTrigger::Viewport);
+}
+
+// A jump in the gate or a glide lands on the end itself, and keeping the end before its rows render would show them bare.
+- (BOOL)landingOnItsOwn
+{
+  return _jumps.pending() || _readyJump || _pendingTarget || _gliding;
 }
 
 // After a reload a list that follows its end lands on it in the next layout pass instead of on the kept rows.
