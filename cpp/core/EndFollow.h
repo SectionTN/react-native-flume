@@ -42,6 +42,8 @@ class EndFollow {
   FollowConfig config_;
   bool intent_ = false;
   bool dragging_ = false;
+  // A drag that began after the last command, so its release decides instead of the command's rest.
+  bool draggedSinceCommand_ = false;
   bool commanding_ = false;
 };
 

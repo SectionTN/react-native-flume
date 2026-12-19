@@ -20,6 +20,7 @@ void EndFollow::rested(double distanceToVisualBottom, double viewportLength) {
 
 void EndFollow::dragBegan() {
   dragging_ = true;
+  draggedSinceCommand_ = true;
   commanding_ = false;
   intent_ = false;
 }
@@ -38,13 +39,15 @@ void EndFollow::commandStarted(bool toEnd, bool underFinger) {
   // A scroll to the end under a dragging finger leaves the drag in charge, so its release decides.
   if (toEnd && underFinger && dragging_) return;
   dragging_ = false;
+  draggedSinceCommand_ = false;
   commanding_ = !toEnd;
   intent_ = toEnd;
 }
 
 void EndFollow::commandEnded(double distanceToVisualBottom, double viewportLength) {
   commanding_ = false;
-  rested(distanceToVisualBottom, viewportLength);
+  // Where the scroll settled decides, so one stopped short of the end stops following, unless a drag's release did.
+  if (!dragging_ && !draggedSinceCommand_) intent_ = within(distanceToVisualBottom, viewportLength);
 }
 
 bool EndFollow::following() const { return config_.enabled && intent_; }

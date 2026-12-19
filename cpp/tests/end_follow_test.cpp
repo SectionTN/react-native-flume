@@ -93,6 +93,24 @@ TEST_CASE("a scroll to the end under a dragging finger leaves following to the r
   CHECK_FALSE(follow.following());
 }
 
+// The release leaves out the growth since the lift, so the scroll's rest, which counts it, must not overrule it.
+TEST_CASE("a drag that began after a scroll to the end decides at its release") {
+  EndFollow follow;
+  follow.configure(viewports(0.2));
+  SUBCASE("the finger was already down") {
+    follow.dragBegan();
+    follow.commandStarted(true, true);
+  }
+  SUBCASE("the finger came down during the scroll") {
+    follow.commandStarted(true, false);
+    follow.dragBegan();
+  }
+  follow.dragEnded(40, 430);
+  REQUIRE(follow.following());
+  follow.commandEnded(200, 430);
+  CHECK(follow.following());
+}
+
 // A far scrollToIndex can wait for its React rows and land after a release near the end: that release must not follow.
 TEST_CASE("a command away from the end under a dragging finger decides at its own end") {
   EndFollow follow;
@@ -161,6 +179,16 @@ TEST_CASE("scrollToEnd starts following") {
   REQUIRE_FALSE(follow.following());
   follow.commandStarted(true, false);
   CHECK(follow.following());
+}
+
+// A tap stops Newest's glide 257 pt from the end, and the next message must not pull the list back.
+TEST_CASE("a scroll to the end that settles away from it stops following") {
+  EndFollow follow;
+  follow.configure(viewports(0.2));
+  follow.commandStarted(true, false);
+  REQUIRE(follow.following());
+  follow.commandEnded(257, 430);
+  CHECK_FALSE(follow.following());
 }
 
 // The platform reports no distance, or a negative one, when the content is shorter than the viewport.

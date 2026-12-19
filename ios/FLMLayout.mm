@@ -812,8 +812,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const int anchor = _model.anchorAt([self viewportFor:self.collectionView.bounds].start, _viewportLength);
   const flume::LengthChange change =
       _model.setLength(index, [self mainLength:preferred.size], anchor, _viewportLength);
-  _keptShift += change.anchorMoved;
-  const CGFloat moved = change.anchorMoved;
+  const CGFloat moved = [self offsetMoveAfter:change atItem:index];
   const CGFloat grown = change.contentMoved;
   context.contentOffsetAdjustment = _config.horizontal ? CGPointMake(moved, 0) : CGPointMake(0, moved);
   context.contentSizeAdjustment = _config.horizontal ? CGSizeMake(grown, 0) : CGSizeMake(0, grown);
@@ -877,6 +876,26 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
 }
 
+// The anchor's move, or the move onto the new content end while the list follows it, as LegendList pins it.
+- (CGFloat)offsetMoveAfter:(const flume::LengthChange &)change atItem:(int)index
+{
+  if (_followsLengthAt == nil || !_followsLengthAt(index)) {
+    _keptShift += change.anchorMoved;
+    return change.anchorMoved;
+  }
+  const CGRect bounds = self.collectionView.bounds;
+  const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
+  const float content = _model.contentLength(static_cast<float>([self viewportFor:bounds].length));
+  const float length = static_cast<float>([self mainLength:bounds.size]);
+  const float start = static_cast<float>(_config.horizontal ? insets.left : insets.top);
+  const float end = static_cast<float>(_config.horizontal ? insets.right : insets.bottom);
+  const float offset = static_cast<float>(_config.horizontal ? bounds.origin.x : bounds.origin.y);
+  const float target = flume::offsetAfterLengthChange(true, offset, change.anchorMoved,
+                                                      flume::clampOffset(-INFINITY, content, length, start, end),
+                                                      flume::clampOffset(INFINITY, content, length, start, end));
+  return target - offset;
+}
+
 #pragma mark - React rows
 
 // UIKit drops an offset adjustment inside performBatchUpdates, so a length that arrives then waits for its end.
@@ -898,8 +917,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const int anchor = _model.anchorAt([self viewportFor:self.collectionView.bounds].start, _viewportLength);
   const flume::LengthChange change = _model.setLength(item, static_cast<float>(length), anchor, _viewportLength);
   UICollectionViewLayoutInvalidationContext *context = [UICollectionViewLayoutInvalidationContext new];
-  _keptShift += change.anchorMoved;
-  const CGFloat moved = change.anchorMoved;
+  const CGFloat moved = [self offsetMoveAfter:change atItem:item];
   const CGFloat grown = change.contentMoved;
   context.contentOffsetAdjustment = _config.horizontal ? CGPointMake(moved, 0) : CGPointMake(0, moved);
   context.contentSizeAdjustment = _config.horizontal ? CGSizeMake(grown, 0) : CGSizeMake(0, grown);
