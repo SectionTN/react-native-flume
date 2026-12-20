@@ -270,6 +270,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _startingGlide;  // an animated scroll between its pre-jump and its glide
   FLMGlideLink *_glideLink;
   CGFloat _glideTarget;  // the offset the glide aims at when it has no pending target to read
+  CGFloat _glideLeft;  // the distance left after the last frame, to tell a target that jumped from one that drifts
+  BOOL _glidePaused;  // a glide stopped while its new jump waits in the gate, still the scroll a touch stops
   double _releaseSpeed;  // points per second on the scroll axis when the last drag let go
   CFTimeInterval _releaseTime;
   flume::JumpGate<FLMJump> _jumps;
@@ -1534,18 +1536,22 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   BOOL stops = NO;
   if (_collectionView.scrollEnabled) {
-    stops = _collectionView.isDecelerating || _glide.running();
+    stops = _collectionView.isDecelerating || _glide.running() || _glidePaused;
     _systemGlide = NO;
     // A touch that stops a fling settles the drag behind it, whatever UIKit reports next.
     if (_collectionView.isDecelerating) {
       _follow.dragEnded([self followDistanceSinceLift], [self followViewport]);
     }
     // The touch stops a glide in place and ends it there, once, since hitTest runs twice per touch.
-    if (_glide.running()) {
+    if (_glide.running() || _glidePaused) {
       _topTap.cancel();
       _snap.reset();
       _pendingTarget.reset();
       _realign.reset();
+      // A paused glide's jump waiting in the gate goes with it.
+      if (_glidePaused) {
+        [self dropJump];
+      }
       [self endGlide];
     }
   }
@@ -1923,6 +1929,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // The range first, since reading an edge measures rows and can write the offset.
   const CGFloat top = [_layout offsetForVisualEdge:flume::VisualEdge::Top];
   const CGFloat bottom = [_layout offsetForVisualEdge:flume::VisualEdge::Bottom];
+  const CGFloat low = std::min(top, bottom);
+  const CGFloat high = std::max(top, bottom);
   CGFloat target = _glideTarget;
   if (_pendingTarget) {
     FLMPendingTarget pending = *_pendingTarget;
@@ -1931,10 +1939,24 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     }
     target = [self offsetOf:pending];
     _glideTarget = target;
+    // A distance left that grew past the jump distance in one frame, as when a page loads at the end, is jumped again as at the start.
+    const CGFloat viewport = [_layout viewportFor:_collectionView.bounds].length;
+    const CGFloat grown = std::fabs(std::clamp(target, low, high) - [self currentOffset]) - std::fabs(_glideLeft);
+    // A newer command waiting in the gate takes over, so this glide never cancels its jump.
+    if (!_jumps.pending() && !_readyJump && flume::pastJumpDistance(static_cast<float>(grown), static_cast<float>(viewport))) {
+      [self jumpTo:pending animated:YES];
+      // A jump that waits for its React rows starts its own glide, so this one hands over as the status bar tap does.
+      if (_jumps.pending()) {
+        _pendingTarget.reset();
+        [self stopGlide];
+        _glidePaused = YES;
+      }
+      return;
+    }
   }
-  const flume::GlideFrame frame =
-      _glide.frame(at, [self currentOffset], target, std::min(top, bottom), std::max(top, bottom));
+  const flume::GlideFrame frame = _glide.frame(at, [self currentOffset], target, low, high);
   _collectionView.contentOffset = [self pointAt:frame.position];
+  _glideLeft = std::clamp(target, low, high) - frame.position;
   if (frame.landed) {
     [self endGlide];
   }
@@ -2260,6 +2282,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     // A running glide keeps its speed toward the new target, one at rest may start at the given speed.
     _glide.aim(CACurrentMediaTime(), [self currentOffset], offset, flume::kGlideSeconds, startVelocity);
     _glideTarget = offset;
+    _glideLeft = offset - [self currentOffset];
     [_glideLink start];
     // The end of this glide lands the command that started it.
     _commandGlides = _commands.pending() != 0;
@@ -2447,6 +2470,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // A finger can lift, and snap, while the jump waits for its rows.
   _snap.reset();
   _snapPoint.reset();
+  _glidePaused = NO;
   flume::SlotPool &pool = [_slots pool];
   pool.lend(jump.owner);
   [self requestSlotsFlush];
@@ -2522,6 +2546,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)dropJump
 {
   _snap.reset();
+  _glidePaused = NO;
   _realign.reset();
   std::optional<FLMJump> jump = _jumps.cancel();
   if (!jump) {

@@ -75,8 +75,10 @@ IndexRange glideWindow(IndexRange from, IndexRange landing) {
   return {span.first, span.first + kMaxJumpRows - 1};
 }
 
+bool pastJumpDistance(float distance, float viewportLength) { return distance > 2 * viewportLength; }
+
 std::optional<float> preJumpOffset(float current, float target, float viewportLength) {
-  if (std::abs(target - current) <= 2 * viewportLength) return std::nullopt;
+  if (!pastJumpDistance(std::abs(target - current), viewportLength)) return std::nullopt;
   return current < target ? target - viewportLength : target + viewportLength;
 }
 

@@ -36,6 +36,8 @@ IndexRange batchRows(IndexRange visible, float viewportLength, int rowCount,
                      const std::function<float(int row)>& rowLength);
 // An animated scroll's rows from where it starts to its landing; past the cap, the rows nearest the landing.
 IndexRange glideWindow(IndexRange from, IndexRange landing);
+// A distance past two viewports, where an animated scroll jumps before it glides.
+bool pastJumpDistance(float distance, float viewportLength);
 // Past two viewports an animated scroll first jumps to one viewport before its target.
 std::optional<float> preJumpOffset(float current, float target, float viewportLength);
 
