@@ -89,3 +89,24 @@ TEST_CASE("a jump retargeted onto data that arrived runs when its slots render")
   gate.retarget("b", {2});
   CHECK(gate.rendered(2) == "b");
 }
+
+TEST_CASE("a jump whose rows rendered waits again for rows it now shows, under its first deadline") {
+  JumpGate<std::string> gate(1000);
+  gate.request("a", {1}, 0);
+  CHECK(gate.rendered(1) == "a");
+  CHECK(gate.rewait("a", {2}, 500));
+  CHECK_FALSE(gate.due(999));
+  CHECK(gate.rendered(2) == "a");
+  gate.request("b", {3}, 2000);
+  CHECK(gate.rendered(3) == "b");
+  CHECK(gate.rewait("b", {4}, 2500));
+  CHECK(gate.due(3000) == "b");
+}
+
+TEST_CASE("a jump past its deadline does not wait again") {
+  JumpGate<std::string> gate(1000);
+  gate.request("a", {1}, 0);
+  CHECK(gate.rendered(1) == "a");
+  CHECK_FALSE(gate.rewait("a", {2}, 1000));
+  CHECK_FALSE(gate.pending());
+}

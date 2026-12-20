@@ -34,6 +34,15 @@ class JumpGate {
     return replaced;
   }
 
+  // Holds a ready jump again for rows it shows only now, until the deadline of its first request. False past that deadline.
+  bool rewait(Jump jump, std::unordered_set<int> slots, int64_t nowMs) {
+    if (nowMs >= deadlineMs_) return false;
+    pending_ = std::move(jump);
+    waiting_ = std::move(slots);
+    waitsForData_ = false;
+    return true;
+  }
+
   std::optional<Jump> rendered(int slot) {
     if (!pending_ || waiting_.erase(slot) == 0 || !waiting_.empty() || waitsForData_) return std::nullopt;
     return take();
