@@ -70,6 +70,12 @@ TEST_CASE("a far target jumps to one viewport before it first") {
   CHECK_FALSE(preJumpOffset(3500, 5000, 1000));
 }
 
+TEST_CASE("only a distance past two viewports is a jump distance") {
+  CHECK(pastJumpDistance(2001, 1000));
+  CHECK_FALSE(pastJumpDistance(2000, 1000));
+  CHECK_FALSE(pastJumpDistance(-5000, 1000));
+}
+
 TEST_CASE("a chat keeps its newest rows in view when a keyboard shrinks the list") {
   CHECK(offsetAfterViewportChange(true, 1000, 800, 500, 0, 5000) == doctest::Approx(1300));
   CHECK(offsetAfterViewportChange(true, 1000, 500, 800, 0, 5000) == doctest::Approx(700));
