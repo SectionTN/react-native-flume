@@ -2353,6 +2353,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // The jump reserves a slot for each React row it shows, rendered or not, so the free cap cannot drop one that scrolls away.
 - (std::unordered_set<int>)reserveJumpTo:(const FLMPendingTarget &)target animated:(BOOL)animated owner:(int)owner
 {
+  return [self reserveJumpTo:target animated:animated owner:owner skipsHeld:NO];
+}
+
+// With skipsHeld it does not wait for rows a cell holds unrendered, as a fling brings them in: they show as they are either way.
+- (std::unordered_set<int>)reserveJumpTo:(const FLMPendingTarget &)target
+                                animated:(BOOL)animated
+                                   owner:(int)owner
+                               skipsHeld:(BOOL)skipsHeld
+{
   std::unordered_set<int> waiting;
   const int count = static_cast<int>(std::min<NSInteger>(_itemCount, _rows.itemCount()));
   if (!_attached || count == 0) {
@@ -2401,9 +2410,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       continue;
     }
     const flume::SlotRequest request = [self slotRequestAt:at viewType:viewType];
-    const BOOL shown = [self slotShownFor:request];
+    const BOOL waits = ![self slotShownFor:request] && !(skipsHeld && [self cellHolds:request rendered:NO]);
     const int slot = pool.reserve(owner, request.group, request.kind, request.key, request.index);
-    if (!shown && [_slots viewForSlot:slot] == nil) {
+    if (waits && [_slots viewForSlot:slot] == nil) {
       waiting.insert(slot);
     }
   }
@@ -2424,10 +2433,17 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 - (BOOL)slotShownFor:(const flume::SlotRequest &)request
 {
+  return [self cellHolds:request rendered:YES];
+}
+
+// A cell holds a slot of the row, with its view when rendered is YES.
+- (BOOL)cellHolds:(const flume::SlotRequest &)request rendered:(BOOL)rendered
+{
   flume::SlotPool &pool = [_slots pool];
   for (const int slot : pool.slotsFor(request.kind, request.key)) {
     const std::optional<flume::SlotGroup> group = pool.groupOf(slot);
-    if ((!group || *group == request.group) && [_slots cellForSlot:slot] != nil && [_slots viewForSlot:slot] != nil) {
+    if ((!group || *group == request.group) && [_slots cellForSlot:slot] != nil &&
+        (!rendered || [_slots viewForSlot:slot] != nil)) {
       return YES;
     }
   }
@@ -2451,9 +2467,22 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)runReadyJump
 {
   std::optional<FLMJump> jump = std::exchange(_readyJump, std::nullopt);
-  if (jump) {
-    [self runJump:*jump];
+  if (!jump) {
+    return;
   }
+  // The rows the gate waited for measured as they rendered, which can bring rows it never waited for into view.
+  std::unordered_set<int> waiting = [self reserveJumpTo:[self landingFor:jump->target]
+                                               animated:jump->animated
+                                                  owner:jump->owner
+                                              skipsHeld:YES];
+  if (!waiting.empty()) {
+    if (_jumps.rewait(*jump, std::move(waiting), static_cast<int64_t>(FLMNowMs()))) {
+      return;
+    }
+    // Past its deadline it lands on rows still unrendered, so it realigns as a jump that timed out does.
+    jump->timedOut = true;
+  }
+  [self runJump:*jump];
 }
 
 - (void)jumpDue
