@@ -226,6 +226,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   flume::OpBatch _measureBatch;
   std::optional<FLMPendingTarget> _pendingTarget;
   BOOL _gliding;  // an animated scroll runs, isDecelerating reads NO through it
+  BOOL _startingGlide;  // an animated scroll between its pre-jump and its glide
   flume::JumpGate<FLMJump> _jumps;
   std::optional<FLMJump> _readyJump;  // its rows rendered inside a Fabric mount, so it runs a turn later
   BOOL _reclaimAfterGlide;  // a glide's lent slots go back to the pool when it ends
@@ -2219,7 +2220,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // A jump in the gate or a glide lands on the end itself, and keeping the end before its rows render would show them bare.
 - (BOOL)landingOnItsOwn
 {
-  return _jumps.pending() || _readyJump || _pendingTarget || _gliding;
+  return _jumps.pending() || _readyJump || _pendingTarget || _gliding || _startingGlide;
 }
 
 // After a reload a list that follows its end lands on it in the next layout pass instead of on the kept rows.
@@ -2331,6 +2332,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const std::optional<float> near = flume::preJumpOffset(static_cast<float>([self currentOffset]),
                                                          static_cast<float>([self offsetOf:target]),
                                                          static_cast<float>(viewport));
+  // The end follow hears of this scroll only once it starts, so rows sized before then must not pull the list back to the end.
+  _startingGlide = YES;
   if (near) {
     [_collectionView setContentOffset:[self pointAt:*near] animated:NO];
     [_collectionView layoutIfNeeded];
@@ -2340,6 +2343,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   } else {
     [_layout measureGlideToIndex:_rows.position(target.index) viewPosition:target.viewPosition];
   }
+  _startingGlide = NO;
   const CGFloat offset = [self offsetOf:target];
   _pendingTarget = target;
   [self scrollTo:offset animated:YES];
