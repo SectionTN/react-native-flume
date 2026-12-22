@@ -271,6 +271,9 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 - `contentContainerStyle` takes padding, gaps, a background, and `flexGrow` with `justifyContent` to place short content. Other style keys are ignored.
 - Rows animate when `data` changes and stay in place when items load above them. `itemAnimations` and `maintainVisibleContentPosition` turn this off.
 - `onContentSizeChange` also fires when a row the list hasn't measured yet comes on screen, so calling `scrollToEnd()` from it pulls a user who scrolls up back to the end. Open a chat at its end with `initialScrollAtEnd` and keep it there with `maintainScrollAtEnd`.
+- On Android, any flick turns the page with `pagingEnabled`, as on iOS. FlatList goes back to the same page after a light flick.
+- `pagingEnabled` with `snapToAlignment` turns one row per swipe on both platforms. On iOS, FlatList ignores the alignment there and turns pages as long as the list.
+- `disableIntervalMomentum` works with `snapToOffsets` and `snapToIndices` too. On iOS, FlatList applies it to `snapToInterval` only.
 - The scroll methods return a Promise. A ref typed as `FlatList<Item>`, `FlashListRef<Item>` or `LegendListRef` still fits the `ref` prop.
 - Coming from FlashList, `autoscrollToBottomThreshold` also keeps the list at its bottom when an item grows, a footer appears or the keyboard opens. Only the scroll to new items animates.
 - Coming from FlashList, flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
