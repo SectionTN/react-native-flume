@@ -7,6 +7,7 @@ import CompareScreen from './screens/CompareScreen';
 import GridScreen from './screens/GridScreen';
 import ReactScreen from './screens/ReactScreen';
 import ScrollScreen from './screens/ScrollScreen';
+import SnapScreen from './screens/SnapScreen';
 import StylesScreen from './screens/StylesScreen';
 
 const Tab = createBottomTabNavigator();
@@ -29,6 +30,7 @@ export default function App() {
           <Tab.Screen name="React" component={ReactScreen} />
           <Tab.Screen name="Grid" component={GridScreen} />
           <Tab.Screen name="Scroll" component={ScrollScreen} />
+          <Tab.Screen name="Snap" component={SnapScreen} />
           <Tab.Screen name="Styles" component={StylesScreen} />
           <Tab.Screen name="Bench" component={BenchScreen} />
           <Tab.Screen name="Compare" component={CompareScreen} />

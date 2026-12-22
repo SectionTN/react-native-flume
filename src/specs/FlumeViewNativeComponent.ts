@@ -112,6 +112,15 @@ export interface NativeProps extends ViewProps {
   overScrollMode?: CodegenTypes.WithDefault<'auto' | 'always' | 'never', 'auto'>;
   // React Native's numbers: normal is 0.998, fast 0.99; Android scales the fling velocity from it.
   decelerationRate?: CodegenTypes.WithDefault<CodegenTypes.Double, 0.998>;
+  // The first one set decides where a swipe ends: offsets, indices, interval, paging.
+  pagingEnabled?: CodegenTypes.WithDefault<boolean, false>;
+  snapToInterval?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
+  snapToOffsets?: ReadonlyArray<CodegenTypes.Double>;
+  snapToIndices?: ReadonlyArray<CodegenTypes.Int32>;
+  snapToAlignment?: CodegenTypes.WithDefault<'none' | 'start' | 'center' | 'end', 'none'>;
+  snapToStart?: CodegenTypes.WithDefault<boolean, true>;
+  snapToEnd?: CodegenTypes.WithDefault<boolean, true>;
+  disableIntervalMomentum?: CodegenTypes.WithDefault<boolean, false>;
   showsVerticalScrollIndicator?: CodegenTypes.WithDefault<boolean, true>;
   showsHorizontalScrollIndicator?: CodegenTypes.WithDefault<boolean, true>;
   // iOS only: the UIScrollView props of React Native's ScrollView, with its defaults.

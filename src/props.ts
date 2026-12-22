@@ -70,6 +70,14 @@ export type FlatProps = Pick<
   | 'nestedScrollEnabled'
   | 'overScrollMode'
   | 'decelerationRate'
+  | 'pagingEnabled'
+  | 'snapToInterval'
+  | 'snapToOffsets'
+  | 'snapToIndices'
+  | 'snapToAlignment'
+  | 'snapToStart'
+  | 'snapToEnd'
+  | 'disableIntervalMomentum'
   | 'showsVerticalScrollIndicator'
   | 'showsHorizontalScrollIndicator'
   | 'contentInset'
@@ -443,6 +451,33 @@ function follow<T>(props: SettledProps<T>, warn: Warn): FollowFields {
   return FOLLOW_OFF;
 }
 
+// Snap points in the order native searches them. A value no list can reach is dropped.
+function snapping<T>(
+  props: SettledProps<T>,
+): Pick<
+  FlatProps,
+  | 'pagingEnabled'
+  | 'snapToInterval'
+  | 'snapToOffsets'
+  | 'snapToIndices'
+  | 'snapToAlignment'
+  | 'snapToStart'
+  | 'snapToEnd'
+  | 'disableIntervalMomentum'
+> {
+  const interval = props.snapToInterval ?? 0;
+  return {
+    pagingEnabled: props.pagingEnabled === true,
+    snapToInterval: interval > 0 && Number.isFinite(interval) ? interval : 0,
+    snapToOffsets: (props.snapToOffsets ?? []).filter(Number.isFinite).sort((a, b) => a - b),
+    snapToIndices: ascendingIndices(props.snapToIndices),
+    snapToAlignment: props.snapToAlignment ?? 'none',
+    snapToStart: props.snapToStart !== false,
+    snapToEnd: props.snapToEnd !== false,
+    disableIntervalMomentum: props.disableIntervalMomentum === true,
+  };
+}
+
 // React Native's constants: normal is 0.998 and fast 0.99.
 function decelerationRate(rate: 'normal' | 'fast' | number | undefined): number {
   if (rate === 'fast') return 0.99;
@@ -460,7 +495,7 @@ function finiteOffset(
 }
 
 // Each index once, none negative, ascending.
-export function stickyIndicesOf(indices: readonly number[] | undefined): number[] {
+export function ascendingIndices(indices: readonly number[] | undefined): number[] {
   return [...new Set(indices ?? [])].filter((index) => index >= 0).sort((a, b) => a - b);
 }
 
@@ -743,6 +778,7 @@ export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
     nestedScrollEnabled: props.nestedScrollEnabled === true,
     overScrollMode: props.overScrollMode ?? 'auto',
     decelerationRate: decelerationRate(props.decelerationRate),
+    ...snapping(props),
     showsVerticalScrollIndicator: props.showsVerticalScrollIndicator !== false,
     showsHorizontalScrollIndicator: props.showsHorizontalScrollIndicator !== false,
     contentInset: props.contentInset,

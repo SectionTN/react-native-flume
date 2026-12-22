@@ -753,9 +753,9 @@ describe('Flume props', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { Flume } = await import('../Flume');
     const spread = {
-      pagingEnabled: true,
-      snapToInterval: 0,
-      snapToOffsets: undefined,
+      masonry: true,
+      maximumZoomScale: 0,
+      fadingEdgeLength: undefined,
       onContentSizeChange: () => {},
     };
     const list = () => createElement(Flume, { data: [item], renderCell, ...spread });
@@ -763,7 +763,31 @@ describe('Flume props', () => {
     await act(async () => {
       tree.update(list());
     });
-    expect(warn.mock.calls).toEqual([['[Flume] pagingEnabled does not work in Flume yet']]);
+    expect(warn.mock.calls).toEqual([['[Flume] masonry does not work in Flume yet']]);
+  });
+
+  it('takes the paging and snap props without a warning', async () => {
+    installHost();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { Flume } = await import('../Flume');
+    const tree = await mount(
+      createElement(Flume, {
+        data: [item],
+        renderCell,
+        pagingEnabled: true,
+        snapToInterval: 260,
+        snapToOffsets: [100],
+        snapToIndices: [0],
+        snapToAlignment: 'start',
+        disableIntervalMomentum: true,
+      }),
+    );
+    expect(warn).not.toHaveBeenCalled();
+    expect(tree.root.find((node) => String(node.type) === 'FlumeView').props).toMatchObject({
+      pagingEnabled: true,
+      snapToInterval: 260,
+      disableIntervalMomentum: true,
+    });
   });
 
   it('takes maintainScrollAtEnd without a warning', async () => {

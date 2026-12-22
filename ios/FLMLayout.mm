@@ -437,6 +437,37 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return overflow ? start : [self clampedOffset:start];
 }
 
+- (CGFloat)mainOffset
+{
+  const CGPoint offset = self.collectionView.contentOffset;
+  return _config.horizontal ? offset.x : offset.y;
+}
+
+- (flume::ScrollBox)scrollBoxWithInsets:(UIEdgeInsets)insets
+{
+  return flume::ScrollBox{[self mainLength:self.collectionView.bounds.size], _config.horizontal ? insets.left : insets.top,
+                          _config.horizontal ? insets.right : insets.bottom, static_cast<bool>(_config.inverted)};
+}
+
+// Moves nothing: UIKit leaves a fling standing when the offset changes inside the release callback.
+- (std::optional<flume::SnapTarget>)snapFor:(const flume::SnapConfig &)config
+                                  release:(const flume::SnapRelease &)release
+                                   insets:(UIEdgeInsets)insets
+{
+  const auto measure = [&](int index) { return static_cast<float>(self.measureItem != nil ? self.measureItem(index) : -1); };
+  return flume::scrollSnap(config, release, _model, [self scrollBoxWithInsets:insets], measure);
+}
+
+- (CGFloat)snapOffsetOf:(int)index align:(flume::SnapAlign)align insets:(UIEdgeInsets)insets
+{
+  return flume::scrollSnapOffsetOf(index, align, _model, [self scrollBoxWithInsets:insets]);
+}
+
+- (BOOL)pagesAsScrollView:(const flume::SnapConfig &)config insets:(UIEdgeInsets)insets
+{
+  return flume::pagesAsScrollView(config, [self mainOffset], _model, [self scrollBoxWithInsets:insets]);
+}
+
 - (void)measureGlideToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition
 {
   const std::optional<int> target = flume::clampIndex(static_cast<int>(index), _model.count());
