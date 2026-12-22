@@ -896,7 +896,16 @@ class FlumeView(context: Context) : FrameLayout(context) {
         glide = scroller
         tailSteers = 0
       }
-      scroller.onStopped = { if (token == scrollToken) landCommand() }
+      scroller.onStopped = {
+        if (token == scrollToken) {
+          landCommand()
+          // A scroll that had nowhere to move brings no idle state or layout pass to check its row.
+          if (pendingAlign != null) {
+            removeCallbacks(realignAfterLayout)
+            post(realignAfterLayout)
+          }
+        }
+      }
       layoutManager.startSmoothScroll(scroller)
       return
     }
