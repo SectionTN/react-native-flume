@@ -45,10 +45,13 @@ class SlotPool {
   void registerPrerendered(int slot, int kind, const std::string& key);
   void endBatch() { batchOpen_ = false; }
   int acquire(int owner, SlotGroup group, int kind, const std::string& key, int index);
+  // A waiting jump keeps the slot of a row it will show. A cell that shows the row meanwhile borrows it and gives it back.
+  int reserve(int jump, SlotGroup group, int kind, const std::string& key, int index);
   // The owner's waiting slot leaves the pool and the pre-rendered one for the same key takes its place.
   bool replace(int owner, int waiting, int prerendered);
   void release(int owner, int slot);
   // The owner's slots wait, ownerless, for the next binds of their key and group, as a jump's rows rendered ahead do.
+  // A borrowed one goes back to its jump instead, and stays with its cell when the jump is the owner that lends.
   void lend(int owner);
   // Lent slots no bind took become released slots, so the cap applies to them.
   void reclaim();
@@ -72,11 +75,13 @@ class SlotPool {
     std::string key;
     int index = -1;
     int owner = 0;
+    int reservedBy = 0;
     float minMain = 0;
   };
 
   static bool matches(const Slot& slot, const std::optional<SlotGroup>& group, int kind, const std::string& key);
   static SlotEntry toEntry(const Slot& slot);
+  Slot* firstReserved(const SlotGroup& group, int kind, const std::string& key);
   Slot* firstIn(const std::vector<int>& queue, const std::optional<SlotGroup>& group, int kind, const std::string& key);
   void cache(std::vector<int>& queue, int slot);
   void trim(std::vector<int>& queue);

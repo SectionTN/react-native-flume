@@ -37,6 +37,8 @@ class FlumeSlots(private val host: FlumeView) {
   val pool = SlotPool()
   private val children = FabricChildren<View> { (it as? FlumeSlotView)?.slot ?: 0 }
   private val holders = HashMap<Int, FlumeSlotHolder>()
+  // The slot each pre-rendered one replaced, which a jump may still wait for until the new view measures.
+  private val replaced = HashMap<Int, Int>()
   var cellWidthDp = -1f
   private var sentCellWidthDp = Float.NaN
   var widthDp = -1f
@@ -63,6 +65,7 @@ class FlumeSlots(private val host: FlumeView) {
         holder.refresh()
       }
       onRendered?.invoke(measured.slot)
+      replaced.remove(measured.slot)?.let { onRendered?.invoke(it) }
     }
     if (view.slot < 0) register(view)
     val holder = holders[view.slot]
@@ -73,6 +76,7 @@ class FlumeSlots(private val host: FlumeView) {
     val child = children.removeAt(index)
     (child as? FlumeSlotView)?.let { view ->
       view.onMeasured = null
+      replaced.remove(view.slot)
       holderShowing(view)?.show(null)
     }
     (child.parent as? ViewGroup)?.removeView(child)
@@ -103,7 +107,7 @@ class FlumeSlots(private val host: FlumeView) {
     val waiting = HashSet<Int>()
     for (request in requests) {
       if (hasRendered(request)) continue
-      val slot = pool.acquire(owner, request.group, request.kind, request.key, request.index)
+      val slot = pool.reserve(owner, request.group, request.kind, request.key, request.index)
       if (!isRendered(slot)) waiting.add(slot)
     }
     flush()
@@ -201,6 +205,7 @@ class FlumeSlots(private val host: FlumeView) {
     } ?: return
     if (!pool.replace(holder.owner, holder.slot, view.slot)) return
     holders.remove(holder.slot)
+    replaced[view.slot] = holder.slot
     holder.slot = view.slot
     holders[view.slot] = holder
   }

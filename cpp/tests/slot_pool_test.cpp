@@ -144,6 +144,74 @@ TEST_CASE("reclaim caches the lent slots no bind took") {
   CHECK(released == std::vector<int>(lent.begin() + 5, lent.end()));
 }
 
+TEST_CASE("a cell borrows the slot a waiting jump reserved and gives it back") {
+  SlotPool pool;
+  const int a = pool.reserve(7, kList, kSlotRow, "a", 50);
+  CHECK(pool.acquire(3, kList, kSlotRow, "a", 50) == a);
+  CHECK(pool.ownerOf(a) == 3);
+  pool.release(3, a);
+  CHECK(pool.ownerOf(a) == 7);
+  pool.lend(7);
+  CHECK(pool.acquire(4, kList, kSlotRow, "a", 50) == a);
+}
+
+TEST_CASE("a jump reserves the slot a cell holds and gets it once the cell lets go") {
+  SlotPool pool;
+  const int a = pool.acquire(3, kList, kSlotRow, "a", 50);
+  CHECK(pool.reserve(7, kList, kSlotRow, "a", 50) == a);
+  CHECK(pool.ownerOf(a) == 3);
+  pool.release(3, a);
+  CHECK(pool.ownerOf(a) == 7);
+}
+
+TEST_CASE("a second cell never takes a slot another cell borrowed") {
+  SlotPool pool;
+  const int a = pool.reserve(7, kList, kSlotRow, "a", 50);
+  pool.acquire(3, kList, kSlotRow, "a", 50);
+  CHECK(pool.acquire(4, kList, kSlotRow, "a", 50) != a);
+}
+
+TEST_CASE("a jump that ends leaves a borrowed slot to its cell") {
+  SlotPool pool;
+  const int a = pool.reserve(7, kList, kSlotRow, "a", 50);
+  pool.acquire(3, kList, kSlotRow, "a", 50);
+  pool.lend(7);
+  CHECK(pool.ownerOf(a) == 3);
+  pool.release(3, a);
+  CHECK(pool.ownerOf(a) == std::nullopt);
+  CHECK(pool.acquire(4, kList, kSlotRow, "a", 50) == a);
+}
+
+TEST_CASE("a borrowed slot given back outlives the free cap") {
+  SlotPool pool(0);
+  const int a = pool.reserve(7, kList, kSlotRow, "a", 50);
+  pool.acquire(3, kList, kSlotRow, "a", 50);
+  pool.release(3, a);
+  CHECK(pool.entry(a).has_value());
+  pool.lend(7);
+  pool.reclaim();
+  CHECK_FALSE(pool.entry(a).has_value());
+}
+
+TEST_CASE("a reload gives a borrowed slot back to the jump") {
+  SlotPool pool;
+  const int a = pool.reserve(7, kList, kSlotRow, "a", 50);
+  pool.acquire(3, kList, kSlotRow, "a", 50);
+  pool.lend(3);
+  CHECK(pool.ownerOf(a) == 7);
+  CHECK(pool.acquire(4, kList, kSlotRow, "a", 50) == a);
+}
+
+TEST_CASE("a pre-rendered slot that replaces a borrowed one stays reserved") {
+  SlotPool pool;
+  const int a = pool.reserve(7, kList, kSlotRow, "a", 50);
+  pool.acquire(3, kList, kSlotRow, "a", 50);
+  pool.registerPrerendered(-1, kSlotRow, "a");
+  CHECK(pool.replace(3, a, -1));
+  pool.release(3, -1);
+  CHECK(pool.ownerOf(-1) == 7);
+}
+
 TEST_CASE("slotsFor lists every slot of a key") {
   SlotPool pool;
   const int owned = pool.acquire(1, kList, kSlotRow, "a", 0);

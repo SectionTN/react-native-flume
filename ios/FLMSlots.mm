@@ -77,6 +77,10 @@ using namespace facebook;
       [_cells removeObjectForKey:@(old)];
       cell.slot = view.slot;
       [_cells setObject:cell forKey:@(view.slot)];
+      // A jump that waits for the replaced slot has its row rendered now.
+      if (self.onRendered != nil) {
+        self.onRendered(old);
+      }
     }
     return;
   }

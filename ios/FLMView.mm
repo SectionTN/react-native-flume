@@ -1919,7 +1919,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   });
 }
 
-// The jump owns a slot for each React row it shows that no cell holds, rendered or not, so the free cap cannot drop one.
+// The jump reserves a slot for each React row it shows, rendered or not, so the free cap cannot drop one that scrolls away.
 - (std::unordered_set<int>)reserveJumpTo:(const FLMPendingTarget &)target animated:(BOOL)animated owner:(int)owner
 {
   std::unordered_set<int> waiting;
@@ -1970,11 +1970,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       continue;
     }
     const flume::SlotRequest request = [self slotRequestAt:at viewType:viewType];
-    if ([self slotShownFor:request]) {
-      continue;
-    }
-    const int slot = pool.acquire(owner, request.group, request.kind, request.key, request.index);
-    if ([_slots viewForSlot:slot] == nil) {
+    const BOOL shown = [self slotShownFor:request];
+    const int slot = pool.reserve(owner, request.group, request.kind, request.key, request.index);
+    if (!shown && [_slots viewForSlot:slot] == nil) {
       waiting.insert(slot);
     }
   }
