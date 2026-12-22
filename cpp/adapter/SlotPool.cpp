@@ -31,6 +31,13 @@ SlotPool::Slot* SlotPool::firstIn(const std::vector<int>& queue, const std::opti
   return nullptr;
 }
 
+SlotPool::Slot* SlotPool::firstReserved(const SlotGroup& group, int kind, const std::string& key) {
+  for (auto& [id, slot] : slots_) {
+    if (slot.reservedBy != 0 && slot.owner == slot.reservedBy && matches(slot, group, kind, key)) return &slot;
+  }
+  return nullptr;
+}
+
 void SlotPool::registerPrerendered(int slot, int kind, const std::string& key) {
   if (slots_.count(slot) > 0) return;
   if (!batchOpen_) {
@@ -55,6 +62,7 @@ int SlotPool::acquire(int owner, SlotGroup group, int kind, const std::string& k
   if (slot == nullptr) slot = firstIn(lent_, group, kind, key);
   if (slot == nullptr) slot = firstIn(ahead_, group, kind, key);
   if (slot == nullptr) slot = firstIn(unadopted_, std::nullopt, kind, key);
+  if (slot == nullptr) slot = firstReserved(group, kind, key);
   if (slot == nullptr) {
     const int id = nextId_++;
     slot = &slots_.emplace(id, Slot{id, group, kind, key}).first->second;
@@ -72,6 +80,18 @@ int SlotPool::acquire(int owner, SlotGroup group, int kind, const std::string& k
   return slot->id;
 }
 
+int SlotPool::reserve(int jump, SlotGroup group, int kind, const std::string& key, int index) {
+  for (auto& [id, slot] : slots_) {
+    if (slot.owner == 0 || !matches(slot, group, kind, key)) continue;
+    slot.reservedBy = jump;
+    setIndex(id, index);
+    return id;
+  }
+  const int id = acquire(jump, group, kind, key, index);
+  slots_.at(id).reservedBy = jump;
+  return id;
+}
+
 bool SlotPool::replace(int owner, int waiting, int prerendered) {
   auto old = slots_.find(waiting);
   auto next = slots_.find(prerendered);
@@ -82,6 +102,7 @@ bool SlotPool::replace(int owner, int waiting, int prerendered) {
   Slot& adopted = next->second;
   adopted.group = old->second.group;
   adopted.owner = owner;
+  adopted.reservedBy = old->second.reservedBy;
   adopted.index = old->second.index;
   adopted.minMain = old->second.minMain;
   slots_.erase(old);
@@ -93,14 +114,21 @@ bool SlotPool::replace(int owner, int waiting, int prerendered) {
 void SlotPool::release(int owner, int slot) {
   auto found = slots_.find(slot);
   if (found == slots_.end() || owner == 0 || found->second.owner != owner) return;
+  if (found->second.reservedBy != 0 && found->second.reservedBy != owner) {
+    found->second.owner = found->second.reservedBy;
+    return;
+  }
   found->second.owner = 0;
+  found->second.reservedBy = 0;
   cache(free_, slot);
 }
 
 void SlotPool::lend(int owner) {
   for (auto& [id, slot] : slots_) {
+    if (slot.reservedBy == owner) slot.reservedBy = 0;
     if (slot.owner != owner) continue;
-    slot.owner = 0;
+    slot.owner = slot.reservedBy;
+    if (slot.owner != 0) continue;
     lent_.push_back(id);
     dirty_ = true;
   }

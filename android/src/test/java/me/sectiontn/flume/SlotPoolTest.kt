@@ -138,6 +138,71 @@ class SlotPoolTest {
   }
 
   @Test
+  fun aHolderBorrowsTheSlotAWaitingJumpReservedAndGivesItBack() {
+    val pool = SlotPool()
+    val a = pool.reserve(7, list, SlotKinds.ROW, "a", 50)
+    assertEquals(a, pool.acquire(3, list, SlotKinds.ROW, "a", 50))
+    assertEquals(3, pool.ownerOf(a))
+    pool.release(3, a)
+    assertEquals(7, pool.ownerOf(a))
+    pool.lend(7)
+    assertEquals(a, pool.acquire(4, list, SlotKinds.ROW, "a", 50))
+  }
+
+  @Test
+  fun aJumpReservesTheSlotAHolderHasAndGetsItOnceTheHolderLetsGo() {
+    val pool = SlotPool()
+    val a = pool.acquire(3, list, SlotKinds.ROW, "a", 50)
+    assertEquals(a, pool.reserve(7, list, SlotKinds.ROW, "a", 50))
+    assertEquals(3, pool.ownerOf(a))
+    pool.release(3, a)
+    assertEquals(7, pool.ownerOf(a))
+  }
+
+  @Test
+  fun aSecondHolderNeverTakesASlotAnotherHolderBorrowed() {
+    val pool = SlotPool()
+    val a = pool.reserve(7, list, SlotKinds.ROW, "a", 50)
+    pool.acquire(3, list, SlotKinds.ROW, "a", 50)
+    assertNotEquals(a, pool.acquire(4, list, SlotKinds.ROW, "a", 50))
+  }
+
+  @Test
+  fun aJumpThatEndsLeavesABorrowedSlotToItsHolder() {
+    val pool = SlotPool()
+    val a = pool.reserve(7, list, SlotKinds.ROW, "a", 50)
+    pool.acquire(3, list, SlotKinds.ROW, "a", 50)
+    pool.lend(7)
+    assertEquals(3, pool.ownerOf(a))
+    pool.release(3, a)
+    assertEquals(null, pool.ownerOf(a))
+    assertEquals(a, pool.acquire(4, list, SlotKinds.ROW, "a", 50))
+  }
+
+  @Test
+  fun aBorrowedSlotGivenBackOutlivesTheFreeCap() {
+    val pool = SlotPool(maxFree = 0)
+    val a = pool.reserve(7, list, SlotKinds.ROW, "a", 50)
+    pool.acquire(3, list, SlotKinds.ROW, "a", 50)
+    pool.release(3, a)
+    assertEquals(7, pool.ownerOf(a))
+    pool.lend(7)
+    pool.reclaim()
+    assertEquals(null, pool.entry(a))
+  }
+
+  @Test
+  fun aPreRenderedSlotThatReplacesABorrowedOneStaysReserved() {
+    val pool = SlotPool()
+    val a = pool.reserve(7, list, SlotKinds.ROW, "a", 50)
+    pool.acquire(3, list, SlotKinds.ROW, "a", 50)
+    pool.register(-1, SlotKinds.ROW, "a")
+    assertTrue(pool.replace(3, a, -1))
+    pool.release(3, -1)
+    assertEquals(7, pool.ownerOf(-1))
+  }
+
+  @Test
   fun slotsForListsEverySlotOfAKey() {
     val pool = SlotPool()
     val owned = pool.acquire(1, list, SlotKinds.ROW, "a", 0)

@@ -29,6 +29,7 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
   private class Slot(val id: Int, var group: SlotGroup?, val kind: Int, val key: String) {
     var index = -1
     var owner = 0
+    var reservedBy = 0
     var minMainDp = 0f
   }
 
@@ -69,6 +70,7 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
       ?: free.firstNotNullOfOrNull { id -> slots[id]?.takeIf { it.matches(group, kind, key) } }
       ?: lent.firstNotNullOfOrNull { id -> slots[id]?.takeIf { it.matches(group, kind, key) } }
       ?: unadopted.firstNotNullOfOrNull { id -> slots[id]?.takeIf { it.matches(null, kind, key) } }
+      ?: slots.values.firstOrNull { it.reservedBy != 0 && it.owner == it.reservedBy && it.matches(group, kind, key) }
       ?: Slot(nextId++, group, kind, key).also { slots[it.id] = it }
     if (slot.owner != owner) {
       free.remove(slot.id)
@@ -82,6 +84,15 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
     return slot.id
   }
 
+  // A waiting jump keeps the slot of a row it will show. A holder that shows the row meanwhile borrows it and gives it back.
+  fun reserve(jump: Int, group: SlotGroup, kind: Int, key: String, index: Int): Int {
+    val held = slots.values.firstOrNull { it.owner != 0 && it.matches(group, kind, key) }
+    held?.let { setIndex(it.id, index) }
+    val id = held?.id ?: acquire(jump, group, kind, key, index)
+    slots.getValue(id).reservedBy = jump
+    return id
+  }
+
   // The owner's waiting slot leaves the pool and the pre-rendered one for the same key takes its place.
   fun replace(owner: Int, waiting: Int, prerendered: Int): Boolean {
     val old = slots[waiting]?.takeIf { it.owner == owner } ?: return false
@@ -90,6 +101,7 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
     unadopted.remove(prerendered)
     next.group = old.group
     next.owner = owner
+    next.reservedBy = old.reservedBy
     next.index = old.index
     next.minMainDp = old.minMainDp
     dirty = true
@@ -99,14 +111,22 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
   fun release(owner: Int, slot: Int) {
     val entry = slots[slot] ?: return
     if (owner == 0 || entry.owner != owner) return
+    if (entry.reservedBy != 0 && entry.reservedBy != owner) {
+      entry.owner = entry.reservedBy
+      return
+    }
     entry.owner = 0
+    entry.reservedBy = 0
     cache(free, slot)
   }
 
   // The owner's slots wait, ownerless, for the next binds of their key and group, as a jump's rows rendered ahead do.
+  // A borrowed one goes back to its jump instead, and stays with its holder when the jump is the owner that lends.
   fun lend(owner: Int) {
+    for (slot in slots.values) if (slot.reservedBy == owner) slot.reservedBy = 0
     for (slot in slots.values.filter { it.owner == owner }.sortedBy { it.id }) {
-      slot.owner = 0
+      slot.owner = slot.reservedBy
+      if (slot.owner != 0) continue
       lent.add(slot.id)
       dirty = true
     }
