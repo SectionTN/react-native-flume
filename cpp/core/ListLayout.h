@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <unordered_map>
 #include <utility>
@@ -79,8 +80,9 @@ class ListLayout {
   void reset(int count, const TypeOf& typeOf);
   // Returns the changed items whose type changed (they need a reload). fullSpan is the new data's, ascending.
   std::vector<int> apply(const ListOps& ops, int count, const TypeOf& typeOf, std::vector<int> fullSpan);
-  // The anchor's move is its top edge's, or its bottom edge's when inverted.
-  LengthChange setLength(int index, float length, int anchor, float viewportLength = 0);
+  // The anchor's move is its top edge's, or its bottom edge's when inverted. ahead is a length with the content the next
+  // apply brings.
+  LengthChange setLength(int index, float length, int anchor, float viewportLength = 0, bool ahead = false);
   // Position and length pairs, with no anchor. Skips a position out of range and an unchanged measured length, returns how many changed.
   // The estimates up to laidOut stay, as the rows on screen were laid out at them.
   int setLengths(const int* pairs, int pairCount, int laidOut = -1);
@@ -93,6 +95,9 @@ class ListLayout {
   // measured row yet, they do as soon as one is.
   void takeMeans();
   void invalidateLengths();
+  // The rows no one measured since a resize or their new content change by as much as the ones that were.
+  // Whether any length moved.
+  bool catchUp();
   int count() const { return static_cast<int>(items_.size()); }
   int rowCount() const { return static_cast<int>(rows_.size()); }
   int rowOf(int index) const { return rowOf_[index]; }
@@ -101,6 +106,8 @@ class ListLayout {
   float itemLength(int index) const { return items_[index].length; }  // its own, measured or estimated
   IndexRange itemsOfRows(int firstRow, int lastRow) const;
   bool measured(int index) const;
+  bool fresh(int index) const;  // measured since the last resize and with the content it has
+  int dataStart() const { return config_.dataStart; }  // the first data row, after a header
   bool measuredWithin(float length) const;  // every row that starts in the content's first length, so nothing there is an estimate
   float estimate(int type) const;
   double contentLength(float viewportLength) const;
@@ -132,6 +139,10 @@ class ListLayout {
     float length;
     bool measured;
     bool guessed;  // never measured, so the length is its type's estimate
+    bool aged = false;  // no one measured it since its event
+    int event = 0;  // the last resize or change of its content
+    float before = 0;  // its length before that event, 0 with none
+    bool fresh() const { return measured && !aged; }
   };
   struct Row {
     int first;
@@ -144,9 +155,20 @@ class ListLayout {
   };
 
   Item make(int index, const TypeOf& typeOf) const;
-  bool record(int index, float length);  // a measured length and its type's mean, false when nothing changed
+  bool record(int index, float length, bool ahead = false);  // a measured length and its type's mean, false when nothing changed
   void settleEstimates(int laidOut = -1);  // the rows after the last measured or laid out one take their type's mean
   void spreadMeans();
+  // How the rows of a type changed with an event: the new length over the one before, and the new mean.
+  struct Growth {
+    double share = 0;
+    float mean = 0;
+    size_t agree = 0;  // the rows that changed by that share
+  };
+  using Growths = std::map<std::pair<int, int>, Growth>;  // by event and type
+  // From the rows that measured since. A row can change on its own, so two have to agree.
+  Growths growths() const;
+  void age(Item& item, const Growths& growths);  // for the event that comes
+  float onGrid(double length) const;
   bool fullSpan(int index) const;
   void rebuildRows();
   void updateRow(int row);
@@ -169,6 +191,9 @@ class ListLayout {
   std::unordered_map<int, Mean> means_;
   std::unordered_map<int, float> settled_;  // the mean each type's rows last took
   bool awaitsMeans_ = false;  // takeMeans came before any row measured
+  int event_ = 0;  // the resizes and the changes of the data
+  bool aged_ = false;  // rows wait for a length since their event
+  bool told_ = false;  // a row told how it changed since the last catchUp
   std::vector<Row> rows_;
   std::vector<int> rowOf_;
   mutable std::vector<double> starts_;  // rows_.size() + 1 prefix sums, valid up to dirtyFrom_

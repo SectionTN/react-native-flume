@@ -1021,3 +1021,237 @@ TEST_CASE("new rows start over, without the mean before them") {
   layout.setLength(5, 390, 5);
   CHECK(layout.contentStartOf(5, 390) == 5 * 50);
 }
+
+namespace {
+
+void change(ListLayout& layout, std::vector<int> rows) {
+  ListOps ops;
+  ops.changed = std::move(rows);
+  layout.apply(ops, layout.count(), kOneType, {});
+}
+
+void setAll(ListLayout& layout, std::initializer_list<int> rows, float length) {
+  for (const int row : rows) layout.setLength(row, length, *rows.begin());
+}
+
+}  // namespace
+
+TEST_CASE("after a resize, the rows no one measured again change by as much as the ones that did") {
+  ListLayout layout = list(6);
+  const float widths[] = {200, 300, 200, 300, 200};
+  for (int i = 0; i < 5; i++) layout.setLength(i, widths[i], -1);
+  layout.invalidateLengths();
+  layout.setLength(3, 600, 3);
+  layout.setLength(4, 400, 3);
+  CHECK(layout.contentStartOf(3, 400) == 700);
+  CHECK(layout.catchUp());
+  CHECK(layout.contentStartOf(3, 400) == 1400);
+  CHECK_FALSE(layout.catchUp());
+  CHECK(layout.contentStartOf(3, 400) == 1400);
+}
+
+TEST_CASE("the means a list opens with leave the lengths from before a resize alone") {
+  ListLayout layout = measured(6, 300);
+  layout.invalidateLengths();
+  setAll(layout, {3, 4}, 600);
+  layout.takeMeans();
+  CHECK(length(layout, 0) == 300);
+}
+
+TEST_CASE("one row that grows on its own leaves the others alone") {
+  ListLayout layout = measured(8, 300);
+  layout.invalidateLengths();
+  layout.setLength(3, 300, 3);
+  layout.setLength(3, 900, 3);
+  layout.catchUp();
+  CHECK(length(layout, 0) == 300);
+  // Its neighbors kept their length.
+  setAll(layout, {2, 4, 5}, 300);
+  layout.catchUp();
+  CHECK(length(layout, 0) == 300);
+}
+
+TEST_CASE("a change of the data moves no row that waits since a resize") {
+  ListLayout layout = measured(8, 300);
+  layout.invalidateLengths();
+  setAll(layout, {3, 4, 5}, 600);
+  layout.catchUp();
+  CHECK(length(layout, 0) == 600);
+  change(layout, {4, 5});
+  setAll(layout, {4, 5}, 1800);
+  layout.catchUp();
+  CHECK(length(layout, 0) == 600);
+}
+
+TEST_CASE("rows that shrink to nothing leave the others a length") {
+  ListLayout layout = measured(8, 300);
+  layout.invalidateLengths();
+  setAll(layout, {3, 4}, 0);
+  layout.catchUp();
+  CHECK(length(layout, 0) > 10);
+  ListLayout thin = measured(8, 4);
+  thin.invalidateLengths();
+  setAll(thin, {3, 4}, 2);
+  thin.catchUp();
+  CHECK(length(thin, 0) == 4);
+}
+
+TEST_CASE("a second resize starts from what the rows came to") {
+  ListLayout layout = measured(6, 300);
+  layout.invalidateLengths();
+  setAll(layout, {3, 4}, 600);
+  layout.invalidateLengths();
+  setAll(layout, {3, 4}, 300);
+  layout.catchUp();
+  CHECK(layout.contentLength(400) == 6 * 300);
+}
+
+TEST_CASE("each type changes by its own share, and one no one measured again keeps its length") {
+  ListLayout layout;
+  layout.reset(9, [](int index) { return index % 3; });
+  for (int i = 0; i < 9; i++) layout.setLength(i, 100.f * (1 + i % 3), -1);
+  layout.invalidateLengths();
+  for (const int i : {3, 6}) layout.setLength(i, 200, 3);
+  for (const int i : {4, 7}) layout.setLength(i, 100, 3);
+  layout.catchUp();
+  CHECK(length(layout, 0) == 200);
+  CHECK(length(layout, 1) == 100);
+  CHECK(length(layout, 2) == 300);
+}
+
+TEST_CASE("rows of two types that change alike tell for each other") {
+  ListLayout layout;
+  layout.reset(6, [](int index) { return index % 2; });
+  for (int i = 0; i < 6; i++) layout.setLength(i, 100.f * (1 + i % 2), -1);
+  layout.invalidateLengths();
+  layout.setLength(2, 200, 2);
+  layout.setLength(3, 400, 2);
+  layout.catchUp();
+  CHECK(length(layout, 0) == 200);
+  CHECK(length(layout, 1) == 400);
+}
+
+TEST_CASE("a new estimate wins over the length a row had before a resize") {
+  ListLayoutConfig config;
+  config.estimatedItemLength = 300;
+  ListLayout layout = measured(6, 300, config);
+  layout.invalidateLengths();
+  config.estimatedItemLength = 600;
+  layout.configure(config, {});
+  setAll(layout, {3, 4}, 610);
+  layout.catchUp();
+  CHECK(layout.contentStartOf(3, 400) == 1800);
+}
+
+TEST_CASE("rows that only have an estimate change with the others") {
+  ListLayout layout = list(9);
+  setAll(layout, {4, 5}, 300);
+  layout.takeMeans();
+  layout.invalidateLengths();
+  setAll(layout, {4, 5}, 600);
+  CHECK(layout.catchUp());
+  CHECK(layout.contentLength(400) == 9 * 600);
+}
+
+TEST_CASE("new content that comes before the resize or after it changes the rows by as much") {
+  ListLayout before = measured(6, 300);
+  change(before, {0, 1, 2, 3, 4, 5});
+  setAll(before, {3, 4}, 600);
+  before.invalidateLengths();
+  setAll(before, {3, 4}, 600);
+  CHECK(before.catchUp());
+  CHECK(before.contentLength(400) == 6 * 600);
+  ListLayout after = measured(6, 300);
+  after.invalidateLengths();
+  setAll(after, {2, 3, 4, 5}, 300);
+  change(after, {0, 1, 2, 3, 4, 5});
+  setAll(after, {2, 3}, 600);
+  CHECK(after.catchUp());
+  CHECK(after.contentLength(400) == 6 * 600);
+}
+
+TEST_CASE("new content leaves the estimates as they are until its rows measure") {
+  ListLayout layout = list(200);
+  for (int i = 0; i < 100; i++) layout.setLength(i, 150, 0);
+  std::vector<int> all(200);
+  for (int i = 0; i < 200; i++) all[i] = i;
+  change(layout, all);
+  CHECK(layout.measured(0));
+  CHECK_FALSE(layout.fresh(0));
+  CHECK(layout.estimate(0) == 150);
+  setAll(layout, {0, 1, 2, 3, 4}, 60);
+  CHECK(layout.fresh(0));
+  CHECK(layout.estimate(0) == doctest::Approx(145.5));
+  CHECK(layout.itemLength(150) == doctest::Approx(145.5).epsilon(0.02));
+  // A list that asks takes the new lengths into its mean.
+  CHECK(layout.catchUp());
+  CHECK(layout.itemLength(50) == 60);
+  CHECK(layout.itemLength(150) == 60);
+  CHECK(layout.estimate(0) == 60);
+}
+
+TEST_CASE("rows measured with their new content before it applies tell how the others change") {
+  ListLayout layout = measured(8, 300);
+  layout.invalidateLengths();
+  setAll(layout, {4, 5, 6}, 360);
+  // The new content is there: two rows measure with it, and three still show their old one.
+  layout.setLength(2, 720, 4, 400, true);
+  layout.setLength(3, 720, 4, 400, true);
+  change(layout, {0, 1, 2, 3, 4, 5, 6, 7});
+  CHECK(layout.fresh(2));
+  CHECK_FALSE(layout.fresh(4));
+  CHECK(layout.catchUp());
+  CHECK(layout.contentLength(400) == 8 * 720);
+  // The next change is one of its own.
+  change(layout, {0, 1, 2, 3, 4, 5, 6, 7});
+  CHECK_FALSE(layout.fresh(2));
+}
+
+TEST_CASE("a row that measured its old content once more does not mislead the others") {
+  ListLayout layout = measured(8, 300);
+  layout.invalidateLengths();
+  layout.setLength(3, 300, 4);
+  setAll(layout, {4, 5, 6}, 600);
+  layout.catchUp();
+  CHECK(layout.contentStartOf(3, 400) == 1800);
+  // That row measures at last, after another resize that moves nothing else.
+  layout.invalidateLengths();
+  setAll(layout, {3, 4, 5, 6}, 600);
+  layout.catchUp();
+  CHECK(layout.contentStartOf(3, 400) == 1800);
+}
+
+TEST_CASE("a layout pass between the new lengths and the ops that bring them leaves the rows alone") {
+  ListLayout layout = list(30);
+  setAll(layout, {18, 19, 20, 21, 22, 23}, 322);
+  layout.takeMeans();
+  layout.invalidateLengths();
+  setAll(layout, {19, 20, 21, 22}, 322);
+  for (const int i : {18, 23, 24}) layout.setLength(i, 699, 20, 874, true);
+  // The cells on screen still show the old content, and the row measured ahead is laid out at its new length.
+  setAll(layout, {19, 20, 21, 22}, 322);
+  layout.confirm(18, 699, 0.5f);
+  CHECK_FALSE(layout.catchUp());
+  std::vector<int> all(30);
+  for (int i = 0; i < 30; i++) all[i] = i;
+  change(layout, all);
+  setAll(layout, {20, 21, 22}, 322);
+  setAll(layout, {20, 21, 22}, 699);
+  layout.catchUp();
+  CHECK(layout.contentLength(874) == 30 * 699);
+}
+
+TEST_CASE("the lengths rows catch up to land on the pixel grid") {
+  ListLayoutConfig config;
+  config.pixel = 0.5f;
+  ListLayout layout = list(4, config);
+  const float widths[] = {101, 333, 202.5, 151};
+  for (int i = 0; i < 4; i++) layout.setLength(i, widths[i], -1);
+  layout.invalidateLengths();
+  // 1.5 times as long, rounded to half a point.
+  layout.setLength(2, 304, 2);
+  layout.setLength(3, 226.5, 2);
+  layout.catchUp();
+  CHECK(length(layout, 0) == 151.5);
+  CHECK(length(layout, 1) == 499.5);
+}

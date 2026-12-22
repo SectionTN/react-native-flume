@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 namespace flume {
 
@@ -13,6 +14,8 @@ constexpr float kEdgeSlop = 0.5f;
 constexpr float kSettledShare = 0.01f;
 // Of the floor, the least a mean gives, so rows that measure near nothing do not put a whole list on one screen.
 constexpr float kLeastEstimateShare = 1.0f / 3;
+// Rows whose lengths changed by the same share, give or take a rounded length.
+constexpr double kSameGrowthShare = 0.05;
 
 }  // namespace
 
@@ -25,7 +28,9 @@ void ListLayout::configure(const ListLayoutConfig& config, std::vector<int> full
   // An item that never measured takes the new estimate, as one made now would.
   if (newEstimate) {
     for (auto& item : items_) {
-      if (!item.measured) item.length = estimate(item.type);
+      if (item.measured) continue;
+      item.length = estimate(item.type);
+      item.aged = false;
     }
   }
   rebuildRows();
@@ -37,7 +42,7 @@ ListLayout::Item ListLayout::make(int index, const TypeOf& typeOf) const {
 }
 
 void ListLayout::reset(int count, const TypeOf& typeOf) {
-  awaitsMeans_ = false;
+  awaitsMeans_ = aged_ = told_ = false;
   items_.clear();
   settled_.clear();
   items_.reserve(std::max(0, count));
@@ -72,11 +77,20 @@ std::vector<int> ListLayout::apply(const ListOps& ops, int count, const TypeOf& 
     return {};
   }
   std::vector<int> retyped;
+  const bool waited = std::any_of(ops.changed.begin(), ops.changed.end(), [&](int index) {
+    return index >= 0 && index < count && items_[index].aged;
+  });
+  const Growths growths = waited ? this->growths() : Growths();
+  event_++;
   for (int index : ops.changed) {
     if (index < 0 || index >= count) continue;
     Item& item = items_[index];
     const int type = typeOf(index);
-    if (type == item.type) continue;
+    if (type == item.type) {
+      // One measured ahead has its new length.
+      if (item.event != event_) age(item, growths);
+      continue;
+    }
     // Its measured length leaves the old type's mean; the new cell measures it again.
     if (item.measured) {
       Mean& mean = means_[item.type];
@@ -85,13 +99,15 @@ std::vector<int> ListLayout::apply(const ListOps& ops, int count, const TypeOf& 
       item.measured = false;
     }
     item.type = type;
+    item.aged = false;
+    item.before = 0;
     retyped.push_back(index);
   }
   rebuildRows();
   return retyped;
 }
 
-LengthChange ListLayout::setLength(int index, float length, int anchor, float viewportLength) {
+LengthChange ListLayout::setLength(int index, float length, int anchor, float viewportLength, bool ahead) {
   if (index < 0 || index >= count()) return LengthChange{0, 0};
   const bool hasAnchor = anchor >= 0 && anchor < count();
   // Justified short content moves with its slack, which the offset must not chase. Stacking from the end wins.
@@ -99,7 +115,7 @@ LengthChange ListLayout::setLength(int index, float length, int anchor, float vi
   const auto edge = [&] { return anchorEdge(rowOf_[anchor], viewportLength) - (recenters ? slack(viewportLength) : 0); };
   const double before = hasAnchor ? edge() : 0;
   const double contentBefore = contentLength(viewportLength);
-  if (record(index, length)) {
+  if (record(index, length, ahead)) {
     settleEstimates();
     if (awaitsMeans_ && isData(index)) spreadMeans();
   }
@@ -107,8 +123,19 @@ LengthChange ListLayout::setLength(int index, float length, int anchor, float vi
   return LengthChange{moved, contentLength(viewportLength) - contentBefore};
 }
 
-bool ListLayout::record(int index, float length) {
+bool ListLayout::record(int index, float length, bool ahead) {
   Item& item = items_[index];
+  const int event = ahead ? event_ + 1 : event_;
+  if (ahead && item.event != event) {
+    age(item, item.aged ? growths() : Growths());
+    item.event = event;
+  } else if (item.event > event && item.length != length) {
+    // Its old cell measured it once more.
+    item.event = event;
+    item.before = 0;
+  }
+  told_ = told_ || (item.before > 0 && (item.aged || item.length != length));
+  item.aged = false;
   if (item.measured && item.length == length) return false;
   Mean& mean = means_[item.type];
   if (item.measured) {
@@ -165,6 +192,7 @@ void ListLayout::settleEstimates(int laidOut) {
     if (!items_[i].guessed || !isData(i)) continue;
     if (length < 0 || items_[i].type != type) length = estimate(type = items_[i].type);
     items_[i].length = length;
+    items_[i].aged = false;
   }
   for (int row = rowOf_[last]; row < rowCount(); row++) updateRow(row);
 }
@@ -205,8 +233,89 @@ void ListLayout::spreadMeans() {
   for (int row = rowOf_[first]; row < rowCount(); row++) updateRow(row);
 }
 
+void ListLayout::age(Item& item, const Growths& growths) {
+  const auto growth = item.aged ? growths.find({item.event, item.type}) : growths.end();
+  item.before = growth == growths.end() ? item.length : static_cast<float>(item.before * growth->second.share);
+  item.aged = aged_ = true;
+  item.event = event_;
+}
+
+ListLayout::Growths ListLayout::growths() const {
+  if (!aged_) return {};
+  struct Told {
+    int event;
+    double share;
+    int type;
+    float length;
+    bool operator<(const Told& other) const { return std::tie(event, share) < std::tie(other.event, other.share); }
+    bool agrees(const Told& other) const {
+      return event == other.event && std::fabs(share - other.share) <= kSameGrowthShare * share;
+    }
+  };
+  std::vector<Told> told;
+  for (const Item& item : items_) {
+    if (item.fresh() && item.before > 0) told.push_back({item.event, item.length / item.before, item.type, item.length});
+  }
+  std::sort(told.begin(), told.end());
+  Growths growths;
+  size_t first = 0;
+  size_t end = 0;
+  for (size_t i = 0; i < told.size(); i++) {
+    const Told& row = told[i];
+    while (!row.agrees(told[first])) first++;
+    end = std::max(end, i + 1);
+    while (end < told.size() && row.agrees(told[end])) end++;
+    const size_t agree = end - first;
+    if (agree < 2) continue;
+    Growth& growth = growths[{row.event, row.type}];
+    // Of two that as many agree on, the smaller change.
+    if (agree < growth.agree || (agree == growth.agree && std::fabs(row.share - 1) >= std::fabs(growth.share - 1))) continue;
+    double sum = 0;
+    int count = 0;
+    for (size_t other = first; other < end; other++) {
+      if (told[other].type != row.type) continue;
+      sum += told[other].length;
+      count++;
+    }
+    growth = Growth{row.share, static_cast<float>(sum / count), agree};
+  }
+  return growths;
+}
+
+bool ListLayout::catchUp() {
+  if (!aged_ || !std::exchange(told_, false)) return false;
+  const Growths growths = this->growths();
+  const float least = config_.estimateFloor * kLeastEstimateShare;
+  aged_ = false;
+  int first = count();
+  for (int i = 0; i < count(); i++) {
+    Item& item = items_[i];
+    if (!item.aged) continue;
+    aged_ = true;
+    const auto found = growths.find({item.event, item.type});
+    if (found == growths.end()) continue;
+    const Growth& growth = found->second;
+    const float grown = onGrid(item.guessed ? growth.mean : item.before * growth.share);
+    const float length = std::max(std::min(item.before, least), grown);
+    if (length == item.length) continue;
+    if (item.measured) means_[item.type].sum += length - item.length;
+    item.length = length;
+    first = std::min(first, i);
+  }
+  if (first == count()) return false;
+  for (int row = rowOf_[first]; row < rowCount(); row++) updateRow(row);
+  // Their mean had old lengths in it.
+  settleEstimates();
+  return true;
+}
+
 void ListLayout::invalidateLengths() {
-  for (auto& item : items_) item.measured = false;
+  const Growths growths = this->growths();
+  event_++;
+  for (Item& item : items_) {
+    age(item, growths);
+    item.measured = false;
+  }
   means_.clear();
   settled_.clear();
 }
@@ -221,17 +330,20 @@ bool ListLayout::measuredWithin(float length) const {
 
 bool ListLayout::measured(int index) const { return index >= 0 && index < count() && items_[index].measured; }
 
+bool ListLayout::fresh(int index) const { return index >= 0 && index < count() && items_[index].fresh(); }
+
 IndexRange ListLayout::itemsOfRows(int firstRow, int lastRow) const {
   if (firstRow > lastRow) return {0, -1};
   return {rows_[firstRow].first, rows_[lastRow].first + rows_[lastRow].count - 1};
 }
 
+// A positive length keeps at least a pixel, so its rows still take cells.
+float ListLayout::onGrid(double length) const {
+  if (config_.pixel <= 0 || length <= 0) return static_cast<float>(length);
+  return static_cast<float>(std::max(1.0, std::round(length / config_.pixel)) * config_.pixel);
+}
+
 float ListLayout::estimate(int type) const {
-  // A positive length keeps at least a pixel, so its rows still take cells.
-  const auto onGrid = [&](double length) {
-    if (config_.pixel <= 0 || length <= 0) return static_cast<float>(length);
-    return static_cast<float>(std::max(1.0, std::round(length / config_.pixel)) * config_.pixel);
-  };
   if (config_.estimatedItemLength >= 0) return onGrid(config_.estimatedItemLength);
   auto it = means_.find(type);
   if (it == means_.end() || it->second.count == 0) return config_.estimateFloor;

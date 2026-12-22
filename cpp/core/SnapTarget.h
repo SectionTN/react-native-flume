@@ -21,6 +21,7 @@ struct SnapConfig {
   bool toStart = true, toEnd = true;  // whether the content's edges count beside offsets and indices
   bool disableIntervalMomentum = false;
   bool active() const { return paging || interval > 0 || !offsets.empty() || !indices.empty(); }
+  bool byInterval() const { return interval > 0 && offsets.empty() && indices.empty(); }
   bool pages() const { return paging && interval <= 0 && offsets.empty() && indices.empty(); }
   bool oneStep() const { return pages() || disableIntervalMomentum; }  // momentum never passes the next point
 };
@@ -47,6 +48,20 @@ std::optional<SnapTarget> snapTarget(const SnapConfig& config, const SnapRelease
                                      float viewportLength, const SnapMeasure& measure = nullptr);
 // The offset that places the item's row in the viewport, inside the content.
 double snapOffsetOf(int index, SnapAlign align, const ListLayout& layout, float viewportLength);
+// The card a list rests on and where, so the list finds it again at another size or with other snap props.
+struct SnapPoint {
+  int index;
+  SnapAlign align = SnapAlign::Start;  // where an offset of the app put it, or the nearer edge of a row longer than the viewport
+  bool padded = false;  // an offset that leaves the content's first padding in view
+  double past = 0;  // from the start of an interval to the item, or from the viewport's when free
+  bool free = false;  // on no point of the props, as a jump can leave it
+};
+
+// None past the content's edges.
+std::optional<SnapPoint> snapPointAt(const SnapConfig& config, double offset, const ListLayout& layout, float viewportLength);
+// From where the list is, as a row longer than the viewport may rest anywhere along it. None once the item is gone.
+std::optional<double> snapPointOffset(const SnapPoint& point, const SnapConfig& config, double offset, const ListLayout& layout,
+                                      float viewportLength);
 // How far the item's rest is from the offset, by the lengths snapTarget goes by.
 double snapDistance(int index, SnapAlign align, double offset, const ListLayout& layout, float viewportLength);
 
