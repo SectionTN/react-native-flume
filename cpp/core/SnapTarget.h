@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -20,6 +21,8 @@ struct SnapConfig {
   bool toStart = true, toEnd = true;  // whether the content's edges count beside offsets and indices
   bool disableIntervalMomentum = false;
   bool active() const { return paging || interval > 0 || !offsets.empty() || !indices.empty(); }
+  bool pages() const { return paging && interval <= 0 && offsets.empty() && indices.empty(); }
+  bool oneStep() const { return pages() || disableIntervalMomentum; }  // momentum never passes the next point
 };
 
 // Where the finger left the list and where its momentum would end, in content order from the content start.
@@ -32,11 +35,16 @@ struct SnapRelease {
 struct SnapTarget {
   double offset;
   int index;  // the item it keeps aligned as rows measure, -1 for a plain offset
+  SnapAlign align = SnapAlign::Start;  // and where, the End at the bottom of a row longer than the viewport
 };
 
-// None leaves the list to its momentum.
+// An item's length before the list shows it, negative while nobody can tell.
+using SnapMeasure = std::function<float(int index)>;
+
+// None leaves the list to its momentum. An item no one has measured counts at the mean of its type, and the ones on the
+// way at what measure answers. The offset holds for the layout as it is, from the row the release is on.
 std::optional<SnapTarget> snapTarget(const SnapConfig& config, const SnapRelease& release, const ListLayout& layout,
-                                     float viewportLength);
+                                     float viewportLength, const SnapMeasure& measure = nullptr);
 // The offset that places the item's row in the viewport, inside the content.
 double snapOffsetOf(int index, SnapAlign align, const ListLayout& layout, float viewportLength);
 

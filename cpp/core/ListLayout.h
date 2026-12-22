@@ -89,6 +89,7 @@ class ListLayout {
   // An offset counted from the content start in content order, which is the visual bottom when inverted.
   OffsetLanding landingAt(double contentOffset, float viewportLength) const;
   double contentStartOf(int index, float viewportLength) const;  // in content order from the content start
+  void takeMeans();  // every item no one has measured takes the mean of its type, the ones before the first measured one too
   void invalidateLengths();
   int count() const { return static_cast<int>(items_.size()); }
   int rowCount() const { return static_cast<int>(rows_.size()); }

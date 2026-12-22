@@ -179,6 +179,18 @@ OffsetLanding ListLayout::landingAt(double contentOffset, float viewportLength) 
   return OffsetLanding{rows_[row].first, contentOffset - lead - starts_[row]};
 }
 
+void ListLayout::takeMeans() {
+  int first = count();
+  for (int i = 0; i < count(); i++) {
+    const float length = items_[i].guessed ? estimate(items_[i].type) : items_[i].length;
+    if (length == items_[i].length) continue;
+    items_[i].length = length;
+    first = std::min(first, i);
+  }
+  if (first == count()) return;
+  for (int row = rowOf_[first]; row < rowCount(); row++) updateRow(row);
+}
+
 void ListLayout::invalidateLengths() {
   for (auto& item : items_) item.measured = false;
   means_.clear();
