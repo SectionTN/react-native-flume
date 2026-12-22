@@ -27,6 +27,9 @@ class OpeningState {
   private var heldOffset: Pair<Double, Double>? = null
   private var shownOffset = 0.0 to 0.0
 
+  // The list has opened, or a scroll that started first took the opening's place.
+  val settled: Boolean get() = done && !waiting
+
   fun filled(viewportReady: Boolean): Opening? {
     if (done) return null
     done = true
