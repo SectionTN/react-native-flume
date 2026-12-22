@@ -132,14 +132,16 @@ Layout:
 | `initialScrollOffset` | `number` | | Moves the item that a number `initialScrollIndex` opens on down by this many dp, as on LegendList. Without `initialScrollIndex`, it opens the list at this offset in dp. |
 | `contentOffset` | `{ x, y }` | | Opens the list at this offset in dp, `x` for a horizontal list and `y` otherwise, before any `initialScrollIndex`, as FlatList does. An offset past the content opens the list at its end. When the value changes after the list opened, the list moves there at once, as a ScrollView does. Rows the list has not measured yet count at `estimatedItemSize`, so set it or `getItemLayout` when your rows share one length. |
 | `maintainVisibleContentPosition` | `boolean \| MaintainVisibleContentPosition` | On | Keeps the visible rows in place when items are added above them. Pass `false` to turn it off. |
+| `maintainScrollAtEnd` | `boolean \| { animated?, on? }` | `false` | Keeps the list at its bottom when items arrive or grow, a footer appears or the keyboard opens, as on LegendList. It stops when the user scrolls away and starts again when they come back. `animated` animates the scroll to new items. `on` follows only the changes you set to `true`: `dataChange`, `dataAppend`, `footerLayout`, `itemLayout` and `layout`. A new item also counts as `itemLayout`. |
+| `maintainScrollAtEndThreshold` | `number` | `0.1` | Sets how close to the bottom, in screens, a list counts as resting there for `maintainScrollAtEnd`. |
 
 `maintainVisibleContentPosition` takes these options:
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `disabled` | `boolean` | `false` | Turns the behavior off. |
-| `autoscrollToTopThreshold` | `number` | | Scrolls to new items at the top when the list is within this many points of the top. |
-| `autoscrollToBottomThreshold` | `number` | | Scrolls to new items at the bottom when the list is this many screens from the bottom. |
+| `autoscrollToTopThreshold` | `number` | | Scrolls to new items at the top when the list is within this many points of the top. In an inverted list it counts from the first item, at the bottom of the screen, and keeps the list there as `autoscrollToBottomThreshold` does. |
+| `autoscrollToBottomThreshold` | `number` | | Keeps the list at its bottom when items arrive or grow, while it's within this many screens of the bottom. `maintainScrollAtEnd` wins over it. |
 | `animateAutoScrollToBottom` | `boolean` | `true` | Animates the scroll to new items at the bottom. |
 | `startRenderingFromBottom` | `boolean` | `false` | Opens the list at its last item. |
 
@@ -260,8 +262,9 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 - `stickyHeaderIndices` counts items only. With a `ListHeaderComponent`, subtract 1 from FlatList's indices.
 - `contentContainerStyle` takes padding, gaps, a background, and `flexGrow` with `justifyContent` to place short content. Other style keys are ignored.
 - Rows animate when `data` changes and stay in place when items load above them. `itemAnimations` and `maintainVisibleContentPosition` turn this off.
-- `onContentSizeChange` also fires when a row the list hasn't measured yet comes on screen, so calling `scrollToEnd()` from it pulls a user who scrolls up back to the end. Open a chat at its end with `initialScrollAtEnd`, and follow new items with `maintainVisibleContentPosition`'s `autoscrollToBottomThreshold`.
+- `onContentSizeChange` also fires when a row the list hasn't measured yet comes on screen, so calling `scrollToEnd()` from it pulls a user who scrolls up back to the end. Open a chat at its end with `initialScrollAtEnd` and keep it there with `maintainScrollAtEnd`.
 - The scroll methods return a Promise. A ref typed as `FlatList<Item>`, `FlashListRef<Item>` or `LegendListRef` still fits the `ref` prop.
+- Coming from FlashList, `autoscrollToBottomThreshold` also keeps the list at its bottom when an item grows, a footer appears or the keyboard opens. Only the scroll to new items animates.
 - Coming from FlashList, flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
 - `scrollsToTop` is on by default for vertical lists only, and a value you pass applies to any list. FlatList turns it on for horizontal lists too.
 - `getScrollResponder()` returns an object with ScrollView's scroll methods, not the ScrollView itself.
@@ -292,7 +295,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
   - [ ] Later 0.2 releases
     - [ ] Paging and snapping
     - [x] `onContentSizeChange`
-    - [ ] Lists that stay at the end as their content grows
+    - [x] Lists that stay at the end as their content grows
     - [ ] A pinned `ListHeaderComponent` and `viewabilityConfigCallbackPairs`
     - [ ] `automaticallyAdjustKeyboardInsets`, `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
     - [ ] `SectionList`
