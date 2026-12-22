@@ -1,6 +1,7 @@
 package me.sectiontn.flume
 
 import android.content.Context
+import android.view.View
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -28,10 +29,12 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
   var onScrolledBy: (() -> Unit)? = null
   var offsets: OffsetSource? = null
   var justify = ContentJustify.Start
+  var endPin: EndPin? = null
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
     super.onLayoutChildren(recycler, state)
     if (justify != ContentJustify.Start) placeShortContent(this, state, justify)
+    endPin?.let { pinEnd(it, recycler, state) }
   }
 
   override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) =
@@ -70,10 +73,12 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   var onScrolledBy: (() -> Unit)? = null
   var offsets: OffsetSource? = null
   var justify = ContentJustify.Start
+  var endPin: EndPin? = null
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
     super.onLayoutChildren(recycler, state)
     if (justify != ContentJustify.Start) placeShortContent(this, state, justify)
+    endPin?.let { pinEnd(it, recycler, state) }
   }
   val fullSpanLookup = FlumeSpanSizeLookup { this.spanCount }
 
@@ -110,6 +115,33 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   override fun computeHorizontalScrollRange(state: RecyclerView.State): Int = offsets.live()?.rangePx() ?: super.computeHorizontalScrollRange(state)
 
   override fun computeHorizontalScrollExtent(state: RecyclerView.State): Int = offsets.live()?.extentPx() ?: super.computeHorizontalScrollExtent(state)
+}
+
+// Whether the layout pass under way keeps the visual end in view, as a list that follows its end does.
+fun interface EndPin {
+  fun keeps(overflowPx: Int): Boolean
+}
+
+// Rows that grew push the visual end out of view, so the pass that grew them scrolls by as much before it ends.
+private fun LinearLayoutManager.pinEnd(pin: EndPin, recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+  if (state.isPreLayout) return
+  val overflow = endOverflowPx(state.itemCount) ?: return
+  if (!pin.keeps(overflow)) return
+  if (orientation == RecyclerView.HORIZONTAL) scrollHorizontallyBy(overflow, recycler, state) else scrollVerticallyBy(overflow, recycler, state)
+}
+
+// How far the visual end sits past the viewport, null while the row there is not laid out. RTL horizontal lists are not followed.
+internal fun LinearLayoutManager.endOverflowPx(count: Int): Int? {
+  if (count == 0 || childCount == 0) return null
+  val horizontal = orientation == RecyclerView.HORIZONTAL
+  if (horizontal && layoutDirection == View.LAYOUT_DIRECTION_RTL) return null
+  if (findViewByPosition(if (reverseLayout) 0 else count - 1) == null) return null
+  var end = Int.MIN_VALUE
+  for (i in 0 until childCount) {
+    val child = getChildAt(i) ?: continue
+    end = maxOf(end, if (horizontal) getDecoratedRight(child) else getDecoratedBottom(child))
+  }
+  return EndDistance.overflowPx(end, if (horizontal) width - paddingRight else height - paddingBottom)
 }
 
 // The positions that take every span of a grid row, the sticky headers; rows and columns follow from them in O(log n).

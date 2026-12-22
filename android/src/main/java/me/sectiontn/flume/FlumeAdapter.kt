@@ -27,13 +27,17 @@ class FlumeAdapter(
   var onFirstData: (() -> Unit)? = null
   // Every row binds again at the same data, which the list lays out without item animations.
   var onRebindAll: (() -> Unit)? = null
-  var onDataChanged: ((reset: Boolean) -> Unit)? = null
+  var onDataChanged: ((reset: Boolean, trigger: FollowTrigger) -> Unit)? = null
   var onStickyIndicesChanged: (() -> Unit)? = null
   // Data indices of the applied data, from the store with each data change.
   var stickyIndices = IntArray(0)
     private set
   var rowsPressable = false
   var anchorConfig = AnchorConfig()
+  // The end follow keeps the visual bottom itself, so anchoring's bottom autoscroll stays out of its way.
+  var followsEnd = false
+  // Whether the end follow takes a data change, which then leaves no scroll to anchoring.
+  var followsChange: ((FollowTrigger) -> Boolean)? = null
   var onAutoscroll: ((index: Int, viewPosition: Float, animated: Boolean) -> Unit)? = null
   private val storeId get() = attached.storeId
   var rows = ListRows()
@@ -93,7 +97,7 @@ class FlumeAdapter(
       val first = setCount(attachedCount)
       if (ModelOps.resetsOnAttach(previousStore, storeId, previousCount, attachedCount)) model.reset(storeId, rows) else model.invalidateLengths()
       notifyDataSetChanged()
-      onDataChanged?.invoke(true)
+      onDataChanged?.invoke(true, FollowTrigger.Data)
       if (first) onFirstData?.invoke()
     } else if (stickyChanged) {
       onStickyIndicesChanged?.invoke()
@@ -126,12 +130,14 @@ class FlumeAdapter(
     val before = if (reload) null else anchorState()
     val anchorLost = !reload && AnchorPolicy.losesEveryRow(laidOutDataIndices(), removed)
     val first = setCount(count)
+    // Rows for an empty list open it, so they never count as an append.
+    val trigger = if (first) FollowTrigger.Data else FollowTriggers.of(reload, removed, inserted, moved, count, geometry.inverted)
     if (reload) model.reset(storeId, rows) else model.apply(storeId, rows, false, removed, inserted, moved, changed, rows.fullSpanPositions(sticky))
     ListOpsApplier.apply(reload, removed, inserted, moved, changed, this)
     refreshDecorations()
     reindexSlots()
-    anchor(before, inserted, count, anchorLost)
-    onDataChanged?.invoke(reload)
+    anchor(before, inserted, count, anchorLost, scrolls = followsChange?.invoke(trigger) != true)
+    onDataChanged?.invoke(reload, trigger)
     if (first) onFirstData?.invoke()
   }
 
@@ -151,7 +157,7 @@ class FlumeAdapter(
   }
 
   // Inserts touching the content start or end map to the visual edges through the orientation.
-  private fun anchor(before: AnchorState?, inserted: IntArray, count: Int, anchorLost: Boolean) {
+  private fun anchor(before: AnchorState?, inserted: IntArray, count: Int, anchorLost: Boolean, scrolls: Boolean) {
     var atStart = false
     var atEnd = false
     for (i in inserted.indices step 2) {
@@ -159,12 +165,13 @@ class FlumeAdapter(
       if (inserted[i] + inserted[i + 1] == count) atEnd = true
     }
     val inverted = geometry.inverted
-    val decision = AnchorPolicy.decide(anchorConfig, before, if (inverted) atEnd else atStart, if (inverted) atStart else atEnd, anchorLost)
+    val atVisualBottom = (if (inverted) atStart else atEnd) && !followsEnd
+    val decision = AnchorPolicy.decide(anchorConfig, before, if (inverted) atEnd else atStart, atVisualBottom, anchorLost)
     decision.restore?.let { (position, offset) ->
       // A shorter list keeps its last row in view; RecyclerView ignores a position past the count.
       (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(minOf(position, rows.itemCount - 1), offset)
     }
-    decision.scrollTo?.let { edge ->
+    decision.scrollTo?.takeIf { scrolls }?.let { edge ->
       val (index, viewPosition) = AnchorTargets.indexFor(edge, rows.itemCount, inverted)
       recycler.post { onAutoscroll?.invoke(index, viewPosition, decision.animated) }
     }

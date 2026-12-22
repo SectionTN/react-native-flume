@@ -8,14 +8,17 @@ class FlumeItemAnimator : DefaultItemAnimator() {
   // Set before such a rebind and cleared once its layout completes, so its rows land in place instead of fading in.
   var still = false
 
+  // Set for a layout that keeps the visual end in view: rows already shown land in place, and only new ones fade in.
+  var holdsMoves = false
+
   override fun animateAppearance(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo?, post: ItemHolderInfo): Boolean =
-    if (still) settle(holder) else super.animateAppearance(holder, pre, post)
+    if (still || (holdsMoves && pre != null)) settle(holder) else super.animateAppearance(holder, pre, post)
 
   override fun animateDisappearance(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo, post: ItemHolderInfo?): Boolean =
-    if (still) settle(holder) else super.animateDisappearance(holder, pre, post)
+    if (still || holdsMoves) settle(holder) else super.animateDisappearance(holder, pre, post)
 
   override fun animatePersistence(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo, post: ItemHolderInfo): Boolean =
-    if (still) settle(holder) else super.animatePersistence(holder, pre, post)
+    if (still || holdsMoves) settle(holder) else super.animatePersistence(holder, pre, post)
 
   override fun animateChange(
     oldHolder: RecyclerView.ViewHolder,
@@ -23,7 +26,7 @@ class FlumeItemAnimator : DefaultItemAnimator() {
     pre: ItemHolderInfo,
     post: ItemHolderInfo,
   ): Boolean {
-    if (!still) return super.animateChange(oldHolder, newHolder, pre, post)
+    if (!still && !holdsMoves) return super.animateChange(oldHolder, newHolder, pre, post)
     if (newHolder !== oldHolder) dispatchAnimationFinished(newHolder)
     return settle(oldHolder)
   }

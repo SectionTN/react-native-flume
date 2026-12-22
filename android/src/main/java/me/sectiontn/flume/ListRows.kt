@@ -22,6 +22,13 @@ data class ListRows(
   val hasEmptyRow: Boolean get() = emptyComponent && dataCount == 0
   val itemCount: Int get() = headerCount + dataCount + (if (hasEmptyRow) 1 else 0) + (if (footer) 1 else 0)
 
+  fun has(kind: RowKind): Boolean = when (kind) {
+    RowKind.HEADER -> header
+    RowKind.DATA -> dataCount > 0
+    RowKind.EMPTY -> hasEmptyRow
+    RowKind.FOOTER -> footer
+  }
+
   fun kind(position: Int): RowKind = when {
     header && position == 0 -> RowKind.HEADER
     position < headerCount + dataCount -> RowKind.DATA
