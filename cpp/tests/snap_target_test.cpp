@@ -253,3 +253,14 @@ TEST_CASE("a row longer than the viewport scrolls freely up to its ends") {
   CHECK(snapTarget(rows, {760, 900, 1}, layout, kViewport)->offset == doctest::Approx(1160));
   CHECK(snapTarget(rows, {1160, 900, -1}, layout, kViewport)->offset == doctest::Approx(760));
 }
+
+TEST_CASE("the way left to a row counts the rows between as the snap did") {
+  for (const bool inverted : {false, true}) {
+    CAPTURE(inverted);
+    const ListLayout layout = openedAt(3, inverted);
+    const double fifth = layout.contentStartOf(5, 390);
+    CHECK(snapDistance(12, SnapAlign::Start, fifth + 40, layout, 390) == doctest::Approx(7 * 390 - 40));
+    CHECK(snapDistance(1, SnapAlign::Start, fifth, layout, 390) == doctest::Approx(-4 * 390));
+    CHECK(snapDistance(6, SnapAlign::End, fifth, layout, 390) == doctest::Approx(390));
+  }
+}

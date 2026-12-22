@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <vector>
 
 #include "bindings/Engine.h"
@@ -11,6 +12,7 @@
 #include "core/ListLayout.h"
 #include "core/ListOpsArrays.h"
 #include "core/ListRows.h"
+#include "core/SnapTarget.h"
 
 namespace flume::android {
 
@@ -49,6 +51,16 @@ std::vector<double> doublesOf(jni::alias_ref<jni::JArrayDouble> array) {
   auto region = array->getRegion(0, size);
   return std::vector<double>(region.get(), region.get() + size);
 }
+
+// Asks the view for the length of a row it has not laid out.
+struct JRowMeasure : jni::JavaClass<JRowMeasure> {
+  static constexpr auto kJavaDescriptor = "Lme/sectiontn/flume/RowMeasure;";
+
+  float lengthPx(int position) const {
+    static const auto method = javaClassStatic()->getMethod<jint(jint)>("lengthPx");
+    return static_cast<float>(method(self(), position));
+  }
+};
 
 // The header, footer and empty row positions follow the rows, which change with the data.
 void setRows(ViewModel& model, const ListRows& rows) {
@@ -186,6 +198,44 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     return out;
   }
 
+  static_assert(static_cast<int>(SnapAlign::Start) == 0 && static_cast<int>(SnapAlign::Center) == 1 &&
+                    static_cast<int>(SnapAlign::End) == 2,
+                "Kotlin sends SnapAlign.ordinal");
+
+  // The order of SnapConfig.flags. Null leaves the release to its momentum, else the offset, its position and alignment.
+  static jni::local_ref<jni::JArrayDouble> modelSnap(jni::alias_ref<jclass>, jlong handle, jdouble intervalPx,
+                                                     jni::alias_ref<jni::JArrayDouble> offsetsPx,
+                                                     jni::alias_ref<jni::JArrayInt> positions,
+                                                     jni::alias_ref<jni::JArrayInt> flags, jdouble offsetPx,
+                                                     jdouble landingPx, jdouble velocity, jint viewportPx,
+                                                     jni::alias_ref<JRowMeasure> measure) {
+    const std::vector<int> f = intsOf(flags);
+    if (f.size() < 5) return nullptr;
+    SnapConfig config;
+    config.interval = intervalPx;
+    config.offsets = doublesOf(offsetsPx);
+    config.indices = intsOf(positions);
+    config.paging = f[0] != 0;
+    if (f[1] >= 0) config.align = static_cast<SnapAlign>(f[1]);
+    config.toStart = f[2] != 0;
+    config.toEnd = f[3] != 0;
+    config.disableIntervalMomentum = f[4] != 0;
+    const std::optional<SnapTarget> target = snapTarget(config, SnapRelease{offsetPx, landingPx, velocity},
+                                                        modelOf(handle).layout, static_cast<float>(viewportPx),
+                                                        [&](int position) { return measure->lengthPx(position); });
+    if (!target) return nullptr;
+    auto out = jni::JArrayDouble::newArray(3);
+    const jdouble values[] = {target->offset, static_cast<jdouble>(target->index), static_cast<jdouble>(target->align)};
+    out->setRegion(0, 3, values);
+    return out;
+  }
+
+  static jdouble modelSnapDistance(jni::alias_ref<jclass>, jlong handle, jint position, jint align, jdouble offsetPx,
+                                   jint viewportPx) {
+    return snapDistance(position, static_cast<SnapAlign>(align), offsetPx, modelOf(handle).layout,
+                        static_cast<float>(viewportPx));
+  }
+
   // The order of FollowConfig.thresholds and flags.
   static void modelFollowConfigure(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayDouble> thresholds,
                                    jni::alias_ref<jni::JArrayInt> flags) {
@@ -253,6 +303,8 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelContentBox", JFlumeModel::modelContentBox),
         makeNativeMethod("modelMeasuredWithin", JFlumeModel::modelMeasuredWithin),
         makeNativeMethod("modelLanding", JFlumeModel::modelLanding),
+        makeNativeMethod("modelSnap", JFlumeModel::modelSnap),
+        makeNativeMethod("modelSnapDistance", JFlumeModel::modelSnapDistance),
         makeNativeMethod("modelFollowConfigure", JFlumeModel::modelFollowConfigure),
         makeNativeMethod("modelFollowRested", JFlumeModel::modelFollowRested),
         makeNativeMethod("modelFollowDragBegan", JFlumeModel::modelFollowDragBegan),

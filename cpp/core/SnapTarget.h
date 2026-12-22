@@ -47,5 +47,7 @@ std::optional<SnapTarget> snapTarget(const SnapConfig& config, const SnapRelease
                                      float viewportLength, const SnapMeasure& measure = nullptr);
 // The offset that places the item's row in the viewport, inside the content.
 double snapOffsetOf(int index, SnapAlign align, const ListLayout& layout, float viewportLength);
+// How far the item's rest is from the offset, by the lengths snapTarget goes by.
+double snapDistance(int index, SnapAlign align, double offset, const ListLayout& layout, float viewportLength);
 
 }  // namespace flume

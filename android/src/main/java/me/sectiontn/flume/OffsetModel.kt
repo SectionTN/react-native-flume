@@ -138,7 +138,7 @@ interface OffsetModel {
   fun drop()
 }
 
-class NativeOffsetModel : OffsetModel, EndFollowModel {
+class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
   private var handle = FlumeJni.modelCreate()
 
   override fun configureFollow(config: FollowConfig) {
@@ -221,6 +221,25 @@ class NativeOffsetModel : OffsetModel, EndFollowModel {
     val out = FlumeJni.modelLanding(handle, contentOffsetPx, viewportPx)
     return OffsetLanding(out[0].toInt(), out[1])
   }
+
+  override fun snap(
+    config: SnapConfig,
+    offsetPx: Double,
+    landingPx: Double,
+    velocity: Double,
+    viewportPx: Int,
+    measure: RowMeasure,
+  ): SnapTarget? {
+    if (handle == 0L) return null
+    val out = FlumeJni.modelSnap(
+      handle, config.intervalPx, config.offsetsPx, config.positions, config.flags(), offsetPx, landingPx, velocity, viewportPx,
+      measure,
+    ) ?: return null
+    return SnapTarget(out[0], out[1].toInt(), SnapAlign.entries[out[2].toInt()])
+  }
+
+  override fun snapDistancePx(position: Int, align: SnapAlign, offsetPx: Double, viewportPx: Int): Double =
+    if (handle == 0L) 0.0 else FlumeJni.modelSnapDistance(handle, position, align.ordinal, offsetPx, viewportPx)
 
   override fun drop() {
     if (handle == 0L) return
