@@ -34,6 +34,7 @@ import { useKeyboardEvent } from './keyboard';
 import { MAX_ROWS, measureFirst, sizeOf } from './measure';
 import { openingOf, openingWindow, screenRows, stacksFromBottom } from './opening';
 import {
+  ascendingIndices,
   borderOf,
   gapsOf,
   hasFlex,
@@ -45,7 +46,6 @@ import {
   refreshOf,
   resolvePadding,
   settleProps,
-  stickyIndicesOf,
 } from './props';
 import { createSeparatorLinks, lastRowStart } from './separators';
 import {
@@ -304,7 +304,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   }, [storeId, signature, data, keyExtractor, getItemType]);
 
   // The sticky indices go to native with the data they index, or alone when only they changed.
-  const stickyIndices = useMemo(() => stickyIndicesOf(stickyHeaderIndices), [stickyHeaderIndices]);
+  const stickyIndices = useMemo(() => ascendingIndices(stickyHeaderIndices), [stickyHeaderIndices]);
   const stickyKey = stickyIndices.join(',');
   const latestSticky = useRef(stickyIndices);
   latestSticky.current = stickyIndices;

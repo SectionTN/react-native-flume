@@ -4,6 +4,7 @@
 
 #include "adapter/ContentAnchor.h"
 #include "core/ListLayout.h"
+#include "adapter/ScrollSnap.h"
 #include "adapter/ScrollTargets.h"
 #include "adapter/Viewability.h"
 
@@ -63,6 +64,12 @@ struct FLMPendingOffset {
 // The content offset of a visual edge, after measuring the rows it shows; the content end includes the padding.
 - (CGFloat)offsetForVisualEdge:(flume::VisualEdge)edge;
 - (CGFloat)offsetForContentOffset:(CGFloat)offset overflow:(BOOL)overflow;  // from the content start, as scrollToOffset takes it
+// Where a release rests with the snap props, in the insets the list rests in. None leaves it to its momentum.
+- (std::optional<flume::SnapTarget>)snapFor:(const flume::SnapConfig &)config
+                                  release:(const flume::SnapRelease &)release
+                                   insets:(UIEdgeInsets)insets;
+- (CGFloat)snapOffsetOf:(int)index align:(flume::SnapAlign)align insets:(UIEdgeInsets)insets;
+- (BOOL)pagesAsScrollView:(const flume::SnapConfig &)config insets:(UIEdgeInsets)insets;  // UIScrollView's own pager would turn the same pages
 // Measures the rows between the viewport and the item's landing, capped at the rows nearest the landing.
 - (void)measureGlideToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition;
 // The items a jump shows: its landing, and for a glide the rows from the viewport at glideStart, NAN for none.

@@ -3,13 +3,13 @@ import type { RefreshControlProps } from 'react-native';
 import { describe, expect, it, vi } from 'vitest';
 import { openingOf } from '../opening';
 import {
+  ascendingIndices,
   contentPadding,
   listStyle,
   nativeProps,
   refreshOf,
   resolvePadding,
   settleProps,
-  stickyIndicesOf,
 } from '../props';
 import type { FlumeProps } from '../types';
 
@@ -198,13 +198,13 @@ describe('nativeProps separator', () => {
   });
 });
 
-describe('stickyIndicesOf', () => {
+describe('ascendingIndices', () => {
   it('sorts and dedups sticky header indices', () => {
-    expect(stickyIndicesOf([8, 0, 4, 4])).toEqual([0, 4, 8]);
+    expect(ascendingIndices([8, 0, 4, 4])).toEqual([0, 4, 8]);
   });
 
   it('drops negative sticky indices', () => {
-    expect(stickyIndicesOf([-1, 2, 0])).toEqual([0, 2]);
+    expect(ascendingIndices([-1, 2, 0])).toEqual([0, 2]);
   });
 });
 
@@ -340,6 +340,34 @@ describe('nativeProps scroll props', () => {
       decelerationRate: 0.995,
       rowsPressable: false,
     });
+  });
+
+  it('sends the snap points sorted, without the ones no list can reach', () => {
+    const given = nativeProps(
+      {
+        data: [],
+        snapToOffsets: [900, Number.NaN, 0, 350, Number.POSITIVE_INFINITY],
+        snapToIndices: [6, -1, 3, 6],
+        snapToAlignment: 'center',
+        snapToStart: false,
+      },
+      () => {},
+    );
+    expect(given).toMatchObject({
+      snapToOffsets: [0, 350, 900],
+      snapToIndices: [3, 6],
+      snapToAlignment: 'center',
+      snapToStart: false,
+      snapToEnd: true,
+    });
+  });
+
+  it('snaps to no interval that is not a positive number', () => {
+    const interval = (snapToInterval: number) =>
+      nativeProps({ data: [], snapToInterval }, () => {}).snapToInterval;
+    expect([260, 0, -5, Number.NaN, Number.POSITIVE_INFINITY].map(interval)).toEqual([
+      260, 0, 0, 0, 0,
+    ]);
   });
 
   it('keeps a horizontal list from bouncing vertically unless asked', () => {

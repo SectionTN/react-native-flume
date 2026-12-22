@@ -100,6 +100,40 @@ UIScrollViewKeyboardDismissMode FLMKeyboardDismissMode(FlumeViewKeyboardDismissM
   return UIScrollViewKeyboardDismissModeNone;
 }
 
+std::optional<flume::SnapAlign> FLMSnapAlign(FlumeViewSnapToAlignment alignment)
+{
+  switch (alignment) {
+    case FlumeViewSnapToAlignment::Start:
+      return flume::SnapAlign::Start;
+    case FlumeViewSnapToAlignment::Center:
+      return flume::SnapAlign::Center;
+    case FlumeViewSnapToAlignment::End:
+      return flume::SnapAlign::End;
+    case FlumeViewSnapToAlignment::None:
+      return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+// The snap props, with the rows at their list positions.
+flume::SnapConfig FLMSnapConfig(const FlumeViewProps &props, const flume::ListRows &rows)
+{
+  flume::SnapConfig config;
+  config.paging = props.pagingEnabled;
+  config.interval = props.snapToInterval;
+  config.offsets = props.snapToOffsets;
+  for (const int index : props.snapToIndices) {
+    if (index < rows.dataCount) {
+      config.indices.push_back(rows.position(index));
+    }
+  }
+  config.align = FLMSnapAlign(props.snapToAlignment);
+  config.toStart = props.snapToStart;
+  config.toEnd = props.snapToEnd;
+  config.disableIntervalMomentum = props.disableIntervalMomentum;
+  return config;
+}
+
 constexpr CGFloat kFLMSlotCrossSlop = 0.5;  // Yoga rounds a slot to the pixel grid
 
 // An animated command's landing, computed again when its animation ends.
@@ -243,6 +277,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _systemGlide;  // UIKit's own status bar glide runs
   std::optional<CGFloat> _liftLength;  // the content length when a fling began, to credit its growth
   CGFloat _liftShift;  // the layout's kept shift when that fling began
+  std::optional<flume::SnapTarget> _snap;  // where the last release went, until the list rests there
+  CGFloat _snapShift;  // the layout's kept shift when that snap began
+  int _snapGlides;  // the glides that corrected it
 }
 
 + (ComponentDescriptorProvider)componentDescriptorProvider
@@ -463,8 +500,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (next.scrollEnabled != old.scrollEnabled) {
     view.scrollEnabled = next.scrollEnabled;
   }
-  if (next.decelerationRate != old.decelerationRate) {
-    view.decelerationRate = static_cast<UIScrollViewDecelerationRate>(next.decelerationRate);
+  // A page settles at the fast rate whatever the app asks for, as UIScrollView's own pager does.
+  const BOOL pages = next.pagingEnabled && next.snapToInterval <= 0 && next.snapToOffsets.empty() && next.snapToIndices.empty();
+  const UIScrollViewDecelerationRate rate = pages
+      ? UIScrollViewDecelerationRateFast
+      : static_cast<UIScrollViewDecelerationRate>(next.decelerationRate);
+  if (view.decelerationRate != rate) {
+    view.decelerationRate = rate;
   }
   if (next.showsVerticalScrollIndicator != old.showsVerticalScrollIndicator) {
     view.showsVerticalScrollIndicator = next.showsVerticalScrollIndicator;
@@ -670,6 +712,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // A header or footer that comes or goes over data moves that one row, so the rows keep their measured lengths, as on Android.
 - (void)moveComponentsFrom:(const flume::ListRows &)before
 {
+  [self forgetSnapRow];
   // A list without data rows has no measured rows to keep, and a batch needs the count UIKit holds.
   if (!_attached || _rows.dataCount == 0 || _layout.reloadPending || _itemCount != before.itemCount()) {
     [self reloadRows];
@@ -734,6 +777,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (self.window != nil) {
     [self attach];
   } else {
+    [self landSnap];
     _pendingTarget.reset();
     _gliding = NO;
     [self dropJump];
@@ -933,6 +977,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   // Keys moved between indices, so the next viewable set counts as changed, as FlatList resets its cache.
   _viewability.invalidate();
+  [self forgetSnapRow];
   // An inverted or bottom-stacked list that refills goes back to its visual bottom. The index and end openings do not run again.
   if (count == 0) {
     _openingArmed = YES;
@@ -1357,6 +1402,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [self endCommand];
   _topTap.cancel();
   [self reclaimGlideSlots];
+  [self chooseSnapping];
   // The list takes the touch, so no React handler under it may still press, as on Android.
   FLMCancelJSTouches(self);
   [self emitScrollEvents:_scrollEvents.willBeginDragging() velocity:CGPointZero];
@@ -1654,6 +1700,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
               targetContentOffset:(inout CGPoint *)targetContentOffset
 {
   [self emitScrollEvents:_scrollEvents.willEndDragging() velocity:velocity];
+  [self snapRelease:_horizontal ? &targetContentOffset->x : &targetContentOffset->y velocity:_horizontal ? velocity.x : velocity.y];
 }
 
 - (void)scrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate
@@ -1668,6 +1715,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // The finger had the list, so no realign pulls it back to a jump's target, as a drag drops it on Android.
   _realign.reset();
   if (!decelerate) {
+    _snap.reset();
     [self writeShadowOrigins];
     // A command that landed under the finger ends here, since no layout follows a release without momentum.
     [self settleCommand];
@@ -1682,6 +1730,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView
 {
   _follow.dragEnded([self followDistanceSinceLift], [self followViewport]);
+  // A snap that glides on reports the end of the momentum when it lands.
+  if ([self finishSnap]) {
+    return;
+  }
   [self emitScrollEvents:_scrollEvents.didEndDecelerating() velocity:CGPointZero];
   [self writeShadowOrigins];
   // No layout follows the end of momentum, so a realign resumes and the command in flight ends here, as on Android.
@@ -1698,6 +1750,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     return;
   }
   _gliding = NO;
+  if ([self finishSnap]) {
+    return;
+  }
   if (_pendingTarget && _rows.dataCount > 0) {
     FLMPendingTarget target = *_pendingTarget;
     target.index = *flume::clampIndex(target.index, _rows.dataCount);
@@ -1720,6 +1775,101 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (_topTap.glideEnded()) {
     [self emitScrollEvents:std::vector<flume::ScrollEventKind>{flume::ScrollEventKind::ScrollToTop}
                   velocity:CGPointZero];
+  }
+}
+
+#pragma mark - Snapping
+
+- (flume::SnapConfig)snapConfig
+{
+  return FLMSnapConfig(static_cast<const FlumeViewProps &>(*_props), _rows);
+}
+
+// UIRefreshControl adds its height to the top inset while it refreshes, and the list rests without it.
+- (UIEdgeInsets)restingInsets
+{
+  const UIEdgeInsets own = FLMEdgeInsets(static_cast<const FlumeViewProps &>(*_props).contentInset);
+  const UIEdgeInsets now = _collectionView.contentInset;
+  const UIEdgeInsets adjusted = _collectionView.adjustedContentInset;
+  return UIEdgeInsetsMake(adjusted.top - now.top + own.top, adjusted.left - now.left + own.left,
+                          adjusted.bottom - now.bottom + own.bottom, adjusted.right - now.right + own.right);
+}
+
+// UIScrollView's own pager settles faster than a steered fling, so it turns the pages that match its own.
+- (void)chooseSnapping
+{
+  _collectionView.pagingEnabled = [_layout pagesAsScrollView:[self snapConfig] insets:[self restingInsets]];
+}
+
+// Sends the release to its snap point. Without one it keeps UIKit's landing.
+- (void)snapRelease:(CGFloat *)landing velocity:(CGFloat)velocity
+{
+  const flume::SnapConfig config = [self snapConfig];
+  if (!config.active()) {
+    return;
+  }
+  _snapGlides = 0;
+  _snapShift = _layout.keptShift;
+  // The landing UIScrollView's own pager picked.
+  if (_collectionView.pagingEnabled) {
+    _snap = flume::SnapTarget{*landing, -1};
+    return;
+  }
+  _snap = [_layout snapFor:config
+                   release:flume::SnapRelease{[self currentOffset], *landing, velocity}
+                    insets:[self restingInsets]];
+  if (_snap) {
+    *landing = _snap->offset;
+  }
+}
+
+// New rows give the row it goes to another index, so a snap on its way ends on the nearest point instead.
+- (void)forgetSnapRow
+{
+  if (_snap) {
+    _snap->index = -1;
+  }
+}
+
+// Where the snap ends as the rows are now. One that belongs to no row ends on the point nearest to the offset.
+- (CGFloat)pointOfSnap:(const flume::SnapTarget &)snap near:(CGFloat)offset
+{
+  if (snap.index >= 0) {
+    return [_layout snapOffsetOf:snap.index align:snap.align insets:[self restingInsets]];
+  }
+  const auto nearest = [_layout snapFor:[self snapConfig]
+                                release:flume::SnapRelease{offset, offset, 0}
+                                 insets:[self restingInsets]];
+  return nearest ? nearest->offset : offset;
+}
+
+// Rows that measured on the way moved the point the list went to, so it glides on to it.
+- (BOOL)finishSnap
+{
+  if (!_snap || _collectionView.isTracking) {
+    return NO;
+  }
+  const CGFloat now = [self currentOffset];
+  const CGFloat point = [self pointOfSnap:*_snap near:now];
+  if (std::fabs(point - now) <= 0.5 || _snapGlides >= kFLMMaxRealigns) {
+    _snap.reset();
+    return NO;
+  }
+  _snapGlides++;
+  _snap->offset = point;
+  _snapShift = _layout.keptShift;
+  [self scrollTo:point animated:YES];
+  // No command's glide, even while one waits for its rows.
+  _commandGlides = NO;
+  return YES;
+}
+
+// UIKit stops a snap where it is when the list leaves the window, so it lands first.
+- (void)landSnap
+{
+  if (const std::optional<flume::SnapTarget> snap = std::exchange(_snap, std::nullopt)) {
+    const CGFloat target = snap->offset + _layout.keptShift - _snapShift;
+    [_collectionView setContentOffset:[self pointAt:[self pointOfSnap:*snap near:target]] animated:NO];
   }
 }
 
@@ -2036,6 +2186,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 - (void)runJump:(const FLMJump &)jump
 {
+  // A finger can lift, and snap, while the jump waits for its rows.
+  _snap.reset();
   flume::SlotPool &pool = [_slots pool];
   pool.lend(jump.owner);
   [self requestSlotsFlush];
@@ -2108,6 +2260,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // A drag, another command, a reload or leaving the window ends a waiting jump and gives its slots back.
 - (void)dropJump
 {
+  _snap.reset();
   _realign.reset();
   std::optional<FLMJump> jump = _jumps.cancel();
   if (!jump) {

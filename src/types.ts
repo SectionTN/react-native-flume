@@ -415,6 +415,21 @@ export type FlumeOwnProps<T> = {
   nestedScrollEnabled?: boolean;
   overScrollMode?: 'auto' | 'always' | 'never';
   decelerationRate?: 'normal' | 'fast' | number;
+  // Stops the list on a page after each swipe: the viewport, or one row when snapToAlignment is set.
+  pagingEnabled?: boolean;
+  // The distance between the places the list can stop at.
+  snapToInterval?: number;
+  // Offsets the list can stop at, counted as scrollToOffset counts them.
+  snapToOffsets?: ReadonlyArray<number>;
+  // Data indices of the rows the list can stop at.
+  snapToIndices?: ReadonlyArray<number>;
+  // Where a row or an interval rests in the viewport, start by default. Alone it does nothing, as on ScrollView.
+  snapToAlignment?: 'start' | 'center' | 'end';
+  // With snapToOffsets or snapToIndices, false scrolls freely before the first one or after the last one.
+  snapToStart?: boolean;
+  snapToEnd?: boolean;
+  // Stops at the next snap point however hard the swipe is.
+  disableIntervalMomentum?: boolean;
   showsVerticalScrollIndicator?: boolean;
   showsHorizontalScrollIndicator?: boolean;
   // iOS only, as on ScrollView.

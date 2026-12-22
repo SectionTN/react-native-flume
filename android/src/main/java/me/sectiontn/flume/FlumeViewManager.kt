@@ -372,6 +372,22 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
   }
 
   // iOS only.
+  override fun setPagingEnabled(view: FlumeView, value: Boolean) = Unit
+
+  override fun setSnapToInterval(view: FlumeView, value: Double) = Unit
+
+  override fun setSnapToOffsets(view: FlumeView, value: ReadableArray?) = Unit
+
+  override fun setSnapToIndices(view: FlumeView, value: ReadableArray?) = Unit
+
+  override fun setSnapToAlignment(view: FlumeView, value: String?) = Unit
+
+  override fun setSnapToStart(view: FlumeView, value: Boolean) = Unit
+
+  override fun setSnapToEnd(view: FlumeView, value: Boolean) = Unit
+
+  override fun setDisableIntervalMomentum(view: FlumeView, value: Boolean) = Unit
+
   override fun setContentInset(view: FlumeView, value: ReadableMap?) = Unit
 
   override fun setScrollIndicatorInsets(view: FlumeView, value: ReadableMap?) = Unit
