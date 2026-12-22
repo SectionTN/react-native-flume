@@ -42,7 +42,7 @@ ListLayout::Item ListLayout::make(int index, const TypeOf& typeOf) const {
 }
 
 void ListLayout::reset(int count, const TypeOf& typeOf) {
-  awaitsMeans_ = aged_ = told_ = false;
+  awaitsMeans_ = told_ = false;
   items_.clear();
   settled_.clear();
   items_.reserve(std::max(0, count));
@@ -134,7 +134,9 @@ bool ListLayout::record(int index, float length, bool ahead) {
     item.event = event;
     item.before = 0;
   }
-  told_ = told_ || (item.before > 0 && (item.aged || item.length != length));
+  item.turn = ++turns_;
+  if (item.aged || item.length != length) item.since = item.turn;
+  told_ = told_ || (item.before > 0 && item.since == item.turn);
   item.aged = false;
   if (item.measured && item.length == length) return false;
   Mean& mean = means_[item.type];
@@ -236,25 +238,26 @@ void ListLayout::spreadMeans() {
 void ListLayout::age(Item& item, const Growths& growths) {
   const auto growth = item.aged ? growths.find({item.event, item.type}) : growths.end();
   item.before = growth == growths.end() ? item.length : static_cast<float>(item.before * growth->second.share);
-  item.aged = aged_ = true;
+  item.aged = true;
   item.event = event_;
 }
 
-ListLayout::Growths ListLayout::growths() const {
-  if (!aged_) return {};
+ListLayout::Growths ListLayout::growths(int from, int to) const {
   struct Told {
     int event;
     double share;
     int type;
     float length;
+    int since;
     bool operator<(const Told& other) const { return std::tie(event, share) < std::tie(other.event, other.share); }
     bool agrees(const Told& other) const {
       return event == other.event && std::fabs(share - other.share) <= kSameGrowthShare * share;
     }
   };
   std::vector<Told> told;
-  for (const Item& item : items_) {
-    if (item.fresh() && item.before > 0) told.push_back({item.event, item.length / item.before, item.type, item.length});
+  for (int i = std::max(0, from); i <= std::min(to, count() - 1); i++) {
+    const Item& item = items_[i];
+    if (item.fresh() && item.before > 0) told.push_back({item.event, item.length / item.before, item.type, item.length, item.since});
   }
   std::sort(told.begin(), told.end());
   Growths growths;
@@ -272,27 +275,37 @@ ListLayout::Growths ListLayout::growths() const {
     if (agree < growth.agree || (agree == growth.agree && std::fabs(row.share - 1) >= std::fabs(growth.share - 1))) continue;
     double sum = 0;
     int count = 0;
+    int since = turns_;
     for (size_t other = first; other < end; other++) {
       if (told[other].type != row.type) continue;
       sum += told[other].length;
       count++;
+      since = std::min(since, told[other].since);
     }
-    growth = Growth{row.share, static_cast<float>(sum / count), agree};
+    growth = Growth{row.share, static_cast<float>(sum / count), agree, since};
   }
   return growths;
 }
 
-bool ListLayout::catchUp() {
-  if (!aged_ || !std::exchange(told_, false)) return false;
-  const Growths growths = this->growths();
+bool ListLayout::Growth::fits(const Item& item) const {
+  return std::fabs(item.length / item.before - share) <= kSameGrowthShare * share;
+}
+
+bool ListLayout::catchUp(int firstShown, int lastShown) {
+  if (!std::exchange(told_, false)) return false;
+  // The rows shown now know best. The others tell where too few of them show.
+  Growths growths = this->growths(firstShown, lastShown);
+  growths.merge(this->growths());
   const float least = config_.estimateFloor * kLeastEstimateShare;
-  aged_ = false;
   int first = count();
   for (int i = 0; i < count(); i++) {
     Item& item = items_[i];
-    if (!item.aged) continue;
-    aged_ = true;
+    const bool shown = i >= firstShown && i <= lastShown;
+    if (!item.aged && (shown || !item.fresh() || item.before <= 0)) continue;
     const auto found = growths.find({item.event, item.type});
+    const bool left = !item.aged && found != growths.end() && item.turn < found->second.since && !found->second.fits(item);
+    item.aged = item.aged || left;
+    if (!item.aged) continue;
     if (found == growths.end()) continue;
     const Growth& growth = found->second;
     const float grown = onGrid(item.guessed ? growth.mean : item.before * growth.share);

@@ -96,8 +96,8 @@ class ListLayout {
   void takeMeans();
   void invalidateLengths();
   // The rows no one measured since a resize or their new content change by as much as the ones that were.
-  // Whether any length moved.
-  bool catchUp();
+  // So does one that left the screen before they did, as the ones shown keep the length they have. Whether any length moved.
+  bool catchUp(int firstShown = 0, int lastShown = -1);
   int count() const { return static_cast<int>(items_.size()); }
   int rowCount() const { return static_cast<int>(rows_.size()); }
   int rowOf(int index) const { return rowOf_[index]; }
@@ -142,6 +142,8 @@ class ListLayout {
     bool aged = false;  // no one measured it since its event
     int event = 0;  // the last resize or change of its content
     float before = 0;  // its length before that event, 0 with none
+    int turn = 0;  // when it last measured, by turns_
+    int since = 0;  // when it first had its length
     bool fresh() const { return measured && !aged; }
   };
   struct Row {
@@ -163,10 +165,13 @@ class ListLayout {
     double share = 0;
     float mean = 0;
     size_t agree = 0;  // the rows that changed by that share
+    int since = 0;  // when the first of them did
+    bool fits(const Item& item) const;
   };
   using Growths = std::map<std::pair<int, int>, Growth>;  // by event and type
   // From the rows that measured since. A row can change on its own, so two have to agree.
-  Growths growths() const;
+  Growths growths(int first, int last) const;
+  Growths growths() const { return growths(0, count() - 1); }
   void age(Item& item, const Growths& growths);  // for the event that comes
   float onGrid(double length) const;
   bool fullSpan(int index) const;
@@ -192,7 +197,7 @@ class ListLayout {
   std::unordered_map<int, float> settled_;  // the mean each type's rows last took
   bool awaitsMeans_ = false;  // takeMeans came before any row measured
   int event_ = 0;  // the resizes and the changes of the data
-  bool aged_ = false;  // rows wait for a length since their event
+  int turns_ = 0;  // the lengths measured
   bool told_ = false;  // a row told how it changed since the last catchUp
   std::vector<Row> rows_;
   std::vector<int> rowOf_;

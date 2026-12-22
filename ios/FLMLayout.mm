@@ -152,7 +152,9 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const float length = static_cast<float>(viewport.length);
   const int anchor = _model.anchorAt(viewport.start, length);
   const double edge = _model.anchorEdgeOf(anchor, length);
-  if (!_model.catchUp()) {
+  const std::vector<int> shown = _model.itemsIn(viewport.start, viewport.start + length, length);
+  const auto [first, last] = std::minmax_element(shown.begin(), shown.end());
+  if (shown.empty() || !_model.catchUp(*first, *last)) {
     return;
   }
   [self invalidateLayout];
