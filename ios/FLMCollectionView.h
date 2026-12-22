@@ -5,5 +5,9 @@
 
 @property (nonatomic, copy, nullable) void (^didLayout)(void);
 @property (nonatomic, copy, nullable) void (^touchDown)(UIView *_Nullable hit);
+@property (nonatomic, copy, nullable) BOOL (^keepsStill)(void);  // the list stays on its card, whatever animates around it
+// Runs a move of the rows. In a rotation's animation the card would fade in, or slide in from where it was.
+- (void)placeRows:(void (NS_NOESCAPE ^)(void))place;
+@property (nonatomic, readonly) BOOL layingOut;  // in a layout pass or a resize, where the offset moves to keep rows in place
 
 @end

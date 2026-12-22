@@ -4,6 +4,7 @@
 
 @implementation FLMCollectionView {
   BOOL _resizing;
+  BOOL _inLayout;
 }
 
 - (void)setFrame:(CGRect)frame
@@ -39,9 +40,28 @@
   [layout keepEdge:edge];
 }
 
+- (void)placeRows:(void (NS_NOESCAPE ^)(void))place
+{
+  if (UIView.inheritedAnimationDuration > 0 && _keepsStill != nil && _keepsStill()) {
+    [UIView performWithoutAnimation:place];
+  } else {
+    place();
+  }
+}
+
+- (BOOL)layingOut
+{
+  return _inLayout || _resizing || ((FLMLayout *)self.collectionViewLayout).keepsOffset;
+}
+
 - (void)layoutSubviews
 {
-  [super layoutSubviews];
+  const BOOL nested = _inLayout;
+  _inLayout = YES;
+  [self placeRows:^{
+    [super layoutSubviews];
+  }];
+  _inLayout = nested;
   if (_didLayout != nil) {
     _didLayout();
   }
