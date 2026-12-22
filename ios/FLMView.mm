@@ -1548,11 +1548,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       _snap.reset();
       _pendingTarget.reset();
       _realign.reset();
-      // A paused glide's jump waiting in the gate goes with it.
-      if (_glidePaused) {
-        [self dropJump];
-      }
+      // A jump waiting in the gate goes with it, a paused glide's or a newer scroll's, whose command ends here too.
+      const BOOL waited = _jumps.pending() || _readyJump;
+      [self dropJump];
       [self endGlide];
+      if (waited) {
+        [self landCommand];
+      }
     }
   }
   if (stops || [self swallowsTapsOn:hit]) {
