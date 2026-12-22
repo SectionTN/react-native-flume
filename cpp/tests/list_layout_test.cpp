@@ -1255,3 +1255,40 @@ TEST_CASE("the lengths rows catch up to land on the pixel grid") {
   CHECK(length(layout, 0) == 151.5);
   CHECK(length(layout, 1) == 499.5);
 }
+
+TEST_CASE("rows that left the screen before the others grew change with them") {
+  ListLayout layout = measured(14, 300);
+  layout.invalidateLengths();
+  // The cards still have their old width, and more of them fit.
+  setAll(layout, {5, 6, 7, 8, 9, 10, 11}, 300);
+  layout.catchUp(5, 11);
+  setAll(layout, {7, 8, 9, 10}, 600);
+  CHECK(layout.catchUp(7, 10));
+  CHECK(layout.contentLength(400) == 14 * 600);
+  // One that shows later at its old length keeps it.
+  layout.setLength(3, 300, 4);
+  layout.catchUp(3, 5);
+  layout.setLength(4, 600, 4);
+  layout.catchUp(6, 8);
+  CHECK(length(layout, 3) == 300);
+}
+
+TEST_CASE("a row on screen keeps its length when the others grow") {
+  ListLayout layout = measured(8, 300);
+  layout.invalidateLengths();
+  setAll(layout, {2, 3, 4, 5}, 300);
+  setAll(layout, {2, 4}, 600);
+  layout.catchUp(2, 5);
+  CHECK(length(layout, 3) == 300);
+  CHECK(length(layout, 5) == 300);
+}
+
+TEST_CASE("the rows of a short list change with the others too, once each has measured") {
+  ListLayout layout = measured(4, 300);
+  layout.invalidateLengths();
+  setAll(layout, {0, 1, 2, 3}, 300);
+  CHECK_FALSE(layout.catchUp(0, 3));
+  setAll(layout, {2, 3}, 600);
+  CHECK(layout.catchUp(2, 3));
+  CHECK(layout.contentLength(400) == 4 * 600);
+}
