@@ -244,6 +244,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   double _initialOffset;  // in points from the content start, negative when the list opens elsewhere
   BOOL _opened;  // the index or end opening ran, once per mounted list
   CGFloat _lastCross;
+  CGFloat _lastWidth;
   CGFloat _paddingWidth;  // the width percent padding last resolved against
   CGFloat _fontScale;  // the font size multiplier the store's text was measured at
   UILongPressGestureRecognizer *_rowLongPress;
@@ -280,6 +281,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   std::optional<flume::SnapTarget> _snap;  // where the last release went, until the list rests there
   CGFloat _snapShift;  // the layout's kept shift when that snap began
   int _snapGlides;  // the glides that corrected it
+  std::optional<flume::SnapPoint> _snapPoint;  // the point the list rests on, kept through a resize
 }
 
 + (ComponentDescriptorProvider)componentDescriptorProvider
@@ -311,6 +313,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     };
     _collectionView.touchDown = ^(UIView *hit) {
       [weakSelf listTouchedDown:hit];
+    };
+    _collectionView.keepsStill = ^BOOL {
+      return [weakSelf keepsStill];
     };
     _layout.followsLengthAt = ^BOOL(NSInteger index) {
       return [weakSelf followsLengthAt:index];
@@ -413,7 +418,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   // Turning inverted on or off keeps item 0 in view.
   if (next.inverted != old.inverted) {
-    [_layout scheduleOffset:FLMPendingOffset{FLMPendingOffset::Kind::Edge, 0, 0,
+    [self scheduleOffset:FLMPendingOffset{FLMPendingOffset::Kind::Edge, 0, 0,
                                              next.inverted ? flume::VisualEdge::Bottom : flume::VisualEdge::Top}];
     [self startFollowScroll:next.inverted];
   }
@@ -497,6 +502,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)updateScrollProps:(const FlumeViewProps &)next old:(const FlumeViewProps &)old
 {
   UICollectionView *view = _collectionView;
+  // The card it rests on takes its new place with the next layout.
+  if (next.snapToInterval != old.snapToInterval || next.snapToAlignment != old.snapToAlignment ||
+      next.pagingEnabled != old.pagingEnabled || next.snapToOffsets != old.snapToOffsets ||
+      next.snapToIndices != old.snapToIndices) {
+    [view setNeedsLayout];
+  }
   if (next.scrollEnabled != old.scrollEnabled) {
     view.scrollEnabled = next.scrollEnabled;
   }
@@ -728,6 +739,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self->_collectionView performBatchUpdates:^{
       self->_itemCount = itemCount;
       [self->_layout applyOps:ops count:itemCount typeOf:[self typeOf] fullSpan:fullSpan sticky:sticky];
+      self->_snapPoint.reset();
       [self->_collectionView deleteItemsAtIndexPaths:FLMIndexPaths(batch.deletes)];
       [self->_collectionView insertItemsAtIndexPaths:FLMIndexPaths(batch.inserts)];
     }
@@ -760,11 +772,18 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [super layoutSubviews];
   const CGSize size = _collectionView.bounds.size;
   const CGFloat cross = _horizontal ? size.height : size.width;
-  if (cross != _lastCross) {
-    const BOOL resized = _lastCross > 0;
-    _lastCross = cross;
-    if (resized) {
-      [self rebind];
+  // Rows take their width from the list's, a horizontal list's too, and most of them only once JS renders them again.
+  const BOOL rewidens = _horizontal && _lastWidth > 0 && size.width != _lastWidth;
+  _lastWidth = size.width;
+  const BOOL resized = _lastCross > 0 && cross != _lastCross;
+  _lastCross = cross;
+  if (resized) {
+    [self rebind];
+  } else if (rewidens && [self snapConfig].active()) {
+    [_layout invalidateLengths];
+    // A React row reports a new size only, so the ones that keep theirs measure here.
+    for (FLMSlotCell *cell in [_slots cells]) {
+      [self applySlotSize:cell.view position:[self positionOfSlot:cell.slot]];
     }
   }
   [_refresh layoutSubviews];
@@ -799,7 +818,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (!_attached || _rows.dataCount == 0) {
     FLMPendingOffset pending{FLMPendingOffset::Kind::Offset};
     pending.contentOffset = *moved;
-    [_layout scheduleOffset:pending];
+    [self scheduleOffset:pending];
     [self startFollowScroll:_inverted && *moved <= 0];
     return;
   }
@@ -892,12 +911,20 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [_layout invalidateLengths];
   } else {
     [_layout resetWithCount:_itemCount typeOf:[self typeOf]];
+    _snapPoint.reset();
   }
   _everAttached = YES;
   _viewability.invalidate();
   [self lendSlotCells];
   [self reloadCollection];
   [self scheduleOpening];
+}
+
+// The list lands somewhere else with its next layout, so it leaves the card it rests on.
+- (void)scheduleOffset:(const FLMPendingOffset &)pending
+{
+  _snapPoint.reset();
+  [_layout scheduleOffset:pending];
 }
 
 // FlatList's initialScrollIndex, or the bottom of a list anchored there; an upright list opens at its top as it is.
@@ -929,7 +956,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     return;
   }
   pending.opens = opens && (_initialScrollAtEnd || landing);
-  [_layout scheduleOffset:pending];
+  [self scheduleOffset:pending];
   [self startFollowScroll:pending.kind == FLMPendingOffset::Kind::Edge && pending.edge == flume::VisualEdge::Bottom];
 }
 
@@ -1003,6 +1030,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _itemCount = itemCount;
     [self configureLayoutRows];
     [_layout resetWithCount:itemCount typeOf:[self typeOf]];
+    _snapPoint.reset();
     [self lendSlotCells];
     [self reloadCollection];
     [self scheduleOpening];
@@ -1025,6 +1053,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                                  typeOf:[self typeOf]
                                fullSpan:fullSpan
                                  sticky:sticky];
+      // The card can have another index from here on.
+      if (!positions.removed.empty() || !positions.inserted.empty() || !positions.moved.empty()) {
+        self->_snapPoint.reset();
+      }
       [self->_collectionView deleteItemsAtIndexPaths:FLMIndexPaths(batch.deletes)];
       [self->_collectionView insertItemsAtIndexPaths:FLMIndexPaths(batch.inserts)];
       for (const auto &[from, to] : batch.moves) {
@@ -1344,6 +1376,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const CGRect bounds = scrollView.bounds;
   const UIEdgeInsets inset = scrollView.adjustedContentInset;
   _visibleEnd = _horizontal ? CGRectGetMaxX(bounds) - inset.right : CGRectGetMaxY(bounds) - inset.bottom;
+  // Any scroll takes the list off its point, UIKit's own for a screen reader too.
+  if (!_collectionView.layingOut && _batches == 0) {
+    _snapPoint.reset();
+  }
   if (_emitScrollEvents && _scrollEvents.scrolled(CACurrentMediaTime() * 1000)) {
     [self emitScrollEvents:std::vector<flume::ScrollEventKind>{flume::ScrollEventKind::Scroll} velocity:CGPointZero];
   }
@@ -1399,6 +1435,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _liftLength.reset();
   _pendingTarget.reset();
   _gliding = NO;
+  _snapPoint.reset();
   [self dropJump];
   [self endCommand];
   _topTap.cancel();
@@ -1460,6 +1497,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   // As Android settles on each layout pass, so a realign that new data cleared still ends its command.
   [self settleCommand];
+  [self keepSnapPoint];
   [self restFollow];
   // A press starts only at rest, so the shadow tree learns where React rows show only then.
   const BOOL moving = _collectionView.isDragging || _collectionView.isDecelerating || _pendingTarget.has_value() || _gliding;
@@ -1720,6 +1758,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self writeShadowOrigins];
     // A command that landed under the finger ends here, since no layout follows a release without momentum.
     [self settleCommand];
+    [self keepSnapPoint];
   }
 }
 
@@ -1740,6 +1779,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // No layout follows the end of momentum, so a realign resumes and the command in flight ends here, as on Android.
   [self realignIfIdle];
   [self settleCommand];
+  [self keepSnapPoint];
 }
 
 // Rows measured during the glide can move the target, so an animated command lands on it again.
@@ -1777,6 +1817,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self emitScrollEvents:std::vector<flume::ScrollEventKind>{flume::ScrollEventKind::ScrollToTop}
                   velocity:CGPointZero];
   }
+  [self keepSnapPoint];
 }
 
 #pragma mark - Snapping
@@ -1863,6 +1904,53 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // No command's glide, even while one waits for its rows.
   _commandGlides = NO;
   return YES;
+}
+
+// At rest, the list stays on the card it snapped to when its size, its rows or the snap props change.
+- (void)keepSnapPoint
+{
+  // The end a list follows has it, whatever card shows there.
+  if (_follow.following()) {
+    _snapPoint.reset();
+  }
+  if (![self restsForSnapping]) {
+    return;
+  }
+  const flume::SnapConfig config = [self snapConfig];
+  if (!config.active()) {
+    _snapPoint.reset();
+    return;
+  }
+  [_layout catchUp];
+  const UIEdgeInsets insets = [self restingInsets];
+  const CGFloat now = [self currentOffset];
+  if (_snapPoint) {
+    const std::optional<double> offset = [_layout offsetOfSnapPoint:*_snapPoint config:config insets:insets];
+    if (offset) {
+      if (std::fabs(*offset - now) > 0.5) {
+        const std::optional<flume::SnapPoint> kept = _snapPoint;
+        [_collectionView placeRows:^{
+          [self->_collectionView setContentOffset:[self pointAt:*offset] animated:NO];
+        }];
+        _snapPoint = kept;
+      }
+      return;
+    }
+  }
+  _snapPoint = [_layout snapPointFor:config insets:insets];
+}
+
+// A batch of the list's own still animates its rows.
+- (BOOL)keepsStill
+{
+  return _snapPoint.has_value() && _batches == 0;
+}
+
+- (BOOL)restsForSnapping
+{
+  const flume::ScrollCommands::Rest rest = [self listRest];
+  return _attached && _opened && !rest.moving && !rest.dragging && !rest.jumpWaiting && !rest.realignPending && !_snap &&
+      !_systemGlide && !_startingGlide && !_collectionView.isTracking && !_layout.hasPendingOffset && !_follow.following();
 }
 
 // UIKit stops a snap where it is when the list leaves the window, so it lands first.
@@ -2189,6 +2277,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   // A finger can lift, and snap, while the jump waits for its rows.
   _snap.reset();
+  _snapPoint.reset();
   flume::SlotPool &pool = [_slots pool];
   pool.lend(jump.owner);
   [self requestSlotsFlush];
@@ -2211,6 +2300,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _realigns = 0;
   }
   [self startScrollToTarget:landing animated:jump.animated];
+  // One to where the list already is brings no layout.
+  [self keepSnapPoint];
 }
 
 // The target on the rows there are now: an index past the data lands on the last item, the end on the new end.
@@ -2303,6 +2394,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _realign.reset();
   }
   [self settleCommand];
+  [self keepSnapPoint];
 }
 
 // A glide still running belongs to the command before, so its end lands nothing.
@@ -2380,7 +2472,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   FLMPendingOffset bottom{FLMPendingOffset::Kind::Edge};
   bottom.edge = flume::VisualEdge::Bottom;
-  [_layout scheduleOffset:bottom];
+  [self scheduleOffset:bottom];
 }
 
 // Lands on the visual bottom through the gate, where a jump to it already waiting lands on the new end itself.

@@ -49,6 +49,7 @@ struct FLMPendingOffset {
                     fullSpan:(std::vector<int>)fullSpan
                       sticky:(std::vector<int>)sticky;
 - (void)invalidateLengths;
+- (void)catchUp;  // rows not measured since then change by as much as the ones that were, with the row in view kept in place
 - (CGFloat)bindCrossLengthForItem:(NSInteger)index;
 - (CGFloat)contentLength;  // without the space a short list is stretched by
 - (CGFloat)contentBox;  // FlatList's content container on the scroll axis, at the current viewport
@@ -70,6 +71,11 @@ struct FLMPendingOffset {
                                   release:(const flume::SnapRelease &)release
                                    insets:(UIEdgeInsets)insets;
 - (CGFloat)snapOffsetOf:(int)index align:(flume::SnapAlign)align insets:(UIEdgeInsets)insets;
+// The point the list rests on now, and the offset that shows it with the rows, the size and the props of now.
+- (std::optional<flume::SnapPoint>)snapPointFor:(const flume::SnapConfig &)config insets:(UIEdgeInsets)insets;
+- (std::optional<double>)offsetOfSnapPoint:(const flume::SnapPoint &)point
+                                    config:(const flume::SnapConfig &)config
+                                    insets:(UIEdgeInsets)insets;
 - (BOOL)pagesAsScrollView:(const flume::SnapConfig &)config insets:(UIEdgeInsets)insets;  // UIScrollView's own pager would turn the same pages
 // Measures the rows between the viewport and the item's landing, capped at the rows nearest the landing.
 - (void)measureGlideToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition;
@@ -84,6 +90,7 @@ struct FLMPendingOffset {
 // A list anchored at its end keeps the viewport's end where it was when the end inset moves, as a keyboard inset does.
 - (void)keepVisibleEnd:(CGFloat)visibleEnd;
 @property (nonatomic, readonly) BOOL hasPendingOffset;
+@property (nonatomic, readonly) BOOL keepsOffset;  // while the layout itself moves the offset, to keep a row or an edge in place
 @property (nonatomic, readonly) CGFloat keptShift;  // the offset moves that kept content in place, summed
 
 @property (nonatomic) flume::AnchorConfig anchorConfig;

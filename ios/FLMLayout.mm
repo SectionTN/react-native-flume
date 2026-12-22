@@ -1,5 +1,6 @@
 #import "FLMLayout.h"
 
+#import "FLMCollectionView.h"
 #import "FLMLayoutAttributes.h"
 
 #include <algorithm>
@@ -143,6 +144,30 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 {
   _model.invalidateLengths();
   [self invalidateLayout];
+}
+
+- (void)catchUp
+{
+  const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
+  const float length = static_cast<float>(viewport.length);
+  const int anchor = _model.anchorAt(viewport.start, length);
+  const double edge = _model.anchorEdgeOf(anchor, length);
+  if (!_model.catchUp()) {
+    return;
+  }
+  [self invalidateLayout];
+  const CGFloat moved = _model.anchorEdgeOf(anchor, length) - edge;
+  if (moved == 0) {
+    return;
+  }
+  _keptShift += moved;
+  CGPoint offset = self.collectionView.contentOffset;
+  if (_config.horizontal) {
+    offset.x += moved;
+  } else {
+    offset.y += moved;
+  }
+  [self moveOffset:offset];
 }
 
 - (CGFloat)bindCrossLengthForItem:(NSInteger)index
@@ -344,7 +369,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
       if (length < 0) {
         continue;
       }
-      _measureMoved += _model.setLength(index, static_cast<float>(length), _measureAnchor, _measureViewport).anchorMoved;
+      _measureMoved += _model.setLength(index, static_cast<float>(length), _measureAnchor, _measureViewport, ops != nullptr).anchorMoved;
       _measuredAny = YES;
     }
   }
@@ -363,7 +388,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     } else {
       offset.y += _measureMoved;
     }
-    self.collectionView.contentOffset = offset;
+    [self moveOffset:offset];
   }
   [self invalidateLayout];
 }
@@ -461,6 +486,18 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 - (CGFloat)snapOffsetOf:(int)index align:(flume::SnapAlign)align insets:(UIEdgeInsets)insets
 {
   return flume::scrollSnapOffsetOf(index, align, _model, [self scrollBoxWithInsets:insets]);
+}
+
+- (std::optional<flume::SnapPoint>)snapPointFor:(const flume::SnapConfig &)config insets:(UIEdgeInsets)insets
+{
+  return flume::scrollSnapPointAt(config, [self mainOffset], _model, [self scrollBoxWithInsets:insets]);
+}
+
+- (std::optional<double>)offsetOfSnapPoint:(const flume::SnapPoint &)point
+                                    config:(const flume::SnapConfig &)config
+                                    insets:(UIEdgeInsets)insets
+{
+  return flume::scrollSnapPointOffset(point, config, [self mainOffset], _model, [self scrollBoxWithInsets:insets]);
 }
 
 - (BOOL)pagesAsScrollView:(const flume::SnapConfig &)config insets:(UIEdgeInsets)insets
@@ -760,7 +797,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     } else {
       point.y = target;
     }
-    self.collectionView.contentOffset = point;
+    [self moveOffset:point];
   }
   _keptEdge = target + lead;
   _keptEdgeBounds = self.collectionView.bounds;
@@ -788,7 +825,32 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   } else {
     point.y += shift;
   }
-  self.collectionView.contentOffset = point;
+  [self moveOffset:point];
+}
+
+- (void)moveOffset:(CGPoint)point
+{
+  const BOOL nested = _keepsOffset;
+  _keepsOffset = YES;
+  [(FLMCollectionView *)self.collectionView placeRows:^{
+    self.collectionView.contentOffset = point;
+  }];
+  _keepsOffset = nested;
+}
+
+// A row's new length moves the offset by the context's adjustment.
+- (void)invalidateLayoutWithContext:(UICollectionViewLayoutInvalidationContext *)context
+{
+  const BOOL nested = _keepsOffset;
+  _keepsOffset = YES;
+  if (self.collectionView == nil) {
+    [super invalidateLayoutWithContext:context];
+  } else {
+    [(FLMCollectionView *)self.collectionView placeRows:^{
+      [super invalidateLayoutWithContext:context];
+    }];
+  }
+  _keepsOffset = nested;
 }
 
 - (BOOL)shouldInvalidateLayoutForBoundsChange:(CGRect)newBounds
@@ -955,6 +1017,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const CGFloat scale = self.collectionView.traitCollection.displayScale;
   const CGFloat pixel = scale > 0 ? 1 / scale : 1;
   if (_model.measured(item) && std::fabs(length - _model.itemLength(item)) <= pixel) {
+    _model.confirm(item, static_cast<float>(length), static_cast<float>(pixel));
     return;
   }
   const int anchor = _model.anchorAt([self viewportFor:self.collectionView.bounds].start, _viewportLength);
