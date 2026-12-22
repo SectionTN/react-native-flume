@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.VelocityTracker
 import android.view.ViewConfiguration
+import android.view.ViewTreeObserver
 import android.view.animation.AnimationUtils
 import android.content.res.Configuration
 import android.util.Log
@@ -244,7 +245,18 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   val opening = OpeningState()
 
-  private val measureAndLayout = Runnable {
+  // React content that resized a row in this frame's mount lays the rows out before the frame draws, not a frame later.
+  private var layoutPending = false
+  private val layoutBeforeDraw = ViewTreeObserver.OnPreDrawListener {
+    if (layoutPending) {
+      removeCallbacks(measureAndLayout)
+      measureAndLayout.run()
+    }
+    true
+  }
+
+  private val measureAndLayout: Runnable = Runnable {
+    layoutPending = false
     measure(
       MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
       MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
@@ -253,6 +265,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   init {
+    // The super constructor's requestLayout has set it by now, and Kotlin writes no default over that.
+    layoutPending = false
     slots.onRendered = { slot -> jumps.rendered(slot)?.let { runJump(it) } }
     adapter.onRebindAll = { animator.still = true }
     recycler.layoutManager = layoutManager
@@ -1324,6 +1338,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
+    viewTreeObserver.addOnPreDrawListener(layoutBeforeDraw)
     if (storeId != 0) attachStore()
   }
 
@@ -1422,6 +1437,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   override fun onDetachedFromWindow() {
+    viewTreeObserver.removeOnPreDrawListener(layoutBeforeDraw)
     dropMountListener()
     adapter.detach()
     // As on iOS, leaving the window ends a waiting jump and the command in flight.
@@ -1431,9 +1447,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   // Fabric never runs a second Android layout pass, so a RecyclerView relayout is driven here: one pending pass
-  // however many slots resize in a mount batch. No flag: the super constructor calls this before fields exist.
+  // however many slots resize in a mount batch. It always posts, as the super constructor calls this before fields exist.
   override fun requestLayout() {
     super.requestLayout()
+    layoutPending = true
     removeCallbacks(measureAndLayout)
     post(measureAndLayout)
   }
