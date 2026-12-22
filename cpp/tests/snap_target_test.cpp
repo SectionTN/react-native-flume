@@ -185,3 +185,71 @@ TEST_CASE("a grid row is one page and an inverted list counts from its end") {
   inverted.paddingEnd = 20;
   check({{"inverted", starts, {30, 900, 1}, SnapTarget{280, 1}}}, tenRows(inverted));
 }
+
+// Rows of 390 in a viewport of 390, of which only the ones from first on have measured, as after an opening there.
+ListLayout openedAt(int first, bool inverted = false) {
+  ListLayoutConfig config;
+  config.inverted = inverted;
+  ListLayout layout;
+  layout.configure(config, {});
+  layout.reset(20, [](int) { return 0; });
+  for (int i = first; i < first + 5; i++) layout.setLength(i, 390, -1);
+  return layout;
+}
+
+TEST_CASE("pages count the rows no one has measured at the mean of the others") {
+  for (const bool inverted : {false, true}) {
+    CAPTURE(inverted);
+    const ListLayout layout = openedAt(3, inverted);
+    const double fifth = layout.contentStartOf(5, 390);
+    SnapConfig pages;
+    pages.paging = true;
+    CHECK(snapTarget(pages, {fifth + 20, fifth + 300, 1}, layout, 390)->offset == doctest::Approx(fifth + 390));
+    CHECK(snapTarget(pages, {fifth - 20, fifth - 300, -1}, layout, 390)->offset == doctest::Approx(fifth - 390));
+    CHECK(snapTarget(pages, {fifth + 20, fifth + 20, 0}, layout, 390)->offset == doctest::Approx(fifth));
+    SnapConfig interval;
+    interval.interval = 390;
+    CHECK(snapTarget(interval, {fifth, fifth + 500, 1}, layout, 390)->offset == doctest::Approx(fifth + 780));
+  }
+}
+
+TEST_CASE("the rows on the way to a snap count at the length they measure") {
+  ListLayout layout;
+  layout.configure({}, {});
+  layout.reset(10, [](int) { return 0; });
+  for (const int i : {0, 1, 6, 7}) layout.setLength(i, 260, -1);
+  SnapConfig third;
+  third.indices = {0, 3};
+  third.align = SnapAlign::Start;
+  const auto actual = [](int) { return 300.f; };
+  const auto ahead = snapTarget(third, {0, 700, 1}, layout, 400, actual);
+  CHECK(ahead->offset == doctest::Approx(260 + 260 + 300));
+  CHECK(ahead->index == 3);
+  // Back from row 6, rows 5, 4 and 3 are 300 long wherever the list thinks row 6 is.
+  const double sixth = layout.contentStartOf(6, 400);
+  CHECK(snapTarget(third, {sixth, sixth - 700, -1}, layout, 400, actual)->offset == doctest::Approx(sixth - 900));
+}
+
+TEST_CASE("a row longer than the viewport scrolls freely up to its ends") {
+  ListLayout layout = tenRows();
+  layout.setLength(1, 900, -1);  // from 260 to 1160, so it covers the viewport from 260 to 760
+  SnapConfig rows;
+  rows.paging = true;
+  SnapConfig listed;
+  listed.indices = {1, 2};
+  for (const SnapAlign align : {SnapAlign::Start, SnapAlign::Center}) {
+    rows.align = listed.align = align;
+    CHECK_FALSE(snapTarget(rows, {270, 400, 1}, layout, kViewport).has_value());
+    CHECK_FALSE(snapTarget(rows, {500, 500, 0}, layout, kViewport).has_value());
+    CHECK_FALSE(snapTarget(rows, {700, 500, -1}, layout, kViewport).has_value());
+    CHECK_FALSE(snapTarget(listed, {0, 500, 1}, layout, kViewport).has_value());
+    CHECK(snapTarget(rows, {300, 2000, 1}, layout, kViewport)->offset == doctest::Approx(760));
+    CHECK(snapTarget(rows, {700, 0, -1}, layout, kViewport)->offset == doctest::Approx(260));
+  }
+  rows.align = SnapAlign::Start;
+  const auto end = snapTarget(rows, {850, 850, 0}, layout, kViewport);
+  CHECK(end->offset == doctest::Approx(760));
+  CHECK(snapOffsetOf(end->index, end->align, layout, kViewport) == doctest::Approx(760));
+  CHECK(snapTarget(rows, {760, 900, 1}, layout, kViewport)->offset == doctest::Approx(1160));
+  CHECK(snapTarget(rows, {1160, 900, -1}, layout, kViewport)->offset == doctest::Approx(760));
+}
