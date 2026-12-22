@@ -129,6 +129,20 @@ std::optional<SnapTarget> targetIn(const SnapConfig& config, const SnapRelease& 
   return pick(travel, count, [&](int i) { return stopAt(std::clamp(i * interval - shift, 0.0, last)); });
 }
 
+// Where the intervals count from: the first data row, as a header puts the first card in the middle.
+double dataStartOf(const ListLayout& layout, float viewportLength) {
+  return layout.contentStartOf(std::min(layout.dataStart(), layout.count() - 1), viewportLength);
+}
+
+// The first item of the row that starts nearest to a place in the content.
+int itemNear(double at, const ListLayout& layout, float viewportLength) {
+  const int row = layout.rowOf(layout.landingAt(at, viewportLength).index);
+  const int item = layout.itemsOfRows(row, row).first;
+  if (row + 1 >= layout.rowCount()) return item;
+  const int next = layout.itemsOfRows(row + 1, row + 1).first;
+  return at - layout.contentStartOf(item, viewportLength) <= layout.contentStartOf(next, viewportLength) - at ? item : next;
+}
+
 }  // namespace
 
 double snapOffsetOf(int index, SnapAlign align, const ListLayout& layout, float viewportLength) {
@@ -170,12 +184,98 @@ std::optional<SnapTarget> snapTarget(const SnapConfig& config, const SnapRelease
     if (to < from) last = std::min(last, first + kMaxMeasuredRows - 1);
     const IndexRange items = ahead.itemsOfRows(first, last);
     for (int item = items.first; item <= items.last; item++) {
-      const float length = ahead.measured(item) ? -1 : measure(item);
+      const float length = ahead.fresh(item) ? -1 : measure(item);
       if (length >= 0) ahead.setLength(item, length, -1, viewportLength);
     }
     target = pickAhead();
   }
   return target;
+}
+
+std::optional<double> snapPointOffset(const SnapPoint& point, const SnapConfig& config, double offset, const ListLayout& layout,
+                                      float viewportLength) {
+  if (point.index < 0 || point.index >= layout.count()) return std::nullopt;
+  const double start = layout.contentStartOf(point.index, viewportLength);
+  const double last = lastOffset(layout, viewportLength);
+  if (point.free) return std::clamp(start - point.past, 0.0, last);
+  const SnapAlign align = config.align.value_or(SnapAlign::Start);
+  if (config.byInterval()) {
+    const double shift = shiftOf(align, config.interval, viewportLength);
+    return std::clamp(start - dataStartOf(layout, viewportLength) - point.past - shift, 0.0, last);
+  }
+  if (!config.offsets.empty()) {
+    const double lead = point.padded ? layout.contentStartOf(0, viewportLength) : 0;
+    const double shift = shiftOf(point.align, layout.rowLength(layout.rowOf(point.index)), viewportLength);
+    return std::clamp(start - lead - shift, 0.0, last);
+  }
+  const Stop stop = stopOf(point.index, align, layout, viewportLength);
+  if (stop.covers(offset, kOnPoint)) return offset;
+  return point.align == SnapAlign::End ? stop.end.offset : stop.start.offset;
+}
+
+namespace {
+
+// The row that one of the snap points in the props places here.
+std::optional<SnapPoint> alignedPointAt(const SnapConfig& config, double offset, const ListLayout& layout, float viewportLength) {
+  const double last = lastOffset(layout, viewportLength);
+  const auto near = [&](double at) { return std::abs(at - offset) <= kOnPoint; };
+  // Several points can end at an edge. The first row holds the content's start, and the last one its end.
+  const bool atStart = near(0);
+  const bool atEnd = !atStart && near(last);
+  const auto holds = [&](const SnapPoint& point) {
+    return near(snapPointOffset(point, config, offset, layout, viewportLength).value_or(-INFINITY));
+  };
+  const SnapAlign align = config.align.value_or(SnapAlign::Start);
+  if (config.byInterval()) {
+    const double shift = shiftOf(align, config.interval, viewportLength);
+    double number = atStart ? 0 : std::round((offset + shift) / config.interval);
+    if (atEnd) number = std::ceil((last + std::max(0.0, shift) - kOnPoint) / config.interval);
+    const double start = dataStartOf(layout, viewportLength) + number * config.interval;
+    const int item = itemNear(start, layout, viewportLength);
+    const SnapPoint point{item, align, true, layout.contentStartOf(item, viewportLength) - start};
+    return holds(point) ? std::optional(point) : std::nullopt;
+  }
+  const int first = layout.rowOf(layout.landingAt(offset, viewportLength).index);
+  const int end = layout.rowOf(layout.landingAt(offset + viewportLength, viewportLength).index);
+  // The first row in view the point holds for.
+  const auto find = [&](auto pointOf) -> std::optional<SnapPoint> {
+    for (int i = first; i <= end; i++) {
+      const IndexRange items = layout.itemsOfRows(atEnd ? first + end - i : i, atEnd ? first + end - i : i);
+      const std::optional<SnapPoint> point = pointOf(items);
+      if (point && holds(*point)) return point;
+    }
+    return std::nullopt;
+  };
+  if (!config.offsets.empty()) {
+    if (!atStart && !atEnd && std::none_of(config.offsets.begin(), config.offsets.end(), near)) return std::nullopt;
+    for (const auto& [edge, padded] : {std::pair(SnapAlign::Start, true), std::pair(SnapAlign::Start, false),
+                                       std::pair(SnapAlign::Center, false), std::pair(SnapAlign::End, false)}) {
+      if (const auto point = find([&](IndexRange items) { return std::optional(SnapPoint{items.first, edge, padded}); })) return point;
+    }
+    return std::nullopt;
+  }
+  return find([&](IndexRange items) -> std::optional<SnapPoint> {
+    const auto listed = std::lower_bound(config.indices.begin(), config.indices.end(), items.first);
+    const bool counts = config.indices.empty() || (listed != config.indices.end() && *listed <= items.last);
+    if (!counts && !atStart && !atEnd) return std::nullopt;
+    const Stop stop = stopOf(items.first, align, layout, viewportLength);
+    if (!stop.covers(offset, kOnPoint)) return SnapPoint{items.first, align};
+    return SnapPoint{items.first, offset - stop.start.offset <= stop.end.offset - offset ? SnapAlign::Start : SnapAlign::End};
+  });
+}
+
+}  // namespace
+
+std::optional<SnapPoint> snapPointAt(const SnapConfig& config, double offset, const ListLayout& layout, float viewportLength) {
+  if (!config.active() || layout.count() == 0) return std::nullopt;
+  if (offset < -kOnPoint || offset > lastOffset(layout, viewportLength) + kOnPoint) return std::nullopt;
+  if (const auto point = alignedPointAt(config, offset, layout, viewportLength)) return point;
+  // The first row that starts in view, or the one that covers it.
+  int row = layout.rowOf(layout.landingAt(offset, viewportLength).index);
+  const auto startOf = [&](int at) { return layout.contentStartOf(layout.itemsOfRows(at, at).first, viewportLength); };
+  const bool cut = startOf(row) < offset - kOnPoint;
+  if (cut && row + 1 < layout.rowCount() && startOf(row + 1) < offset + viewportLength) row++;
+  return SnapPoint{.index = layout.itemsOfRows(row, row).first, .past = startOf(row) - offset, .free = true};
 }
 
 double snapDistance(int index, SnapAlign align, double offset, const ListLayout& layout, float viewportLength) {

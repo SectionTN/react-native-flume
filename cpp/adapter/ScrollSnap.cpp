@@ -21,7 +21,11 @@ class Axis {
   // The mapping is its own inverse for an inverted list.
   double toContent(double offset) const { return box_.inverted ? flipped(offset) : offset + box_.insetStart; }
   double toOffset(double content) const { return box_.inverted ? flipped(content) : content - box_.insetStart; }
-  double leadingInset() const { return box_.inverted ? box_.insetEnd : box_.insetStart; }
+  // An offset the app gives counts as scrollToOffset's, which leaves the inset out.
+  SnapConfig inContent(SnapConfig config) const {
+    for (double& offset : config.offsets) offset += box_.inverted ? box_.insetEnd : box_.insetStart;
+    return config;
+  }
   double last() const { return std::max(0.0, content_ - viewport_); }
 
  private:
@@ -42,10 +46,7 @@ std::optional<SnapTarget> scrollSnap(const SnapConfig& config, const SnapRelease
                           box.inverted ? -release.velocity : release.velocity};
   // A pull that ends past an edge bounces back to it, and a refresh spinner keeps its place.
   if (std::max(given.offset, given.landing) <= 0 || std::min(given.offset, given.landing) >= axis.last()) return std::nullopt;
-  // An offset the app gives counts as scrollToOffset's, which leaves the inset out.
-  SnapConfig shifted = config;
-  for (double& offset : shifted.offsets) offset += axis.leadingInset();
-  std::optional<SnapTarget> target = snapTarget(shifted, given, layout, axis.viewport(), measure);
+  std::optional<SnapTarget> target = snapTarget(axis.inContent(config), given, layout, axis.viewport(), measure);
   if (target) target->offset = axis.toOffset(std::clamp(target->offset, 0.0, axis.last()));
   return target;
 }
@@ -65,6 +66,19 @@ bool pagesAsScrollView(const SnapConfig& config, double offset, const ListLayout
     if (!lands(from, to) || !lands(to, from)) return false;
   }
   return true;
+}
+
+std::optional<SnapPoint> scrollSnapPointAt(const SnapConfig& config, double offset, const ListLayout& layout, const ScrollBox& box) {
+  const Axis axis(layout, box);
+  if (axis.viewport() <= 0) return std::nullopt;
+  return snapPointAt(axis.inContent(config), axis.toContent(offset), layout, axis.viewport());
+}
+
+std::optional<double> scrollSnapPointOffset(const SnapPoint& point, const SnapConfig& config, double offset,
+                                            const ListLayout& layout, const ScrollBox& box) {
+  const Axis axis(layout, box);
+  const std::optional<double> kept = snapPointOffset(point, config, axis.toContent(offset), layout, axis.viewport());
+  return kept ? std::optional(axis.toOffset(*kept)) : std::nullopt;
 }
 
 double scrollSnapOffsetOf(int index, SnapAlign align, const ListLayout& layout, const ScrollBox& box) {

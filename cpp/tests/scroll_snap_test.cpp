@@ -145,3 +145,20 @@ TEST_SUITE("scroll snap") {
     CHECK_FALSE(pagesAsScrollView(pages(), 540, layout, {390}));
   }
 }
+
+TEST_CASE("a kept point counts the insets, and the bottom of an inverted list") {
+  SnapConfig centered = every(260);
+  centered.align = SnapAlign::Center;
+  const ScrollBox narrow{420, 20, 0};
+  const ScrollBox wide{820, 20, 0};
+  // The fifth card centered in the 400 the inset leaves, then in 800.
+  const std::optional<SnapPoint> point = scrollSnapPointAt(centered, 950, rows(), narrow);
+  REQUIRE(point.has_value());
+  CHECK(scrollSnapPointOffset(*point, centered, 950, rows(), wide) == 750);
+  const ScrollBox small{400, 0, 0, true};
+  const ScrollBox large{800, 0, 0, true};
+  // Offsets run from the visual top: 2600 - 400 - 970, then 2600 - 800 - 770.
+  const std::optional<SnapPoint> upward = scrollSnapPointAt(centered, 1230, rows(true), small);
+  REQUIRE(upward.has_value());
+  CHECK(scrollSnapPointOffset(*upward, centered, 1230, rows(true), large) == 1030);
+}

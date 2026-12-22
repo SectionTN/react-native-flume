@@ -264,3 +264,173 @@ TEST_CASE("the way left to a row counts the rows between as the snap did") {
     CHECK(snapDistance(6, SnapAlign::End, fifth, layout, 390) == doctest::Approx(390));
   }
 }
+
+namespace {
+
+// Where the list goes from an offset once its viewport, its rows and its props are the next ones.
+std::optional<double> kept(const SnapConfig& before, double offset, const ListLayout& rows, float viewport,
+                           const SnapConfig& after, const ListLayout& nextRows, float nextViewport) {
+  const std::optional<SnapPoint> point = snapPointAt(before, offset, rows, viewport);
+  return point ? snapPointOffset(*point, after, offset, nextRows, nextViewport) : std::nullopt;
+}
+
+SnapConfig cards(double interval, std::optional<SnapAlign> align) { return SnapConfig{.interval = interval, .align = align}; }
+
+ListLayoutConfig padded(float length, float padding, float gap) {
+  ListLayoutConfig config = rowsOf(length);
+  config.paddingStart = config.paddingEnd = padding;
+  config.mainGap = gap;
+  return config;
+}
+
+}  // namespace
+
+TEST_CASE("a card stays where its interval aligned it when the viewport changes") {
+  const ListLayout rows = tenRows();
+  // The fifth card centered: 4 * 260 - (400 - 260) / 2, then with a viewport of 800.
+  CHECK(kept(cards(260, SnapAlign::Center), 970, rows, 400, cards(260, SnapAlign::Center), rows, 800) == 770);
+  CHECK(kept(cards(260, SnapAlign::End), 900, rows, 400, cards(260, SnapAlign::End), rows, 800) == 500);
+  CHECK(kept(cards(260, std::nullopt), 1040, rows, 400, cards(260, std::nullopt), rows, 800) == 1040);
+  // A pixel off, as a list rests on a screen's grid.
+  CHECK(kept(cards(260, SnapAlign::Center), 970.6, rows, 400, cards(260, SnapAlign::Center), rows, 800) == 770);
+}
+
+TEST_CASE("a card stays with the padding, the gap and the interval of the new width") {
+  const ListLayout before = tenRows(padded(320, 40, 12));
+  const ListLayout after = tenRows(padded(640, 80, 12));
+  CHECK(kept(cards(332, SnapAlign::Start), 5 * 332, before, 400, cards(652, SnapAlign::Start), after, 800) == 5 * 652);
+  CHECK(kept(cards(332, SnapAlign::Center), 5 * 332 - 34, before, 400, cards(652, SnapAlign::Center), after, 800) ==
+        5 * 652 - 74);
+}
+
+TEST_CASE("the new interval keeps the card in view while its rows still have their old length") {
+  const ListLayout rows = tenRows(padded(320, 40, 12));
+  const std::optional<double> offset =
+      kept(cards(332, SnapAlign::Start), 5 * 332, rows, 400, cards(652, SnapAlign::Start), rows, 800);
+  CHECK(offset == 5 * 332);
+}
+
+TEST_CASE("a snapped row stays aligned at its new length") {
+  const ListLayout before = tenRows(rowsOf(300));
+  const ListLayout after = tenRows(rowsOf(600));
+  const SnapConfig centered{.paging = true, .align = SnapAlign::Center};
+  const SnapConfig listed{.indices = {0, 3, 6}, .align = SnapAlign::Center};
+  CHECK(kept(centered, 850, before, 400, centered, after, 800) == 1700);
+  CHECK(kept(listed, 850, before, 400, listed, after, 800) == 1700);
+  // A row the list does not name keeps its place too.
+  CHECK(kept(listed, 1150, before, 400, listed, after, 800) == 2350);
+}
+
+TEST_CASE("a page that is a row stays the page") {
+  const SnapConfig pages{.paging = true};
+  CHECK(kept(pages, 2000, tenRows(rowsOf(400)), 400, pages, tenRows(rowsOf(800)), 800) == 4000);
+  // The rows still have the old length.
+  CHECK(kept(pages, 2000, tenRows(rowsOf(400)), 400, pages, tenRows(rowsOf(400)), 800) == 2000);
+}
+
+TEST_CASE("an offset of the app stays on the card it places") {
+  const ListLayout before = tenRows(padded(320, 40, 12));
+  const ListLayout after = tenRows(padded(640, 80, 12));
+  const SnapConfig starts{.offsets = {0, 332, 664, 996}};
+  const SnapConfig nextStarts{.offsets = {0, 652, 1304, 1956}};
+  CHECK(kept(starts, 664, before, 400, nextStarts, after, 800) == 1304);
+  // The third card centered, with rows that touch.
+  const SnapConfig centers{.offsets = {0, 250, 550}};
+  const SnapConfig nextCenters{.offsets = {0, 500, 1100}};
+  CHECK(kept(centers, 550, tenRows(rowsOf(300)), 400, nextCenters, tenRows(rowsOf(600)), 800) == 1100);
+  // One that places no card follows the first row in view.
+  CHECK(kept(SnapConfig{.offsets = {500}}, 500, before, 400, SnapConfig{.offsets = {500}}, after, 800) == 80 + 2 * 652 - 204);
+}
+
+TEST_CASE("the edges of the content stay edges") {
+  const ListLayout before = tenRows(rowsOf(300));
+  const ListLayout after = tenRows(rowsOf(600));
+  const SnapConfig centered = cards(300, SnapAlign::Center);
+  const SnapConfig wider = cards(600, SnapAlign::Center);
+  CHECK(kept(centered, 0, before, 400, wider, after, 800) == 0);
+  CHECK(kept(centered, 2600, before, 400, wider, after, 800) == 5200);
+}
+
+TEST_CASE("a list that rests between two points keeps the row it shows first where it is") {
+  const ListLayout before = tenRows(padded(320, 40, 12));
+  const ListLayout after = tenRows(padded(640, 80, 12));
+  const SnapConfig narrow = cards(332, SnapAlign::Start);
+  const SnapConfig wide = cards(652, SnapAlign::Start);
+  // A jump puts the sixth card at the edge, without the padding the points leave.
+  CHECK(kept(narrow, 40 + 5 * 332, before, 400, wide, after, 800) == 80 + 5 * 652);
+  // The seventh starts in view, and the sixth is cut.
+  CHECK(kept(narrow, 5 * 332 + 140, before, 400, wide, after, 800) == 6 * 652 + 80 - 232);
+  // An offset lands on the screen's grid, and the point still counts from where the list was first.
+  const std::optional<SnapPoint> point = snapPointAt(narrow, 40 + 5 * 332, before, 400);
+  REQUIRE(point.has_value());
+  CHECK(snapPointOffset(*point, narrow, 40 + 5 * 332 - 0.6, before, 400) == 40 + 5 * 332);
+  CHECK_FALSE(snapPointAt(SnapConfig{}, 260, tenRows(), 400).has_value());
+  CHECK_FALSE(snapPointAt(cards(260, SnapAlign::Start), 260, ListLayout(), 400).has_value());
+  // A pull past the start, or a refresh that holds the list there.
+  CHECK_FALSE(snapPointAt(cards(260, SnapAlign::Start), -60, tenRows(), 400).has_value());
+}
+
+TEST_CASE("a row longer than the viewport stays where it covers it, else at the edge it was near") {
+  const SnapConfig centered{.paging = true, .align = SnapAlign::Center};
+  const ListLayout tall = tenRows(rowsOf(600));
+  // The second row covers 600 to 1200, and 800 shows its end.
+  CHECK(kept(centered, 600, tall, 400, centered, tall, 500) == 600);
+  CHECK(kept(centered, 800, tall, 400, centered, tall, 500) == 700);
+  CHECK(kept(centered, 700, tall, 400, centered, tall, 300) == 700);
+  CHECK(kept(centered, 780, tall, 400, centered, tall, 450) == 750);
+  // One the viewport takes whole is aligned again.
+  CHECK(kept(centered, 800, tall, 400, centered, tall, 700) == 550);
+}
+
+TEST_CASE("cards that a header puts in the middle stay there with the header of the new width") {
+  ListLayoutConfig config;
+  config.dataStart = 1;
+  config.mainGap = 12;
+  const auto carousel = [&](float header, float card) {
+    ListLayout layout;
+    layout.configure(config, {});
+    layout.reset(11, [](int index) { return index == 0 ? 1 : 0; });
+    for (int i = 0; i < 11; i++) layout.setLength(i, i == 0 ? header : card, -1);
+    return layout;
+  };
+  const SnapConfig narrow = cards(332, std::nullopt);
+  const SnapConfig wide = cards(652, std::nullopt);
+  CHECK(kept(narrow, 5 * 332, carousel(28, 320), 400, wide, carousel(68, 640), 800) == 5 * 652);
+  CHECK(kept(narrow, 0, carousel(28, 320), 400, wide, carousel(68, 640), 800) == 0);
+}
+
+TEST_CASE("a card stays in place when other snap props take over") {
+  const ListLayout rows = tenRows(rowsOf(300));
+  const SnapConfig interval = cards(300, SnapAlign::Center);
+  // The sixth card, centered at 1450 in both.
+  CHECK(kept(interval, 1450, rows, 400, {.paging = true, .align = SnapAlign::Center}, rows, 400) == 1450);
+  CHECK(kept(interval, 1450, rows, 400, {.indices = {0, 5}, .align = SnapAlign::End}, rows, 400) == 1400);
+  CHECK(kept({.paging = true, .align = SnapAlign::Center}, 1450, rows, 400, interval, rows, 400) == 1450);
+  CHECK(kept(interval, 1450, rows, 400, cards(300, SnapAlign::Start), rows, 400) == 1500);
+}
+
+TEST_CASE("a last card that grows moves the list to its own place, not to the new end") {
+  const ListLayout before = tenRows(rowsOf(300));
+  ListLayout after = before;
+  after.setLength(9, 380, -1);
+  const SnapConfig rows{.paging = true, .align = SnapAlign::Start};
+  CHECK(kept(rows, 2600, before, 400, rows, after, 400) == 2680);
+  after.setLength(9, 900, -1);
+  CHECK(kept(rows, 2600, before, 400, rows, after, 400) == 2700);
+  // One already longer than the viewport grows under it.
+  ListLayout longer = after;
+  longer.setLength(9, 1000, -1);
+  CHECK(kept(rows, 3200, after, 400, rows, longer, 400) == 3200);
+}
+
+TEST_CASE("the edges count as points beside the offsets and the rows a list names") {
+  const ListLayout before = tenRows(rowsOf(300));
+  const ListLayout after = tenRows(rowsOf(600));
+  const SnapConfig offsets{.offsets = {300, 600}};
+  const SnapConfig nextOffsets{.offsets = {600, 1200}};
+  CHECK(kept(offsets, 0, before, 400, nextOffsets, after, 800) == 0);
+  CHECK(kept(offsets, 2600, before, 400, nextOffsets, after, 800) == 5200);
+  const SnapConfig listed{.indices = {3, 6}};
+  CHECK(kept(listed, 0, before, 400, listed, after, 800) == 0);
+  CHECK(kept(listed, 2600, before, 400, listed, after, 800) == 5200);
+}
