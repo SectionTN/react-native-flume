@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.facebook.react.bridge.ReactContext
@@ -32,6 +33,8 @@ import kotlin.math.roundToInt
 
 class FlumeView(context: Context) : FrameLayout(context) {
   private companion object {
+    // React Native's ScrollView animates every distance in 250 ms.
+    const val SMOOTH_SCROLL_MIN_MS = 250
     const val SMOOTH_SCROLL_BUDGET_MS = 400
     // Rows measuring in later frames can push the target again; past this many corrections it stays where it is.
     const val MAX_REALIGNS = 6
@@ -100,6 +103,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val command: Boolean = true,
     // The end follow's own scroll, no command either, whose glide turns with the end as a command's does.
     val follow: Boolean = false,
+    // Takes over the glide under way, whose target moved, and ends when that one would have.
+    val takesOver: Boolean = false,
   )
 
   private val jumps = JumpGate<Jump>()
@@ -115,6 +120,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var movedOffset: Pair<Double, Double>? = null
   // Times the glide's last segment turned onto its offset, capped as realigns are.
   private var tailSteers = 0
+  private val glideClock = GlideClock(SMOOTH_SCROLL_MIN_MS)
   // An instant scroll lands with the next layout pass.
   private var landOnLayout = false
   // Bumped by every scroll the view starts, so a stopped smooth scroller of an earlier one lands nothing.
@@ -339,7 +345,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       }
       applySpans()
       if (again != null) {
-        requestJump(again.target, again.animated, again.viewPosition, again.viewOffsetDp)
+        requestJump(again.target, again.animated, again.viewPosition, again.viewOffsetDp, takesOver = true)
       } else {
         retargetJump()
         if (model.follows(trigger)) followToEnd(trigger == FollowTrigger.Append && followConfig.animateAppend)
@@ -492,6 +498,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return footer?.slot?.let { slots.pool.entry(it.slot)?.minMainDp ?: 0f } != 0f
   }
 
+  // RecyclerView reports a smooth scroll as settling from its first frame only, so one just started counts too.
+  private val gliding get() = scroller?.isRunning == true || scrollState == RecyclerView.SCROLL_STATE_SETTLING
+
   // Lands on the visual bottom through the gate, where a jump to it already waiting lands on the new end itself.
   private fun followToEnd(animated: Boolean) {
     if (!geometry.ready || rows.itemCount == 0 || commands.pending != 0) return
@@ -500,8 +509,16 @@ class FlumeView(context: Context) : FrameLayout(context) {
     // The content start is the visual bottom of an inverted list.
     val target = if (inverted) JumpTarget.Position(0) else JumpTarget.End
     // A list that follows moves only on its way to the end, so a change under that glide keeps it gliding.
-    val gliding = scroller?.isRunning == true || scrollState == RecyclerView.SCROLL_STATE_SETTLING
-    requestJump(target, animated || gliding, if (inverted) 0f else 1f, 0.0, command = false, follow = true)
+    if (gliding && !animated && turnsWithEnd()) return
+    requestJump(target, animated || gliding, if (inverted) 0f else 1f, 0.0, command = false, follow = true, takesOver = gliding && !animated)
+  }
+
+  // The last segment of a scroll to the end turns with it after the layout pass, unless React rows have to render first.
+  private fun turnsWithEnd(): Boolean {
+    val jump = landing?.takeIf { reachesVisualBottom(it.target) } ?: return false
+    if (scroller?.isRunning == true || glide?.tail == null) return false
+    val at = landingOf(jump.target, jump.viewOffsetDp) ?: return false
+    return jumpWindow(at.position, true, jump.viewPosition, at.deeperPx, at.padded).none(::isReactRow)
   }
 
   // Called once a scroll the app or the system started is issued, or waits for its rows.
@@ -820,6 +837,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     viewOffsetDp: Double,
     command: Boolean = true,
     follow: Boolean = false,
+    takesOver: Boolean = false,
   ) {
     jumps.cancel()?.let { dropJump(it) }
     forgetLanding()
@@ -827,7 +845,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       if (command) landCommand()
       return
     }
-    val jump = Jump(target, animated, viewPosition, viewOffsetDp, adapter.allocateHolderId(), command, follow)
+    val jump = Jump(target, animated, viewPosition, viewOffsetDp, adapter.allocateHolderId(), command, follow, takesOver)
     val waiting = reserveJump(jump)
     if (waiting.isEmpty() && !target.waitsForData(rows)) {
       runJump(jump)
@@ -845,7 +863,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val window = jumpWindow(at.position, jump.animated, jump.viewPosition, at.deeperPx, at.padded).let { window ->
       // An offset counts the rows before it, so those the extra layout space binds there measure before it lands.
       if (jump.target !is JumpTarget.Offset || window.isEmpty()) return@let window
-      val drawDistancePx = if (drawDistanceDp < 0) -1 else (drawDistanceDp * density).roundToInt()
       ScrollTargets.leadFirst(window.first, ExtraLayoutSpace.of(drawDistancePx, axisLengthPx()), ::windowLengthPx)..window.last
     }
     val requests = window.filter { isReactRow(it) }.map { adapter.slotRequest(it, viewTypeAt(it)) }
@@ -873,13 +890,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
       landing = jump
       aimedAt = at
     }
+    // A glide that stopped while the jump waited for its rows leaves nothing to take over.
+    if (!jump.takesOver || !gliding) glideClock.restart()
     startScroll(at, jump.animated, jump.viewPosition, jump.command, steers = jump.command || jump.follow)
     startFollowScroll(jump.target)
   }
 
   // A scroll still on its way as the list leaves the window lands at once, so the list comes back where it was going.
   private fun landScrollInFlight() {
-    val gliding = scroller?.isRunning == true || scrollState == RecyclerView.SCROLL_STATE_SETTLING
     val jump = jumps.cancel() ?: landing?.takeIf { gliding } ?: return
     forgetLanding()
     runJump(jump.copy(animated = false))
@@ -910,7 +928,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // Rows measured under the last segment, or a resize, move where it ends, so it turns onto the offset or the end on the same curve.
   private fun steerGlideTail(jump: Jump, scroller: FlumeSmoothScroller) {
     val tail = scroller.tail ?: return
-    if (recycler.scrollState != RecyclerView.SCROLL_STATE_SETTLING || tailSteers >= MAX_REALIGNS) return
+    if (recycler.scrollState != RecyclerView.SCROLL_STATE_SETTLING) return
+    // Rows that measure can push an offset back and forth. The end moves only as the content does.
+    if (tailSteers >= MAX_REALIGNS && !reachesVisualBottom(jump.target)) return
     val nowMs = AnimationUtils.currentAnimationTimeMillis()
     val metrics = scrollMetrics()
     val offsetPx = ScrollMetrics.fromContentStart(metrics.offsetPx, metrics.rangePx, metrics.extentPx, inverted)
@@ -944,8 +964,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   private fun settleCommand() {
     val rest = ScrollCommands.Rest(
-      // RecyclerView reports a smooth scroll as settling from its first frame only, so one just started counts too.
-      moving = scrollState == RecyclerView.SCROLL_STATE_SETTLING || scroller?.isRunning == true,
+      moving = gliding,
       dragging = scrollState == RecyclerView.SCROLL_STATE_DRAGGING,
       jumpWaiting = jumps.pending != null,
       realignPending = pendingAlign != null,
@@ -1013,18 +1032,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val realigns = ScrollTargets.realigns(isReactRow(target), viewPosition, anchoredAtEnd, overPadding)
     pendingAlign = null
     if (animated) {
-      val frames = childFrames()
       val visible = layoutManager.findFirstVisibleItemPosition()
       val perScreen = if (visible == RecyclerView.NO_POSITION) 0 else layoutManager.findLastVisibleItemPosition() - visible + 1
       val near = ScrollTargets.preJump(visible, target, perScreen, rows.itemCount)
       if (near != null) layoutManager.scrollToPositionWithOffset(near, 0)
-      val first = near ?: visible
-      val rowPx = if (frames.isEmpty()) 0 else frames.sumOf { it.end - it.start } / frames.size
-      val spanCount = (layoutManager as? GridLayoutManager)?.spanCount ?: 1
-      val rowsCrossed = ScrollTargets.rowSpan(first, target) { adapter.fullSpans.groupIndex(it, spanCount) }
-      val distancePx = if (first == RecyclerView.NO_POSITION) 0 else rowsCrossed * rowPx
-      val speed = ScrollTargets.speedMsPerPx(25f / resources.displayMetrics.densityDpi, distancePx, SMOOTH_SCROLL_BUDGET_MS)
-      val scroller = FlumeSmoothScroller(context, viewPosition, viewOffsetPx, inverted, speed, padded)
+      lateinit var scroller: FlumeSmoothScroller
+      scroller = FlumeSmoothScroller(context, viewPosition, viewOffsetPx, inverted, padded) { glideMsPerPx(scroller) }
       scroller.targetPosition = target
       scroller.onTarget = { view ->
         val found = scroller.targetPosition
@@ -1067,6 +1080,20 @@ class FlumeView(context: Context) : FrameLayout(context) {
     layoutManager.scrollToPositionWithOffset(target, ScrollTargets.offsetPx(viewPosition, viewOffsetPx, viewportPx, itemPx))
     positionPending = true
     if (command) landOnLayout = true
+  }
+
+  // The speed that takes the list to the scroller's row in the time a ScrollView takes.
+  private fun glideMsPerPx(scroller: FlumeSmoothScroller): Float {
+    val metrics = scrollMetrics()
+    val rowPx = model.itemLengthPx(scroller.targetPosition)
+    val startPx = (model.startPx(scroller.targetPosition, axisLengthPx()) - metrics.offsetPx).roundToInt()
+    val box = if (geometry.horizontal) recycler.paddingLeft to recycler.width - recycler.paddingRight else recycler.paddingTop to recycler.height - recycler.paddingBottom
+    val movePx = scroller.calculateDtToFit(startPx, startPx + rowPx, box.first, box.second, LinearSmoothScroller.SNAP_TO_START)
+    // The content's own ends stop the list before a row placed past them.
+    val distancePx = minOf(abs(movePx), if (movePx > 0) metrics.offsetPx else EndDistance.px(metrics))
+    val laidOutPx = ExtraLayoutSpace.of(drawDistancePx, axisLengthPx()) + rowPx
+    val minMs = glideClock.leftMs(AnimationUtils.currentAnimationTimeMillis())
+    return ScrollTargets.speedMsPerPx(25f / resources.displayMetrics.densityDpi, distancePx, laidOutPx, minMs, SMOOTH_SCROLL_BUDGET_MS)
   }
 
   // RecyclerView drops a layout request made inside its own layout pass, so a correction found there waits for the pass to end.
@@ -1403,8 +1430,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
   }
 
+  private val drawDistancePx get() = if (drawDistanceDp < 0) -1 else (drawDistanceDp * density).roundToInt()
+
   private fun applyDrawDistance() {
-    val px = if (drawDistanceDp < 0) -1 else (drawDistanceDp * density).roundToInt()
+    val px = drawDistancePx
     when (val lm = layoutManager) {
       is FlumeLinearLayoutManager -> {
         lm.drawDistancePx = px

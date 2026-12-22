@@ -52,11 +52,22 @@ class ScrollTargetsTest {
     assertNull(ScrollTargets.clampIndex(0, 0))
   }
 
+  private fun speed(distancePx: Int, laidOutPx: Int) = ScrollTargets.speedMsPerPx(0.06f, distancePx, laidOutPx, minMs = 250, budgetMs = 400)
+
   @Test
   fun aLongJumpSpeedsUpToFitTheBudget() {
-    assertEquals(0.06f, ScrollTargets.speedMsPerPx(0.06f, 1000, 400), 0.0001f)
-    assertEquals(0.004f, ScrollTargets.speedMsPerPx(0.06f, 100000, 400), 0.0001f)
-    assertEquals(0.06f, ScrollTargets.speedMsPerPx(0.06f, 0, 400), 0.0001f)
+    assertEquals(0.06f, speed(6000, 200), 0.0001f)
+    assertEquals(0.004f, speed(100000, 200), 0.0001f)
+    assertEquals(0.06f, speed(0, 200), 0.0001f)
+  }
+
+  @Test
+  fun aShortScrollLastsAsLongAsAScrollViews() {
+    // The whole way is laid out, so RecyclerView slows down over all of it: px * speed / 0.3356.
+    assertEquals(250f, 171 * speed(171, 1000) / 0.3356f, 0.5f)
+    assertEquals(250f, 1000 * speed(1000, 1000) / 0.3356f, 0.5f)
+    // 800 px at full speed, then the last 200 slowing down.
+    assertEquals(250f, 800 * speed(1000, 200) + 200 * speed(1000, 200) / 0.3356f, 0.5f)
   }
 
   @Test
@@ -104,6 +115,22 @@ class ScrollTargetsTest {
     assertEquals(5700.0, ScrollTargets.landingOffsetPx(10000.0, 6200.0, 500), 0.0)
     assertEquals(3000.0, ScrollTargets.landingOffsetPx(3000.0, 6200.0, 500), 0.0)
     assertEquals(0.0, ScrollTargets.landingOffsetPx(300.0, 200.0, 500), 0.0)
+  }
+
+  @Test
+  fun slowingDownTakesThreeTimesTheTimeOfFullSpeed() {
+    assertEquals(31, ScrollTargets.decelerationMs(0.06f, 171))
+    assertEquals(0, ScrollTargets.decelerationMs(0.06f, 0))
+  }
+
+  @Test
+  fun aScrollThatTakesOverAnotherEndsWhenItWouldHave() {
+    val clock = GlideClock(250)
+    assertEquals(250, clock.leftMs(1000L))
+    assertEquals(170, clock.leftMs(1080L))
+    assertEquals(0, clock.leftMs(1400L))
+    clock.restart()
+    assertEquals(250, clock.leftMs(1500L))
   }
 
   @Test
@@ -155,12 +182,6 @@ class ScrollTargetsTest {
     val rows = ListRows(header = true, dataCount = 10, footer = true)
     assertEquals(4, ScrollTargets.initialPosition(3, rows))
     assertEquals(11, ScrollTargets.initialPosition(40, rows))
-  }
-
-  @Test
-  fun aGridScrollCountsRows() {
-    val spans = FullSpans(intArrayOf(0))
-    assertEquals(3, ScrollTargets.rowSpan(1, 10) { spans.groupIndex(it, 3) })
   }
 
   @Test
