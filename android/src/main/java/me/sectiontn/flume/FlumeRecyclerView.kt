@@ -133,6 +133,14 @@ class FlumeRecyclerView(context: Context) :
       invalidate()
     }
 
+  // RecyclerView stops its scroll as it leaves the window, so this runs first.
+  var onLeavingWindow: (() -> Unit)? = null
+
+  override fun onDetachedFromWindow() {
+    onLeavingWindow?.invoke()
+    super.onDetachedFromWindow()
+  }
+
   // ScrollView's flashScrollIndicators: the scroll bars show, then fade as after a scroll.
   fun flashScrollIndicators() {
     awakenScrollBars()
