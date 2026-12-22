@@ -8,6 +8,8 @@ import android.view.animation.Interpolator
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -73,9 +75,6 @@ object ScrollTargets {
   fun initialPosition(index: Int, rows: ListRows): Int =
     if (index < rows.dataCount) rows.position(maxOf(0, index)) else maxOf(0, rows.itemCount - 1)
 
-  // The rows a smooth scroll crosses; in a grid several positions share a row.
-  fun rowSpan(from: Int, to: Int, groupOf: (Int) -> Int): Int = abs(groupOf(to) - groupOf(from))
-
   // At viewPosition 0 the offset does not depend on the row's length.
   fun needsLength(viewPosition: Float): Boolean = viewPosition != 0f
 
@@ -129,9 +128,18 @@ object ScrollTargets {
   fun realigns(reactTarget: Boolean, viewPosition: Float, stacksFromEnd: Boolean, overPadding: Boolean = false): Boolean =
     reactTarget && (needsLength(viewPosition) || stacksFromEnd || overPadding)
 
-  // A ScrollView animates any distance in a fixed time; a long jump speeds up so it fits the budget.
-  fun speedMsPerPx(defaultMsPerPx: Float, distancePx: Int, budgetMs: Int): Float =
-    if (distancePx <= 0) defaultMsPerPx else min(defaultMsPerPx, budgetMs.toFloat() / distancePx)
+  // RecyclerView slows down over the last laidOutPx, which take 1 / 0.3356 of their time at full speed (LinearSmoothScroller).
+  private const val DECELERATION = 0.3356f
+
+  fun decelerationMs(msPerPx: Float, px: Int): Int = ceil(px * msPerPx / DECELERATION).toInt()
+
+  // A ScrollView animates any distance in a fixed time, so a short scroll slows down to last minMs and a long one speeds up to fit the budget.
+  fun speedMsPerPx(defaultMsPerPx: Float, distancePx: Int, laidOutPx: Int, minMs: Int, budgetMs: Int): Float {
+    if (distancePx <= 0) return defaultMsPerPx
+    val slowingPx = laidOutPx.coerceIn(0, distancePx)
+    val slowest = minMs / (distancePx - slowingPx + slowingPx / DECELERATION)
+    return max(slowest, min(defaultMsPerPx, budgetMs.toFloat() / distancePx))
+  }
 
   // The offset for scrollToPositionWithOffset, which already counts from the end under a reversed layout.
   fun offsetPx(viewPosition: Float, viewOffsetPx: Int, viewportPx: Int, itemPx: Int): Int =
@@ -179,6 +187,21 @@ object AlignCorrection {
   }
 }
 
+// The time a short scroll fills. One that takes over a scroll under way gets what is left of it, which also keeps its speed.
+class GlideClock(private val lengthMs: Int) {
+  private var endsAt: Long? = null
+
+  fun restart() {
+    endsAt = null
+  }
+
+  // Asked on a scroll's first frame, which starts the clock.
+  fun leftMs(nowMs: Long): Int {
+    val end = endsAt ?: (nowMs + lengthMs).also { endsAt = it }
+    return (end - nowMs).coerceAtLeast(0L).toInt()
+  }
+}
+
 // A glide's last segment: one fixed distance on the scroller's clock, which RecyclerView runs after the target is found.
 class GlideTail(val distancePx: Int, val durationMs: Int, val startMs: Long, private val curve: (Float) -> Float) {
   private fun progress(nowMs: Long): Float = if (durationMs <= 0) 1f else ((nowMs - startMs).toFloat() / durationMs).coerceIn(0f, 1f)
@@ -193,9 +216,11 @@ class FlumeSmoothScroller(
   private val viewPosition: Float,
   viewOffsetPx: Int,
   private val reverse: Boolean,
-  private val msPerPx: Float? = null,
   private val padded: Boolean = false,
+  // Asked once, on the first frame, when the rows this scroll starts from are laid out.
+  private val msPerPx: (() -> Float)? = null,
 ) : LinearSmoothScroller(context) {
+  private val displayMetrics = context.resources.displayMetrics
   var viewOffsetPx = viewOffsetPx
     private set
   var onTarget: ((View) -> Unit)? = null
@@ -222,7 +247,8 @@ class FlumeSmoothScroller(
     onStopped?.invoke()
   }
 
-  override fun calculateSpeedPerPixel(displayMetrics: DisplayMetrics): Float = msPerPx ?: super.calculateSpeedPerPixel(displayMetrics)
+  override fun calculateSpeedPerPixel(displayMetrics: DisplayMetrics): Float =
+    msPerPx?.invoke() ?: super.calculateSpeedPerPixel(displayMetrics)
 
   override fun onTargetFound(targetView: View, state: RecyclerView.State, action: Action) {
     onTarget?.invoke(targetView)
@@ -237,7 +263,8 @@ class FlumeSmoothScroller(
   // The curve of the last segment. Steering with the same one keeps the flinger's scroller.
   val decelerate: Interpolator get() = mDecelerateInterpolator
 
-  fun decelerationMs(px: Int): Int = calculateTimeForDeceleration(px)
+  // The least a turned last segment takes, at RecyclerView's own speed when this scroll was slowed down to fill its time.
+  fun decelerationMs(px: Int): Int = min(calculateTimeForDeceleration(px), ScrollTargets.decelerationMs(super.calculateSpeedPerPixel(displayMetrics), px))
 
   // The box RecyclerView passes is inside the padding. A target placed in the whole viewport spreads over the whole list.
   override fun calculateDtToFit(viewStart: Int, viewEnd: Int, boxStart: Int, boxEnd: Int, snapPreference: Int): Int {
