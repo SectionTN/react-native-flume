@@ -107,6 +107,23 @@ object FlumeJni {
   // The landing's position and remainder.
   @JvmStatic external fun modelLanding(handle: Long, contentOffsetPx: Double, viewportPx: Int): DoubleArray
 
+  // The offset, position and alignment a release snaps to, null when it keeps its momentum. The position is -1 for a plain offset.
+  @JvmStatic
+  external fun modelSnap(
+    handle: Long,
+    intervalPx: Double,
+    offsetsPx: DoubleArray,
+    positions: IntArray,
+    flags: IntArray,
+    offsetPx: Double,
+    landingPx: Double,
+    velocity: Double,
+    viewportPx: Int,
+    measure: RowMeasure,
+  ): DoubleArray?
+
+  @JvmStatic external fun modelSnapDistance(handle: Long, position: Int, align: Int, offsetPx: Double, viewportPx: Int): Double
+
   // The end follow on the same model, see EndFollow.h.
   @JvmStatic external fun modelFollowConfigure(handle: Long, thresholds: DoubleArray, flags: IntArray)
 

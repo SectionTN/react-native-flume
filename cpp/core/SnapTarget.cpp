@@ -178,4 +178,13 @@ std::optional<SnapTarget> snapTarget(const SnapConfig& config, const SnapRelease
   return target;
 }
 
+double snapDistance(int index, SnapAlign align, double offset, const ListLayout& layout, float viewportLength) {
+  const int from = layout.landingAt(offset, viewportLength).index;
+  if (from < 0) return 0;
+  ListLayout ahead = layout;
+  ahead.takeMeans();
+  const double moved = ahead.contentStartOf(from, viewportLength) - layout.contentStartOf(from, viewportLength);
+  return snapOffsetOf(index, align, ahead, viewportLength) - offset - moved;
+}
+
 }  // namespace flume

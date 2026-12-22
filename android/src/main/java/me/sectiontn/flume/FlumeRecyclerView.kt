@@ -214,8 +214,17 @@ class FlumeRecyclerView(context: Context) :
     if (state == SCROLL_STATE_DRAGGING) keyboardGesture.scrolled()
   }
 
-  override fun fling(velocityX: Int, velocityY: Int): Boolean =
-    super.fling((velocityX * flingFactor).toInt(), (velocityY * flingFactor).toInt())
+  // Decides where a fling ends in place of its momentum. False leaves it to RecyclerView.
+  var onSnap: ((velocityX: Int, velocityY: Int) -> Boolean)? = null
+
+  // Asked first, since RecyclerView flings out of a stretched edge without asking its fling listener.
+  override fun fling(velocityX: Int, velocityY: Int): Boolean {
+    if (onSnap?.invoke(velocityX, velocityY) == true) {
+      dispatchNestedFling(velocityX.toFloat(), velocityY.toFloat(), true)
+      return true
+    }
+    return super.fling((velocityX * flingFactor).toInt(), (velocityY * flingFactor).toInt())
+  }
 
   // Fabric lays out a detached list (an inactive tab on rotation); RecyclerView records those item animations but runs them
   // only while attached, and the rows it was animating out stay drawn in place, so they end here.

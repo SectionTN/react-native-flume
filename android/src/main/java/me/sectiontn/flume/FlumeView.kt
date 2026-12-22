@@ -9,6 +9,7 @@ import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.view.animation.AnimationUtils
+import android.widget.Scroller
 import android.content.res.Configuration
 import android.util.Log
 import android.os.SystemClock
@@ -121,6 +122,16 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // Times the glide's last segment turned onto its offset, capped as realigns are.
   private var tailSteers = 0
   private val glideClock = GlideClock(SMOOTH_SCROLL_MIN_MS)
+  var snapProps = SnapProps()
+  // Predicts where momentum would end, as RecyclerView's own flinger decides it.
+  private val flinger = Scroller(context)
+  private val snapGlide = SnapGlide()
+  // Where the last release went, until the list rests there or new rows move it to another position.
+  private var snapping: SnapTarget? = null
+  // A finger moved the list, so it comes to rest on a snap point unless another scroll takes it.
+  private var snapOwed = false
+  private var snapSteers = 0
+  private var snapRests = 0
   // An instant scroll lands with the next layout pass.
   private var landOnLayout = false
   // Bumped by every scroll the view starts, so a stopped smooth scroller of an earlier one lands nothing.
@@ -327,6 +338,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     adapter.followsChange = { model.follows(it) }
     adapter.onDataChanged = { reset, trigger ->
       viewability.invalidate()
+      forgetSnapRow()
       // A command still on its way lands on its target in the new rows, not where anchoring keeps the old ones.
       val again = landing?.takeIf {
         commands.pending != 0 && jumps.pending == null &&
@@ -353,7 +365,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
       if (model.following()) animator.holdsMoves = true
     }
     adapter.onStickyIndicesChanged = { applySpans() }
-    recycler.onLeavingWindow = ::landScrollInFlight
+    recycler.onSnap = { velocityX, velocityY -> snapFling(if (geometry.horizontal) velocityX else velocityY) }
+    recycler.onLeavingWindow = {
+      landSnap()
+      landScrollInFlight()
+    }
     recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
       override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
         origins.scrolled(dx, dy)
@@ -382,6 +398,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
       // Drag and momentum events are per gesture and always sent; a suppressed scroll event is flushed on idle.
       override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+        // A snap that starts as the list comes to rest goes on with the same momentum.
+        if (newState == RecyclerView.SCROLL_STATE_IDLE && snapsOn()) return
+        if (newState == scrollState) return
         for (kind in momentum.transition(scrollState, newState)) {
           emitScroll(kind, afterDrag = scrollState == RecyclerView.SCROLL_STATE_DRAGGING)
         }
@@ -397,6 +416,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
         if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
           pendingAlign = null
           opening.dropped()
+          forgetSnap()
+          snapOwed = true
+          snapRests = 0
           jumps.cancel()?.let { dropJump(it) }
           endScrollCommand()
           viewability.interacted = true
@@ -468,6 +490,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
 
   private fun applyListComponents() {
+    forgetSnapRow()
     adapter.setListComponents(listHeader, listFooter, listEmpty)
     applySpans()
     // The component at the visual bottom, a footer or an inverted list's header, keeps the end while the list follows.
@@ -569,6 +592,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun onLaidOut() {
     checkModel(pushLengths())
     retargetGlide()
+    steerSnap()
+    // A reload stopped the snap where it was.
+    if (snapOwed && scrollState == RecyclerView.SCROLL_STATE_IDLE) post { if (scrollState == RecyclerView.SCROLL_STATE_IDLE) snapsOn() }
     animator.still = false
     animator.holdsMoves = false
     positionPending = false
@@ -881,6 +907,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun runJump(requested: Jump) {
+    // A finger can lift, and snap, while the jump waits for its rows.
+    forgetSnap()
     removeCallbacks(jumpDue)
     val jump = if (landsAtEnd(requested.target)) requested.copy(target = JumpTarget.End, viewPosition = 1f, viewOffsetDp = 0.0) else requested
     slots.lend(jump.owner)
@@ -949,8 +977,116 @@ class FlumeView(context: Context) : FrameLayout(context) {
     recycler.smoothScrollBy(if (horizontal) needed else 0, if (horizontal) 0 else needed, scroller.decelerate, ms)
   }
 
+  // Sends a fling to its snap point. False leaves it to its momentum.
+  private fun snapFling(velocityPx: Int): Boolean {
+    if (!snapProps.active || abs(velocityPx) < recycler.minFlingVelocity) return false
+    // The list flings at a share of the finger's speed, and the snap leaves at the whole of it.
+    flinger.fling(0, 0, (velocityPx * recycler.flingFactor).toInt(), 0, Int.MIN_VALUE, Int.MAX_VALUE, 0, 0)
+    return snap(flinger.finalX, velocityPx / 1000f, flinger.duration)
+  }
+
+  // From where the list is, with the way its momentum would go and the finger's speed in RecyclerView's direction.
+  private fun snap(travelPx: Int, velocityPxPerMs: Float, flingMs: Int): Boolean {
+    val config = snapProps.config(density, rows)
+    val offsetPx = contentOffsetPx()
+    val sign = if (inverted) -1 else 1
+    val target = model.snap(
+      config, offsetPx.toDouble(), offsetPx + sign * travelPx.toDouble(), sign * velocityPxPerMs.toDouble(), axisLengthPx(), wayLength,
+    ) ?: return false
+    val neededPx = ScrollTargets.neededPx(target.offsetPx, offsetPx, inverted)
+    // A list at rest can sit a pixel off its point.
+    if (neededPx == 0 || (velocityPxPerMs == 0f && abs(neededPx) <= 1)) return false
+    snapping = target
+    snapSteers = 0
+    glideToSnap(neededPx, velocityPxPerMs, SnapTiming.durationMs(neededPx, velocityPxPerMs, flingMs, config.oneStep))
+    return true
+  }
+
+  // A worklet row binds for its length, a React row has one once it rendered.
+  private val wayLength = RowMeasure { position ->
+    val known = !isReactRow(position) || (recycler.findViewHolderForAdapterPosition(position) as? FlumeAdapter.Holder)?.slot?.ready == true
+    if (known) rowLengthPx(position).takeIf { it > 0 } ?: -1 else -1
+  }
+
+  private fun glideToSnap(neededPx: Int, velocityPxPerMs: Float, ms: Int) {
+    snapGlide.aim(neededPx, velocityPxPerMs, ms, AnimationUtils.currentAnimationTimeMillis())
+    recycler.smoothScrollBy(if (geometry.horizontal) neededPx else 0, if (geometry.horizontal) 0 else neededPx, snapGlide, ms)
+  }
+
+  // React rows that render on the way move the row it goes to, and the glide turns onto it at the speed it has.
+  private fun steerSnap() {
+    val target = snapping?.takeIf { it.position >= 0 } ?: return
+    if (recycler.scrollState != RecyclerView.SCROLL_STATE_SETTLING || snapSteers >= MAX_REALIGNS) return
+    val nowMs = AnimationUtils.currentAnimationTimeMillis()
+    val needed = ScrollTargets.steeredTail(snapNeededPx(target), snapGlide.remainingPx(nowMs)) ?: return
+    if (needed == 0) return
+    snapSteers++
+    val speed = snapGlide.velocityPxPerMs(nowMs)
+    glideToSnap(needed, speed, SnapTiming.durationMs(needed, speed, snapGlide.remainingMs(nowMs), oneStep = false))
+  }
+
+  private fun snapNeededPx(row: SnapTarget): Int {
+    val distancePx = model.snapDistancePx(row.position, row.align, contentOffsetPx().toDouble(), axisLengthPx()).roundToInt()
+    return if (inverted) -distancePx else distancePx
+  }
+
+  // At rest: a finger can lift without a fling between two points, and a snap can end short of a row that measured late.
+  private fun snapsOn(): Boolean {
+    if (!snapOwed || replacingScroll) return false
+    val row = snapping?.takeIf { it.position >= 0 }
+    val goesOn = snapProps.active && snapRests++ < MAX_REALIGNS && if (row == null) snap(0, 0f, 0) else correctSnap(row)
+    if (!goesOn) forgetSnap()
+    return goesOn
+  }
+
+  private fun correctSnap(row: SnapTarget): Boolean {
+    val needed = snapNeededPx(row)
+    if (abs(needed) <= 1) return false
+    glideToSnap(needed, 0f, SnapTiming.durationMs(needed, 0f, 0, oneStep = false))
+    return true
+  }
+
+  // Another scroll has the list.
+  private fun forgetSnap() {
+    snapOwed = false
+    snapping = null
+  }
+
+  // Its row can be another one now, so a snap on its way ends on the nearest point instead.
+  private fun forgetSnapRow() {
+    snapping = snapping?.copy(position = -1)
+  }
+
+  // A snap still on its way as the list leaves the window lands with the next layout, so the list comes back on its point.
+  private fun landSnap() {
+    val target = snapping
+    forgetSnap()
+    if (target == null) return
+    val metrics = scrollMetrics()
+    val point = if (target.position < 0) nearestSnapPx() else null
+    val needed = point?.let { ScrollTargets.neededPx(it, contentOffsetPx(), inverted) } ?: snapNeededPx(target)
+    val jump = point?.let(JumpTarget::Offset) ?: SnapTargets.jump(target, rows)
+    momentum.hold(scrollState == RecyclerView.SCROLL_STATE_SETTLING)
+    runJump(Jump(jump, animated = false, target.align.ordinal / 2f, 0.0, adapter.allocateHolderId(), command = false))
+    // The momentum ends where the list comes back, not where it was stopped.
+    for (kind in momentum.release()) emitScroll(kind, metrics = metrics.copy(offsetPx = metrics.offsetPx + needed))
+  }
+
+  // The point nearest to where the glide was going.
+  private fun nearestSnapPx(): Double {
+    val leftPx = snapGlide.remainingPx(AnimationUtils.currentAnimationTimeMillis())
+    val at = contentOffsetPx() + (if (inverted) -leftPx else leftPx).toDouble()
+    return model.snap(snapProps.config(density, rows), at, at, 0.0, axisLengthPx(), wayLength)?.offsetPx ?: at
+  }
+
+  private fun contentOffsetPx(): Int {
+    val metrics = scrollMetrics()
+    return ScrollMetrics.fromContentStart(metrics.offsetPx, metrics.rangePx, metrics.extentPx, inverted)
+  }
+
   // A new scroll replaces the landing of the one before it.
   private fun forgetLanding() {
+    forgetSnap()
     glide = null
     landing = null
     landOnLayout = false
@@ -1389,6 +1525,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun rebuildLayoutManager() {
     val next = LayoutShape.of(horizontal, numColumns, inverted, anchorConfig.startRenderingFromBottom)
     if (next == shape) return
+    forgetSnap()
     val kept = if (LayoutShape.keepsPosition(shape, next)) adapter.anchorState() else null
     // A new direction opens the list at its own edge, so where it was no longer says whether it follows its end.
     val reopens = shape != null && rows.dataCount > 0 && !LayoutShape.keepsPosition(shape, next)

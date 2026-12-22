@@ -361,6 +361,46 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.decelerationRate = value
   }
 
+  @ReactProp(name = "pagingEnabled")
+  override fun setPagingEnabled(view: FlumeView, value: Boolean) {
+    view.snapProps = view.snapProps.copy(paging = value)
+  }
+
+  @ReactProp(name = "snapToInterval")
+  override fun setSnapToInterval(view: FlumeView, value: Double) {
+    view.snapProps = view.snapProps.copy(intervalDp = value)
+  }
+
+  @ReactProp(name = "snapToOffsets")
+  override fun setSnapToOffsets(view: FlumeView, value: ReadableArray?) {
+    view.snapProps = view.snapProps.copy(offsetsDp = List(value?.size() ?: 0) { value!!.getDouble(it) })
+  }
+
+  @ReactProp(name = "snapToIndices")
+  override fun setSnapToIndices(view: FlumeView, value: ReadableArray?) {
+    view.snapProps = view.snapProps.copy(indices = List(value?.size() ?: 0) { value!!.getInt(it) })
+  }
+
+  @ReactProp(name = "snapToAlignment")
+  override fun setSnapToAlignment(view: FlumeView, value: String?) {
+    view.snapProps = view.snapProps.copy(align = SnapProps.alignOf(value))
+  }
+
+  @ReactProp(name = "snapToStart", defaultBoolean = true)
+  override fun setSnapToStart(view: FlumeView, value: Boolean) {
+    view.snapProps = view.snapProps.copy(toStart = value)
+  }
+
+  @ReactProp(name = "snapToEnd", defaultBoolean = true)
+  override fun setSnapToEnd(view: FlumeView, value: Boolean) {
+    view.snapProps = view.snapProps.copy(toEnd = value)
+  }
+
+  @ReactProp(name = "disableIntervalMomentum")
+  override fun setDisableIntervalMomentum(view: FlumeView, value: Boolean) {
+    view.snapProps = view.snapProps.copy(oneInterval = value)
+  }
+
   @ReactProp(name = "showsVerticalScrollIndicator", defaultBoolean = true)
   override fun setShowsVerticalScrollIndicator(view: FlumeView, value: Boolean) {
     view.recycler.isVerticalScrollBarEnabled = value
@@ -372,22 +412,6 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
   }
 
   // iOS only.
-  override fun setPagingEnabled(view: FlumeView, value: Boolean) = Unit
-
-  override fun setSnapToInterval(view: FlumeView, value: Double) = Unit
-
-  override fun setSnapToOffsets(view: FlumeView, value: ReadableArray?) = Unit
-
-  override fun setSnapToIndices(view: FlumeView, value: ReadableArray?) = Unit
-
-  override fun setSnapToAlignment(view: FlumeView, value: String?) = Unit
-
-  override fun setSnapToStart(view: FlumeView, value: Boolean) = Unit
-
-  override fun setSnapToEnd(view: FlumeView, value: Boolean) = Unit
-
-  override fun setDisableIntervalMomentum(view: FlumeView, value: Boolean) = Unit
-
   override fun setContentInset(view: FlumeView, value: ReadableMap?) = Unit
 
   override fun setScrollIndicatorInsets(view: FlumeView, value: ReadableMap?) = Unit

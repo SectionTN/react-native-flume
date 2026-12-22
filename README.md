@@ -160,6 +160,14 @@ Scrolling:
 | `scrollsToTop` | `boolean` | `true` when vertical | Scrolls the list to its top on iOS when the user taps the status bar. |
 | `scrollEnabled` | `boolean` | `true` | Lets the user scroll the list. |
 | `decelerationRate` | `'normal' \| 'fast' \| number` | `'normal'` | Sets how quickly the list slows down after a fling. |
+| `pagingEnabled` | `boolean` | `false` | Turns one page per swipe. A page is as long as the list, or one row when `snapToAlignment` is set. The other `snapTo` props win over it. |
+| `snapToInterval` | `number` | | Stops the list at every multiple of this many dp. |
+| `snapToOffsets` | `number[]` | | Stops the list at these offsets in dp, counted as `scrollToOffset` counts them. |
+| `snapToIndices` | `number[]` | | Stops the list at the items with these indices, as on LegendList. |
+| `snapToAlignment` | `'start' \| 'center' \| 'end'` | | Sets where a row or an interval stops in the list, which is at its start when you leave it out. It works with `pagingEnabled`, `snapToInterval` and `snapToIndices`. A row longer than the list still scrolls freely to its end. |
+| `snapToStart` | `boolean` | `true` | Lets the list also stop at its start. Pass `false` to scroll freely before the first of your `snapToOffsets` or `snapToIndices`. |
+| `snapToEnd` | `boolean` | `true` | Lets the list also stop at its end. Pass `false` to scroll freely after the last of your `snapToOffsets` or `snapToIndices`. |
+| `disableIntervalMomentum` | `boolean` | `false` | Stops the list at the next snap point, however hard the swipe is. |
 | `showsVerticalScrollIndicator` | `boolean` | `true` | Shows the vertical scroll bar. |
 | `showsHorizontalScrollIndicator` | `boolean` | `true` | Shows the horizontal scroll bar. |
 | `persistentScrollbar` | `boolean` | `false` | Keeps the scroll bar on screen on Android instead of fading it out. |
@@ -293,7 +301,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] Starting offsets
     - [x] Lists without a height, and a Jest setup
   - [ ] Later 0.2 releases
-    - [ ] Paging and snapping
+    - [x] Paging and snapping
     - [x] `onContentSizeChange`
     - [x] Lists that stay at the end as their content grows
     - [ ] A pinned `ListHeaderComponent` and `viewabilityConfigCallbackPairs`
