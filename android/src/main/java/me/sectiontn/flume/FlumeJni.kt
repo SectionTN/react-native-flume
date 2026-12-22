@@ -94,6 +94,9 @@ object FlumeJni {
 
   @JvmStatic external fun modelInvalidate(handle: Long)
 
+  // The rows no one has measured take the mean of the ones that have, now or once one is.
+  @JvmStatic external fun modelTakeMeans(handle: Long)
+
   @JvmStatic external fun modelStart(handle: Long, position: Int, viewportPx: Int): Double
 
   @JvmStatic external fun modelItemLength(handle: Long, position: Int): Int

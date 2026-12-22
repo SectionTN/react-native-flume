@@ -987,3 +987,37 @@ TEST_CASE("contentBox stretches to the viewport when the content grows") {
   CHECK(measured(3, 50, config).contentBox(400) == 400);
   CHECK(measured(20, 50, config).contentBox(400) == 1020);
 }
+
+TEST_CASE("a list that opens in the middle counts the rows before at the mean, whenever one measures") {
+  for (const bool inverted : {false, true}) {
+    CAPTURE(inverted);
+    ListLayoutConfig config;
+    config.inverted = inverted;
+    ListLayout opened = list(20, config);
+    opened.takeMeans();
+    opened.setLength(5, 390, 5);
+    CHECK(opened.contentStartOf(5, 390) == 5 * 390);
+    CHECK(opened.contentLength(390) == 20 * 390);
+    ListLayout batch = list(20, config);
+    batch.takeMeans();
+    const int pairs[] = {5, 300, 6, 400};
+    batch.setLengths(pairs, 2);
+    CHECK(batch.contentStartOf(5, 390) == 5 * 350);
+  }
+}
+
+TEST_CASE("the rows that take the mean before the ones on screen move the offset with them") {
+  ListLayout layout = list(20);
+  layout.takeMeans();
+  CHECK(layout.setLength(5, 390, 5).anchorMoved == 5 * 340);
+  // Once only: a mean that changes as the list scrolls leaves them alone.
+  CHECK(layout.setLength(6, 90, 5).anchorMoved == 0);
+}
+
+TEST_CASE("new rows start over, without the mean before them") {
+  ListLayout layout = list(20);
+  layout.takeMeans();
+  layout.reset(20, [](int) { return 0; });
+  layout.setLength(5, 390, 5);
+  CHECK(layout.contentStartOf(5, 390) == 5 * 50);
+}

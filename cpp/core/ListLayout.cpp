@@ -37,6 +37,7 @@ ListLayout::Item ListLayout::make(int index, const TypeOf& typeOf) const {
 }
 
 void ListLayout::reset(int count, const TypeOf& typeOf) {
+  awaitsMeans_ = false;
   items_.clear();
   settled_.clear();
   items_.reserve(std::max(0, count));
@@ -98,7 +99,10 @@ LengthChange ListLayout::setLength(int index, float length, int anchor, float vi
   const auto edge = [&] { return anchorEdge(rowOf_[anchor], viewportLength) - (recenters ? slack(viewportLength) : 0); };
   const double before = hasAnchor ? edge() : 0;
   const double contentBefore = contentLength(viewportLength);
-  if (record(index, length)) settleEstimates();
+  if (record(index, length)) {
+    settleEstimates();
+    if (awaitsMeans_ && isData(index)) spreadMeans();
+  }
   const double moved = hasAnchor ? edge() - before : 0;
   return LengthChange{moved, contentLength(viewportLength) - contentBefore};
 }
@@ -126,7 +130,10 @@ int ListLayout::setLengths(const int* pairs, int pairCount, int laidOut) {
     const int index = pairs[2 * i];
     if (index >= 0 && index < count() && record(index, static_cast<float>(pairs[2 * i + 1]))) changed++;
   }
-  if (changed > 0) settleEstimates(laidOut);
+  if (changed > 0) {
+    settleEstimates(laidOut);
+    if (awaitsMeans_) takeMeans();
+  }
   return changed;
 }
 
@@ -180,6 +187,13 @@ OffsetLanding ListLayout::landingAt(double contentOffset, float viewportLength) 
 }
 
 void ListLayout::takeMeans() {
+  awaitsMeans_ = true;
+  for (int i = 0; i < count() && awaitsMeans_; i++) awaitsMeans_ = !(isData(i) && items_[i].measured);
+  if (!awaitsMeans_) spreadMeans();
+}
+
+void ListLayout::spreadMeans() {
+  awaitsMeans_ = false;
   int first = count();
   for (int i = 0; i < count(); i++) {
     const float length = items_[i].guessed ? estimate(items_[i].type) : items_[i].length;

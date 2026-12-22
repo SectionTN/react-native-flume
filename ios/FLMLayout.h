@@ -22,6 +22,7 @@ struct FLMPendingOffset {
   bool fromEnd = false;  // Anchor: a list anchored at its end keeps that end when the viewport resizes
   float viewOffset = 0;  // Landing: points, subtracted as FlatList does
   double contentOffset = 0;  // Offset: points from the content start, as onScroll reports it
+  bool opens = false;  // the list opens here, so the rows no one has seen take the mean of the ones it shows
 };
 
 // The collection view layout over the shared ListLayout model: estimates, self-sizing with offset compensation, sticky headers.

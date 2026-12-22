@@ -1586,6 +1586,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // Placed at once for the first frame, then again once its React rows render.
   private fun open(opening: Opening) {
     if (opening.offsetDp >= 0) return placeOffset(opening.offsetDp)
+    model.takeMeans()
     val target = opening.target(rows)
     val end = target == JumpTarget.End
     val viewPosition = if (end) 1f else opening.viewPosition
