@@ -347,6 +347,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       if (model.following()) animator.holdsMoves = true
     }
     adapter.onStickyIndicesChanged = { applySpans() }
+    recycler.onLeavingWindow = ::landScrollInFlight
     recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
       override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
         origins.scrolled(dx, dy)
@@ -874,6 +875,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
     startScroll(at, jump.animated, jump.viewPosition, jump.command, steers = jump.command || jump.follow)
     startFollowScroll(jump.target)
+  }
+
+  // A scroll still on its way as the list leaves the window lands at once, so the list comes back where it was going.
+  private fun landScrollInFlight() {
+    val gliding = scroller?.isRunning == true || scrollState == RecyclerView.SCROLL_STATE_SETTLING
+    val jump = jumps.cancel() ?: landing?.takeIf { gliding } ?: return
+    forgetLanding()
+    runJump(jump.copy(animated = false))
   }
 
   private fun landingOf(target: JumpTarget, viewOffsetDp: Double): JumpLanding? = when (target) {
@@ -1601,8 +1610,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
     dropMountListener()
     follow.left(scrollMetrics(), axisLengthPx(), landingPending)
     adapter.detach()
-    // As on iOS, leaving the window ends a waiting jump and the command in flight.
-    jumps.cancel()?.let { dropJump(it) }
     endScrollCommand()
     super.onDetachedFromWindow()
   }
