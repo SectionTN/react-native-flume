@@ -868,6 +868,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self attach];
   } else {
     [self landSnap];
+    [self landScrollInFlight];
     _pendingTarget.reset();
     [self stopGlide];
     [self dropJump];
@@ -2485,6 +2486,23 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     jump->timedOut = true;
   }
   [self runJump:*jump];
+}
+
+// Nobody sees the rest of a scroll once the list leaves the window, so it lands at once, a glide or a jump still waiting.
+- (void)landScrollInFlight
+{
+  std::optional<FLMPendingTarget> target = _glide.running() ? _pendingTarget : std::nullopt;
+  if (_readyJump) {
+    target = _readyJump->target;
+  } else if (_jumps.pending()) {
+    target = _jumps.pending()->target;
+  }
+  const BOOL index = target && target->kind == FLMPendingTarget::Kind::Index;
+  if (!target || !_attached || _rows.itemCount() == 0 || (index && _rows.dataCount == 0)) {
+    return;
+  }
+  [self dropJump];
+  [self startScrollToTarget:[self landingFor:*target] animated:NO];
 }
 
 - (void)jumpDue
