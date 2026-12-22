@@ -165,6 +165,8 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
 
   static void modelInvalidate(jni::alias_ref<jclass>, jlong handle) { modelOf(handle).layout.invalidateLengths(); }
 
+  static void modelTakeMeans(jni::alias_ref<jclass>, jlong handle) { modelOf(handle).layout.takeMeans(); }
+
   static jdouble modelStart(jni::alias_ref<jclass>, jlong handle, jint position, jint viewportPx) {
     ViewModel& model = modelOf(handle);
     const ItemRect rect = model.layout.rectOf(position, 0, static_cast<float>(viewportPx));
@@ -297,6 +299,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelComponents", JFlumeModel::modelComponents),
         makeNativeMethod("modelPush", JFlumeModel::modelPush),
         makeNativeMethod("modelInvalidate", JFlumeModel::modelInvalidate),
+        makeNativeMethod("modelTakeMeans", JFlumeModel::modelTakeMeans),
         makeNativeMethod("modelStart", JFlumeModel::modelStart),
         makeNativeMethod("modelItemLength", JFlumeModel::modelItemLength),
         makeNativeMethod("modelContentLength", JFlumeModel::modelContentLength),

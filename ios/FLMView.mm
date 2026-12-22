@@ -928,6 +928,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   } else {
     return;
   }
+  pending.opens = opens && (_initialScrollAtEnd || landing);
   [_layout scheduleOffset:pending];
   [self startFollowScroll:pending.kind == FLMPendingOffset::Kind::Edge && pending.edge == flume::VisualEdge::Bottom];
 }

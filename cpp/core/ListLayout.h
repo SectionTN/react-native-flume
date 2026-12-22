@@ -89,7 +89,9 @@ class ListLayout {
   // An offset counted from the content start in content order, which is the visual bottom when inverted.
   OffsetLanding landingAt(double contentOffset, float viewportLength) const;
   double contentStartOf(int index, float viewportLength) const;  // in content order from the content start
-  void takeMeans();  // every item no one has measured takes the mean of its type, the ones before the first measured one too
+  // Every item no one has measured takes the mean of its type, the ones before the first measured one too. Without a
+  // measured row yet, they do as soon as one is.
+  void takeMeans();
   void invalidateLengths();
   int count() const { return static_cast<int>(items_.size()); }
   int rowCount() const { return static_cast<int>(rows_.size()); }
@@ -144,6 +146,7 @@ class ListLayout {
   Item make(int index, const TypeOf& typeOf) const;
   bool record(int index, float length);  // a measured length and its type's mean, false when nothing changed
   void settleEstimates(int laidOut = -1);  // the rows after the last measured or laid out one take their type's mean
+  void spreadMeans();
   bool fullSpan(int index) const;
   void rebuildRows();
   void updateRow(int row);
@@ -165,6 +168,7 @@ class ListLayout {
   std::vector<Item> items_;
   std::unordered_map<int, Mean> means_;
   std::unordered_map<int, float> settled_;  // the mean each type's rows last took
+  bool awaitsMeans_ = false;  // takeMeans came before any row measured
   std::vector<Row> rows_;
   std::vector<int> rowOf_;
   mutable std::vector<double> starts_;  // rows_.size() + 1 prefix sums, valid up to dirtyFrom_

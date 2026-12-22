@@ -120,6 +120,9 @@ interface OffsetModel {
 
   fun invalidateLengths()
 
+  // A list that opens at a row counts the rows before it at the mean of the ones it shows.
+  fun takeMeans()
+
   // The position's start along the axis in the model's visual frame.
   fun startPx(position: Int, viewportPx: Int): Double
 
@@ -204,6 +207,10 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
 
   override fun invalidateLengths() {
     if (handle != 0L) FlumeJni.modelInvalidate(handle)
+  }
+
+  override fun takeMeans() {
+    if (handle != 0L) FlumeJni.modelTakeMeans(handle)
   }
 
   override fun startPx(position: Int, viewportPx: Int): Double =

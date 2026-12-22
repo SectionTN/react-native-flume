@@ -590,6 +590,26 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return _keptShift;
 }
 
+- (CGFloat)offsetOfPending:(const FLMPendingOffset &)pending
+{
+  switch (pending.kind) {
+    case FLMPendingOffset::Kind::Landing:
+      return [self targetOffsetForIndex:pending.index viewPosition:pending.viewPosition viewOffset:pending.viewOffset];
+    case FLMPendingOffset::Kind::Edge:
+      return [self offsetForVisualEdge:pending.edge];
+    case FLMPendingOffset::Kind::Offset:
+      return [self offsetForContentOffset:pending.contentOffset overflow:NO];
+    case FLMPendingOffset::Kind::Anchor:
+      break;
+  }
+  const int index = std::min(pending.index, _model.count() - 1);
+  const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
+  const float edge = _model.anchorEdgeOf(index, static_cast<float>(_viewportLength));
+  const float start =
+      flume::keptViewportStart(edge, pending.anchorDelta, pending.fromEnd, static_cast<float>(_viewportLength));
+  return [self clampedOffset:start - static_cast<float>(_config.horizontal ? insets.left : insets.top)];
+}
+
 - (void)prepareLayout
 {
   [super prepareLayout];
@@ -600,35 +620,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   if (_pendingOffset && _model.count() > 0 && _viewportLength > 0) {
     const FLMPendingOffset pending = *_pendingOffset;
     _pendingOffset.reset();
-    CGFloat offset = 0;
-    switch (pending.kind) {
-      case FLMPendingOffset::Kind::Landing:
-        offset = [self targetOffsetForIndex:pending.index viewPosition:pending.viewPosition viewOffset:pending.viewOffset];
-        break;
-      case FLMPendingOffset::Kind::Edge:
-        offset = [self offsetForVisualEdge:pending.edge];
-        break;
-      case FLMPendingOffset::Kind::Anchor: {
-        const int index = std::min(pending.index, _model.count() - 1);
-        const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
-        const float edge = _model.anchorEdgeOf(index, static_cast<float>(_viewportLength));
-        const float start =
-            flume::keptViewportStart(edge, pending.anchorDelta, pending.fromEnd, static_cast<float>(_viewportLength));
-        offset = [self clampedOffset:start - static_cast<float>(_config.horizontal ? insets.left : insets.top)];
-        break;
-      }
-      case FLMPendingOffset::Kind::Offset: {
-        // As scrollToOffset maps it: from the content start, flipped for an inverted list, inside the insets.
-        const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
-        const float content = static_cast<float>(_model.contentLength(_viewportLength));
-        const float bounds = static_cast<float>(_config.horizontal ? _bounds.width : _bounds.height);
-        const float start =
-            flume::contentStartOffset(static_cast<float>(pending.contentOffset), content, bounds, _config.inverted);
-        offset = flume::clampOffset(start, content, bounds,
-                                    static_cast<float>(_config.horizontal ? insets.left : insets.top),
-                                    static_cast<float>(_config.horizontal ? insets.right : insets.bottom));
-        break;
-      }
+    CGFloat offset = [self offsetOfPending:pending];
+    if (pending.opens) {
+      _model.takeMeans();
+      offset = [self offsetOfPending:pending];
     }
     CGPoint point = self.collectionView.contentOffset;
     if (_config.horizontal) {
