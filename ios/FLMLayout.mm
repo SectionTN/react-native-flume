@@ -934,6 +934,8 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   if (after && after->index != _pinnedIndex) {
     [paths addObject:[NSIndexPath indexPathForItem:after->index inSection:0]];
   }
+  // UIKit can ask for these two alone, and never for the rows around them.
+  _pinnedIndex = after ? after->index : -1;
   if (paths.count > 0) {
     [context invalidateItemsAtIndexPaths:paths];
   }
