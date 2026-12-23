@@ -25,7 +25,7 @@ if [ -f build/host/CMakeCache.txt ] && ! grep -q "CMAKE_GENERATOR:INTERNAL=$GENE
   rm -rf build/host
 fi
 
-RN_DIR=$(node -p "require('path').dirname(require.resolve('react-native/package.json'))")
+RN_DIR=${REACT_NATIVE_DIR:-$(node -p "require('path').dirname(require.resolve('react-native/package.json'))")}
 WORKLETS_DIR=$(node -p "require('path').dirname(require.resolve('react-native-worklets/package.json'))")
 # The jsi suite links React Native's macOS Hermes framework, so it runs on macOS only.
 HERMES_ARG=()
