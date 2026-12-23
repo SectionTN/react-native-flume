@@ -163,9 +163,24 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     return modelOf(handle).layout.setLengths(values.data(), pairCount, laidOut);
   }
 
-  static void modelInvalidate(jni::alias_ref<jclass>, jlong handle) { modelOf(handle).layout.invalidateLengths(); }
+  static void modelInvalidate(jni::alias_ref<jclass>, jlong handle, jboolean resized) {
+    modelOf(handle).layout.invalidateLengths(resized == JNI_TRUE);
+  }
+
+  static void modelScroll(jni::alias_ref<jclass>, jlong handle, jboolean began) {
+    ListLayout& layout = modelOf(handle).layout;
+    if (began == JNI_TRUE) {
+      layout.scrollBegan();
+    } else {
+      layout.scrollEnded();
+    }
+  }
 
   static void modelTakeMeans(jni::alias_ref<jclass>, jlong handle) { modelOf(handle).layout.takeMeans(); }
+
+  static jboolean modelCatchUp(jni::alias_ref<jclass>, jlong handle, jint firstShown, jint lastShown) {
+    return modelOf(handle).layout.catchUp(firstShown, lastShown) ? JNI_TRUE : JNI_FALSE;
+  }
 
   static jdouble modelStart(jni::alias_ref<jclass>, jlong handle, jint position, jint viewportPx) {
     ViewModel& model = modelOf(handle);
@@ -204,16 +219,12 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
                     static_cast<int>(SnapAlign::End) == 2,
                 "Kotlin sends SnapAlign.ordinal");
 
-  // The order of SnapConfig.flags. Null leaves the release to its momentum, else the offset, its position and alignment.
-  static jni::local_ref<jni::JArrayDouble> modelSnap(jni::alias_ref<jclass>, jlong handle, jdouble intervalPx,
-                                                     jni::alias_ref<jni::JArrayDouble> offsetsPx,
-                                                     jni::alias_ref<jni::JArrayInt> positions,
-                                                     jni::alias_ref<jni::JArrayInt> flags, jdouble offsetPx,
-                                                     jdouble landingPx, jdouble velocity, jint viewportPx,
-                                                     jni::alias_ref<JRowMeasure> measure) {
+  // The order of SnapConfig.flags.
+  static SnapConfig snapConfigOf(jdouble intervalPx, jni::alias_ref<jni::JArrayDouble> offsetsPx,
+                                 jni::alias_ref<jni::JArrayInt> positions, jni::alias_ref<jni::JArrayInt> flags) {
     const std::vector<int> f = intsOf(flags);
-    if (f.size() < 5) return nullptr;
     SnapConfig config;
+    if (f.size() < 5) return config;
     config.interval = intervalPx;
     config.offsets = doublesOf(offsetsPx);
     config.indices = intsOf(positions);
@@ -222,6 +233,17 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     config.toStart = f[2] != 0;
     config.toEnd = f[3] != 0;
     config.disableIntervalMomentum = f[4] != 0;
+    return config;
+  }
+
+  // Null leaves the release to its momentum, else the offset, its position and alignment.
+  static jni::local_ref<jni::JArrayDouble> modelSnap(jni::alias_ref<jclass>, jlong handle, jdouble intervalPx,
+                                                     jni::alias_ref<jni::JArrayDouble> offsetsPx,
+                                                     jni::alias_ref<jni::JArrayInt> positions,
+                                                     jni::alias_ref<jni::JArrayInt> flags, jdouble offsetPx,
+                                                     jdouble landingPx, jdouble velocity, jint viewportPx,
+                                                     jni::alias_ref<JRowMeasure> measure) {
+    const SnapConfig config = snapConfigOf(intervalPx, offsetsPx, positions, flags);
     const std::optional<SnapTarget> target = snapTarget(config, SnapRelease{offsetPx, landingPx, velocity},
                                                         modelOf(handle).layout, static_cast<float>(viewportPx),
                                                         [&](int position) { return measure->lengthPx(position); });
@@ -236,6 +258,35 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
                                    jint viewportPx) {
     return snapDistance(position, static_cast<SnapAlign>(align), offsetPx, modelOf(handle).layout,
                         static_cast<float>(viewportPx));
+  }
+
+  // The order of SnapPoint.values: the position, the alignment, the padding, how far past, and whether it is on no point.
+  static jni::local_ref<jni::JArrayDouble> modelSnapPoint(jni::alias_ref<jclass>, jlong handle, jdouble intervalPx,
+                                                          jni::alias_ref<jni::JArrayDouble> offsetsPx,
+                                                          jni::alias_ref<jni::JArrayInt> positions,
+                                                          jni::alias_ref<jni::JArrayInt> flags, jdouble offsetPx,
+                                                          jint viewportPx) {
+    const std::optional<SnapPoint> point = snapPointAt(snapConfigOf(intervalPx, offsetsPx, positions, flags), offsetPx,
+                                                       modelOf(handle).layout, static_cast<float>(viewportPx));
+    if (!point) return nullptr;
+    auto out = jni::JArrayDouble::newArray(5);
+    const jdouble values[] = {static_cast<jdouble>(point->index), static_cast<jdouble>(point->align),
+                              point->padded ? 1.0 : 0.0, point->past, point->free ? 1.0 : 0.0};
+    out->setRegion(0, 5, values);
+    return out;
+  }
+
+  // NaN once the item is gone.
+  static jdouble modelSnapPointOffset(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayDouble> point,
+                                      jdouble intervalPx, jni::alias_ref<jni::JArrayDouble> offsetsPx,
+                                      jni::alias_ref<jni::JArrayInt> positions, jni::alias_ref<jni::JArrayInt> flags,
+                                      jdouble offsetPx, jint viewportPx) {
+    const std::vector<double> p = doublesOf(point);
+    if (p.size() < 5) return NAN;
+    const SnapPoint at{static_cast<int>(p[0]), static_cast<SnapAlign>(static_cast<int>(p[1])), p[2] != 0, p[3], p[4] != 0};
+    return snapPointOffset(at, snapConfigOf(intervalPx, offsetsPx, positions, flags), offsetPx, modelOf(handle).layout,
+                           static_cast<float>(viewportPx))
+        .value_or(NAN);
   }
 
   // The order of FollowConfig.thresholds and flags.
@@ -300,6 +351,8 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelPush", JFlumeModel::modelPush),
         makeNativeMethod("modelInvalidate", JFlumeModel::modelInvalidate),
         makeNativeMethod("modelTakeMeans", JFlumeModel::modelTakeMeans),
+        makeNativeMethod("modelCatchUp", JFlumeModel::modelCatchUp),
+        makeNativeMethod("modelScroll", JFlumeModel::modelScroll),
         makeNativeMethod("modelStart", JFlumeModel::modelStart),
         makeNativeMethod("modelItemLength", JFlumeModel::modelItemLength),
         makeNativeMethod("modelContentLength", JFlumeModel::modelContentLength),
@@ -308,6 +361,8 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelLanding", JFlumeModel::modelLanding),
         makeNativeMethod("modelSnap", JFlumeModel::modelSnap),
         makeNativeMethod("modelSnapDistance", JFlumeModel::modelSnapDistance),
+        makeNativeMethod("modelSnapPoint", JFlumeModel::modelSnapPoint),
+        makeNativeMethod("modelSnapPointOffset", JFlumeModel::modelSnapPointOffset),
         makeNativeMethod("modelFollowConfigure", JFlumeModel::modelFollowConfigure),
         makeNativeMethod("modelFollowRested", JFlumeModel::modelFollowRested),
         makeNativeMethod("modelFollowDragBegan", JFlumeModel::modelFollowDragBegan),

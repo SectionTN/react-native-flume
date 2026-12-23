@@ -92,10 +92,16 @@ object FlumeJni {
 
   @JvmStatic external fun modelPush(handle: Long, pairs: IntArray, count: Int, laidOut: Int): Int
 
-  @JvmStatic external fun modelInvalidate(handle: Long)
+  @JvmStatic external fun modelInvalidate(handle: Long, resized: Boolean)
 
   // The rows no one has measured take the mean of the ones that have, now or once one is.
   @JvmStatic external fun modelTakeMeans(handle: Long)
+
+  // The user's scroll began or ended.
+  @JvmStatic external fun modelScroll(handle: Long, began: Boolean)
+
+  // The rows no one measured since a resize or their new content change as the measured ones did.
+  @JvmStatic external fun modelCatchUp(handle: Long, firstShown: Int, lastShown: Int): Boolean
 
   @JvmStatic external fun modelStart(handle: Long, position: Int, viewportPx: Int): Double
 
@@ -126,6 +132,31 @@ object FlumeJni {
   ): DoubleArray?
 
   @JvmStatic external fun modelSnapDistance(handle: Long, position: Int, align: Int, offsetPx: Double, viewportPx: Int): Double
+
+  // The card a list rests on, in the order of SnapPoint.values. Null past the content's edges.
+  @JvmStatic
+  external fun modelSnapPoint(
+    handle: Long,
+    intervalPx: Double,
+    offsetsPx: DoubleArray,
+    positions: IntArray,
+    flags: IntArray,
+    offsetPx: Double,
+    viewportPx: Int,
+  ): DoubleArray?
+
+  // The offset that shows that card again, NaN once it is gone.
+  @JvmStatic
+  external fun modelSnapPointOffset(
+    handle: Long,
+    point: DoubleArray,
+    intervalPx: Double,
+    offsetsPx: DoubleArray,
+    positions: IntArray,
+    flags: IntArray,
+    offsetPx: Double,
+    viewportPx: Int,
+  ): Double
 
   // The end follow on the same model, see EndFollow.h.
   @JvmStatic external fun modelFollowConfigure(handle: Long, thresholds: DoubleArray, flags: IntArray)

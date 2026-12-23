@@ -118,10 +118,19 @@ interface OffsetModel {
   // Position and length pairs, count pairs long. Rows up to the last laid out one keep their estimates. Returns how many lengths changed.
   fun push(pairs: IntArray, count: Int, laidOut: Int): Int
 
-  fun invalidateLengths()
+  // Without a resize the lengths are expected to stay.
+  fun invalidateLengths(resized: Boolean = true)
+
+  // The user's scroll. What a row measures after the end of one tells nothing about the others.
+  fun scrollBegan()
+
+  fun scrollEnded()
 
   // A list that opens at a row counts the rows before it at the mean of the ones it shows.
   fun takeMeans()
+
+  // The rows no one measured since a resize or their new content change by as much as the ones that were, first the ones shown.
+  fun catchUp(firstShown: Int, lastShown: Int): Boolean
 
   // The position's start along the axis in the model's visual frame.
   fun startPx(position: Int, viewportPx: Int): Double
@@ -205,13 +214,24 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
   override fun push(pairs: IntArray, count: Int, laidOut: Int): Int =
     if (handle == 0L) 0 else FlumeJni.modelPush(handle, pairs, count, laidOut)
 
-  override fun invalidateLengths() {
-    if (handle != 0L) FlumeJni.modelInvalidate(handle)
+  override fun invalidateLengths(resized: Boolean) {
+    if (handle != 0L) FlumeJni.modelInvalidate(handle, resized)
+  }
+
+  override fun scrollBegan() {
+    if (handle != 0L) FlumeJni.modelScroll(handle, true)
+  }
+
+  override fun scrollEnded() {
+    if (handle != 0L) FlumeJni.modelScroll(handle, false)
   }
 
   override fun takeMeans() {
     if (handle != 0L) FlumeJni.modelTakeMeans(handle)
   }
+
+  override fun catchUp(firstShown: Int, lastShown: Int): Boolean =
+    handle != 0L && FlumeJni.modelCatchUp(handle, firstShown, lastShown)
 
   override fun startPx(position: Int, viewportPx: Int): Double =
     if (handle == 0L) 0.0 else FlumeJni.modelStart(handle, position, viewportPx)
@@ -247,6 +267,19 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
 
   override fun snapDistancePx(position: Int, align: SnapAlign, offsetPx: Double, viewportPx: Int): Double =
     if (handle == 0L) 0.0 else FlumeJni.modelSnapDistance(handle, position, align.ordinal, offsetPx, viewportPx)
+
+  override fun snapPoint(config: SnapConfig, offsetPx: Double, viewportPx: Int): SnapPoint? {
+    if (handle == 0L) return null
+    return FlumeJni.modelSnapPoint(handle, config.intervalPx, config.offsetsPx, config.positions, config.flags(), offsetPx, viewportPx)
+      ?.let(SnapPoint::of)
+  }
+
+  override fun snapPointOffsetPx(point: SnapPoint, config: SnapConfig, offsetPx: Double, viewportPx: Int): Double? {
+    if (handle == 0L) return null
+    return FlumeJni.modelSnapPointOffset(
+      handle, point.values(), config.intervalPx, config.offsetsPx, config.positions, config.flags(), offsetPx, viewportPx,
+    ).takeUnless { it.isNaN() }
+  }
 
   override fun drop() {
     if (handle == 0L) return

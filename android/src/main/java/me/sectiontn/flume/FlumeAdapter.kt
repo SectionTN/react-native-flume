@@ -28,6 +28,8 @@ class FlumeAdapter(
   // Every row binds again at the same data, which the list lays out without item animations.
   var onRebindAll: (() -> Unit)? = null
   var onDataChanged: ((reset: Boolean, trigger: FollowTrigger) -> Unit)? = null
+  // Rows came, went or changed places, so a position can hold another row.
+  var onRowsMoved: (() -> Unit)? = null
   var onStickyIndicesChanged: (() -> Unit)? = null
   // Data indices of the applied data, from the store with each data change.
   var stickyIndices = IntArray(0)
@@ -95,7 +97,12 @@ class FlumeAdapter(
     stickyIndices = sticky
     if (reload || attachedCount != rows.dataCount) {
       val first = setCount(attachedCount)
-      if (ModelOps.resetsOnAttach(previousStore, storeId, previousCount, attachedCount)) model.reset(storeId, rows) else model.invalidateLengths()
+      if (ModelOps.resetsOnAttach(previousStore, storeId, previousCount, attachedCount)) {
+        model.reset(storeId, rows)
+        onRowsMoved?.invoke()
+      } else {
+        model.invalidateLengths(resized = false)
+      }
       notifyDataSetChanged()
       onDataChanged?.invoke(true, FollowTrigger.Data)
       if (first) onFirstData?.invoke()
@@ -134,6 +141,7 @@ class FlumeAdapter(
     val trigger = if (first) FollowTrigger.Data else FollowTriggers.of(reload, removed, inserted, moved, count, geometry.inverted)
     if (reload) model.reset(storeId, rows) else model.apply(storeId, rows, false, removed, inserted, moved, changed, rows.fullSpanPositions(sticky))
     ListOpsApplier.apply(reload, removed, inserted, moved, changed, this)
+    if (reload || removed.isNotEmpty() || inserted.isNotEmpty() || moved.isNotEmpty()) onRowsMoved?.invoke()
     refreshDecorations()
     reindexSlots()
     anchor(before, inserted, count, anchorLost, scrolls = followsChange?.invoke(trigger) != true)
