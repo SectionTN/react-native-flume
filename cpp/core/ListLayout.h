@@ -107,6 +107,7 @@ class ListLayout {
   IndexRange itemsOfRows(int firstRow, int lastRow) const;
   bool measured(int index) const;
   bool fresh(int index) const;  // measured since the last resize and with the content it has
+  float pixel() const { return config_.pixel > 0 ? config_.pixel : 1; }  // the grid lengths land on, whole ones without one
   int dataStart() const { return config_.dataStart; }  // the first data row, after a header
   bool measuredWithin(float length) const;  // every row that starts in the content's first length, so nothing there is an estimate
   float estimate(int type) const;
@@ -141,7 +142,7 @@ class ListLayout {
     bool guessed;  // never measured, so the length is its type's estimate
     bool aged = false;  // no one measured it since its event
     int event = 0;  // the last resize or change of its content
-    float before = 0;  // its length before that event, 0 with none
+    float before = 0;  // the length it had before that event, 0 when no one had measured it
     int turn = 0;  // when it last measured, by turns_
     int since = 0;  // when it first had its length
     bool fresh() const { return measured && !aged; }

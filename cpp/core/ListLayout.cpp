@@ -237,7 +237,11 @@ void ListLayout::spreadMeans() {
 
 void ListLayout::age(Item& item, const Growths& growths) {
   const auto growth = item.aged ? growths.find({item.event, item.type}) : growths.end();
-  item.before = growth == growths.end() ? item.length : static_cast<float>(item.before * growth->second.share);
+  if (growth != growths.end()) {
+    item.before *= static_cast<float>(growth->second.share);
+  } else {
+    item.before = item.guessed ? 0 : item.length;
+  }
   item.aged = true;
   item.event = event_;
 }
