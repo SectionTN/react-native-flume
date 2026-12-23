@@ -1093,8 +1093,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     _model.confirm(item, static_cast<float>(length), static_cast<float>(pixel));
     return;
   }
-  const int anchor = _model.anchorAt([self viewportFor:self.collectionView.bounds].start, _viewportLength);
-  const flume::LengthChange change = _model.setLength(item, static_cast<float>(length), anchor, _viewportLength);
+  // React rows report between a resize and its layout pass, when _viewportLength is still the old one.
+  const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
+  const float viewportLength = static_cast<float>(viewport.length);
+  const int anchor = _model.anchorAt(viewport.start, viewportLength);
+  const flume::LengthChange change = _model.setLength(item, static_cast<float>(length), anchor, viewportLength);
   UICollectionViewLayoutInvalidationContext *context = [UICollectionViewLayoutInvalidationContext new];
   const CGFloat moved = [self offsetMoveAfter:change atItem:item];
   const CGFloat grown = change.contentMoved;
