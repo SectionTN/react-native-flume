@@ -19,6 +19,7 @@ add_library(flume SHARED ${FLUME_SOURCES})
 
 include("${REACT_NATIVE_DIR}/ReactCommon/cmake-utils/react-native-flags.cmake")
 target_compile_reactnative_options(flume PRIVATE)
+target_compile_definitions(flume PRIVATE "WORKLETS_STABLE_API_TARGET=\"0.14.0\"")
 
 target_include_directories(flume PRIVATE "${CMAKE_SOURCE_DIR}/../cpp" "${CMAKE_SOURCE_DIR}/src/main/cpp")
 target_link_libraries(flume log android ReactAndroid::reactnative ReactAndroid::jsi fbjni::fbjni react-native-worklets::worklets)
