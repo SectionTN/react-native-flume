@@ -28,9 +28,10 @@ float offsetAfterLengthChange(bool following, float offset, float anchorMoved, f
 std::optional<VisualEdge> restingEdgeAt(const ListLayout& layout, float viewportStart, float viewportLength);
 // Where the viewport starts so an anchor edge keeps its distance from the viewport start, or from its end.
 float keptViewportStart(float edge, float distance, bool fromEnd, float viewportLength);
-// The rows a landing shows, two past each side; rowLength may measure the row it is asked for.
+// The rows a landing shows, two past each side; rowLength may measure the row it is asked for. lengthBefore is the room a
+// view offset keeps before the target.
 IndexRange landingRows(int targetRow, float viewPosition, float viewportLength, int rowCount,
-                       const std::function<float(int row)>& rowLength);
+                       const std::function<float(int row)>& rowLength, float lengthBefore = 0);
 // The rows a batch can bring into view, one viewport past each edge of the visible rows; rowLength may measure the row.
 IndexRange batchRows(IndexRange visible, float viewportLength, int rowCount,
                      const std::function<float(int row)>& rowLength);

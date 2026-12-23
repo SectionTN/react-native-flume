@@ -45,16 +45,23 @@ float keptViewportStart(float edge, float distance, bool fromEnd, float viewport
 }
 
 IndexRange landingRows(int targetRow, float viewPosition, float viewportLength, int rowCount,
-                       const std::function<float(int row)>& rowLength) {
+                       const std::function<float(int row)>& rowLength, float lengthBefore) {
   if (rowCount <= 0) return {0, -1};
   const int target = std::clamp(targetRow, 0, rowCount - 1);
-  const float targetLength = rowLength(target);
-  const float before = std::max(0.0f, viewPosition * (viewportLength - targetLength));
+  const float room = viewportLength - rowLength(target);
+  const float before = std::clamp(viewPosition * room + lengthBefore, -viewportLength, viewportLength);
   int first = target;
-  for (float covered = 0; first > 0 && covered < before;) covered += rowLength(--first);
-  const float after = viewportLength - before - targetLength;
+  float above = 0;
+  const auto coverAbove = [&](float length) {
+    while (first > 0 && above < length) above += rowLength(--first);
+  };
+  coverAbove(before);
+  // The list stops at its ends, where the screen shows more rows on the other side of the target.
+  const float after = room - std::min(before, above);
   int last = target;
-  for (float covered = 0; last < rowCount - 1 && covered < after;) covered += rowLength(++last);
+  float below = 0;
+  while (last < rowCount - 1 && below < after) below += rowLength(++last);
+  coverAbove(room - below);
   return {std::max(0, first - kJumpMarginRows), std::min(rowCount - 1, last + kJumpMarginRows)};
 }
 

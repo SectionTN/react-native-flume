@@ -310,6 +310,10 @@ class FlumeAdapter(
     }
   }
 
+  // The copy of a sticky React row that pins, a slot apart from the one of its row.
+  fun pinnedRequest(position: Int, viewType: Int): SlotRequest =
+    slotRequest(position, viewType).copy(group = SlotGroup(viewType, pinned = true), kind = SlotKinds.STICKY)
+
   fun slotRequest(position: Int, viewType: Int): SlotRequest {
     val group = SlotGroup(viewType)
     return when (rows.kind(position)) {
