@@ -123,6 +123,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var tailSteers = 0
   private val glideClock = GlideClock(SMOOTH_SCROLL_MIN_MS)
   var snapProps = SnapProps()
+    set(value) {
+      if (field == value) return
+      field = value
+      // The card the list rests on takes its new place, and a snap on its way looks for its point again.
+      snapRests = 0
+      recycler.requestLayout()
+    }
   // Predicts where momentum would end, as RecyclerView's own flinger decides it.
   private val flinger = Scroller(context)
   private val snapGlide = SnapGlide()
@@ -264,6 +271,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
     pass.keepsEnd(model::follows).also { if (it) animator.holdsMoves = true }
   }
 
+  private val restingCard = RestingCard(model)
+
+  private val cardPin = CardPin {
+    if (!restsForSnapping()) return@CardPin 0
+    catchUpLengths()
+    restingCard.neededPx(snapProps.config(density, rows), contentOffsetPx(), axisLengthPx(), inverted)
+      .also { if (it != 0) animator.holdsMoves = true }
+  }
+
   var decelerationRate = 0.998
     set(value) {
       field = value
@@ -313,6 +329,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
     // The super constructor's requestLayout has set it by now, and Kotlin writes no default over that.
     layoutPending = false
     slots.onRendered = { slot -> jumps.rendered(slot)?.let { runJump(it) } }
+    slots.onHeaderMeasured = { view ->
+      if (listHeader && storeId != 0 && snapProps.active) {
+        model.push(intArrayOf(0, view.lengthPx(geometry.horizontal)), 1, LengthFeed.lastPosition(childSamples()))
+        if (restsForSnapping()) recycler.requestLayout()
+      }
+    }
     adapter.onRebindAll = { animator.still = true }
     recycler.layoutManager = layoutManager
     recycler.adapter = adapter
@@ -365,6 +387,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       if (model.following()) animator.holdsMoves = true
     }
     adapter.onStickyIndicesChanged = { applySpans() }
+    adapter.onRowsMoved = restingCard::forget
     recycler.onSnap = { velocityX, velocityY -> snapFling(if (geometry.horizontal) velocityX else velocityY) }
     recycler.onLeavingWindow = {
       landSnap()
@@ -377,6 +400,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
           noteEndGap()
           if (scrollState == RecyclerView.SCROLL_STATE_IDLE) {
             follow.movedAtRest(scrollMetrics(), axisLengthPx())
+            restingCard.forget()
+            takeCard()
           } else {
             follow.scrolled(if (geometry.horizontal) dx else dy, scrollState == RecyclerView.SCROLL_STATE_DRAGGING)
           }
@@ -398,6 +423,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
       // Drag and momentum events are per gesture and always sent; a suppressed scroll event is flushed on idle.
       override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+        if (newState == RecyclerView.SCROLL_STATE_IDLE && snapProps.active) catchUpLengths()
         // A snap that starts as the list comes to rest goes on with the same momentum.
         if (newState == RecyclerView.SCROLL_STATE_IDLE && snapsOn()) return
         if (newState == scrollState) return
@@ -406,6 +432,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         }
         val dragged = scrollState == RecyclerView.SCROLL_STATE_DRAGGING
         scrollState = newState
+        if (newState != RecyclerView.SCROLL_STATE_IDLE) restingCard.forget()
         when (newState) {
           RecyclerView.SCROLL_STATE_DRAGGING -> follow.dragBegan()
           // Neither a fling nor a scroll of the list's own is the system's, such as a screen reader's page scroll.
@@ -417,6 +444,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
           pendingAlign = null
           opening.dropped()
           forgetSnap()
+          model.scrollBegan()
           snapOwed = true
           snapRests = 0
           jumps.cancel()?.let { dropJump(it) }
@@ -433,6 +461,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
           // Inline, so the state is queued before a touch the next looper turn delivers.
           writeOrigins()
           settleCommand()
+          if (snapProps.active) model.scrollEnded()
         }
         if (newState == RecyclerView.SCROLL_STATE_IDLE && reclaimOnIdle) {
           reclaimOnIdle = false
@@ -456,6 +485,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         }
         lm.offsets = offsetReader
         lm.endPin = endPin
+        lm.cardPin = cardPin
       }
       is FlumeGridLayoutManager -> {
         lm.onLaidOut = { onLaidOut() }
@@ -466,6 +496,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         }
         lm.offsets = offsetReader
         lm.endPin = endPin
+        lm.cardPin = cardPin
       }
     }
     applyFullSpan()
@@ -491,6 +522,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   private fun applyListComponents() {
     forgetSnapRow()
+    restingCard.forget()
     adapter.setListComponents(listHeader, listFooter, listEmpty)
     applySpans()
     // The component at the visual bottom, a footer or an inverted list's header, keeps the end while the list follows.
@@ -594,7 +626,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     retargetGlide()
     steerSnap()
     // A reload stopped the snap where it was.
-    if (snapOwed && scrollState == RecyclerView.SCROLL_STATE_IDLE) post { if (scrollState == RecyclerView.SCROLL_STATE_IDLE) snapsOn() }
+    if (snapOwed && scrollState == RecyclerView.SCROLL_STATE_IDLE) post { if (scrollState == RecyclerView.SCROLL_STATE_IDLE && !snapsOn()) takeCard() }
     animator.still = false
     animator.holdsMoves = false
     positionPending = false
@@ -616,6 +648,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
     settleCommand()
     restFollow()
+    takeCard()
     sticky.refresh()
     updateEmptyLength()
     updateFooterLength()
@@ -753,7 +786,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
       val child = lm.getChildAt(i) ?: continue
       val holder = recycler.getChildViewHolder(child) as? FlumeAdapter.Holder ?: continue
       val position = holder.absoluteAdapterPosition
-      val leaving = position == RecyclerView.NO_POSITION || (child.layoutParams as RecyclerView.LayoutParams).isItemRemoved
+      val params = child.layoutParams as RecyclerView.LayoutParams
+      // A changed row that went out of view stays for its animation, with its old content.
+      val leaving = position == RecyclerView.NO_POSITION || params.isItemRemoved || params.isItemChanged
       val start = if (horizontal) child.left else child.top
       val cell = holder.cell
       val slot = holder.slot
@@ -909,6 +944,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun runJump(requested: Jump) {
     // A finger can lift, and snap, while the jump waits for its rows.
     forgetSnap()
+    restingCard.forget()
     removeCallbacks(jumpDue)
     val jump = if (landsAtEnd(requested.target)) requested.copy(target = JumpTarget.End, viewPosition = 1f, viewOffsetDp = 0.0) else requested
     slots.lend(jump.owner)
@@ -1052,6 +1088,23 @@ class FlumeView(context: Context) : FrameLayout(context) {
     snapping = null
   }
 
+  // The offsets of a horizontal list laid out from the right count from its left, so it has no card to go back to.
+  private fun restsForSnapping(): Boolean = snapProps.active && storeId != 0 && scrollState == RecyclerView.SCROLL_STATE_IDLE &&
+    !gliding && jumps.pending == null && pendingAlign == null && !landingPending && snapping == null && !model.following() &&
+    !(geometry.horizontal && layoutManager.layoutDirection == View.LAYOUT_DIRECTION_RTL)
+
+  // The rows no one measured since a resize change with the ones laid out, so the points of the props fit the rows.
+  private fun catchUpLengths() {
+    val shown = pushLengths().filter { it.measured && !it.leaving }.map { it.position }
+    if (shown.isNotEmpty()) model.catchUp(shown.min(), shown.max())
+  }
+
+  private fun takeCard() {
+    // The end a list follows has it, whatever card shows there.
+    if (model.following()) restingCard.forget()
+    if (restsForSnapping()) restingCard.take(snapProps.config(density, rows), contentOffsetPx(), axisLengthPx())
+  }
+
   // Its row can be another one now, so a snap on its way ends on the nearest point instead.
   private fun forgetSnapRow() {
     snapping = snapping?.copy(position = -1)
@@ -1112,6 +1165,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
       dispatch(FlumeScrollCommandEndEvent(UIManagerHelper.getSurfaceId(this), id, ended))
     }
     if (follow.settle(rest, landingPending || replacingScroll, ::scrollMetrics, axisLengthPx()) && commands.pending == 0) landing = null
+    // Not every jump brings a layout pass.
+    takeCard()
   }
 
   // A list with no rows yet has no place to land either, so it does not count as resting at its end.
@@ -1526,6 +1581,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val next = LayoutShape.of(horizontal, numColumns, inverted, anchorConfig.startRenderingFromBottom)
     if (next == shape) return
     forgetSnap()
+    restingCard.forget()
     val kept = if (LayoutShape.keepsPosition(shape, next)) adapter.anchorState() else null
     // A new direction opens the list at its own edge, so where it was no longer says whether it follows its end.
     val reopens = shape != null && rows.dataCount > 0 && !LayoutShape.keepsPosition(shape, next)
@@ -1757,7 +1813,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   private fun resizeRows(fontScale: Float = resources.configuration.fontScale) {
     if (paddingPercent.any { it != 0f }) applyPadding()
-    if (adapter.onViewportChanged(rowsWidthPx, rowsHeightPx, fontScale)) sticky.refresh(force = true)
+    snapRests = 0
+    // Most rows of a horizontal list take their width from it, once JS renders them again.
+    val rewidens = geometry.horizontal && geometry.widthPx > 0 && geometry.widthPx != rowsWidthPx
+    if (adapter.onViewportChanged(rowsWidthPx, rowsHeightPx, fontScale)) {
+      sticky.refresh(force = true)
+    } else if (rewidens && snapProps.active) {
+      model.invalidateLengths()
+    }
   }
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

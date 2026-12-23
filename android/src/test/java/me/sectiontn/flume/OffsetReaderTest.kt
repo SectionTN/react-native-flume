@@ -21,8 +21,11 @@ class OffsetReaderTest {
       fullSpanPositions: IntArray,
     ) = Unit
     override fun push(pairs: IntArray, count: Int, laidOut: Int): Int = 0
-    override fun invalidateLengths() = Unit
+    override fun invalidateLengths(resized: Boolean) = Unit
+    override fun scrollBegan() = Unit
+    override fun scrollEnded() = Unit
     override fun takeMeans() = Unit
+    override fun catchUp(firstShown: Int, lastShown: Int) = false
     override fun startPx(position: Int, viewportPx: Int): Double = 16.0 + 100.0 * (if (inverted) count - 1 - position else position)
     override fun itemLengthPx(position: Int): Int = 100
     override fun contentLengthPx(viewportPx: Int): Double = 32.0 + 100.0 * count

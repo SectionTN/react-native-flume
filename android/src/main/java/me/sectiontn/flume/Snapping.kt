@@ -129,6 +129,48 @@ interface SnapModel {
 
   // From the offset to where the position rests, in content order.
   fun snapDistancePx(position: Int, align: SnapAlign, offsetPx: Double, viewportPx: Int): Double
+
+  // The card the list rests on, null past the content's edges.
+  fun snapPoint(config: SnapConfig, offsetPx: Double, viewportPx: Int): SnapPoint?
+
+  // The offset that shows it again at the size, the rows and the props of now. Null once its row is gone.
+  fun snapPointOffsetPx(point: SnapPoint, config: SnapConfig, offsetPx: Double, viewportPx: Int): Double?
+}
+
+// A card and where the list rests on it, as the core's SnapPoint.
+data class SnapPoint(
+  val position: Int,
+  val align: SnapAlign = SnapAlign.Start,
+  val padded: Boolean = false,
+  val pastPx: Double = 0.0,
+  val free: Boolean = false,
+) {
+  fun values(): DoubleArray =
+    doubleArrayOf(position.toDouble(), align.ordinal.toDouble(), if (padded) 1.0 else 0.0, pastPx, if (free) 1.0 else 0.0)
+
+  companion object {
+    fun of(values: DoubleArray) =
+      SnapPoint(values[0].toInt(), SnapAlign.entries[values[1].toInt()], values[2] != 0.0, values[3], values[4] != 0.0)
+  }
+}
+
+// The card a list with snap props rests on. A new size, new lengths or other snap props move the list back to it.
+class RestingCard(private val model: SnapModel) {
+  private var point: SnapPoint? = null
+
+  fun forget() {
+    point = null
+  }
+
+  fun take(config: SnapConfig, offsetPx: Int, viewportPx: Int) {
+    if (point == null) point = model.snapPoint(config, offsetPx.toDouble(), viewportPx)
+  }
+
+  // The scroll that takes the list back, in RecyclerView's direction. A list at rest can sit a pixel off its card.
+  fun neededPx(config: SnapConfig, offsetPx: Int, viewportPx: Int, inverted: Boolean): Int {
+    val target = point?.let { model.snapPointOffsetPx(it, config, offsetPx.toDouble(), viewportPx) } ?: return 0
+    return ScrollTargets.neededPx(target, offsetPx, inverted).takeIf { abs(it) > 1 } ?: 0
+  }
 }
 
 // A row's length before the list lays it out, negative while nobody can tell.

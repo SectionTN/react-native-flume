@@ -30,11 +30,13 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
   var offsets: OffsetSource? = null
   var justify = ContentJustify.Start
   var endPin: EndPin? = null
+  var cardPin: CardPin? = null
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
     super.onLayoutChildren(recycler, state)
     if (justify != ContentJustify.Start) placeShortContent(this, state, justify)
     endPin?.let { pinEnd(it, recycler, state) }
+    cardPin?.let { pinCard(it, recycler, state) }
   }
 
   override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) =
@@ -74,11 +76,13 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   var offsets: OffsetSource? = null
   var justify = ContentJustify.Start
   var endPin: EndPin? = null
+  var cardPin: CardPin? = null
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
     super.onLayoutChildren(recycler, state)
     if (justify != ContentJustify.Start) placeShortContent(this, state, justify)
     endPin?.let { pinEnd(it, recycler, state) }
+    cardPin?.let { pinCard(it, recycler, state) }
   }
   val fullSpanLookup = FlumeSpanSizeLookup { this.spanCount }
 
@@ -128,6 +132,24 @@ private fun LinearLayoutManager.pinEnd(pin: EndPin, recycler: RecyclerView.Recyc
   val overflow = endOverflowPx(state.itemCount) ?: return
   if (!pin.keeps(overflow)) return
   if (orientation == RecyclerView.HORIZONTAL) scrollHorizontallyBy(overflow, recycler, state) else scrollVerticallyBy(overflow, recycler, state)
+}
+
+// How far a list with snap props is from the card it rests on, 0 when it is there or has none.
+fun interface CardPin {
+  fun neededPx(): Int
+}
+
+private const val MAX_CARD_MOVES = 3
+
+// The pass that moved the card brings it back before it ends. The rows that come in measure too, and can move it again.
+private fun LinearLayoutManager.pinCard(pin: CardPin, recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+  if (state.isPreLayout) return
+  repeat(MAX_CARD_MOVES) {
+    val needed = pin.neededPx()
+    if (needed == 0) return
+    val moved = if (orientation == RecyclerView.HORIZONTAL) scrollHorizontallyBy(needed, recycler, state) else scrollVerticallyBy(needed, recycler, state)
+    if (moved == 0) return
+  }
 }
 
 // How far the visual end sits past the viewport, null while the row there is not laid out. RTL horizontal lists are not followed.

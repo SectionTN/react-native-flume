@@ -64,6 +64,7 @@ class FlumeSlots(private val host: FlumeView) {
       holderShowing(measured)?.let { holder ->
         holder.refresh()
       }
+      if (measured.kind == SlotKinds.HEADER) onHeaderMeasured?.invoke(measured)
       onRendered?.invoke(measured.slot)
       replaced.remove(measured.slot)?.let { onRendered?.invoke(it) }
     }
@@ -101,6 +102,9 @@ class FlumeSlots(private val host: FlumeView) {
 
   // Called with a slot once its view has its React content, parked or shown.
   var onRendered: ((Int) -> Unit)? = null
+
+  // The header renders out of view too, where no layout pass measures it.
+  var onHeaderMeasured: ((FlumeSlotView) -> Unit)? = null
 
   // Retains a slot for each row whose key has no rendered slot its holder could take; returns those still rendering.
   fun reserve(owner: Int, requests: List<SlotRequest>): Set<Int> {
