@@ -70,6 +70,7 @@ import { logSetData, statsEnabled } from './stats';
 import { getHost, isDev } from './store';
 import type {
   CellRendererProps,
+  FlumeInternals,
   FlumeProps,
   FlumeRef,
   ListRef,
@@ -107,6 +108,7 @@ function coordinate(value: number | undefined): number {
 
 function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const props = settleProps(given);
+  const { stableKeys = true, indexFree = false } = given as FlumeInternals;
   const {
     data,
     renderCell,
@@ -227,6 +229,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
 
   if (isDev) {
     for (const name of missingProps(given)) warn(`${name} does not work in Flume yet`);
+    if ('sections' in given) warn('sections goes to SectionList, Flume draws data');
     // An estimatedItemSize or rows that differ leave getItemLayout unused, which an empty list cannot tell yet.
     const layoutUnused =
       data.length > 0 && (given.estimatedItemSize != null || props.estimatedItemSize == null);
@@ -300,8 +303,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       current.renderCell === undefined && current.renderItem !== undefined ? 'none' : sendsItem;
     const diff = diffData(base, data, keyExtractor, getItemType, native);
     const diffMs = start === null ? null : performance.now() - start;
+    if (!stableKeys) diff.stableKeys = false;
     return { kinds: latest.current.kinds, diff, missing, first: base === undefined, diffMs };
-  }, [storeId, signature, data, keyExtractor, getItemType]);
+  }, [storeId, signature, data, keyExtractor, getItemType, stableKeys]);
 
   // The sticky indices go to native with the data they index, or alone when only they changed.
   const stickyIndices = useMemo(() => ascendingIndices(stickyHeaderIndices), [stickyHeaderIndices]);
@@ -686,6 +690,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         kind={entry.kind}
         itemKey={entry.key}
         index={index}
+        indexFree={indexFree}
         minMain={entry.minMain}
         fullSpan={entry.kind !== SlotKind.row || sticky.has(index)}
         separator={row ? separator : null}

@@ -1,6 +1,6 @@
 import type { ComponentType, ExoticComponent, ReactElement, ReactNode } from 'react';
 import type { ScrollViewProps, ViewProps } from 'react-native';
-import type { FlumeOwnProps, FlumeProps } from './types';
+import type { FlumeInternals, FlumeOwnProps, FlumeProps } from './types';
 
 // Taken from a method, whose parameters compare both ways: FlatList's own type has no null in data.
 export type GetItemLayout<T> = {
@@ -242,7 +242,6 @@ void everyIgnoredKey;
 
 // What another list does with these, Flume does not do yet.
 const MISSING = [
-  'sections',
   'viewabilityConfigCallbackPairs',
   'automaticallyAdjustKeyboardInsets',
   'fadingEdgeLength',
@@ -281,7 +280,11 @@ export function unneededProps(props: object, unused: readonly string[] = []): st
   return names;
 }
 
-const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS]);
+const INTERNAL_KEYS = [
+  'stableKeys',
+  'indexFree',
+] as const satisfies readonly (keyof FlumeInternals)[];
+const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS, ...INTERNAL_KEYS]);
 
 // The plain view props a list may carry (nativeID, pointerEvents, accessibility), for the native view.
 export function hostProps<T>(props: FlumeProps<T>): ViewProps {

@@ -1,5 +1,15 @@
 export { cell } from './cell';
 export { Flume } from './Flume';
+export {
+  type SectionBase,
+  SectionList,
+  type SectionListData,
+  type SectionListProps,
+  type SectionListRef,
+  type SectionListRenderItem,
+  type SectionListRenderItemInfo,
+  type SectionViewToken,
+} from './SectionList';
 export { unstable_logFlumeStats, unstable_setFlumeStats } from './stats';
 export type {
   CellImageProps,

@@ -160,7 +160,8 @@ export type CellPressableProps = CellStyle & { id: string; pressedOpacity?: numb
 
 export type PressInfo<T> = { item: T; index: number; id?: string };
 
-export type ViewToken<T> = { item: T; key: string; index: number; isViewable: boolean };
+// biome-ignore lint/suspicious/noExplicitAny: React Native's default
+export type ViewToken<T = any> = { item: T; key: string; index: number; isViewable: boolean };
 
 export type ViewabilityConfig = {
   itemVisiblePercentThreshold?: number;
@@ -483,6 +484,14 @@ export type FlumeOwnProps<T> = {
 export type FlumeProps<T> = FlumeOwnProps<T> &
   IgnoredProps<T> &
   Omit<ViewProps, keyof FlumeOwnProps<T> | keyof IgnoredProps<T> | 'children'>;
+
+// What SectionList tells the list it draws on, not for apps.
+export type FlumeInternals = {
+  // False when the keys of this data can name other rows than before.
+  stableKeys?: boolean;
+  // The renderer does not read a row's index, so a row that only moved keeps what it drew.
+  indexFree?: boolean;
+};
 
 export type ListRenderItem<T> = ReactCell<T>;
 export type ListRenderItemInfo<T> = CellInfo<T>;

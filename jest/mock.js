@@ -201,9 +201,89 @@ const Flume = forwardRef(function Flume(props, ref) {
   );
 });
 
+// The rows of a section list in order: what draws each, and what a cell renderer gets as its item.
+function sectionRows(props) {
+  const { sections, renderItem, renderSectionHeader, renderSectionFooter, keyExtractor } = props;
+  const { ItemSeparatorComponent, SectionSeparatorComponent, getItemType, inverted } = props;
+  const rows = [];
+  sections.forEach((section, at) => {
+    const name = section.key || String(at);
+    const edge = (side, draw) => {
+      if (draw)
+        rows.push({ key: `${name}:${side}`, given: section, draw: () => draw({ section }) });
+    };
+    edge('header', renderSectionHeader);
+    section.data.forEach((item, index) => {
+      const keyOf = section.keyExtractor || keyExtractor;
+      const key = keyOf ? keyOf(item, index) : (item?.key ?? item?.id ?? index);
+      const last = index === section.data.length - 1;
+      const between = section.ItemSeparatorComponent || ItemSeparatorComponent;
+      const around = {
+        section,
+        leadingSection: sections[at - 1],
+        trailingSection: sections[at + 1],
+        highlighted: false,
+      };
+      const draw = (info) => {
+        const type = String((getItemType || nothing)(item, index, section) ?? 'default');
+        const given = { ...info, item, index, section, type, data: section.data };
+        const parts = [
+          index === 0 ? render(SectionSeparatorComponent, { ...around, trailingItem: item }) : null,
+          (section.renderItem || renderItem || nothing)(given) ?? null,
+          render(last ? SectionSeparatorComponent : between, {
+            ...around,
+            leadingItem: item,
+            trailingItem: section.data[index + 1],
+          }),
+        ];
+        return createElement(Fragment, null, ...(inverted ? parts.reverse() : parts));
+      };
+      rows.push({ key: `${name}:${key}`, given: item, draw });
+    });
+    edge('footer', renderSectionFooter);
+  });
+  return rows;
+}
+
+const SectionList = forwardRef(function SectionList(props, ref) {
+  const {
+    sections,
+    renderSectionHeader: _header,
+    renderSectionFooter: _footer,
+    SectionSeparatorComponent: _edge,
+    ItemSeparatorComponent: _between,
+    stickySectionHeadersEnabled: _pins,
+    getItemType: _type,
+    getItemLayout: _layout,
+    legacyImplementation: _legacy,
+    initialScrollIndex: _index,
+    onViewableItemsChanged: _viewable,
+    ListEmptyComponent,
+    CellRendererComponent,
+    ...list
+  } = props;
+  const [methods] = useState(() => {
+    const { scrollToIndex, scrollToItem, scrollIndexIntoView, scrollItemIntoView, ...rest } =
+      handle();
+    return rest;
+  });
+  useImperativeHandle(ref, () => methods, [methods]);
+  const Cell = CellRendererComponent;
+  return createElement(Flume, {
+    ...list,
+    data: sectionRows(props),
+    keyExtractor: (row) => row.key,
+    renderItem: (info) => info.item.draw(info),
+    ListEmptyComponent: sections.length === 0 ? ListEmptyComponent : undefined,
+    CellRendererComponent:
+      Cell && ((cell) => createElement(Cell, { ...cell, item: cell.item.given })),
+  });
+});
+
 module.exports = {
   cell,
   Flume,
+  SectionList,
   unstable_logFlumeStats: nothing,
   unstable_setFlumeStats: nothing,
 };
