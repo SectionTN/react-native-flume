@@ -416,13 +416,13 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 }
 
 // The walk counts each row with the separator and the gaps after it.
-- (flume::IndexRange)measureLandingOfRow:(int)row viewPosition:(CGFloat)viewPosition
+- (flume::IndexRange)measureLandingOfRow:(int)row viewPosition:(CGFloat)viewPosition lengthBefore:(float)lengthBefore
 {
   const flume::IndexRange rows =
       flume::landingRows(row, static_cast<float>(viewPosition), _measureViewport, _model.rowCount(), [&](int at) {
         [self measureRows:flume::IndexRange{at, at}];
         return _model.rowStride(at);
-      });
+      }, lengthBefore);
   [self measureRows:rows];
   return rows;
 }
@@ -452,7 +452,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     return NAN;
   }
   [self beginMeasuring];
-  [self measureLandingOfRow:_model.rowOf(*target) viewPosition:viewPosition];
+  [self measureLandingOfRow:_model.rowOf(*target) viewPosition:viewPosition lengthBefore:static_cast<float>(viewOffset)];
   [self endMeasuring];
   const flume::ItemRect rect = _model.rectOf(*target, [self crossLength:self.collectionView.bounds.size], _measureViewport);
   const float viewportStart = flume::alignedViewportStart(
@@ -469,7 +469,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     // Upright, the top shows item 0 at the content start; inverted, the last item at the content end.
     const bool contentStart = top != _config.inverted;
     [self beginMeasuring];
-    [self measureLandingOfRow:contentStart ? 0 : _model.rowCount() - 1 viewPosition:contentStart ? 0 : 1];
+    [self measureLandingOfRow:contentStart ? 0 : _model.rowCount() - 1 viewPosition:contentStart ? 0 : 1 lengthBefore:0];
     [self endMeasuring];
   }
   return [self clampedOffset:top ? -INFINITY : INFINITY];
@@ -527,7 +527,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return flume::pagesAsScrollView(config, [self mainOffset], _model, [self scrollBoxWithInsets:insets]);
 }
 
-- (void)measureGlideToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition
+- (void)measureGlideToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition viewOffset:(CGFloat)viewOffset
 {
   const std::optional<int> target = flume::clampIndex(static_cast<int>(index), _model.count());
   if (!target) {
@@ -537,7 +537,9 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
   const float start = static_cast<float>(viewport.start);
   const std::vector<int> visible = _model.itemsIn(start, start + _measureViewport, _measureViewport);
-  const flume::IndexRange landing = [self measureLandingOfRow:_model.rowOf(*target) viewPosition:viewPosition];
+  const flume::IndexRange landing = [self measureLandingOfRow:_model.rowOf(*target)
+                                                 viewPosition:viewPosition
+                                                 lengthBefore:static_cast<float>(viewOffset)];
   if (!visible.empty()) {
     const auto [low, high] = std::minmax_element(visible.begin(), visible.end());
     [self measureRows:flume::glideWindow({_model.rowOf(*low), _model.rowOf(*high)}, landing)];
@@ -545,14 +547,19 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   [self endMeasuring];
 }
 
-- (flume::IndexRange)jumpItemsToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition glideStart:(CGFloat)glideStart
+- (flume::IndexRange)jumpItemsToIndex:(NSInteger)index
+                         viewPosition:(CGFloat)viewPosition
+                           viewOffset:(CGFloat)viewOffset
+                           glideStart:(CGFloat)glideStart
 {
   const std::optional<int> target = flume::clampIndex(static_cast<int>(index), _model.count());
   if (!target) {
     return {0, -1};
   }
   [self beginMeasuring];
-  flume::IndexRange rows = [self measureLandingOfRow:_model.rowOf(*target) viewPosition:viewPosition];
+  flume::IndexRange rows = [self measureLandingOfRow:_model.rowOf(*target)
+                                        viewPosition:viewPosition
+                                        lengthBefore:static_cast<float>(viewOffset)];
   if (!std::isnan(glideStart)) {
     const float start = static_cast<float>(glideStart);
     const std::vector<int> from = _model.itemsIn(start, start + _measureViewport, _measureViewport);

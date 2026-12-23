@@ -2389,7 +2389,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                                                            static_cast<float>(viewport.length));
     glideStart = viewport.start + (near ? *near - current : 0);
   }
-  const flume::IndexRange items = [_layout jumpItemsToIndex:position viewPosition:viewPosition glideStart:glideStart];
+  const flume::IndexRange items = [_layout jumpItemsToIndex:position
+                                              viewPosition:viewPosition
+                                                viewOffset:index ? target.viewOffset : 0
+                                                glideStart:glideStart];
   std::vector<int> positions;
   for (int at = items.first; at <= items.last; at++) {
     positions.push_back(at);
@@ -2837,9 +2840,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     }
   }
   if (target.kind == FLMPendingTarget::Kind::Offset) {
-    [_layout measureGlideToIndex:[self positionAt:[self offsetOf:target]] viewPosition:0.5];
+    [_layout measureGlideToIndex:[self positionAt:[self offsetOf:target]] viewPosition:0.5 viewOffset:0];
   } else {
-    [_layout measureGlideToIndex:_rows.position(target.index) viewPosition:target.viewPosition];
+    [_layout measureGlideToIndex:_rows.position(target.index)
+                   viewPosition:target.viewPosition
+                     viewOffset:target.viewOffset];
   }
   _startingGlide = NO;
   const CGFloat offset = [self offsetOf:target];

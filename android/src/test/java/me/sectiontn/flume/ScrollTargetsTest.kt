@@ -46,6 +46,72 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun theHeaderThatPinsAtALandingIsTheOneOverItsFirstRowOnScreen() {
+    val sticky = intArrayOf(0, 20, 40)
+    assertEquals(listOf(20), ScrollTargets.pinnedOver(sticky, listOf(30..39), inverted = false))
+    // A header that lands at the top pins itself.
+    assertEquals(listOf(40), ScrollTargets.pinnedOver(sticky, listOf(40..49), inverted = false))
+    assertEquals(listOf(0), ScrollTargets.pinnedOver(sticky, listOf(1..10), inverted = false))
+    assertEquals(listOf(40), ScrollTargets.pinnedOver(sticky, listOf(30..39), inverted = true))
+    assertEquals(emptyList<Int>(), ScrollTargets.pinnedOver(intArrayOf(), listOf(30..39), inverted = false))
+    assertEquals(emptyList<Int>(), ScrollTargets.pinnedOver(sticky, listOf(IntRange.EMPTY), inverted = false))
+  }
+
+  @Test
+  fun aGlideAlsoPinsTheHeadersItPasses() {
+    val sticky = intArrayOf(5, 10, 15, 20, 25)
+    assertEquals(listOf(10, 15, 20), ScrollTargets.pinnedOver(sticky, listOf(12..19, 21..28), inverted = false).sorted())
+    assertEquals(listOf(10, 15, 20), ScrollTargets.pinnedOver(sticky, listOf(21..28, 12..19), inverted = false).sorted())
+    // Nothing pins above the first header.
+    assertEquals(listOf(5, 10), ScrollTargets.pinnedOver(sticky, listOf(1..9, 11..19), inverted = false).sorted())
+    assertEquals(listOf(20, 25), ScrollTargets.pinnedOver(sticky, listOf(12..19, 15..23), inverted = true).sorted())
+  }
+
+  @Test
+  fun aLandingCoversTheRowsAViewOffsetBringsIn() {
+    assertEquals(47..56, ScrollTargets.landedRows(50, 0f, 1000, 100, { 100 }, beforePx = 300))
+    assertEquals(50..62, ScrollTargets.landedRows(50, 0f, 1000, 100, { 100 }, beforePx = -300))
+    // However large the offset is, no more than a screen on each side.
+    assertEquals(40, ScrollTargets.landedRows(50, 0f, 1000, 100, { 100 }, beforePx = 5000).first)
+    assertEquals(69, ScrollTargets.landedRows(50, 0f, 1000, 100, { 100 }, beforePx = -5000).last)
+  }
+
+  @Test
+  fun aLandingAtAnEndOfTheListCoversTheWholeScreenThere() {
+    // Row 97 asked for at the top, but the list stops at its end.
+    assertEquals(90..99, ScrollTargets.landedRows(97, 0f, 1000, 100, { 100 }))
+    assertEquals(0..9, ScrollTargets.landedRows(2, 1f, 1000, 100, { 100 }))
+    assertEquals(0..3, ScrollTargets.landedRows(1, 0f, 1000, 4, { 100 }))
+    // The padding at that end takes its part of the screen.
+    assertEquals(92..99, ScrollTargets.landedRows(97, 0f, 1000, 100, { 100 }, endPaddingPx = 200))
+    assertEquals(0..7, ScrollTargets.landedRows(2, 1f, 1000, 100, { 100 }, startPaddingPx = 200))
+  }
+
+  @Test
+  fun aListShorterThanItsPaddingStillLands() {
+    assertEquals(99..99, ScrollTargets.landedRows(99, 1f, 100, 100, { 100 }, startPaddingPx = 120, endPaddingPx = 120, padded = true))
+    assertEquals(99..99, ScrollTargets.landedRows(99, 1f, 0, 100, { 100 }, startPaddingPx = 120, endPaddingPx = 120, padded = true))
+  }
+
+  @Test
+  fun aTargetInsideThePaddingAlsoCoversTheRowsUnderIt() {
+    // Row 99 ends at 800, so rows 92 and 93 show under the padding at the top.
+    assertEquals(92..99, ScrollTargets.landedRows(99, 1f, 1000, 100, { 100 }, startPaddingPx = 200, endPaddingPx = 200, padded = true))
+    assertEquals(48..57, ScrollTargets.landedRows(50, 0f, 1000, 100, { 100 }, startPaddingPx = 200, endPaddingPx = 200, padded = true))
+  }
+
+  @Test
+  fun aTargetWithoutALengthTakesNoRoomFromTheRowsAfterIt() {
+    val lengths = { at: Int -> if (at == 50) 0 else if (at == 49) 900 else 100 }
+    assertEquals(50..60, ScrollTargets.landedRows(50, 0f, 1000, 100, lengths))
+  }
+
+  @Test
+  fun aGridLandingAtTheEndStartsOnAWholeRow() {
+    assertEquals(80..99, ScrollTargets.landedRows(96, 0f, 1000, 100, { if (it % 2 == 0) 100 else 0 }))
+  }
+
+  @Test
   fun indicesAreClampedToTheList() {
     assertEquals(9, ScrollTargets.clampIndex(12, 10))
     assertEquals(0, ScrollTargets.clampIndex(-1, 10))
@@ -255,28 +321,31 @@ class ScrollTargetsTest {
 
   @Test
   fun anInstantJumpCoversOneScreenAndTheMargins() {
-    assertEquals(48..61, ScrollTargets.jumpWindow(50, 0f, 1000, 100, rows100))
+    assertEquals(50..59, ScrollTargets.landedRows(50, 0f, 1000, 100, rows100))
+    assertEquals(48..61, ScrollTargets.withMargin(50..59, 100))
+    assertEquals(0..5, ScrollTargets.withMargin(0..3, 100))
+    assertEquals(94..99, ScrollTargets.withMargin(96..98, 100))
   }
 
   @Test
   fun anEndAlignedJumpCoversTheScreenAboveTheTarget() {
-    assertEquals(39..52, ScrollTargets.jumpWindow(50, 1f, 1000, 100, rows100))
+    assertEquals(41..50, ScrollTargets.landedRows(50, 1f, 1000, 100, rows100))
   }
 
   @Test
   fun theWindowStaysInsideTheList() {
-    assertEquals(0, ScrollTargets.jumpWindow(0, 0f, 1000, 100, rows100).first)
-    assertEquals(99, ScrollTargets.jumpWindow(99, 0f, 1000, 100, rows100).last)
+    assertEquals(0, ScrollTargets.landedRows(0, 0f, 1000, 100, rows100).first)
+    assertEquals(99, ScrollTargets.landedRows(99, 0f, 1000, 100, rows100).last)
   }
 
   @Test
   fun aGridRowsLaterPositionsAddNoLength() {
-    assertEquals(48..71, ScrollTargets.jumpWindow(50, 0f, 1000, 100) { if (it % 2 == 0) 100 else 0 })
+    assertEquals(50..69, ScrollTargets.landedRows(50, 0f, 1000, 100, { if (it % 2 == 0) 100 else 0 }))
   }
 
   @Test
-  fun aGridTargetPastTheFirstColumnCoversItsWholeRow() {
-    assertEquals(46..89, ScrollTargets.jumpWindow(51, 0f, 1000, 100) { if (it % 4 == 0) 100 else 0 })
+  fun aGridRowIsCoveredWithAllItsColumns() {
+    assertEquals(48..87, ScrollTargets.landedRows(48, 0f, 1000, 100, { if (it % 4 == 0) 100 else 0 }))
   }
 
   @Test

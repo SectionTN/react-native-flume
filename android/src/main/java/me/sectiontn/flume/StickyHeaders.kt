@@ -173,6 +173,7 @@ class StickyHeaderHost(
     }
     pinnedIndex = position
     pinnedLength = copy.lengthPx(horizontal)
+    if (reactPinned.isLayoutRequested) layoutCopy(reactPinned, horizontal)
     return true
   }
 
@@ -185,21 +186,21 @@ class StickyHeaderHost(
     pinnedView.apply(batch)
     pinnedIndex = index
     pinnedLength = if (horizontal) pinnedView.rootWidthPx else pinnedView.rootHeightPx
-    layoutPinned(horizontal)
+    layoutCopy(pinnedView, horizontal)
     return true
   }
 
-  // A bind often runs inside the host's own layout pass, which drops the layout request it makes, so the copy is measured here.
-  private fun layoutPinned(horizontal: Boolean) {
+  // A header often pins inside the host's own layout pass, which drops the layout request it makes, so the copy is measured here.
+  private fun layoutCopy(copy: View, horizontal: Boolean) {
     val recycler = view.recycler
     val geometry = view.geometry
-    pinnedView.forceLayout()
+    copy.forceLayout()
     val laneWidthPx = geometry.innerWidthPx - geometry.lanes.insetStartPx - geometry.lanes.insetEndPx
     val widthSpec = if (horizontal) View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED) else View.MeasureSpec.makeMeasureSpec(laneWidthPx, View.MeasureSpec.EXACTLY)
     val heightSpec = if (horizontal) View.MeasureSpec.makeMeasureSpec(geometry.innerHeightPx, View.MeasureSpec.EXACTLY) else View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-    pinnedView.measure(widthSpec, heightSpec)
+    copy.measure(widthSpec, heightSpec)
     val (left, top) = margins(horizontal)
-    pinnedView.layout(left, top, left + pinnedView.measuredWidth, top + pinnedView.measuredHeight)
+    copy.layout(left, top, left + copy.measuredWidth, top + copy.measuredHeight)
   }
 
   // A sticky row is a data row, so it keeps a grid's lane insets.

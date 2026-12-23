@@ -21,6 +21,8 @@ data class JumpLanding(
   val deeperPx: Int,
   val padded: Boolean = false,
   val overPadding: Boolean = false,
+  // The room the view offset keeps before the position.
+  val beforePx: Int = 0,
 )
 
 // viewPosition is in content order: 0 puts the item's start edge at the list's start edge, 1 its end at the end.
@@ -69,6 +71,14 @@ object ScrollTargets {
   fun targetViewOffsetPx(viewOffsetPx: Int, padded: Boolean, contentStartPaddingPx: Int): Int =
     if (padded) viewOffsetPx else viewOffsetPx - contentStartPaddingPx
 
+  // The sticky rows that pin while a jump goes through these screens, given by the rows on them.
+  fun pinnedOver(sticky: IntArray, screens: List<IntRange>, inverted: Boolean): List<Int> {
+    val tops = screens.filterNot(IntRange::isEmpty).map { if (inverted) it.last else it.first }
+    if (tops.isEmpty()) return emptyList()
+    val pinnedFirst = if (inverted) sticky.firstOrNull { it >= tops.max() } else sticky.lastOrNull { it <= tops.min() }
+    return (sticky.filter { it in tops.min()..tops.max() } + listOfNotNull(pinnedFirst)).distinct()
+  }
+
   fun clampIndex(index: Int, count: Int): Int? = if (count <= 0) null else index.coerceIn(0, count - 1)
 
   // FlatList scrolls to the end for an initial index at or past the data.
@@ -89,21 +99,39 @@ object ScrollTargets {
   const val MAX_JUMP_ROWS = 48
   const val JUMP_WAIT_MS = 1000L
 
-  // The positions a jump shows, placed as FlatList places the item; a zero-length position belongs to the row before it.
-  fun jumpWindow(target: Int, viewPosition: Float, viewportPx: Int, itemCount: Int, lengthPx: (Int) -> Int): IntRange {
+  // The rows on screen once a jump has landed, placed as FlatList places the item. The list stops at its ends, where the
+  // screen shows more rows on the other side of the target. A padded target takes its place between the paddings.
+  fun landedRows(
+    target: Int,
+    viewPosition: Float,
+    viewportPx: Int,
+    itemCount: Int,
+    lengthPx: (Int) -> Int,
+    beforePx: Int = 0,
+    startPaddingPx: Int = 0,
+    endPaddingPx: Int = 0,
+    padded: Boolean = false,
+  ): IntRange {
     if (itemCount <= 0) return IntRange.EMPTY
-    var at = target.coerceIn(0, itemCount - 1)
-    while (at > 0 && lengthPx(at) == 0) at--
-    val before = (viewPosition * (viewportPx - lengthPx(at))).roundToInt().coerceAtLeast(0)
+    val at = target.coerceIn(0, itemCount - 1)
+    val roomPx = viewportPx - lengthPx(at)
+    val alignPx = if (padded) roomPx - startPaddingPx - endPaddingPx else roomPx
+    val startPx = if (padded) startPaddingPx else 0
+    val before = ((viewPosition * alignPx).roundToInt() + startPx + beforePx).coerceIn(-viewportPx, viewportPx)
     var first = at
-    var covered = 0
-    while (first > 0 && covered < before) covered += lengthPx(--first)
-    val after = viewportPx - before - lengthPx(at)
+    var above = 0
+    while (first > 0 && above < before) above += lengthPx(--first)
+    val after = roomPx - minOf(before, above + startPaddingPx)
     var last = at
-    covered = 0
-    while (last < itemCount - 1 && (covered < after || lengthPx(last + 1) == 0)) covered += lengthPx(++last)
-    return (first - JUMP_MARGIN_ROWS).coerceAtLeast(0)..(last + JUMP_MARGIN_ROWS).coerceAtMost(itemCount - 1)
+    var below = 0
+    while (last < itemCount - 1 && (below < after || lengthPx(last + 1) == 0)) below += lengthPx(++last)
+    while (first > 0 && above < roomPx - below - endPaddingPx) above += lengthPx(--first)
+    return first..last
   }
+
+  // Rows can measure shorter than their estimate, so a jump waits for two more on each side.
+  fun withMargin(shown: IntRange, itemCount: Int): IntRange =
+    (shown.first - JUMP_MARGIN_ROWS).coerceAtLeast(0)..(shown.last + JUMP_MARGIN_ROWS).coerceAtMost(itemCount - 1)
 
   // The first position the extra layout space holds before a window, back to the content start.
   fun leadFirst(first: Int, distancePx: Int, lengthPx: (Int) -> Int): Int {
