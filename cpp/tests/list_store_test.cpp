@@ -255,6 +255,33 @@ TEST_CASE("an append to a full last grid row rebinds that whole row") {
   CHECK(ops->neighbors == std::vector<int>{6, 7, 8});
 }
 
+TEST_CASE("a row rebinds when a break takes or gives its separator") {
+  flume::ListStore store;
+  separated(store, 5);
+  CHECK(store.setSticky({}, {1, 3, 9}));
+  auto some = store.applyPending();
+  REQUIRE(some);
+  CHECK(some->breaks == std::vector<int>{1, 3});
+  CHECK(some->neighbors == std::vector<int>{1, 3});
+  CHECK(store.breaks() == std::vector<int>{1, 3});
+  CHECK(store.setSticky({}, {3}));
+  CHECK(store.applyPending()->neighbors == std::vector<int>{1});
+}
+
+TEST_CASE("a break moves with the rows of the new data") {
+  flume::ListStore store;
+  separated(store, 5);
+  store.setSticky({}, {2});
+  store.applyPending();
+  // A new row takes the end of the section, so the old last row gets a separator and the new one has none.
+  std::vector<std::string> keys{"k0", "k1", "k2", "new", "k3", "k4"};
+  store.setPending(keys, std::vector<std::string>(6, "t"), {3}, {flume::Value(1.0)}, true, {}, {3});
+  auto ops = store.applyPending();
+  REQUIRE(ops);
+  CHECK(ops->neighbors == std::vector<int>{2});
+  CHECK(ops->breaks == std::vector<int>{3});
+}
+
 TEST_CASE("a type is native by its prefix, also one that comes later") {
   flume::ListStore store;
   store.setKinds(true, {}, "native:");

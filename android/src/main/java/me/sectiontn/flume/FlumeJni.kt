@@ -30,6 +30,9 @@ object FlumeJni {
   // The sticky header indices of the data the store applied.
   @JvmStatic external fun stickyIndices(storeId: Int): IntArray
 
+  // Its rows with no separator after them.
+  @JvmStatic external fun separatorBreaks(storeId: Int): IntArray
+
   // Null when the store is gone.
   @JvmStatic external fun bind(storeId: Int, holderId: Int, index: Int, widthDp: Float, heightDp: Float): FlumeBatch?
 
@@ -59,6 +62,8 @@ object FlumeJni {
   @JvmStatic external fun modelDrop(handle: Long)
 
   @JvmStatic external fun modelConfigure(handle: Long, floats: FloatArray, ints: IntArray, fullSpan: IntArray)
+
+  @JvmStatic external fun modelSetBreaks(handle: Long, breaks: IntArray)
 
   @JvmStatic
   external fun modelReset(handle: Long, storeId: Int, header: Boolean, dataCount: Int, emptyComponent: Boolean, footer: Boolean)

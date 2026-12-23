@@ -40,14 +40,19 @@ struct FLMPendingOffset {
 - (CGFloat)emptyMinLength;  // the viewport the padding, the header and the footer leave
 - (CGFloat)growMinLength;  // a growing footer's share of the viewport, 0 without one
 - (int)pinnedIndexAt:(CGFloat)viewportStart;  // the sticky row pinned with the viewport there, -1 for none
-- (void)configure:(const flume::ListLayoutConfig &)config fullSpan:(std::vector<int>)fullSpan sticky:(std::vector<int>)sticky;
+// Breaks are the data rows with no line after them.
+- (void)configure:(const flume::ListLayoutConfig &)config
+         fullSpan:(std::vector<int>)fullSpan
+           sticky:(std::vector<int>)sticky
+           breaks:(std::vector<int>)breaks;
 - (void)resetWithCount:(NSInteger)count typeOf:(flume::ListLayout::TypeOf)typeOf;
 // The full-span and sticky positions are the new data's, computed for its count.
 - (std::vector<int>)applyOps:(const flume::ListOps &)ops
                        count:(NSInteger)count
                       typeOf:(flume::ListLayout::TypeOf)typeOf
                     fullSpan:(std::vector<int>)fullSpan
-                      sticky:(std::vector<int>)sticky;
+                      sticky:(std::vector<int>)sticky
+                      breaks:(std::vector<int>)breaks;
 - (void)invalidateLengths;  // for a new size, which can change every row
 - (void)measureAgain;  // for rows that come back as they were
 - (void)scrollBegan;  // by the user

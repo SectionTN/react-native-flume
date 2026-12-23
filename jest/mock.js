@@ -288,6 +288,7 @@ const SectionList = forwardRef(function SectionList(props, ref) {
     onPress,
     onLongPress,
     onSectionPress,
+    renderSeparatorCell,
     ListEmptyComponent,
     CellRendererComponent,
     ...list
@@ -306,6 +307,16 @@ const SectionList = forwardRef(function SectionList(props, ref) {
     getItemType: (row) => (row.cell ? 'cell' : 'react'),
     renderCell: (row) => row.cell(),
     reactCells: { react: (info) => info.item.draw(info) },
+    // Between the items of a section. The next item is missing when React draws it, as in the native list.
+    renderSeparatorCell:
+      renderSeparatorCell &&
+      (({ leadingItem: row, trailingItem: next }) =>
+        row.item && !row.last
+          ? renderSeparatorCell({
+              leadingItem: row.given,
+              trailingItem: next.cell ? next.given : undefined,
+            })
+          : null),
     onPress:
       (onPress || onSectionPress) &&
       (({ item: row, id }) =>

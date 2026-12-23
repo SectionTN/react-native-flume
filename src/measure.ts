@@ -25,8 +25,8 @@ type Rows = {
   renderCell: unknown;
   renderSeparatorCell: unknown;
   items: readonly unknown[];
-  // Where the last grid row starts, whose rows draw no separator.
-  lastStart: number;
+  // Whether a separator is drawn after a row.
+  separates: (index: number) => boolean;
   isReact: (index: number) => boolean;
   horizontal: boolean;
   inverted: boolean;
@@ -50,7 +50,7 @@ type SeparatorRenderer = (info: { leadingItem: unknown; trailingItem: unknown })
 // Heights of worklet rows, laid out natively without a view.
 function measureRows(rows: Rows, indices: number[], width: number, heights: Map<number, number>) {
   if (indices.length === 0) return;
-  const { host, items, lastStart, isReact } = rows;
+  const { host, items, separates, isReact } = rows;
   const renderCell = rows.renderCell as Renderer;
   const renderSeparatorCell = rows.renderSeparatorCell as SeparatorRenderer | null | undefined;
   try {
@@ -58,12 +58,12 @@ function measureRows(rows: Rows, indices: number[], width: number, heights: Map<
       renderSeparatorCell == null
         ? null
         : indices.map((index) =>
-            index >= lastStart
-              ? null
-              : renderSeparatorCell({
+            separates(index)
+              ? renderSeparatorCell({
                   leadingItem: items[index],
                   trailingItem: isReact(index + 1) ? undefined : items[index + 1],
-                }),
+                })
+              : null,
           );
     const sizes = host.measureRows(
       indices.map((index) => renderCell(items[index], index)),

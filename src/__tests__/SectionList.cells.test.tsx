@@ -31,24 +31,31 @@ type Props = SectionListProps<Item, Section>;
 type Cell = (item: unknown) => unknown;
 
 const measured: unknown[] = [];
+const separated: unknown[] = [];
 const setData = vi.fn();
 const setCell = vi.fn();
 const setCellKinds = vi.fn();
+const setSeparatorCell = vi.fn();
+const setStickyHeaderIndices = vi.fn();
 const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   measured.length = 0;
+  separated.length = 0;
   const host: Record<string, unknown> = {
     createStore: () => 1,
-    measureRows: (trees: unknown[]) => {
+    measureRows: (trees: unknown[], separators: unknown[] | null) => {
       measured.push(...trees);
+      separated.push(...(separators ?? []));
       return trees.flatMap(() => [100, 20]);
     },
     setData,
     setCell,
     setCellKinds,
+    setSeparatorCell,
+    setStickyHeaderIndices,
   };
   (globalThis as { __flume?: unknown }).__flume = new Proxy(host, {
     get: (known, name: string) => known[name] ?? (() => undefined),
@@ -71,6 +78,7 @@ async function mount(props: Partial<Props>) {
   const mounted = tree as ReactTestRenderer;
   return {
     view: () => mounted.root.find((node) => String(node.type) === 'FlumeView').props,
+    sizer: () => mounted.root.findAll((node) => String(node.type) === 'View')[0]?.props.style,
     drawn: () =>
       mounted.root
         .findAll((node) => String(node.type) === 'T')
@@ -258,6 +266,67 @@ describe('SectionList with worklet cells', () => {
     expect((await mount(list)).view().rowsPressable).toBe(false);
   });
 
+  it('sends the rows that end a section', async () => {
+    const list = { sections: [a, { key: 'b', data: [three] }], renderCell: itemCell };
+    const breaks = () => setData.mock.calls.at(-1)?.[9];
+    const { update } = await mount({ ...list, separator: { size: 1, color: 'gray' } });
+    expect(breaks()).toEqual([1, 2]);
+    update({ sections: [{ ...a, data: [one, two, { id: '9' }] }] });
+    expect(breaks()).toEqual([2]);
+    const separatorCell = () => null;
+    await mount({ ...list, renderSeparatorCell: separatorCell });
+    expect(breaks()).toEqual([1, 2]);
+    expect(setSeparatorCell.mock.calls.at(-1)?.[1]).toBe(separatorCell);
+  });
+
+  // The marks reach native before a changed prop does, so a line that goes would show under the headers first.
+  it('sends nothing more when the lines are turned on or off', async () => {
+    const { update } = await mount({ sections: [a], renderCell: itemCell });
+    expect(setData.mock.calls.at(-1)?.[9]).toEqual([1]);
+    update({ separator: { size: 1, color: 'gray' } });
+    update({ separator: undefined });
+    expect(setData).toHaveBeenCalledTimes(1);
+    expect(setStickyHeaderIndices).not.toHaveBeenCalled();
+  });
+
+  it('counts only the lines it draws in the height of a list without one', async () => {
+    const list = {
+      sections: [
+        { ...a, data: [one, two, three] },
+        { key: 'b', data: [{ id: '4' }] },
+      ],
+      style: undefined,
+      separator: { size: 4, color: 'gray' },
+    };
+    const { view } = await mount({ ...list, renderCell: itemCell });
+    expect(view().fitLength).toBe(4 * 20 + 2 * 4);
+    const react = await mount({
+      ...list,
+      renderItem: ({ item }) => createElement('T', null, item.id),
+    });
+    expect(react.sizer()).toEqual({ height: 2 * 4 });
+  });
+
+  it('measures no separator after the last item of a section', async () => {
+    await mount({
+      sections: [a, { key: 'b', data: [three] }],
+      style: undefined,
+      renderCell: itemCell,
+      renderSeparatorCell: () => 'line' as never,
+    });
+    expect(separated).toEqual(['line', null, null]);
+  });
+
+  it('says nothing about separator components when native lines are given', async () => {
+    await mount({
+      sections: [a],
+      renderCell: itemCell,
+      ItemSeparatorComponent: () => null,
+      separator: { size: 1, color: 'gray' },
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('says what it leaves out', async () => {
     await mount({
       sections: [a],
@@ -270,7 +339,7 @@ describe('SectionList with worklet cells', () => {
     const said = warn.mock.calls.map(([message]) => message);
     expect(said).toContain('[Flume] renderItem is ignored when renderCell is given');
     expect(said).toContain(
-      '[Flume] separator components draw on React rows only, not on the items renderCell draws',
+      '[Flume] separator components draw on React rows only, give renderSeparatorCell or separator for the items renderCell draws',
     );
     expect(said).toContain(
       '[Flume] renderSectionHeader is ignored when renderSectionHeaderCell is given',

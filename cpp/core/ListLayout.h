@@ -77,6 +77,9 @@ class ListLayout {
   using TypeOf = std::function<int(int index)>;
 
   void configure(const ListLayoutConfig& config, std::vector<int> fullSpan);  // fullSpan ascending
+  // The data rows that draw no separator after them, ascending. Set before the apply of the data they belong to.
+  void setBreaks(std::vector<int> breaks);
+  const std::vector<int>& breaks() const { return breaks_; }
   void reset(int count, const TypeOf& typeOf);
   // Returns the changed items whose type changed (they need a reload). fullSpan is the new data's, ascending.
   std::vector<int> apply(const ListOps& ops, int count, const TypeOf& typeOf, std::vector<int> fullSpan);
@@ -203,6 +206,7 @@ class ListLayout {
 
   ListLayoutConfig config_;
   std::vector<int> fullSpan_;
+  std::vector<int> breaks_;  // data indices
   std::vector<Item> items_;
   std::unordered_map<int, Mean> means_;
   std::unordered_map<int, float> settled_;  // the mean each type's rows last took

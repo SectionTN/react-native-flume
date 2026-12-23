@@ -34,6 +34,10 @@ class FlumeAdapter(
   // Data indices of the applied data, from the store with each data change.
   var stickyIndices = IntArray(0)
     private set
+
+  // Its rows with no separator after them.
+  var separatorBreaks = IntArray(0)
+    private set
   var rowsPressable = false
   var anchorConfig = AnchorConfig()
   // The end follow keeps the visual bottom itself, so anchoring's bottom autoscroll stays out of its way.
@@ -93,8 +97,10 @@ class FlumeAdapter(
     val attachedCount = FlumeJni.attach(storeId, this, measurer, density)
     sendRowShape()
     val sticky = FlumeJni.stickyIndices(storeId)
-    val stickyChanged = !sticky.contentEquals(stickyIndices)
+    val breaks = FlumeJni.separatorBreaks(storeId)
+    val marksChanged = !sticky.contentEquals(stickyIndices) || !breaks.contentEquals(separatorBreaks)
     stickyIndices = sticky
+    takeBreaks(breaks)
     if (reload || attachedCount != rows.dataCount) {
       val first = setCount(attachedCount)
       if (ModelOps.resetsOnAttach(previousStore, storeId, previousCount, attachedCount)) {
@@ -106,9 +112,15 @@ class FlumeAdapter(
       notifyDataSetChanged()
       onDataChanged?.invoke(true, FollowTrigger.Data)
       if (first) onFirstData?.invoke()
-    } else if (stickyChanged) {
+    } else if (marksChanged) {
       onStickyIndicesChanged?.invoke()
+      refreshDecorations()
     }
+  }
+
+  private fun takeBreaks(breaks: IntArray) {
+    separatorBreaks = breaks
+    model.setBreaks(breaks)
   }
 
   fun detach() {
@@ -127,14 +139,19 @@ class FlumeAdapter(
     sticky: IntArray,
   ) {
     stickyIndices = sticky
-    // A sticky-only change moves no row: only the pinned and full-span rows change.
+    val breaks = FlumeJni.separatorBreaks(storeId)
+    // Other sticky rows or breaks alone move no row: only the pinned and full-span rows and the lines change.
     if (!reset && removed.isEmpty() && inserted.isEmpty() && moved.isEmpty() && changed.isEmpty() && count == rows.dataCount) {
+      takeBreaks(breaks)
       onStickyIndicesChanged?.invoke()
+      refreshDecorations()
       return
     }
     // The empty row comes and goes with the data, which the store's operations do not know about.
     val reload = ModelOps.reloads(reset, rows, rows.copy(dataCount = count))
     val before = if (reload) null else anchorState()
+    // After the anchor, which reads the rows on screen.
+    takeBreaks(breaks)
     val anchorLost = !reload && AnchorPolicy.losesEveryRow(laidOutDataIndices(), removed)
     val previous = rows
     val first = setCount(count)

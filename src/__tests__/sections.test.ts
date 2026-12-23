@@ -198,4 +198,21 @@ describe('places in a section list', () => {
     ]);
     expect(rowOfFlatIndex(table, 11)).toBeUndefined();
   });
+
+  it('breaks the lines at the headers, the footers and the last item of a section', () => {
+    const table = (header: boolean, footer: boolean) =>
+      flattenSections<Item, Section>(
+        [
+          { key: 'a', data: [{ id: '1' }, { id: '2' }, { id: '3' }] },
+          { key: 'b', data: [] },
+          { key: 'c', data: [{ id: '4' }, { id: '5' }] },
+        ],
+        { header, footer, around: false },
+      );
+    // Header, 1, 2, 3, header, header, 4, 5.
+    expect(table(true, false).breaks).toEqual([0, 3, 4, 5, 7]);
+    expect(table(false, false).breaks).toEqual([2, 4]);
+    // 1, 2, 3, footer, footer, 4, 5, footer.
+    expect(table(false, true).breaks).toEqual([2, 3, 4, 6, 7]);
+  });
 });

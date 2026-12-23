@@ -116,6 +116,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     indexFree = false,
     nativeItem,
     nativePrefix,
+    separatorBreaks,
   } = given as FlumeInternals<T>;
   const {
     data,
@@ -327,10 +328,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
 
   // The sticky indices go to native with the data they index, or alone when only they changed.
   const stickyIndices = useMemo(() => ascendingIndices(stickyHeaderIndices), [stickyHeaderIndices]);
-  const stickyKey = stickyIndices.join(',');
-  const latestSticky = useRef(stickyIndices);
-  latestSticky.current = stickyIndices;
-  const sentSticky = useRef<{ storeId: number; key: string } | null>(null);
+  // The rows with no separator after them travel with the sticky ones, since both belong to the data.
+  const marksKey = `${stickyIndices.join(',')}|${separatorBreaks?.join(',') ?? ''}`;
+  const latestMarks = useRef({ stickyIndices, separatorBreaks, marksKey });
+  latestMarks.current = { stickyIndices, separatorBreaks, marksKey };
+  const sentMarks = useRef<{ storeId: number; key: string } | null>(null);
 
   useLayoutEffect(() => {
     const { kinds, diff, missing } = commit;
@@ -357,9 +359,10 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       diff.changedItems,
       diff.stableKeys,
       !commit.first && prerendering.current,
-      latestSticky.current,
+      latestMarks.current.stickyIndices,
+      [...(latestMarks.current.separatorBreaks ?? [])],
     );
-    sentSticky.current = { storeId, key: latestSticky.current.join(',') };
+    sentMarks.current = { storeId, key: latestMarks.current.marksKey };
     if (timed && commit.diffMs !== null)
       logSetData(
         diff.keys.length,
@@ -372,13 +375,14 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   }, [host, storeId, commit, report, sendAgain]);
 
   useLayoutEffect(() => {
-    const sent = sentSticky.current;
-    if (sent !== null && sent.storeId === storeId && sent.key === stickyKey) return;
-    host.setStickyHeaderIndices(storeId, latestSticky.current);
-    sentSticky.current = { storeId, key: stickyKey };
+    const sent = sentMarks.current;
+    if (sent !== null && sent.storeId === storeId && sent.key === marksKey) return;
+    const { stickyIndices: sticky, separatorBreaks: breaks } = latestMarks.current;
+    host.setStickyHeaderIndices(storeId, sticky, [...(breaks ?? [])]);
+    sentMarks.current = { storeId, key: marksKey };
     // Only a scroll to a row under its header depends on which rows pin.
     sendAgain((command) => command.fresh && command.moved !== undefined);
-  }, [host, storeId, stickyKey, sendAgain]);
+  }, [host, storeId, marksKey, sendAgain]);
 
   // Every slot native holds or keeps for scroll-back, plus the pre-rendered ones it has not registered yet;
   // each renders as one React cell.
@@ -562,7 +566,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // A strip of worklet rows, whose tallest one gives its height, since no row of them is in the flow.
   const [strip, setStrip] = useState(0);
   const stripped = flows && horizontal && renderCell !== undefined;
-  const lines = (props.separator?.size ?? 0) * Math.max(0, data.length - 1);
+  const breaks = separatorBreaks?.filter((index) => index < data.length - 1).length ?? 0;
+  const lineSize = props.separator?.size ?? 0;
+  const lines = lineSize * Math.max(0, data.length - 1 - breaks);
   const sizer = inColumn
     ? spread + gaps.mainGap * Math.max(0, gapCount) + lines
     : stripped
@@ -604,6 +610,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     const isReact = (index: number) =>
       resolveCell(typeOf(next, next.keys[index] ?? '') ?? '', latest.current).kind === 'react';
     const spans = (index: number) => numColumns > 1 && sticky.has(index);
+    const broken = new Set(separatorBreaks);
     const inner = table.width - padding.left - padding.right;
     const lengths = new Map<number, number>();
     const ends = new Map<number, number>();
@@ -620,7 +627,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         renderCell,
         renderSeparatorCell,
         items: nativeItem === undefined ? data : data.slice(0, MAX_ROWS + 1).map(nativeItem),
-        lastStart,
+        separates: (index) => index < lastStart && !broken.has(index),
         isReact,
         horizontal,
         inverted: inverted === true,
@@ -655,7 +662,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       ],
       padding: spread,
       mainGap: gaps.mainGap,
-      rowGap: gaps.gridRowGap + (props.separator?.size ?? 0),
+      // The mean one, since a section list draws no line after some rows.
+      rowGap: gaps.gridRowGap + lineSize * (1 - breaks / Math.max(1, gridRows - 1)),
       estimate: props.estimatedItemSize ?? -1,
       reported: reported ? fit : undefined,
     });

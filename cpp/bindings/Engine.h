@@ -39,9 +39,9 @@ class Engine {
   // Deferred data waits for refresh(), which the platform calls once it has the commit's pre-rendered cells.
   void setData(int storeId, std::vector<std::string> keys, std::vector<std::string> types,
                std::vector<int> changedIndices, std::vector<Value> changedItems, bool stableKeys, bool deferred,
-               std::vector<int> sticky);
-  // A sticky-only change: it joins pending data, or applies alone.
-  void setStickyHeaderIndices(int storeId, std::vector<int> sticky);
+               std::vector<int> sticky, std::vector<int> breaks = {});
+  // A change of the sticky rows and the separator breaks alone: it joins pending data, or applies alone.
+  void setStickyHeaderIndices(int storeId, std::vector<int> sticky, std::vector<int> breaks = {});
   void setCell(int storeId, std::shared_ptr<worklets::Serializable> renderCell);
   void setSeparatorCell(int storeId, std::shared_ptr<worklets::Serializable> separatorCell);  // null clears it
   void setCellKinds(int storeId, bool reactByDefault, std::vector<std::string> reactTypes,
@@ -67,6 +67,7 @@ class Engine {
   int64_t itemId(int storeId, int position);   // -1 for an unknown position
   std::string keyAt(int storeId, int position);
   std::vector<int> stickyIndices(int storeId);  // UI thread, the applied data's sticky indices
+  std::vector<int> separatorBreaks(int storeId);  // UI thread, its rows with no separator after them
   bool bind(int storeId, int holderId, int index, float widthDp, float heightDp, OpBatch& out);
   // The holder's bound tree laid out again at a main length, NaN for its own, with no worklet call. False with no tree.
   bool relayout(int storeId, int holderId, float mainDp, OpBatch& out);

@@ -165,3 +165,14 @@ TEST_CASE("relayout lays a bound row out again at a grid row's length without ca
   CHECK(out.rootHeight == 11);
   CHECK_FALSE(flume::Engine::instance().relayout(id, 99, 30, out));
 }
+
+TEST_CASE("a break row binds without a separator") {
+  ReactSide side;
+  NullListener listener;
+  int id = separatedStore(side, listener, 3, "0, 0, 0");
+  side.rig.eval("__flume.setStickyHeaderIndices(id, [], [1])");
+  flume::Engine::instance().refresh(id);
+  CHECK(says(bound(id, 0), "0-1"));
+  CHECK_FALSE(says(bound(id, 1), "1-2"));
+  CHECK(flume::Engine::instance().separatorBreaks(id) == std::vector<int>{1});
+}

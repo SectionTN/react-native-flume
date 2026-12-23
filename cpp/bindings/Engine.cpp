@@ -108,17 +108,17 @@ std::shared_ptr<const FlumeRuntime> Engine::flumeOf(int session) {
 
 void Engine::setData(int storeId, std::vector<std::string> keys, std::vector<std::string> types,
                      std::vector<int> changedIndices, std::vector<Value> changedItems, bool stableKeys,
-                     bool deferred, std::vector<int> sticky) {
+                     bool deferred, std::vector<int> sticky, std::vector<int> breaks) {
   auto store = find(storeId);
   if (store == nullptr) return;
   store->list.setPending(std::move(keys), std::move(types), std::move(changedIndices), std::move(changedItems),
-                         stableKeys, std::move(sticky));
+                         stableKeys, std::move(sticky), std::move(breaks));
   if (!deferred) scheduleRefresh(store, false);
 }
 
-void Engine::setStickyHeaderIndices(int storeId, std::vector<int> sticky) {
+void Engine::setStickyHeaderIndices(int storeId, std::vector<int> sticky, std::vector<int> breaks) {
   auto store = find(storeId);
-  if (store != nullptr && store->list.setSticky(std::move(sticky))) scheduleRefresh(store, false);
+  if (store != nullptr && store->list.setSticky(std::move(sticky), std::move(breaks))) scheduleRefresh(store, false);
 }
 
 void Engine::refresh(int storeId) {
@@ -168,6 +168,7 @@ bool Engine::applyPending(Store& store, bool always) {
   ListOps reset;
   reset.reset = true;
   reset.sticky = store.list.sticky();
+  reset.breaks = store.list.breaks();
   store.listener->onListChanged(always ? reset : *ops, store.list.count());
   return ops.has_value();
 }
@@ -415,7 +416,7 @@ void Engine::composeOnRuntime(jsi::Runtime& rt, Store& store, int index) {
       slot.separatorCellVersion = version;
     }
     int count = store.list.count();
-    if (index < lastRowStart(count, shape.horizontal ? 1 : shape.lanes, store.list.sticky())) {
+    if (store.list.separatorAfter(index, shape.horizontal ? 1 : shape.lanes)) {
       const ListStore& list = store.list;
       jsi::Object info(rt);
       info.setProperty(rt, "leadingItem",
@@ -471,6 +472,11 @@ std::string Engine::keyAt(int storeId, int position) {
 std::vector<int> Engine::stickyIndices(int storeId) {
   auto store = find(storeId);
   return store == nullptr ? std::vector<int>{} : store->list.sticky();
+}
+
+std::vector<int> Engine::separatorBreaks(int storeId) {
+  auto store = find(storeId);
+  return store == nullptr ? std::vector<int>{} : store->list.breaks();
 }
 
 void Engine::setReporter(int session, jsi::Function reporter) {

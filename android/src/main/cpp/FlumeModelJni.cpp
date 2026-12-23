@@ -125,6 +125,10 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     model.layout.configure(config, model.fullSpan);
   }
 
+  static void modelSetBreaks(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> breaks) {
+    modelOf(handle).layout.setBreaks(intsOf(breaks));
+  }
+
   static void modelReset(jni::alias_ref<jclass>, jlong handle, jint storeId, jboolean header, jint dataCount,
                          jboolean emptyComponent, jboolean footer) {
     ViewModel& model = modelOf(handle);
@@ -345,6 +349,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelCreate", JFlumeModel::modelCreate),
         makeNativeMethod("modelDrop", JFlumeModel::modelDrop),
         makeNativeMethod("modelConfigure", JFlumeModel::modelConfigure),
+        makeNativeMethod("modelSetBreaks", JFlumeModel::modelSetBreaks),
         makeNativeMethod("modelReset", JFlumeModel::modelReset),
         makeNativeMethod("modelApply", JFlumeModel::modelApply),
         makeNativeMethod("modelComponents", JFlumeModel::modelComponents),
