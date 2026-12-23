@@ -62,6 +62,10 @@ class StickyHeaderHost(
   var pinnedIndex = -1
     private set
   private var pinnedLength = 0
+
+  // How much of the list's start the pinned header covers.
+  val coveredPx: Int get() = if (pinnedIndex >= 0) pinnedLength else 0
+
   private var wanted = IntArray(0)
   private val copies = HashMap<Int, Int>()
   private var refreshing = false

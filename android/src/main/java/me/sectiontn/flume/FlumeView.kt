@@ -3,6 +3,7 @@ package me.sectiontn.flume
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.View
 import android.view.VelocityTracker
@@ -258,26 +259,45 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var laidOutAxisPx = 0
   private var endGapPx: Int? = null
 
+  private val focusHold = FocusHold(::focusSpan)
+
   private val endPin = EndPin { overflow ->
-    if (!model.following()) return@EndPin false
+    if (!model.following()) return@EndPin 0
+    if (overflow == 0) focusHold.release()
     val pass = EndPass(
       overflowPx = overflow,
-      gapPx = endGapPx,
+      // An end that gave way to an input comes back with a new size.
+      gapPx = endGapPx.takeUnless { focusHold.held && resized() },
       resting = scrollState == RecyclerView.SCROLL_STATE_IDLE && scroller?.isRunning != true && jumps.pending == null,
-      viewportChanged = axisLengthPx() != laidOutAxisPx,
+      viewportChanged = resized(),
       componentsChanged = componentsChanged(),
       footerFills = footerFills(),
     )
-    pass.keepsEnd(model::follows).also { if (it) animator.holdsMoves = true }
+    if (!pass.keepsEnd(model::follows)) return@EndPin 0
+    animator.holdsMoves = true
+    focusHold.allow(overflow, rowsStartPx(), rowsEndPx(), resized())
   }
 
   private val restingCard = RestingCard(model)
 
   private val cardPin = CardPin {
     if (!restsForSnapping()) return@CardPin 0
+    // A tap on something else is no reason to move, so the list goes back with its next size.
+    if (focusHold.left && !resized()) return@CardPin 0
     catchUpLengths()
-    restingCard.neededPx(snapProps.config(density, rows), contentOffsetPx(), axisLengthPx(), inverted)
+    val needed = restingCard.neededPx(snapProps.config(density, rows), contentOffsetPx(), axisLengthPx(), inverted)
+    focusHold.allow(needed, rowsStartPx(), rowsEndPx(), resized())
       .also { if (it != 0) animator.holdsMoves = true }
+  }
+
+  private val focusPin = object : FocusPin {
+    override fun passBegan() = focusHold.passBegan(laidOutAxisPx)
+
+    // A jump under way goes where it was asked to.
+    override fun neededPx(): Int = if (!resized() || jumpsNow()) 0 else focusHold.showPx(rowsStartPx(), rowsEndPx())
+
+    private fun jumpsNow() = jumps.pending != null || landing != null || pendingAlign != null || positionPending ||
+      (!opening.settled && rows.dataCount > 0)
   }
 
   var decelerationRate = 0.998
@@ -400,7 +420,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
           noteEndGap()
           if (scrollState == RecyclerView.SCROLL_STATE_IDLE) {
             follow.movedAtRest(scrollMetrics(), axisLengthPx())
-            restingCard.forget()
+            leaveCard()
             takeCard()
           } else {
             follow.scrolled(if (geometry.horizontal) dx else dy, scrollState == RecyclerView.SCROLL_STATE_DRAGGING)
@@ -432,7 +452,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         }
         val dragged = scrollState == RecyclerView.SCROLL_STATE_DRAGGING
         scrollState = newState
-        if (newState != RecyclerView.SCROLL_STATE_IDLE) restingCard.forget()
+        if (newState != RecyclerView.SCROLL_STATE_IDLE) leaveCard()
         when (newState) {
           RecyclerView.SCROLL_STATE_DRAGGING -> follow.dragBegan()
           // Neither a fling nor a scroll of the list's own is the system's, such as a screen reader's page scroll.
@@ -486,6 +506,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         lm.offsets = offsetReader
         lm.endPin = endPin
         lm.cardPin = cardPin
+        lm.focusPin = focusPin
       }
       is FlumeGridLayoutManager -> {
         lm.onLaidOut = { onLaidOut() }
@@ -497,6 +518,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         lm.offsets = offsetReader
         lm.endPin = endPin
         lm.cardPin = cardPin
+        lm.focusPin = focusPin
       }
     }
     applyFullSpan()
@@ -558,6 +580,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // Lands on the visual bottom through the gate, where a jump to it already waiting lands on the new end itself.
   private fun followToEnd(animated: Boolean) {
+    if (focusHold.holds) return
     if (!geometry.ready || rows.itemCount == 0 || commands.pending != 0) return
     if (jumps.pending?.let { reachesVisualBottom(it.target) } == true) return
     animator.holdsMoves = true
@@ -944,7 +967,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun runJump(requested: Jump) {
     // A finger can lift, and snap, while the jump waits for its rows.
     forgetSnap()
-    restingCard.forget()
+    leaveCard()
     removeCallbacks(jumpDue)
     val jump = if (landsAtEnd(requested.target)) requested.copy(target = JumpTarget.End, viewPosition = 1f, viewOffsetDp = 0.0) else requested
     slots.lend(jump.owner)
@@ -1097,6 +1120,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun catchUpLengths() {
     val shown = pushLengths().filter { it.measured && !it.leaving }.map { it.position }
     if (shown.isNotEmpty()) model.catchUp(shown.min(), shown.max())
+  }
+
+  private fun leaveCard() {
+    restingCard.forget()
+    focusHold.release()
   }
 
   private fun takeCard() {
@@ -1432,6 +1460,25 @@ class FlumeView(context: Context) : FrameLayout(context) {
     requestJump(offsetTarget(ScrollTargets.commandOffsetDp(offsetDp)), animated, 0f, 0.0)
   }
 
+  private fun resized(): Boolean = axisLengthPx() != laidOutAxisPx
+
+  // The space inside the list's padding, past a pinned header.
+  private fun rowsStartPx(): Int = maxOf(if (geometry.horizontal) recycler.paddingLeft else recycler.paddingTop, sticky.coveredPx)
+  private fun rowsEndPx(): Int = if (geometry.horizontal) recycler.width - recycler.paddingRight else recycler.height - recycler.paddingBottom
+
+  private val focusRect = Rect()
+
+  // In an input longer than the list, the line with the cursor counts.
+  private fun focusSpan(): FocusSpan? {
+    // RecyclerView keeps a removed row as its focused child until the pass ends.
+    val row = layoutManager.focusedChild?.takeIf { it.parent === recycler } ?: return null
+    // Selectable text takes the focus too.
+    val view = row.findFocus()?.takeIf { it.onCheckIsTextEditor() } ?: return null
+    if (axisPx(view) > axisLengthPx()) view.getFocusedRect(focusRect) else view.getDrawingRect(focusRect)
+    recycler.offsetDescendantRectToMyCoords(view, focusRect)
+    return if (geometry.horizontal) FocusSpan(view.id, focusRect.left, focusRect.right) else FocusSpan(view.id, focusRect.top, focusRect.bottom)
+  }
+
   // From the geometry, which has the size before the RecyclerView is laid out, as when the list opens.
   private fun axisLengthPx(): Int = if (geometry.horizontal) geometry.widthPx else geometry.heightPx
 
@@ -1581,7 +1628,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val next = LayoutShape.of(horizontal, numColumns, inverted, anchorConfig.startRenderingFromBottom)
     if (next == shape) return
     forgetSnap()
-    restingCard.forget()
+    leaveCard()
     val kept = if (LayoutShape.keepsPosition(shape, next)) adapter.anchorState() else null
     // A new direction opens the list at its own edge, so where it was no longer says whether it follows its end.
     val reopens = shape != null && rows.dataCount > 0 && !LayoutShape.keepsPosition(shape, next)
@@ -1827,7 +1874,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
     super.onSizeChanged(w, h, oldw, oldh)
     resizeRows()
     if (geometry.ready) opening.viewportReady(horizontal)?.let { open(it) }
-    if (model.follows(FollowTrigger.Viewport)) followToEnd(false)
+    focusHold.passBegan(laidOutAxisPx)
+    // The layout pass keeps the end as far as an input the user types in allows.
+    if (!focusHold.shown || layoutManager.endOverflowPx(rows.itemCount) == null) {
+      focusHold.release()
+      if (model.follows(FollowTrigger.Viewport)) followToEnd(false)
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
