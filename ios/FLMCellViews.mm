@@ -14,6 +14,17 @@ static UIView *FLMUIView(flume::ViewHandle handle)
   return (__bridge UIView *)handle;
 }
 
+// A row can bind inside a batch's animation, where a view it gained would fly in from the row's corner and fade into its
+// style. A view without a frame yet shows as it is at once.
+static void FLMShow(UIView *view, void (^change)(void))
+{
+  if (CGRectEqualToRect(view.frame, CGRectZero)) {
+    [UIView performWithoutAnimation:change];
+  } else {
+    change();
+  }
+}
+
 FLMCellViews::FLMCellViews(UIView *container) : pending_([NSMutableSet set])
 {
   FLMBoxView *root = [[FLMBoxView alloc] initWithFrame:container.bounds];
@@ -75,14 +86,16 @@ void FLMCellViews::removeAll()
   viewStyle(root(), flume::ViewStyleSpec{});
 }
 
-void FLMCellViews::frame(flume::ViewHandle view, float x, float y, float width, float height)
+void FLMCellViews::frame(flume::ViewHandle handle, float x, float y, float width, float height)
 {
-  FLMUIView(view).frame = CGRectMake(x, y, width, height);
+  UIView *view = FLMUIView(handle);
+  FLMShow(view, ^{
+    view.frame = CGRectMake(x, y, width, height);
+  });
 }
 
-void FLMCellViews::viewStyle(flume::ViewHandle handle, const flume::ViewStyleSpec &style)
+static void FLMApplyStyle(UIView *plain, const flume::ViewStyleSpec &style)
 {
-  UIView *plain = FLMUIView(handle);
   if (![plain conformsToProtocol:@protocol(FLMShaped)]) {
     return;
   }
@@ -102,6 +115,14 @@ void FLMCellViews::viewStyle(flume::ViewHandle handle, const flume::ViewStyleSpe
   layer.shadowOffset = CGSizeMake(style.shadowOffsetX, style.shadowOffsetY);
   view.opaqueShadow = ((style.backgroundColor >> 24) & 0xFF) == 0xFF;
   [view setNeedsLayout];
+}
+
+void FLMCellViews::viewStyle(flume::ViewHandle handle, const flume::ViewStyleSpec &style)
+{
+  UIView *view = FLMUIView(handle);
+  FLMShow(view, ^{
+    FLMApplyStyle(view, style);
+  });
 }
 
 void FLMCellViews::text(flume::ViewHandle handle, const flume::TextSpec &text, float insetLeft, float insetTop)
