@@ -226,9 +226,12 @@ void Reconciler::reconcileChildren(Holder& holder, Mounted& mounted, Node& fresh
       cursor++;
     }
   }
-  // Removes go first so the indices the platform sees stay valid; YGNodeFree detaches from Yoga.
+  // Removes go first so the indices the platform sees stay valid. Before React Native 0.87, YGNodeFree alone does not mark
+  // the parent dirty, and it would keep its old size.
   for (size_t j = 0; j < old.size(); j++) {
-    if (!claimed[j]) unmount(*old[j], out);
+    if (claimed[j]) continue;
+    YGNodeRemoveChild(mounted.yoga, old[j]->yoga);
+    unmount(*old[j], out);
   }
   std::vector<std::unique_ptr<Mounted>> next;
   next.reserve(fresh.children.size());
