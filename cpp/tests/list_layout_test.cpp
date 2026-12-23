@@ -188,6 +188,42 @@ TEST_CASE("the rows already laid out keep the estimate they were laid out at") {
   CHECK(length(layout, 5) == 72);
 }
 
+TEST_CASE("the rows the platform holds frames for keep their estimate until they measure") {
+  ListLayout layout = list(10);
+  layout.place(0, 4);
+  layout.setLength(0, 72, 0);
+  CHECK(length(layout, 4) == 50);
+  CHECK(length(layout, 5) == 72);
+  layout.confirm(4, 50, 0.5);
+  CHECK(layout.measured(4));
+  layout.place(0, 1);
+  layout.setLength(1, 100, 0);
+  CHECK(length(layout, 2) == 50);
+  CHECK(length(layout, 4) == 50);
+  CHECK(length(layout, 5) == 74);
+}
+
+TEST_CASE("a row that leaves the platform's frames unmeasured takes the mean of its type") {
+  ListLayout layout = list(10);
+  layout.place(0, 6);
+  layout.setLength(0, 72, 0);
+  CHECK(length(layout, 5) == 50);
+  layout.place(0, 1);
+  layout.setLength(1, 72, 0);
+  CHECK(length(layout, 5) == 72);
+  CHECK(layout.contentLength(500) == 720);
+}
+
+TEST_CASE("a list that opens in the middle leaves the rows on screen at the estimate they were placed at") {
+  ListLayout layout = list(20);
+  layout.takeMeans();
+  layout.place(10, 14);
+  layout.setLength(10, 80, 10);
+  CHECK(length(layout, 9) == 80);
+  CHECK(length(layout, 11) == 50);
+  CHECK(length(layout, 15) == 80);
+}
+
 TEST_CASE("a row as long as its estimate counts as measured, and stays put when others measure") {
   ListLayout layout = list(10);
   layout.setLength(0, 44, 0);
