@@ -75,7 +75,7 @@ export default function App() {
         data={contacts}
         renderCell={contactCell}
         onPress={({ item, id }) => Alert.alert(id ?? 'row', item.name)}
-        style={{ flex: 1 }}
+        style={{ flex: 1, backgroundColor: '#ffffff' }}
       />
     </SafeAreaView>
   );
