@@ -45,6 +45,24 @@ TEST_CASE("the landing stays inside the list") {
   CHECK(landingRows(99, 0, 1000, 100, kRows100).last == 99);
 }
 
+TEST_CASE("a landing at an end of the list covers the whole screen there") {
+  // Row 97 asked for at the top, but the list stops at its end, so rows 90 to 99 show.
+  CHECK(landingRows(97, 0, 1000, 100, kRows100) == IndexRange{88, 99});
+  // Row 2 asked for at the bottom, but the list stops at its start, so rows 0 to 9 show.
+  CHECK(landingRows(2, 1, 1000, 100, kRows100) == IndexRange{0, 11});
+  // A list shorter than the screen shows all of it.
+  CHECK(landingRows(1, 0, 1000, 4, kRows100) == IndexRange{0, 3});
+}
+
+TEST_CASE("a landing covers the rows a view offset brings in") {
+  // 300 before the target shows rows 47 to 49, and three rows fewer after it.
+  CHECK(landingRows(50, 0, 1000, 100, kRows100, 300) == IndexRange{45, 58});
+  CHECK(landingRows(50, 0, 1000, 100, kRows100, -300) == IndexRange{48, 64});
+  // However large the offset is, no more than a screen on each side.
+  CHECK(landingRows(50, 0, 1000, 100, kRows100, 5000).first == 38);
+  CHECK(landingRows(50, 0, 1000, 100, kRows100, -5000).last == 71);
+}
+
 TEST_CASE("a glide keeps the rows nearest the landing") {
   CHECK(glideWindow({0, 11}, {500, 511}) == IndexRange{464, 511});
   CHECK(glideWindow({600, 611}, {500, 511}) == IndexRange{500, 547});

@@ -384,7 +384,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       // A command still on its way lands on its target in the new rows, not where anchoring keeps the old ones.
       val again = landing?.takeIf {
         commands.pending != 0 && jumps.pending == null &&
-          ScrollTargets.resendsOnData(reset, it.target, aimedAt, landingOf(it.target, it.viewOffsetDp))
+          ScrollTargets.resendsOnData(reset, it.target, aimedAt, landingOf(it))
       }
       if (again != null) {
         momentum.hold(scrollState == RecyclerView.SCROLL_STATE_SETTLING)
@@ -595,8 +595,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun turnsWithEnd(): Boolean {
     val jump = landing?.takeIf { reachesVisualBottom(it.target) } ?: return false
     if (scroller?.isRunning == true || glide?.tail == null) return false
-    val at = landingOf(jump.target, jump.viewOffsetDp) ?: return false
-    return jumpWindow(at.position, true, jump.viewPosition, at.deeperPx, at.padded).none(::isReactRow)
+    val at = landingOf(jump) ?: return false
+    return jumpRows(at, true, jump.viewPosition).window.none(::isReactRow)
   }
 
   // Called once a scroll the app or the system started is issued, or waits for its rows.
@@ -943,13 +943,16 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // The slots of the React rows the jump shows that have not rendered yet.
   private fun reserveJump(jump: Jump): Set<Int> {
-    val at = landingOf(jump.target, jump.viewOffsetDp) ?: return emptySet()
-    val window = jumpWindow(at.position, jump.animated, jump.viewPosition, at.deeperPx, at.padded).let { window ->
+    val at = landingOf(jump) ?: return emptySet()
+    val shown = jumpRows(at, jump.animated, jump.viewPosition)
+    val window = shown.window.let { window ->
       // An offset counts the rows before it, so those the extra layout space binds there measure before it lands.
       if (jump.target !is JumpTarget.Offset || window.isEmpty()) return@let window
       ScrollTargets.leadFirst(window.first, ExtraLayoutSpace.of(drawDistancePx, axisLengthPx()), ::windowLengthPx)..window.last
     }
-    val requests = window.filter { isReactRow(it) }.map { adapter.slotRequest(it, viewTypeAt(it)) }
+    val pinned = ScrollTargets.pinnedOver(sticky.indices, shown.screens, inverted)
+    val requests = window.filter { isReactRow(it) }.map { adapter.slotRequest(it, viewTypeAt(it)) } +
+      pinned.filter(::isReactRow).map { adapter.pinnedRequest(it, viewTypeAt(it)) }
     return slots.reserve(jump.owner, requests)
   }
 
@@ -971,7 +974,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     removeCallbacks(jumpDue)
     val jump = if (landsAtEnd(requested.target)) requested.copy(target = JumpTarget.End, viewPosition = 1f, viewOffsetDp = 0.0) else requested
     slots.lend(jump.owner)
-    val at = landingOf(jump.target, jump.viewOffsetDp) ?: return if (jump.command) landCommand() else Unit
+    val at = landingOf(jump) ?: return if (jump.command) landCommand() else Unit
     if (jump.animated) reclaimOnIdle = true else reclaimOnLayout = true
     if (jump.command || jump.follow) {
       landing = jump
@@ -990,6 +993,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
     runJump(jump.copy(animated = false))
   }
 
+  private fun landingOf(jump: Jump): JumpLanding? = landingOf(jump.target, jump.viewOffsetDp)
+
   private fun landingOf(target: JumpTarget, viewOffsetDp: Double): JumpLanding? = when (target) {
     is JumpTarget.Offset -> model.landing(landingOffsetPx(target), axisLengthPx()).takeIf { it.position >= 0 }?.let {
       JumpLanding(it.position, ScrollTargets.landingViewOffsetPx(it, contentStartPaddingPx()), it.remainderPx.roundToInt().coerceAtLeast(0))
@@ -997,8 +1002,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     is JumpTarget.Index, is JumpTarget.Position, JumpTarget.End -> target.position(rows)?.let {
       val padded = ScrollTargets.padded(target)
       val paddingPx = contentStartPaddingPx()
-      val offsetPx = ScrollTargets.targetViewOffsetPx((viewOffsetDp * density).roundToInt(), padded, paddingPx)
-      JumpLanding(it, offsetPx, 0, padded, ScrollTargets.overPadding(target, offsetPx, paddingPx))
+      val beforePx = (viewOffsetDp * density).roundToInt()
+      val offsetPx = ScrollTargets.targetViewOffsetPx(beforePx, padded, paddingPx)
+      JumpLanding(it, offsetPx, 0, padded, ScrollTargets.overPadding(target, offsetPx, paddingPx), beforePx)
     }
   }
 
@@ -1007,7 +1013,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val jump = landing ?: return
     val scroller = glide ?: return
     if (!scroller.isRunning) return steerGlideTail(jump, scroller)
-    val now = ScrollTargets.glideRetarget(jump.target, aimedAt, landingOf(jump.target, jump.viewOffsetDp)) ?: return
+    val now = ScrollTargets.glideRetarget(jump.target, aimedAt, landingOf(jump)) ?: return
     aimedAt = now
     scroller.retarget(now.position, now.viewOffsetPx)
   }
@@ -1215,26 +1221,44 @@ class FlumeView(context: Context) : FrameLayout(context) {
     slots.dropReserved(jump.owner)
   }
 
-  // An instant jump shows one screen around its target; an animated one also its landing screen and the rows it glides over.
-  private fun jumpWindow(target: Int, animated: Boolean, viewPosition: Float, deeperPx: Int, padded: Boolean): IntRange {
-    val viewportPx = boxLengthPx(padded)
-    val window = ScrollTargets.jumpWindow(target, viewPosition, viewportPx + deeperPx, rows.itemCount, ::windowLengthPx)
-    if (!animated) return window
+  // The rows a jump waits for, and its screens: where it lands, and where its glide starts.
+  private class JumpRows(val window: IntRange, val screens: List<IntRange>)
+
+  // An instant jump shows the screen it lands on. An animated one also shows where it starts and the rows it glides over.
+  private fun jumpRows(at: JumpLanding, animated: Boolean, viewPosition: Float): JumpRows {
+    val count = rows.itemCount
+    val landed = landedRows(at.position, viewPosition, at.padded, at.deeperPx, at.beforePx)
+    val window = ScrollTargets.withMargin(landed, count)
     val first = layoutManager.findFirstVisibleItemPosition()
-    if (first == RecyclerView.NO_POSITION) return window
+    if (!animated || first == RecyclerView.NO_POSITION) return JumpRows(window, listOf(landed))
     val last = layoutManager.findLastVisibleItemPosition()
-    val near = ScrollTargets.preJump(first, target, last - first + 1, rows.itemCount)
-    val landing = if (near == null) first..last else ScrollTargets.jumpWindow(near, 0f, viewportPx, rows.itemCount, ::windowLengthPx)
-    return ScrollTargets.glideWindow(landing, window)
+    val near = ScrollTargets.preJump(first, at.position, last - first + 1, count)
+      ?: return JumpRows(ScrollTargets.glideWindow(first..last, window), listOf(landed, first..last))
+    val start = landedRows(near, 0f, padded = true)
+    return JumpRows(ScrollTargets.glideWindow(ScrollTargets.withMargin(start, count), window), listOf(landed, start))
+  }
+
+  private fun landedRows(target: Int, viewPosition: Float, padded: Boolean, deeperPx: Int = 0, beforePx: Int = 0): IntRange {
+    val count = rows.itemCount
+    var first = target.coerceIn(0, maxOf(0, count - 1))
+    while (!startsGridRow(first)) first--
+    val viewportPx = axisLengthPx()
+    val startPaddingPx = contentStartPaddingPx()
+    val endPaddingPx = viewportPx - boxLengthPx(padded = true) - startPaddingPx
+    return ScrollTargets.landedRows(
+      first, viewPosition, viewportPx + deeperPx, count, ::windowLengthPx, beforePx, startPaddingPx, endPaddingPx, padded,
+    )
+  }
+
+  private fun startsGridRow(position: Int): Boolean {
+    val spanCount = (layoutManager as? GridLayoutManager)?.spanCount ?: 1
+    val fullSpans = adapter.fullSpans
+    return spanCount <= 1 || position <= 0 || fullSpans.groupIndex(position, spanCount) != fullSpans.groupIndex(position - 1, spanCount)
   }
 
   // A laid-out row's length, else its group's estimate; 0 for a grid position that does not start its row.
   private fun windowLengthPx(position: Int): Int {
-    val spanCount = (layoutManager as? GridLayoutManager)?.spanCount ?: 1
-    val fullSpans = adapter.fullSpans
-    if (spanCount > 1 && position > 0 && fullSpans.groupIndex(position, spanCount) == fullSpans.groupIndex(position - 1, spanCount)) {
-      return 0
-    }
+    if (!startsGridRow(position)) return 0
     layoutManager.findViewByPosition(position)?.let { return if (geometry.horizontal) it.width else it.height }
     return model.itemLengthPx(position)
   }

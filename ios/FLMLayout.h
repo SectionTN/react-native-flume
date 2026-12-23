@@ -82,9 +82,12 @@ struct FLMPendingOffset {
                                     insets:(UIEdgeInsets)insets;
 - (BOOL)pagesAsScrollView:(const flume::SnapConfig &)config insets:(UIEdgeInsets)insets;  // UIScrollView's own pager would turn the same pages
 // Measures the rows between the viewport and the item's landing, capped at the rows nearest the landing.
-- (void)measureGlideToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition;
+- (void)measureGlideToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition viewOffset:(CGFloat)viewOffset;
 // The items a jump shows: its landing, and for a glide the rows from the viewport at glideStart, NAN for none.
-- (flume::IndexRange)jumpItemsToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition glideStart:(CGFloat)glideStart;
+- (flume::IndexRange)jumpItemsToIndex:(NSInteger)index
+                         viewPosition:(CGFloat)viewPosition
+                           viewOffset:(CGFloat)viewOffset
+                           glideStart:(CGFloat)glideStart;
 // Applied at the end of the next prepareLayout with rows and a size, so the rows at the wrong end never bind.
 - (void)scheduleOffset:(const FLMPendingOffset &)pending;
 // The viewport edge the list keeps across a resize, in content coordinates: the end when it is anchored there, else the start.
