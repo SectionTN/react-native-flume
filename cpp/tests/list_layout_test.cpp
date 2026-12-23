@@ -1292,3 +1292,14 @@ TEST_CASE("the rows of a short list change with the others too, once each has me
   CHECK(layout.catchUp(2, 3));
   CHECK(layout.contentLength(400) == 4 * 600);
 }
+
+TEST_CASE("rows measured for the first time tell nothing about a resize") {
+  // A list gets its size after its rows, and they only had a guess before.
+  ListLayout layout = list(12);
+  layout.invalidateLengths();
+  const float widths[] = {200, 300, 310, 100};
+  for (int i = 4; i < 8; i++) layout.setLength(i, widths[i - 4], 4);
+  const double before = layout.contentLength(400);
+  CHECK_FALSE(layout.catchUp(4, 7));
+  CHECK(layout.contentLength(400) == before);
+}

@@ -1,5 +1,7 @@
 #include "doctest.h"
 
+#include <cmath>
+
 #include <optional>
 #include <string>
 #include <vector>
@@ -433,4 +435,22 @@ TEST_CASE("the edges count as points beside the offsets and the rows a list name
   const SnapConfig listed{.indices = {3, 6}};
   CHECK(kept(listed, 0, before, 400, listed, after, 800) == 0);
   CHECK(kept(listed, 2600, before, 400, listed, after, 800) == 5200);
+}
+
+TEST_CASE("cards laid out on whole pixels stay with the offsets and the intervals the app gives") {
+  const auto pixels = [](float card, float gap, float padding) {
+    return tenRows(padded(card, padding, gap));
+  };
+  // 322 and 740 points with a gap of 12 and paddings of 41 and 92, on a screen with 2.625 pixels per point.
+  const ListLayout before = pixels(845, 32, 108);
+  const ListLayout after = pixels(1943, 32, 242);
+  const double narrow = 334 * 2.625;
+  const double wide = 752 * 2.625;
+  SnapConfig offsets, nextOffsets;
+  for (int i = 0; i < 10; i++) {
+    offsets.offsets.push_back(i * narrow);
+    nextOffsets.offsets.push_back(i * wide);
+  }
+  CHECK(kept(offsets, std::round(6 * narrow), before, 1080, nextOffsets, after, 2424) == 6 * wide);
+  CHECK(kept(cards(narrow, SnapAlign::Start), std::round(6 * narrow), before, 1080, cards(wide, SnapAlign::Start), after, 2424) == 6 * wide);
 }

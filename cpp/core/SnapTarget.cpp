@@ -134,6 +134,11 @@ double dataStartOf(const ListLayout& layout, float viewportLength) {
   return layout.contentStartOf(std::min(layout.dataStart(), layout.count() - 1), viewportLength);
 }
 
+// How far an item can be from the app's own numbers. Each row and gap before it was rounded to the pixel grid.
+double roundedBy(int index, const ListLayout& layout) {
+  return std::min(kOnPoint + index * layout.pixel(), layout.rowLength(layout.rowOf(index)) / 4.0);
+}
+
 // The first item of the row that starts nearest to a place in the content.
 int itemNear(double at, const ListLayout& layout, float viewportLength) {
   const int row = layout.rowOf(layout.landingAt(at, viewportLength).index);
@@ -201,12 +206,17 @@ std::optional<double> snapPointOffset(const SnapPoint& point, const SnapConfig& 
   const SnapAlign align = config.align.value_or(SnapAlign::Start);
   if (config.byInterval()) {
     const double shift = shiftOf(align, config.interval, viewportLength);
-    return std::clamp(start - dataStartOf(layout, viewportLength) - point.past - shift, 0.0, last);
+    const double at = start - dataStartOf(layout, viewportLength) - point.past;
+    const double interval = std::round(at / config.interval) * config.interval;
+    return std::clamp((std::abs(interval - at) <= roundedBy(point.index, layout) ? interval : at) - shift, 0.0, last);
   }
   if (!config.offsets.empty()) {
     const double lead = point.padded ? layout.contentStartOf(0, viewportLength) : 0;
     const double shift = shiftOf(point.align, layout.rowLength(layout.rowOf(point.index)), viewportLength);
-    return std::clamp(start - lead - shift, 0.0, last);
+    const double at = start - lead - shift;
+    const auto nearer = [&](double a, double b) { return std::abs(a - at) < std::abs(b - at); };
+    const double given = *std::min_element(config.offsets.begin(), config.offsets.end(), nearer);
+    return std::clamp(std::abs(given - at) <= roundedBy(point.index, layout) ? given : at, 0.0, last);
   }
   const Stop stop = stopOf(point.index, align, layout, viewportLength);
   if (stop.covers(offset, kOnPoint)) return offset;
