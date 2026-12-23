@@ -8,10 +8,10 @@ namespace flume {
 
 void ListStore::setPending(std::vector<std::string> keys, std::vector<std::string> types,
                            std::vector<int> changedIndices, std::vector<Value> changedItems, bool stableKeys,
-                           std::vector<int> sticky) {
+                           std::vector<int> sticky, std::vector<int> breaks) {
   std::lock_guard<std::mutex> lock(mutex_);
   // The snapshot carries the indices of its own data, newer than any sticky-only change.
-  pendingSticky_.reset();
+  pendingMarks_.reset();
   // A second snapshot before the UI thread applied the first replaces it: items it carries are stale.
   if (pending_) {
     Pending& old = *pending_;
@@ -33,24 +33,25 @@ void ListStore::setPending(std::vector<std::string> keys, std::vector<std::strin
     stableKeys = stableKeys && old.stableKeys;
   }
   pending_ = Pending{std::move(keys), std::move(types), std::move(changedIndices), std::move(changedItems), stableKeys,
-                     std::move(sticky)};
+                     std::move(sticky), std::move(breaks)};
 }
 
-bool ListStore::setSticky(std::vector<int> sticky) {
+bool ListStore::setSticky(std::vector<int> sticky, std::vector<int> breaks) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (pending_) {
     pending_->sticky = std::move(sticky);
+    pending_->breaks = std::move(breaks);
     return false;
   }
-  pendingSticky_ = std::move(sticky);
+  pendingMarks_ = Marks{std::move(sticky), std::move(breaks)};
   return true;
 }
 
 namespace {
 
-std::vector<int> stickyWithin(const std::vector<int>& sticky, size_t count) {
+std::vector<int> rowsWithin(const std::vector<int>& rows, size_t count) {
   std::vector<int> out;
-  for (int index : sticky) {
+  for (int index : rows) {
     if (index >= 0 && static_cast<size_t>(index) < count) out.push_back(index);
   }
   std::sort(out.begin(), out.end());
@@ -89,7 +90,7 @@ void ListStore::resolveKinds() {
 
 bool ListStore::hasPending() const {
   std::lock_guard<std::mutex> lock(mutex_);
-  return pending_ || pendingKinds_ || pendingSticky_;
+  return pending_ || pendingKinds_ || pendingMarks_;
 }
 
 // With a prefix only the types seen tell, since a list can hold native ones alone.
@@ -101,24 +102,34 @@ bool ListStore::hasReactKinds() const {
 std::optional<ListOps> ListStore::applyPending() {
   std::optional<Pending> pending;
   std::optional<Kinds> kinds;
-  std::optional<std::vector<int>> sticky;
+  std::optional<Marks> marks;
   bool separators = false;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     pending.swap(pending_);
     kinds.swap(pendingKinds_);
-    sticky.swap(pendingSticky_);
+    marks.swap(pendingMarks_);
     separators = separators_;
   }
   if (kinds) {
     kinds_ = std::move(*kinds);
     resolveKinds();
   }
+  // The rows that had a separator, kept only to tell the ones that rebind.
+  std::vector<bool> had;
+  if (separators) {
+    for (int i = 0; i < count(); i++) had.push_back(separatorAfter(i, lanes_));
+  }
   if (!pending) {
-    if (!sticky) return std::nullopt;
-    sticky_ = stickyWithin(*sticky, keys_.size());
+    if (!marks) return std::nullopt;
+    sticky_ = rowsWithin(marks->sticky, keys_.size());
+    breaks_ = rowsWithin(marks->breaks, keys_.size());
     ListOps ops;
     ops.sticky = sticky_;
+    ops.breaks = breaks_;
+    for (int i = 0; separators && i < count(); i++) {
+      if (!isReactAt(i) && had[i] != separatorAfter(i, lanes_)) ops.neighbors.push_back(i);
+    }
     return ops;
   }
 
@@ -134,7 +145,6 @@ std::optional<ListOps> ListStore::applyPending() {
   std::vector<int> changed = pending->changedIndices;
   // Each row's index in the previous data, -1 for a new key, kept only for the separator neighbors.
   std::vector<int> oldOf(separators ? size : 0, -1);
-  const int oldStart = lastRowStart(static_cast<int>(keys_.size()), lanes_, sticky_);
   size_t carried = 0;
   for (size_t i = 0; i < size; i++) {
     typeIds[i] = typeRegistry_.try_emplace(pending->types[i], static_cast<int>(typeRegistry_.size())).first->second;
@@ -153,8 +163,10 @@ std::optional<ListOps> ListStore::applyPending() {
   std::sort(changed.begin(), changed.end());
   changed.erase(std::unique(changed.begin(), changed.end()), changed.end());
   ListOps ops = diffKeys(keys_, pending->keys, changed, pending->stableKeys);
-  sticky_ = stickyWithin(pending->sticky, size);
+  sticky_ = rowsWithin(pending->sticky, size);
   ops.sticky = sticky_;
+  breaks_ = rowsWithin(pending->breaks, size);
+  ops.breaks = breaks_;
 
   for (size_t i = 0; i < pending->changedIndices.size(); i++) {
     size_t index = static_cast<size_t>(pending->changedIndices[i]);
@@ -168,26 +180,29 @@ std::optional<ListOps> ListStore::applyPending() {
   versions_ = std::move(versions);
   typeIds_ = std::move(typeIds);
   itemIds_ = std::move(itemIds);
-  if (separators && !ops.reset) ops.neighbors = separatorNeighbors(ops, oldOf, oldStart);
+  if (separators && !ops.reset) ops.neighbors = separatorNeighbors(ops, oldOf, had);
   return ops;
 }
 
+bool ListStore::separatorAfter(int index, int lanes) const {
+  return index < lastRowStart(count(), lanes, sticky_) && !std::binary_search(breaks_.begin(), breaks_.end(), index);
+}
+
 // A worklet row rebinds when its separator came or went, or when the row after it is another key or changed.
-std::vector<int> ListStore::separatorNeighbors(const ListOps& ops, const std::vector<int>& oldOf, int oldStart) const {
+std::vector<int> ListStore::separatorNeighbors(const ListOps& ops, const std::vector<int>& oldOf,
+                                               const std::vector<bool>& had) const {
   const int size = count();
   std::vector<bool> fresh(size, false);
   for (int index : ops.changed) fresh[index] = true;
   for (const auto& range : ops.inserted) {
     for (int i = range.index; i < range.index + range.count; i++) fresh[i] = true;
   }
-  const int newStart = lastRowStart(size, lanes_, sticky_);
   std::vector<int> neighbors;
   for (int i = 0; i < size; i++) {
     const int was = oldOf[i];
     if (was < 0 || fresh[i] || isReactAt(i)) continue;
-    const bool had = was < oldStart;
-    const bool has = i < newStart;
-    if (had != has || (has && (fresh[i + 1] || oldOf[i + 1] != was + 1))) neighbors.push_back(i);
+    const bool has = separatorAfter(i, lanes_);
+    if (had[was] != has || (has && (fresh[i + 1] || oldOf[i + 1] != was + 1))) neighbors.push_back(i);
   }
   return neighbors;
 }

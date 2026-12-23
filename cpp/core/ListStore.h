@@ -18,10 +18,12 @@ class ListStore {
  public:
   // JS thread; a second snapshot before the first is applied merges into it.
   void setPending(std::vector<std::string> keys, std::vector<std::string> types, std::vector<int> changedIndices,
-                  std::vector<Value> changedItems, bool stableKeys, std::vector<int> sticky = {});
+                  std::vector<Value> changedItems, bool stableKeys, std::vector<int> sticky = {},
+                  std::vector<int> breaks = {});
 
   // JS thread. Joins pending data or applies alone: true when nothing was pending, so the caller schedules the apply.
-  bool setSticky(std::vector<int> sticky);
+  // Breaks are the rows with no separator after them.
+  bool setSticky(std::vector<int> sticky, std::vector<int> breaks = {});
 
   // JS thread; the next applyPending applies it, also when no data is pending.
   // A type that starts with the prefix is native whatever the default. An empty prefix names none.
@@ -52,6 +54,9 @@ class ListStore {
   const std::vector<std::string>& keys() const { return keys_; }
   uint64_t keysGeneration() const { return keysGeneration_; }  // bumped when the key set changes
   const std::vector<int>& sticky() const { return sticky_; }    // UI thread, the applied data's sticky indices
+  const std::vector<int>& breaks() const { return breaks_; }    // UI thread, the applied data's breaks
+  // UI thread. Whether a separator follows the row: not the last grid row, and not a break.
+  bool separatorAfter(int index, int lanes) const;
 
  private:
   struct Pending {
@@ -61,6 +66,11 @@ class ListStore {
     std::vector<Value> changedItems;
     bool stableKeys = true;
     std::vector<int> sticky;
+    std::vector<int> breaks;
+  };
+  struct Marks {
+    std::vector<int> sticky;
+    std::vector<int> breaks;
   };
   struct Kinds {
     bool reactByDefault = false;
@@ -69,15 +79,16 @@ class ListStore {
   };
 
   void resolveKinds();
-  std::vector<int> separatorNeighbors(const ListOps& ops, const std::vector<int>& oldOf, int oldStart) const;
+  std::vector<int> separatorNeighbors(const ListOps& ops, const std::vector<int>& oldOf, const std::vector<bool>& had) const;
 
   mutable std::mutex mutex_;
   bool attached_ = false;
   std::optional<Pending> pending_;
   std::optional<Kinds> pendingKinds_;
-  std::optional<std::vector<int>> pendingSticky_;  // a sticky-only change, set only while no data is pending
+  std::optional<Marks> pendingMarks_;  // a change of sticky rows and breaks alone, set only while no data is pending
   Kinds kinds_;
   std::vector<int> sticky_;
+  std::vector<int> breaks_;
   std::vector<bool> reactByTypeId_;
 
   std::vector<std::string> keys_;

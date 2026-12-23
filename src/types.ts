@@ -505,6 +505,8 @@ export type FlumeInternals<T = never> = {
   nativeItem?: (row: T) => unknown;
   // What the types that renderCell draws start with. renderItem draws the others.
   nativePrefix?: string;
+  // Rows that draw no separator after them, ascending.
+  separatorBreaks?: readonly number[];
 };
 
 export type ListRenderItem<T> = ReactCell<T>;

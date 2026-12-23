@@ -27,6 +27,10 @@ object SeparatorGeometry {
     return edge(rowOf(position), rowOf(rows.position(rows.dataCount - 1)), horizontal, inverted)
   }
 
+  // The edge a line takes. A break row has none and keeps its gaps.
+  fun lineEdgeAt(position: Int, rows: ListRows, breaks: IntArray, rowOf: (Int) -> Int, horizontal: Boolean, inverted: Boolean): Edge? =
+    if (breaks.binarySearch(rows.dataIndex(position)) >= 0) null else edgeAt(position, rows, rowOf, horizontal, inverted)
+
   // Left, top, right and bottom: next to the row on its edge, across the decorated cell inside the clip.
   fun line(edge: Edge, child: IntArray, decorated: IntArray, sizePx: Int, clipStart: Int, clipEnd: Int, out: IntArray = IntArray(4)): IntArray {
     when (edge) {
@@ -102,6 +106,7 @@ class SeparatorDecoration(
   color: Int,
   private val insetStartPx: Int,
   private val insetEndPx: Int,
+  private val breaks: () -> IntArray,
   private val rows: () -> ListRows,
 ) : RecyclerView.ItemDecoration() {
   private val paint = Paint().apply { this.color = color }
@@ -124,7 +129,7 @@ class SeparatorDecoration(
     val position = parent.getChildAdapterPosition(view)
     if (position == RecyclerView.NO_POSITION || state.itemCount == 0) return null
     val rowOf: (Int) -> Int = if (lm is GridLayoutManager) { p -> lm.spanSizeLookup.getSpanGroupIndex(p, lm.spanCount) } else { p -> p }
-    return SeparatorGeometry.edgeAt(position, rows(), rowOf, lm.orientation == RecyclerView.HORIZONTAL, lm.reverseLayout)
+    return SeparatorGeometry.lineEdgeAt(position, rows(), breaks(), rowOf, lm.orientation == RecyclerView.HORIZONTAL, lm.reverseLayout)
   }
 
   private val childBounds = IntArray(4)

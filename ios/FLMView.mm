@@ -166,10 +166,11 @@ static double FLMNowMs()
   return CACurrentMediaTime() * 1000;
 }
 
-// Ops that move, add or change no row: a sticky-only change.
+// Ops that move, add, change or bind no row again: other sticky rows or breaks alone.
 static BOOL FLMMovesNoRow(const flume::ListOps &ops)
 {
-  return !ops.reset && ops.removed.empty() && ops.inserted.empty() && ops.moved.empty() && ops.changed.empty();
+  return !ops.reset && ops.removed.empty() && ops.inserted.empty() && ops.moved.empty() && ops.changed.empty() &&
+      ops.neighbors.empty();
 }
 
 flume::KeyboardTaps FLMKeyboardTapsMode(FlumeViewKeyboardShouldPersistTaps mode)
@@ -223,6 +224,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   std::optional<std::pair<int, int>> _aheadRange;  // the first and last row of the last look-ahead, reset when rows change
   flume::ListLayoutConfig _layoutConfig;  // from the props, plus what the list components change in configureLayoutRows
   std::vector<int> _stickyIndices;  // data indices
+  std::vector<int> _separatorBreaks;  // data indices
   BOOL _componentsMoved;  // a list component came or went while detached, so the next attach resets the rows
   FlumeViewShadowNode::ConcreteState::Shared _state;
   CGPoint _writtenOffset;
@@ -318,7 +320,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _itemAnimations = YES;
     _registered = [NSMutableSet set];
     _layout = [FLMLayout new];
-    [_layout configure:flume::ListLayoutConfig() fullSpan:std::vector<int>() sticky:std::vector<int>()];
+    [_layout configure:flume::ListLayoutConfig() fullSpan:{} sticky:{} breaks:{}];
     _collectionView = [[FLMCollectionView alloc] initWithFrame:self.bounds collectionViewLayout:_layout];
     __weak FLMView *weakSelf = self;
     _collectionView.didLayout = ^{
@@ -669,7 +671,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const CGFloat scale = self.traitCollection.displayScale;
   config.pixel = scale > 0 ? static_cast<float>(1 / scale) : 0;
   std::vector<int> sticky = [self stickyPositions];
-  [_layout configure:config fullSpan:[self fullSpanPositions:sticky] sticky:sticky];
+  [_layout configure:config fullSpan:[self fullSpanPositions:sticky] sticky:sticky breaks:_separatorBreaks];
 }
 
 - (std::vector<int>)stickyPositions
@@ -808,7 +810,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [UIView performWithoutAnimation:^{
     [self->_collectionView performBatchUpdates:^{
       self->_itemCount = itemCount;
-      [self->_layout applyOps:ops count:itemCount typeOf:[self typeOf] fullSpan:fullSpan sticky:sticky];
+      [self->_layout applyOps:ops
+                        count:itemCount
+                       typeOf:[self typeOf]
+                     fullSpan:fullSpan
+                       sticky:sticky
+                       breaks:self->_separatorBreaks];
       self->_snapPoint.reset();
       [self->_collectionView deleteItemsAtIndexPaths:FLMIndexPaths(batch.deletes)];
       [self->_collectionView insertItemsAtIndexPaths:FLMIndexPaths(batch.inserts)];
@@ -980,6 +987,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _rows.dataCount = count;
   _itemCount = _rows.itemCount();
   _stickyIndices = flume::Engine::instance().stickyIndices(_storeId);
+  _separatorBreaks = flume::Engine::instance().separatorBreaks(_storeId);
   [self configureLayoutRows];
   if (sameRows) {
     [_layout measureAgain];
@@ -1084,6 +1092,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   // The indices belong to this data, so every path below lays out with them.
   _stickyIndices = ops.sticky;
+  _separatorBreaks = ops.breaks;
   if (FLMMovesNoRow(ops) && count == _rows.dataCount) {
     [self configureLayoutRows];
     return;
@@ -1138,7 +1147,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                                   count:itemCount
                                  typeOf:[self typeOf]
                                fullSpan:fullSpan
-                                 sticky:sticky];
+                                 sticky:sticky
+                                 breaks:self->_separatorBreaks];
       // The card can have another index from here on.
       if (!positions.removed.empty() || !positions.inserted.empty() || !positions.moved.empty()) {
         self->_snapPoint.reset();

@@ -1642,7 +1642,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     separator?.let { recycler.removeItemDecoration(it) }
     val sizePx = (separatorSizeDp * density).roundToInt()
     separator = if (sizePx > 0) {
-      SeparatorDecoration(sizePx, separatorColor, (separatorInsetStartDp * density).roundToInt(), (separatorInsetEndDp * density).roundToInt()) { rows }
+      SeparatorDecoration(sizePx, separatorColor, (separatorInsetStartDp * density).roundToInt(), (separatorInsetEndDp * density).roundToInt(), adapter::separatorBreaks) { rows }
     } else {
       null
     }

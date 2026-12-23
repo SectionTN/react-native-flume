@@ -36,6 +36,12 @@ void ListLayout::configure(const ListLayoutConfig& config, std::vector<int> full
   rebuildRows();
 }
 
+void ListLayout::setBreaks(std::vector<int> breaks) {
+  if (breaks == breaks_) return;
+  breaks_ = std::move(breaks);
+  dirtyFrom_ = 0;
+}
+
 ListLayout::Item ListLayout::make(int index, const TypeOf& typeOf) const {
   const int type = typeOf(index);
   return Item{type, estimate(type), false, true};
@@ -521,7 +527,7 @@ std::optional<Pinned> ListLayout::pinned(const std::vector<int>& sticky, double 
 std::optional<ItemRect> ListLayout::separatorRect(int index, float listCrossLength) const {
   if (index < 0 || index >= count() || config_.separator <= 0) return std::nullopt;
   const int row = rowOf_[index];
-  if (!gapAfter(row)) return std::nullopt;
+  if (lineAfter(row) == 0) return std::nullopt;
   const ItemRect item = rectOf(index, listCrossLength, 0);
   const float crossAt = static_cast<float>(config_.horizontal ? item.y : item.x);
   // Each cell draws its share of the padded width, so the row's line runs across the column gaps and lane insets.
@@ -600,11 +606,15 @@ bool ListLayout::isData(int index) const {
   return index >= config_.dataStart && index < count() - config_.afterData && index != config_.emptyIndex;
 }
 
-float ListLayout::lineAfter(int row) const { return gapAfter(row) ? config_.separator : 0; }
+float ListLayout::lineAfter(int row) const {
+  if (!gapAfter(row)) return 0;
+  const int last = rows_[row].first + rows_[row].count - 1 - config_.dataStart;
+  return std::binary_search(breaks_.begin(), breaks_.end(), last) ? 0 : config_.separator;
+}
 
 // Along the scroll axis: the row, its line, the grid row gap, then the main gap before the next row.
 float ListLayout::rowStride(int row) const {
-  const float data = gapAfter(row) ? config_.separator + config_.gridRowGap : 0;
+  const float data = gapAfter(row) ? lineAfter(row) + config_.gridRowGap : 0;
   const float main = row + 1 < static_cast<int>(rows_.size()) ? config_.mainGap : 0;
   return rows_[row].length + data + main;
 }

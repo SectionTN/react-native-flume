@@ -538,6 +538,28 @@ TEST_CASE("the last row has no separator") {
   CHECK_FALSE(layout.separatorRect(3, 400));
 }
 
+TEST_CASE("a break row has no line and gives its room to the next row") {
+  ListLayout layout = measured(4, 50, separated());
+  layout.setBreaks({1});
+  CHECK(*layout.separatorRect(0, 400) == ItemRect{0, 50, 400, 2});
+  CHECK_FALSE(layout.separatorRect(1, 400));
+  CHECK(y(layout, 1) == 52);
+  CHECK(y(layout, 2) == 102);
+  CHECK(y(layout, 3) == 154);
+  CHECK(layout.contentLength(1000) == 204);
+  layout.setBreaks({});
+  CHECK(layout.contentLength(1000) == 206);
+}
+
+TEST_CASE("a break counts from the first data row") {
+  ListLayoutConfig config = separated();
+  config.dataStart = 1;
+  ListLayout layout = measured(4, 50, config);
+  layout.setBreaks({1});
+  CHECK(layout.separatorRect(1, 400));
+  CHECK_FALSE(layout.separatorRect(2, 400));
+}
+
 TEST_CASE("a list's separator sits below its row") {
   ListLayout layout = measured(4, 50, separated());
   CHECK(*layout.separatorRect(0, 400) == ItemRect{0, 50, 400, 2});

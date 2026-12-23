@@ -99,6 +99,9 @@ interface EndFollowModel {
 interface OffsetModel {
   fun configure(config: OffsetModelConfig, fullSpanPositions: IntArray)
 
+  // The data rows with no separator after them, before the change of the data they belong to.
+  fun setBreaks(breaks: IntArray) = Unit
+
   fun reset(storeId: Int, rows: ListRows)
 
   fun apply(
@@ -183,6 +186,10 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
 
   override fun configure(config: OffsetModelConfig, fullSpanPositions: IntArray) {
     if (handle != 0L) FlumeJni.modelConfigure(handle, config.floats(), config.ints(), fullSpanPositions)
+  }
+
+  override fun setBreaks(breaks: IntArray) {
+    if (handle != 0L) FlumeJni.modelSetBreaks(handle, breaks)
   }
 
   override fun reset(storeId: Int, rows: ListRows) {

@@ -78,6 +78,8 @@ export type SectionTable<ItemT, SectionT> = {
   rows: readonly SectionRow<ItemT, SectionT>[];
   // The header rows, ascending.
   headers: readonly number[];
+  // The rows with no line after them: headers, footers and the last item of a section.
+  breaks: readonly number[];
   // Each section's first row and its item count.
   starts: readonly number[];
   counts: readonly number[];
@@ -246,9 +248,11 @@ export function flattenSections<ItemT, SectionT extends SectionShape<ItemT>>(
       add({ kind: 'footer', key: `${name}:footer`, section, shape, native: edge?.footer });
   });
   const kept = same && prev?.rows.length === rows.length ? prev : undefined;
+  const breaks = rows.flatMap((row, index) => (row.kind === 'item' && !row.last ? [] : [index]));
   return {
     rows: kept?.rows ?? rows,
     headers: prev !== undefined && sameNumbers(prev.headers, headers) ? prev.headers : headers,
+    breaks,
     starts,
     counts,
     shapes,

@@ -64,4 +64,12 @@ class SeparatorGeometryTest {
     assertArrayEquals(intArrayOf(100, 0, 101, 40), SeparatorGeometry.line(Edge.RIGHT, child, decorated, sizePx = 1, clipStart = 0, clipEnd = 40))
     assertArrayEquals(intArrayOf(15, 0, 16, 59), SeparatorGeometry.line(Edge.LEFT, child, decorated, sizePx = 1, clipStart = 0, clipEnd = 300))
   }
+
+  @Test
+  fun aBreakRowHasNoLineAndKeepsItsGap() {
+    val rows = ListRows(header = true, dataCount = 4, footer = true)
+    val lines = (0 until 6).map { SeparatorGeometry.lineEdgeAt(it, rows, intArrayOf(1), { p -> p }, horizontal = false, inverted = false) }
+    assertEquals(listOf(null, Edge.BOTTOM, null, Edge.BOTTOM, null, null), lines)
+    assertEquals(Edge.BOTTOM, SeparatorGeometry.edgeAt(2, rows, { p -> p }, horizontal = false, inverted = false))
+  }
 }

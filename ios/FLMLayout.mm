@@ -67,15 +67,19 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 }
 
 // A new column count or axis keeps the row in view where it was.
-- (void)configure:(const flume::ListLayoutConfig &)config fullSpan:(std::vector<int>)fullSpan sticky:(std::vector<int>)sticky
+- (void)configure:(const flume::ListLayoutConfig &)config
+         fullSpan:(std::vector<int>)fullSpan
+           sticky:(std::vector<int>)sticky
+           breaks:(std::vector<int>)breaks
 {
   _keptEdge = NAN;  // which edge a resize keeps can change with the config
   const bool reshaped = config.lanes != _config.lanes || config.horizontal != _config.horizontal;
   // A position still waiting for layout lands on the new lengths instead.
-  const bool keep = !_pendingOffset && (reshaped || FLMLengthsDiffer(config, _config));
+  const bool keep = !_pendingOffset && (reshaped || FLMLengthsDiffer(config, _config) || breaks != _model.breaks());
   const std::optional<FLMPendingOffset> kept = keep ? [self keptOffset] : std::nullopt;
   _config = config;
   _sticky = std::move(sticky);
+  _model.setBreaks(std::move(breaks));
   _model.configure(config, std::move(fullSpan));
   if (kept) {
     [self scheduleOffset:*kept];
@@ -135,8 +139,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
                       typeOf:(flume::ListLayout::TypeOf)typeOf
                     fullSpan:(std::vector<int>)fullSpan
                       sticky:(std::vector<int>)sticky
+                      breaks:(std::vector<int>)breaks
 {
   _sticky = std::move(sticky);
+  _model.setBreaks(std::move(breaks));
   std::vector<int> retyped = _model.apply(ops, static_cast<int>(count), typeOf, std::move(fullSpan));
   if (!ops.inserted.empty()) {
     [self measureNewBatchRows];

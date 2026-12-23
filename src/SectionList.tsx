@@ -119,9 +119,7 @@ type FlatProps =
   | 'renderItem'
   | 'ListItemComponent'
   | 'renderCell'
-  | 'renderSeparatorCell'
   | 'reactCells'
-  | 'separator'
   | 'onPress'
   | 'onLongPress'
   | 'getItemType'
@@ -372,7 +370,9 @@ function SectionListInner<ItemT, SectionT>(
     renderCell !== undefined &&
       ((ItemSeparatorComponent ?? SectionSeparatorComponent) !== undefined ||
         sections.some((section) => section.ItemSeparatorComponent && !section.renderItem)) &&
-      'separator components draw on React rows only, not on the items renderCell draws',
+      list.renderSeparatorCell == null &&
+      list.separator == null &&
+      'separator components draw on React rows only, give renderSeparatorCell or separator for the items renderCell draws',
   ]
     .filter(Boolean)
     .join('\n');
@@ -551,6 +551,8 @@ function SectionListInner<ItemT, SectionT>(
     indexFree: true,
     nativeItem: mixed ? nativeItem : undefined,
     nativePrefix: mixed ? NATIVE : undefined,
+    // Native lines run between the items of a section, as ItemSeparatorComponent does.
+    separatorBreaks: table.breaks,
   };
   return createElement(Flume<Row>, {
     ...(list as Omit<FlumeProps<Row>, 'data'>),
