@@ -483,6 +483,15 @@ TEST_CASE("a keyed child that leaves is removed and a new key mounts at its inde
   CHECK(std::count(ops.begin(), ops.end(), 9) == 0);
 }
 
+// Yoga before React Native 0.87 does not mark a node dirty when one of its children is freed.
+TEST_CASE("a cell gets shorter when it only loses its last child") {
+  Rig rig;
+  rig.bind(column({keyed("a", "A"), keyed("b", "B")}));
+  CHECK(rig.batch.rootHeight == 40);
+  rig.bind(column({keyed("a", "A")}));
+  CHECK(rig.batch.rootHeight == 20);
+}
+
 TEST_CASE("a keyed child whose type changes remounts") {
   Rig rig;
   rig.bind(column({keyed("a", "A")}));
