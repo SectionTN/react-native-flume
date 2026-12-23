@@ -137,7 +137,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
                       sticky:(std::vector<int>)sticky
 {
   _sticky = std::move(sticky);
-  return _model.apply(ops, static_cast<int>(count), typeOf, std::move(fullSpan));
+  std::vector<int> retyped = _model.apply(ops, static_cast<int>(count), typeOf, std::move(fullSpan));
+  if (!ops.inserted.empty()) {
+    [self measureNewBatchRows];
+  }
+  return retyped;
 }
 
 - (void)invalidateLengths
@@ -582,6 +586,43 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   [self endMeasuring];
 }
 
+// The rows a batch adds measure once its ops are in the layout, around the row it keeps in place or the kept offset.
+- (void)measureNewBatchRows
+{
+  if (!_update) {
+    return;
+  }
+  [self beginMeasuring];
+  const std::optional<std::pair<int, float>> kept = [self keptItem];
+  const int item = kept ? kept->first : _measureAnchor;
+  if (item < 0) {
+    return;
+  }
+  const int row = _model.rowOf(item);
+  flume::batchRows(flume::IndexRange{row, row}, _measureViewport, _model.rowCount(), [&](int at) {
+    [self measureRows:flume::IndexRange{at, at}];
+    return _model.rowStride(at);
+  });
+  // UIKit asks for the offset with these lengths, so nothing moves here.
+  _measureMoved = 0;
+  _measuredAny = NO;
+}
+
+// The first recorded row that survives the batch and where its edge was, none when the batch keeps the offset.
+- (std::optional<std::pair<int, float>>)keptItem
+{
+  if (!_update || _update->outcome == flume::AnchorOutcome::KeepOffset) {
+    return std::nullopt;
+  }
+  for (const auto &[index, edge] : _update->items) {
+    const std::optional<int> now = flume::mapIndex(_update->ops, index);
+    if (now && *now < _model.count()) {
+      return std::pair<int, float>{*now, edge};
+    }
+  }
+  return std::nullopt;
+}
+
 - (flume::AnchorDecision)prepareForOps:(const flume::ListOps &)ops count:(NSInteger)count edges:(flume::EdgeInserts)edges
 {
   [self measureBatchRowsThrough:ops];
@@ -945,21 +986,16 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 // A batch keeps the first recorded row that survives it where it was.
 - (CGPoint)targetContentOffsetForProposedContentOffset:(CGPoint)proposed
 {
-  if (!_updating || !_update || _update->outcome == flume::AnchorOutcome::KeepOffset) {
+  const std::optional<std::pair<int, float>> kept = _updating ? [self keptItem] : std::nullopt;
+  if (!kept) {
     return proposed;
   }
   const float length = static_cast<float>([self viewportFor:self.collectionView.bounds].length);
-  for (const auto &[index, edge] : _update->items) {
-    const std::optional<int> now = flume::mapIndex(_update->ops, index);
-    if (!now || *now >= _model.count()) {
-      continue;
-    }
-    const CGFloat target =
-        [self clampedOffset:static_cast<float>(_update->offset) + _model.anchorEdgeOf(*now, length) - edge];
-    _appearShift = target - (_config.horizontal ? proposed.x : proposed.y);
-    return _config.horizontal ? CGPointMake(target, proposed.y) : CGPointMake(proposed.x, target);
-  }
-  return proposed;
+  const auto &[index, edge] = *kept;
+  const CGFloat target =
+      [self clampedOffset:static_cast<float>(_update->offset) + _model.anchorEdgeOf(index, length) - edge];
+  _appearShift = target - (_config.horizontal ? proposed.x : proposed.y);
+  return _config.horizontal ? CGPointMake(target, proposed.y) : CGPointMake(proposed.x, target);
 }
 
 // Rows that come into view because the offset moved start where the old offset showed them.
