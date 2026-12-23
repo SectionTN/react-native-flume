@@ -21,8 +21,11 @@ data class JumpLanding(
   val deeperPx: Int,
   val padded: Boolean = false,
   val overPadding: Boolean = false,
-  // The room the view offset keeps before the position.
+  // The room the view offset and a header keep before the position.
   val beforePx: Int = 0,
+  // Under a header: its position, and its length when this was computed.
+  val header: Int? = null,
+  val headerPx: Int = 0,
 )
 
 // viewPosition is in content order: 0 puts the item's start edge at the list's start edge, 1 its end at the end.
@@ -71,6 +74,10 @@ object ScrollTargets {
   fun targetViewOffsetPx(viewOffsetPx: Int, padded: Boolean, contentStartPaddingPx: Int): Int =
     if (padded) viewOffsetPx else viewOffsetPx - contentStartPaddingPx
 
+  // The sticky row that covers the top of the list with the target in view: the one before it, or after it when inverted.
+  fun headerOver(sticky: IntArray, target: Int, inverted: Boolean): Int? =
+    if (inverted) sticky.firstOrNull { it > target } else sticky.lastOrNull { it < target }
+
   // The sticky rows that pin while a jump goes through these screens, given by the rows on them.
   fun pinnedOver(sticky: IntArray, screens: List<IntRange>, inverted: Boolean): List<Int> {
     val tops = screens.filterNot(IntRange::isEmpty).map { if (inverted) it.last else it.first }
@@ -78,6 +85,10 @@ object ScrollTargets {
     val pinnedFirst = if (inverted) sticky.firstOrNull { it >= tops.max() } else sticky.lastOrNull { it <= tops.min() }
     return (sticky.filter { it in tops.min()..tops.max() } + listOfNotNull(pinnedFirst)).distinct()
   }
+
+  // The view offset that places an item in the area a pinned header of this length leaves free.
+  fun headerLeadPx(headerPx: Int, viewPosition: Float, inverted: Boolean): Int =
+    ((if (inverted) -viewPosition else 1 - viewPosition) * headerPx).roundToInt()
 
   fun clampIndex(index: Int, count: Int): Int? = if (count <= 0) null else index.coerceIn(0, count - 1)
 
@@ -202,11 +213,25 @@ data class PendingAlign(
   val anchoredAtEnd: Boolean = false,
   val padded: Boolean = false,
   val overPadding: Boolean = false,
+  // The header the target rests under and the length it was given, which can still be an estimate.
+  val header: Int? = null,
+  val headerPx: Int = 0,
 )
 
 object AlignCorrection {
-  // The correction after rows came or went, null once its row is gone.
-  fun follow(pending: PendingAlign, after: (Int) -> Int?): PendingAlign? = after(pending.position)?.let { pending.copy(position = it) }
+  // The correction after rows came or went, null once its row or its header is gone.
+  fun follow(pending: PendingAlign, after: (Int) -> Int?): PendingAlign? {
+    val position = after(pending.position) ?: return null
+    val header = pending.header?.let { after(it) ?: return null }
+    return pending.copy(position = position, header = header)
+  }
+
+  // The alignment with the header at its length now.
+  fun underHeader(pending: PendingAlign, headerPx: Int, inverted: Boolean): PendingAlign {
+    if (pending.header == null || headerPx == pending.headerPx) return pending
+    val moved = ScrollTargets.headerLeadPx(headerPx, pending.viewPosition, inverted) - ScrollTargets.headerLeadPx(pending.headerPx, pending.viewPosition, inverted)
+    return pending.copy(viewOffsetPx = pending.viewOffsetPx + moved, headerPx = headerPx)
+  }
 
   // The offset to apply again when the target does not start where its length puts it (targetStartPx null: out of the
   // layout); null where it sits, and at viewPosition 0 when the anchor keeps it (not under stackFromEnd or over the padding).

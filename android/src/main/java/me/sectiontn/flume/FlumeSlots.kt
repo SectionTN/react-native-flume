@@ -134,8 +134,15 @@ class FlumeSlots(private val host: FlumeView) {
     reclaim()
   }
 
-  private fun hasRendered(request: SlotRequest): Boolean = pool.slotsFor(request.kind, request.key).any { slot ->
-    pool.groupOf(slot).let { it == null || it == request.group } && isRendered(slot)
+  private fun hasRendered(request: SlotRequest): Boolean = slotsOf(request).any(::isRendered)
+
+  private fun slotsOf(request: SlotRequest): List<Int> = pool.slotsFor(request.kind, request.key).filter { slot ->
+    pool.groupOf(slot).let { it == null || it == request.group }
+  }
+
+  // The length of a row React rendered, on screen or not.
+  fun renderedLengthPx(request: SlotRequest, horizontal: Boolean): Int? = slotsOf(request).firstNotNullOfOrNull { slot ->
+    (children.bySlot(slot) as? FlumeSlotView)?.takeIf { it.measured }?.lengthPx(horizontal)
   }
 
   private fun isRendered(slot: Int): Boolean = (children.bySlot(slot) as? FlumeSlotView)?.measured == true

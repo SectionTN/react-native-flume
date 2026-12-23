@@ -75,7 +75,9 @@ export function Contacts() {
             if (token.index !== null) console.log(token.item.name, token.section.letter);
           }
         }}
-        onScroll={() => list.current?.flashScrollIndicators()}
+        onScroll={() =>
+          list.current?.scrollToLocation({ sectionIndex: 1, itemIndex: 0, animated: true })
+        }
       />
       <SectionList<Contact, Letter> ref={typed} sections={letters} renderItem={renderContact} />
       {/* @ts-expect-error the section headers decide what pins, as in React Native's types */}

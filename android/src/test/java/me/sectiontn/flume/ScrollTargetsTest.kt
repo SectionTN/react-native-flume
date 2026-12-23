@@ -46,6 +46,27 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun theHeaderOverATargetIsTheOneItsSectionPins() {
+    val sticky = intArrayOf(0, 5, 9)
+    assertEquals(5, ScrollTargets.headerOver(sticky, 7, inverted = false))
+    assertEquals(0, ScrollTargets.headerOver(sticky, 5, inverted = false))
+    assertNull(ScrollTargets.headerOver(sticky, 0, inverted = false))
+    assertEquals(9, ScrollTargets.headerOver(sticky, 7, inverted = true))
+    assertNull(ScrollTargets.headerOver(sticky, 9, inverted = true))
+  }
+
+  @Test
+  fun aTargetBelowAHeaderTakesItsPlaceInTheAreaTheHeaderLeaves() {
+    fun startPx(viewPosition: Float) =
+      ScrollTargets.offsetPx(viewPosition, ScrollTargets.headerLeadPx(40, viewPosition, inverted = false), 600, 50)
+    assertEquals(40, startPx(0f))
+    assertEquals(40 + (600 - 40 - 50) / 2, startPx(0.5f))
+    assertEquals(600 - 50, startPx(1f))
+    assertEquals(0, ScrollTargets.headerLeadPx(40, 0f, inverted = true))
+    assertEquals(-40, ScrollTargets.headerLeadPx(40, 1f, inverted = true))
+  }
+
+  @Test
   fun theHeaderThatPinsAtALandingIsTheOneOverItsFirstRowOnScreen() {
     val sticky = intArrayOf(0, 20, 40)
     assertEquals(listOf(20), ScrollTargets.pinnedOver(sticky, listOf(30..39), inverted = false))
@@ -65,6 +86,14 @@ class ScrollTargetsTest {
     // Nothing pins above the first header.
     assertEquals(listOf(5, 10), ScrollTargets.pinnedOver(sticky, listOf(1..9, 11..19), inverted = false).sorted())
     assertEquals(listOf(20, 25), ScrollTargets.pinnedOver(sticky, listOf(12..19, 15..23), inverted = true).sorted())
+  }
+
+  @Test
+  fun aLandingUnderAHeaderCoversTheRowsTheHeaderHides() {
+    // 250 of header hides three rows of 100.
+    assertEquals(47..57, ScrollTargets.landedRows(50, 0f, 1000, 100, { 100 }, beforePx = 250))
+    // Inverted the header is at the far end, so the rows it hides come after the target.
+    assertEquals(43..53, ScrollTargets.landedRows(50, 1f, 1000, 100, { 100 }, beforePx = -250))
   }
 
   @Test
@@ -113,9 +142,25 @@ class ScrollTargetsTest {
 
   @Test
   fun aCorrectionFollowsItsRowWhenRowsComeAndGo() {
-    val pending = PendingAlign(12, 0f, 0, 40)
-    assertEquals(17, AlignCorrection.follow(pending) { it + 5 }?.position)
-    assertNull(AlignCorrection.follow(pending) { null })
+    val pending = PendingAlign(12, 0f, 0, 40, header = 10, headerPx = 30)
+    val moved = AlignCorrection.follow(pending) { it + 5 }
+    assertEquals(17, moved?.position)
+    assertEquals(15, moved?.header)
+    assertNull(AlignCorrection.follow(pending) { if (it == 12) null else it })
+    assertNull(AlignCorrection.follow(pending) { if (it == 10) null else it })
+    assertEquals(9, AlignCorrection.follow(PendingAlign(12, 0f, 0, 40)) { it - 3 }?.position)
+  }
+
+  @Test
+  fun aHeaderThatMeasuresLateMovesTheTargetWithIt() {
+    val pending = PendingAlign(50, 0f, 100, 40, overPadding = true, header = 40, headerPx = 100)
+    val measured = AlignCorrection.underHeader(pending, 40, inverted = false)
+    assertEquals(40, measured.viewOffsetPx)
+    assertEquals(40, AlignCorrection.offsetPx(measured, targetReady = true, targetLengthPx = 40, targetStartPx = 100, viewportPx = 600))
+    assertEquals(measured, AlignCorrection.underHeader(measured, 40, inverted = false))
+    // At the end of the viewport the header takes nothing from the target.
+    val atEnd = PendingAlign(50, 1f, 0, 40, header = 40, headerPx = 100)
+    assertEquals(0, AlignCorrection.underHeader(atEnd, 40, inverted = false).viewOffsetPx)
   }
 
   @Test

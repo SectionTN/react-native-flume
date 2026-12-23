@@ -175,11 +175,17 @@ describe('places in a section list', () => {
     expect(rowOfLocation(plain, 2, 4)).toBe(4);
   });
 
-  it('knows no row outside the sections', () => {
+  it("goes on into the next or the previous section past an end, as React Native's sum does", () => {
+    expect(rowOfLocation(table, 0, 4)).toBe(4);
+    expect(rowOfLocation(table, 1, -1)).toBe(3);
+    expect(rowOfLocation(plain, 2, -1)).toBe(2);
+  });
+
+  it('knows no row outside the list', () => {
     expect(rowOfLocation(table, 3, 0)).toBeUndefined();
     expect(rowOfLocation(table, -1, 0)).toBeUndefined();
-    expect(rowOfLocation(table, 0, 4)).toBeUndefined();
     expect(rowOfLocation(table, 0, -1)).toBeUndefined();
+    expect(rowOfLocation(table, 2, 5)).toBeUndefined();
     expect(rowOfLocation(flatten([{ data: [] }], bare), 0, 0)).toBeUndefined();
   });
 

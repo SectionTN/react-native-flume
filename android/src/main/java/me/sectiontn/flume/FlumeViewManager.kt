@@ -462,7 +462,8 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     animated: Boolean,
     viewPosition: Double,
     viewOffset: Double,
-  ) = view.scrollToIndex(requestId, index, animated, viewPosition.toFloat(), viewOffset)
+    belowHeader: Boolean,
+  ) = view.scrollToIndex(requestId, index, animated, viewPosition.toFloat(), viewOffset, belowHeader)
 
   override fun scrollToOffset(view: FlumeView, requestId: Int, offset: Double, animated: Boolean) =
     view.scrollToOffset(requestId, offset, animated)

@@ -174,3 +174,42 @@ TEST_CASE("short content that follows stays at its start until it outgrows the v
   high = clampOffset(INFINITY, layout.contentLength(viewport), viewport, 0, 0);
   CHECK(offsetAfterLengthChange(true, 0, change.anchorMoved, 0, high) == doctest::Approx(100));
 }
+
+TEST_CASE("the header over a target is the one its section pins") {
+  const std::vector<int> sticky{0, 5, 9};
+  CHECK(flume::headerOver(sticky, 7, false) == 5);
+  CHECK(flume::headerOver(sticky, 1, false) == 0);
+  CHECK(flume::headerOver(sticky, 12, false) == 9);
+  // A header is its own row, so only the one before it covers its place.
+  CHECK(flume::headerOver(sticky, 5, false) == 0);
+  CHECK(flume::headerOver(sticky, 0, false) == std::nullopt);
+  CHECK(flume::headerOver({4}, 2, false) == std::nullopt);
+  // Nothing pins in this list.
+  CHECK(flume::headerOver({}, 2, false) == std::nullopt);
+  // Inverted, the header of the section above pins at the top.
+  CHECK(flume::headerOver(sticky, 7, true) == 9);
+  CHECK(flume::headerOver(sticky, 9, true) == std::nullopt);
+}
+
+TEST_CASE("a target below a header takes its place in the area the header leaves") {
+  const float item = 50, viewport = 600, header = 40;
+  const auto start = [&](float position, float offset, bool inverted) {
+    const float lead = flume::headerLead(header, position, inverted);
+    return flume::alignedViewportStart(1000, item, viewport, position, offset + lead, inverted);
+  };
+  // Position 0 puts it right under the header, 1 at the end of the viewport, 0.5 in the middle of the rest.
+  CHECK(start(0, 0, false) == doctest::Approx(960));
+  CHECK(start(1, 0, false) == doctest::Approx(450));
+  CHECK(start(0.5, 0, false) == doctest::Approx(705));
+  CHECK(start(0, 10, false) == doctest::Approx(950));
+  // Inverted, position 1 is the top, under the header.
+  CHECK(start(0, 0, true) == doctest::Approx(450));
+  CHECK(start(1, 0, true) == doctest::Approx(960));
+}
+TEST_CASE("a landing under a header covers the rows the header hides") {
+  // 250 of header hides three rows of 100, then two more rows as on every landing.
+  CHECK(landingRows(50, 0, 1000, 100, kRows100, 250) == IndexRange{45, 59});
+  // Inverted the header is at the far end, so the rows it hides come after the target.
+  CHECK(landingRows(50, 1, 1000, 100, kRows100, -250) == IndexRange{41, 55});
+}
+

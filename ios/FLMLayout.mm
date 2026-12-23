@@ -445,19 +445,41 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return std::max<CGFloat>(0, [self clampedOffset:INFINITY] - (_config.horizontal ? offset.x : offset.y));
 }
 
-- (CGFloat)targetOffsetForIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition viewOffset:(CGFloat)viewOffset
+- (int)headerOverIndex:(NSInteger)index
+{
+  return flume::headerOver(_sticky, static_cast<int>(index), _config.inverted).value_or(-1);
+}
+
+// Inside beginMeasuring. The view offset that places the item under the header that pins above it.
+- (float)measureHeaderOver:(int)target viewPosition:(CGFloat)viewPosition
+{
+  const int header = [self headerOverIndex:target];
+  if (header < 0 || header >= _model.count()) {
+    return 0;
+  }
+  const int row = _model.rowOf(header);
+  [self measureRows:flume::IndexRange{row, row}];
+  return flume::headerLead(_model.itemLength(header), static_cast<float>(viewPosition), _config.inverted);
+}
+
+- (CGFloat)targetOffsetForIndex:(NSInteger)index
+                    viewPosition:(CGFloat)viewPosition
+                      viewOffset:(CGFloat)viewOffset
+                     belowHeader:(BOOL)belowHeader
 {
   const std::optional<int> target = flume::clampIndex(static_cast<int>(index), _model.count());
   if (!target) {
     return NAN;
   }
   [self beginMeasuring];
-  [self measureLandingOfRow:_model.rowOf(*target) viewPosition:viewPosition lengthBefore:static_cast<float>(viewOffset)];
+  const float lengthBefore =
+      static_cast<float>(viewOffset) + (belowHeader ? [self measureHeaderOver:*target viewPosition:viewPosition] : 0);
+  [self measureLandingOfRow:_model.rowOf(*target) viewPosition:viewPosition lengthBefore:lengthBefore];
   [self endMeasuring];
   const flume::ItemRect rect = _model.rectOf(*target, [self crossLength:self.collectionView.bounds.size], _measureViewport);
   const float viewportStart = flume::alignedViewportStart(
       _config.horizontal ? rect.x : rect.y, _config.horizontal ? rect.width : rect.height, _measureViewport,
-      static_cast<float>(viewPosition), static_cast<float>(viewOffset), _config.inverted);
+      static_cast<float>(viewPosition), lengthBefore, _config.inverted);
   const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
   return [self clampedOffset:viewportStart - static_cast<float>(_config.horizontal ? insets.left : insets.top)];
 }
@@ -527,7 +549,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return flume::pagesAsScrollView(config, [self mainOffset], _model, [self scrollBoxWithInsets:insets]);
 }
 
-- (void)measureGlideToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition viewOffset:(CGFloat)viewOffset
+- (void)measureGlideToIndex:(NSInteger)index
+               viewPosition:(CGFloat)viewPosition
+                 viewOffset:(CGFloat)viewOffset
+                belowHeader:(BOOL)belowHeader
 {
   const std::optional<int> target = flume::clampIndex(static_cast<int>(index), _model.count());
   if (!target) {
@@ -537,9 +562,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
   const float start = static_cast<float>(viewport.start);
   const std::vector<int> visible = _model.itemsIn(start, start + _measureViewport, _measureViewport);
+  const float lengthBefore =
+      static_cast<float>(viewOffset) + (belowHeader ? [self measureHeaderOver:*target viewPosition:viewPosition] : 0);
   const flume::IndexRange landing = [self measureLandingOfRow:_model.rowOf(*target)
                                                  viewPosition:viewPosition
-                                                 lengthBefore:static_cast<float>(viewOffset)];
+                                                 lengthBefore:lengthBefore];
   if (!visible.empty()) {
     const auto [low, high] = std::minmax_element(visible.begin(), visible.end());
     [self measureRows:flume::glideWindow({_model.rowOf(*low), _model.rowOf(*high)}, landing)];
@@ -550,6 +577,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 - (flume::IndexRange)jumpItemsToIndex:(NSInteger)index
                          viewPosition:(CGFloat)viewPosition
                            viewOffset:(CGFloat)viewOffset
+                          belowHeader:(BOOL)belowHeader
                            glideStart:(CGFloat)glideStart
 {
   const std::optional<int> target = flume::clampIndex(static_cast<int>(index), _model.count());
@@ -557,9 +585,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     return {0, -1};
   }
   [self beginMeasuring];
+  const float lengthBefore =
+      static_cast<float>(viewOffset) + (belowHeader ? [self measureHeaderOver:*target viewPosition:viewPosition] : 0);
   flume::IndexRange rows = [self measureLandingOfRow:_model.rowOf(*target)
                                         viewPosition:viewPosition
-                                        lengthBefore:static_cast<float>(viewOffset)];
+                                        lengthBefore:lengthBefore];
   if (!std::isnan(glideStart)) {
     const float start = static_cast<float>(glideStart);
     const std::vector<int> from = _model.itemsIn(start, start + _measureViewport, _measureViewport);
@@ -714,7 +744,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 {
   switch (pending.kind) {
     case FLMPendingOffset::Kind::Landing:
-      return [self targetOffsetForIndex:pending.index viewPosition:pending.viewPosition viewOffset:pending.viewOffset];
+      return [self targetOffsetForIndex:pending.index viewPosition:pending.viewPosition viewOffset:pending.viewOffset belowHeader:NO];
     case FLMPendingOffset::Kind::Edge:
       return [self offsetForVisualEdge:pending.edge];
     case FLMPendingOffset::Kind::Offset:

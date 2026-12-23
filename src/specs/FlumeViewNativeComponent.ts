@@ -219,6 +219,8 @@ interface NativeCommands {
     animated: boolean,
     viewPosition: CodegenTypes.Double,
     viewOffset: CodegenTypes.Double,
+    // Lands under the header that pins above the row, for SectionList.
+    belowHeader: boolean,
   ) => void;
   scrollToOffset: (
     viewRef: React.ElementRef<FlumeViewType>,

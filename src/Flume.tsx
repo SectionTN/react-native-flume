@@ -76,6 +76,7 @@ import type {
   ListRef,
   PressInfo,
   ReactCell,
+  RowScroll,
   ScrollResponder,
   SeparatorProps,
   ViewToken,
@@ -84,10 +85,12 @@ import type {
 type NativeView = ComponentRef<typeof FlumeViewNativeComponent>;
 type RecentCommand = {
   send: (native: NativeView, id: number) => void;
-  index?: number;
   id: number;
   // Native ended it (a drag, a newer command), so data of the same frame no longer sends it again.
   ended: boolean;
+  // For a row found by its place: true in the frame of the call, then whether new data moved the row.
+  fresh: boolean;
+  moved?: () => boolean;
 };
 
 // FlatList's rule for the list components: an element renders as given, a component through createElement.
@@ -171,6 +174,16 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const [commands] = useState(createScrollCommands);
   // The last scroll command until the next frame, sent again after data committed meanwhile.
   const recent = useRef<RecentCommand | null>(null);
+  const sendAgain = useCallback(
+    (due: (command: RecentCommand) => boolean) => {
+      const command = recent.current;
+      const native = nativeRef.current;
+      if (command === null || native === null || command.ended || !due(command)) return;
+      command.id = commands.move();
+      command.send(native, command.id);
+    },
+    [commands],
+  );
   // React Native's RefreshControl rule: a pull starts native refreshing, so an unchanged prop is sent back.
   const wantsRefreshing = refresh.refreshing;
   const nativeRefreshing = useRef(wantsRefreshing);
@@ -350,20 +363,17 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         performance.now() - start,
       );
     // A scroll from this frame reached native before this data, so it goes again to land in the new rows.
-    const command = recent.current;
-    const native = nativeRef.current;
-    if (command !== null && native !== null && !command.ended) {
-      command.id = commands.move();
-      command.send(native, command.id);
-    }
-  }, [host, storeId, commit, report, commands]);
+    sendAgain((command) => command.fresh || command.moved?.() === true);
+  }, [host, storeId, commit, report, sendAgain]);
 
   useLayoutEffect(() => {
     const sent = sentSticky.current;
     if (sent !== null && sent.storeId === storeId && sent.key === stickyKey) return;
     host.setStickyHeaderIndices(storeId, latestSticky.current);
     sentSticky.current = { storeId, key: stickyKey };
-  }, [host, storeId, stickyKey]);
+    // Only a scroll to a row under its header depends on which rows pin.
+    sendAgain((command) => command.fresh && command.moved !== undefined);
+  }, [host, storeId, stickyKey, sendAgain]);
 
   // Every slot native holds or keeps for scroll-back, plus the pre-rendered ones it has not registered yet;
   // each renders as one React cell.
@@ -715,18 +725,25 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
 
   // The index is checked once the frame ends, against the data a handler committed with the scroll.
   const sendCommand = useCallback(
-    (send: RecentCommand['send'], index?: number, method = 'scrollToIndex'): Promise<void> => {
+    (
+      send: RecentCommand['send'],
+      index?: number | (() => number),
+      warning = (row: number) => `scrollToIndex: index ${row}`,
+      moved?: () => boolean,
+    ): Promise<void> => {
       const native = nativeRef.current;
       if (native === null) return Promise.resolve();
       const { id, done } = commands.start();
-      send(native, id);
-      const command: RecentCommand = { send, index, id, ended: false };
+      const command: RecentCommand = { send, id, ended: false, fresh: true, moved };
       recent.current = command;
+      send(native, id);
       requestAnimationFrame(() => {
         if (recent.current !== command) return;
-        recent.current = null;
-        if (index !== undefined && (index < 0 || index >= count.current)) {
-          warn(`${method}: index ${index} is out of range for ${count.current} items`);
+        command.fresh = false;
+        if (moved === undefined || command.ended) recent.current = null;
+        const row = typeof index === 'function' ? index() : index;
+        if (row !== undefined && (row < 0 || row >= count.current)) {
+          warn(`${warning(row)} is out of range for ${count.current} items`);
         }
       });
       return done;
@@ -737,7 +754,10 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     (event: { nativeEvent: { id: number } }) => {
       const { id } = event.nativeEvent;
       const command = recent.current;
-      if (command !== null && command.id <= id) command.ended = true;
+      if (command !== null && command.id <= id) {
+        command.ended = true;
+        if (!command.fresh) recent.current = null;
+      }
       commands.endThrough(id);
     },
     [commands],
@@ -780,24 +800,35 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
 
   // FlatList's defaults: animated, the item at the start edge. Native clamps the index.
   useImperativeHandle(ref, () => {
-    const toIndex = (
-      index: number,
-      animated: boolean,
-      viewPosition: number,
-      viewOffset: number,
-      method?: string,
-    ) =>
-      sendCommand(
+    type ToIndex = Parameters<FlumeRef['scrollToIndex']>[0];
+    const toIndex = (params: ToIndex, method = 'scrollToIndex') => {
+      const { index, animated = true, viewPosition = 0, viewOffset = 0 } = params;
+      return sendCommand(
         (native, id) =>
-          Commands.scrollToIndex(native, id, index, animated, viewPosition, viewOffset),
+          Commands.scrollToIndex(native, id, index, animated, viewPosition, viewOffset, false),
         index,
-        method,
+        (row) => `${method}: index ${row}`,
       );
+    };
+    const toRow = (params: RowScroll) => {
+      const { at, belowHeader, place, animated = true, viewPosition = 0, viewOffset = 0 } = params;
+      let sent = -1;
+      const fresh = () => recent.current?.fresh !== false;
+      return sendCommand(
+        (native, id) => {
+          sent = at(fresh());
+          Commands.scrollToIndex(native, id, sent, animated, viewPosition, viewOffset, belowHeader);
+        },
+        () => sent,
+        () => `scrollToLocation: ${place}`,
+        () => at(false) !== sent,
+      );
+    };
     const intoView = (index: number, animated: boolean, viewOffset: number, method: string) =>
       sendCommand(
         (native, id) => Commands.scrollIndexIntoView(native, id, index, animated, viewOffset),
         index,
-        method,
+        (row) => `${method}: index ${row}`,
       );
     // FlatList finds the item by identity in the data it shows, its committed props.
     const found = (item: unknown, scroll: (index: number) => Promise<void>) => {
@@ -805,15 +836,15 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       return index < 0 ? Promise.resolve() : scroll(index);
     };
     return {
-      scrollToIndex: ({ index, animated = true, viewPosition = 0, viewOffset = 0 }) =>
-        toIndex(index, animated, viewPosition, viewOffset),
+      scrollToIndex: (params: ToIndex | RowScroll) =>
+        'at' in params ? toRow(params) : toIndex(params),
       scrollToOffset: ({ offset, animated = true }) =>
         sendCommand((native, id) =>
           Commands.scrollToOffset(native, id, coordinate(offset), animated),
         ),
       scrollToEnd: responder.scrollToEnd,
-      scrollToItem: ({ item, animated = true, viewPosition = 0, viewOffset = 0 }) =>
-        found(item, (index) => toIndex(index, animated, viewPosition, viewOffset, 'scrollToItem')),
+      scrollToItem: ({ item, ...params }) =>
+        found(item, (index) => toIndex({ ...params, index }, 'scrollToItem')),
       scrollToTop: (params) =>
         sendCommand((native, id) =>
           Commands.scrollToOffset(native, id, 0, params?.animated ?? true),

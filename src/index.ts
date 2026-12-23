@@ -8,6 +8,7 @@ export {
   type SectionListRef,
   type SectionListRenderItem,
   type SectionListRenderItemInfo,
+  type SectionListScrollParams,
   type SectionViewToken,
 } from './SectionList';
 export { unstable_logFlumeStats, unstable_setFlumeStats } from './stats';
