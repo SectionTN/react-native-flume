@@ -1,7 +1,7 @@
-#import <UIKit/UIKit.h>
+#import "FLMRowCell.h"
 
 // A worklet cell: binds through the engine into its own view tree and sizes itself from the bound root.
-@interface FLMCell : UICollectionViewCell
+@interface FLMCell : FLMRowCell
 
 @property (nonatomic) int holderId;
 // A grid cell: a root shorter than the cell is laid out again at the cell's length, as a FlatList row stretches it.

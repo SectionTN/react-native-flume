@@ -1,11 +1,11 @@
-#import <UIKit/UIKit.h>
+#import "FLMRowCell.h"
 
 @class FLMSlotView;
 
 NS_ASSUME_NONNULL_BEGIN
 
 // The cell a React row binds: shows its slot's view, or nothing and takes no touch until the slot has mounted.
-@interface FLMSlotCell : UICollectionViewCell
+@interface FLMSlotCell : FLMRowCell
 
 @property (nonatomic) int owner;  // holder id, from FLMView's counter
 @property (nonatomic) int slot;   // 0 when it shows nothing
