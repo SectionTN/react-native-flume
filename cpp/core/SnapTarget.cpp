@@ -1,6 +1,7 @@
 #include "core/SnapTarget.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace flume {
@@ -206,7 +207,7 @@ std::optional<double> snapPointOffset(const SnapPoint& point, const SnapConfig& 
   const SnapAlign align = config.align.value_or(SnapAlign::Start);
   if (config.byInterval()) {
     const double shift = shiftOf(align, config.interval, viewportLength);
-    const double at = start - dataStartOf(layout, viewportLength) - point.past;
+    const double at = start - dataStartOf(layout, viewportLength) - point.past * config.interval;
     const double interval = std::round(at / config.interval) * config.interval;
     return std::clamp((std::abs(interval - at) <= roundedBy(point.index, layout) ? interval : at) - shift, 0.0, last);
   }
@@ -242,7 +243,10 @@ std::optional<SnapPoint> alignedPointAt(const SnapConfig& config, double offset,
     if (atEnd) number = std::ceil((last + std::max(0.0, shift) - kOnPoint) / config.interval);
     const double start = dataStartOf(layout, viewportLength) + number * config.interval;
     const int item = itemNear(start, layout, viewportLength);
-    const SnapPoint point{item, align, true, layout.contentStartOf(item, viewportLength) - start};
+    double past = (layout.contentStartOf(item, viewportLength) - start) / config.interval;
+    // Less than the pixel rounding is no distance.
+    if (std::abs(past - std::round(past)) * config.interval <= roundedBy(item, layout)) past = std::round(past);
+    const SnapPoint point{item, align, true, past};
     return holds(point) ? std::optional(point) : std::nullopt;
   }
   const int first = layout.rowOf(layout.landingAt(offset, viewportLength).index);
@@ -258,8 +262,11 @@ std::optional<SnapPoint> alignedPointAt(const SnapConfig& config, double offset,
   };
   if (!config.offsets.empty()) {
     if (!atStart && !atEnd && std::none_of(config.offsets.begin(), config.offsets.end(), near)) return std::nullopt;
-    for (const auto& [edge, padded] : {std::pair(SnapAlign::Start, true), std::pair(SnapAlign::Start, false),
-                                       std::pair(SnapAlign::Center, false), std::pair(SnapAlign::End, false)}) {
+    std::array<std::pair<SnapAlign, bool>, 4> edges{
+        {{SnapAlign::Start, true}, {SnapAlign::Start, false}, {SnapAlign::Center, false}, {SnapAlign::End, false}}};
+    // The app's own alignment first, as an offset can fit the start of one card and the end of another.
+    std::stable_partition(edges.begin(), edges.end(), [&](const auto& it) { return it.first == config.align; });
+    for (const auto& [edge, padded] : edges) {
       if (const auto point = find([&](IndexRange items) { return std::optional(SnapPoint{items.first, edge, padded}); })) return point;
     }
     return std::nullopt;

@@ -1,7 +1,6 @@
 #include "doctest.h"
 
 #include <cmath>
-
 #include <optional>
 #include <string>
 #include <vector>
@@ -453,4 +452,45 @@ TEST_CASE("cards laid out on whole pixels stay with the offsets and the interval
   }
   CHECK(kept(offsets, std::round(6 * narrow), before, 1080, nextOffsets, after, 2424) == 6 * wide);
   CHECK(kept(cards(narrow, SnapAlign::Start), std::round(6 * narrow), before, 1080, cards(wide, SnapAlign::Start), after, 2424) == 6 * wide);
+}
+
+TEST_CASE("a list at the end of a long footer stays there with the new interval") {
+  const auto withFooter = [](float card, float footer) {
+    ListLayout layout;
+    ListLayoutConfig config;
+    config.afterData = 1;
+    layout.configure(config, {});
+    layout.reset(11, [](int index) { return index == 10 ? 1 : 0; });
+    for (int i = 0; i < 11; i++) layout.setLength(i, i == 10 ? footer : card, -1);
+    return layout;
+  };
+  const ListLayout before = withFooter(191, 320);
+  const ListLayout after = withFooter(334, 560);
+  CHECK(kept(cards(191, SnapAlign::End), 1910 + 320 - 403, before, 403, cards(334, SnapAlign::End), after, 706) == 3340 + 560 - 706);
+}
+
+TEST_CASE("an offset that two cards explain belongs to the alignment the app gives") {
+  // The fifth card's start and the sixth one's end meet in a viewport as long as two cards.
+  const ListLayout before = tenRows(rowsOf(200));
+  const ListLayout after = tenRows(rowsOf(300));
+  SnapConfig ends{.offsets = {800}, .align = SnapAlign::End};
+  SnapConfig nextEnds{.offsets = {1000}, .align = SnapAlign::End};
+  CHECK(kept(ends, 800, before, 400, nextEnds, after, 800) == 1000);
+}
+
+TEST_CASE("the rounding of the old cards does not grow with the new interval") {
+  // Cards every 322.74 and then 631.96 points, on a screen with 3 pixels per point.
+  ListLayoutConfig config = rowsOf(323);
+  config.pixel = 1.f / 3;
+  ListLayoutConfig next = rowsOf(632);
+  next.pixel = 1.f / 3;
+  const auto rows = [](const ListLayoutConfig& each) {
+    ListLayout layout;
+    layout.configure(each, {});
+    layout.reset(29, [](int) { return 0; });
+    return layout;
+  };
+  const SnapConfig narrow = cards(322.74, SnapAlign::Start);
+  const SnapConfig wide = cards(631.96, SnapAlign::Start);
+  CHECK(kept(narrow, 14 * 322.74, rows(config), 418, wide, rows(next), 832).value() == doctest::Approx(14 * 631.96));
 }

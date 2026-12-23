@@ -1303,3 +1303,68 @@ TEST_CASE("rows measured for the first time tell nothing about a resize") {
   CHECK_FALSE(layout.catchUp(4, 7));
   CHECK(layout.contentLength(400) == before);
 }
+
+TEST_CASE("cards that each change by their own share keep the lengths they measured") {
+  ListLayout layout = measured(40, 400);
+  layout.invalidateLengths();
+  const auto after = [](int i) { return 200.f + static_cast<float>(i * 37 % 150); };
+  double start = 0;
+  for (int top = 0; top + 4 <= 40; top += 4) {
+    layout.scrollBegan();
+    for (int i = top; i < top + 4; i++) layout.setLength(i, after(i), top);
+    layout.catchUp(top, top + 3);
+    layout.scrollEnded();
+    CHECK(layout.contentStartOf(top, 800) == start);
+    for (int i = top; i < top + 4; i++) start += after(i);
+  }
+}
+
+TEST_CASE("a card that got longer keeps its length when the others keep theirs") {
+  ListLayout layout = measured(20, 300);
+  std::vector<int> all(20);
+  for (int i = 0; i < 20; i++) all[i] = i;
+  change(layout, all);
+  layout.setLength(0, 390, 0);
+  setAll(layout, {1, 2, 3}, 300);
+  layout.catchUp(0, 3);
+  setAll(layout, {4, 5, 6, 7, 8, 9}, 300);
+  layout.catchUp(6, 9);
+  CHECK(length(layout, 0) == 390);
+}
+
+TEST_CASE("two cards that grow after a scroll leave the others alone") {
+  ListLayout layout = measured(20, 300);
+  layout.invalidateLengths();
+  layout.scrollBegan();
+  for (int i = 0; i < 12; i++) layout.setLength(i, 300, 10);
+  layout.catchUp(10, 11);
+  layout.scrollEnded();
+  setAll(layout, {10, 11}, 450);
+  CHECK_FALSE(layout.catchUp(10, 11));
+  CHECK(layout.contentStartOf(10, 800) == 3000);
+  CHECK(length(layout, 15) == 300);
+}
+
+TEST_CASE("a turn during a scroll still tells once the scroll has ended") {
+  ListLayout layout = measured(20, 300);
+  layout.scrollBegan();
+  layout.invalidateLengths();
+  setAll(layout, {5, 6, 7, 8}, 300);
+  layout.catchUp(5, 8);
+  layout.scrollEnded();
+  setAll(layout, {5, 6, 7}, 600);
+  CHECK(layout.catchUp(5, 7));
+  CHECK(layout.contentLength(400) == 20 * 600);
+}
+
+TEST_CASE("a list that comes back at its old size expects no card to change") {
+  ListLayout layout = measured(20, 300);
+  layout.invalidateLengths(false);
+  CHECK_FALSE(layout.measured(0));
+  CHECK_FALSE(layout.fresh(0));
+  setAll(layout, {5, 6, 7}, 300);
+  setAll(layout, {5, 6}, 450);
+  layout.catchUp(5, 7);
+  CHECK(length(layout, 0) == 300);
+  CHECK(length(layout, 15) == 300);
+}

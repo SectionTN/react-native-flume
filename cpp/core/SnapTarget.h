@@ -53,7 +53,7 @@ struct SnapPoint {
   int index;
   SnapAlign align = SnapAlign::Start;  // where an offset of the app put it, or the nearer edge of a row longer than the viewport
   bool padded = false;  // an offset that leaves the content's first padding in view
-  double past = 0;  // from the start of an interval to the item, or from the viewport's when free
+  double past = 0;  // from the point to the item, in intervals, or from the viewport's start when free
   bool free = false;  // on no point of the props, as a jump can leave it
 };
 
