@@ -28,4 +28,12 @@ class ListRowsTest {
   @Test
   fun stickyRowsAndListComponentsSpanTheGrid() =
     assertArrayEquals(intArrayOf(0, 3, 5, 6), ListRows(header = true, dataCount = 5, footer = true).fullSpanPositions(intArrayOf(2, 4, 9)))
+
+  @Test
+  fun aPositionIsFollowedIntoTheNextRows() {
+    val rows = ListRows(header = true, dataCount = 3, footer = true)
+    val next = ListRows(dataCount = 5, footer = true)
+    assertEquals(listOf(null, 2, null, 4, 5), (0..4).map { at -> rows.positionIn(next, at) { index -> (index + 2).takeIf { index != 1 } } })
+    assertEquals(listOf(1, 2, 3, null), (0..3).map { at -> ListRows(dataCount = 3, footer = true).positionIn(ListRows(header = true, dataCount = 3), at) { it } })
+  }
 }
