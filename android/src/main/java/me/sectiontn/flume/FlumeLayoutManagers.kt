@@ -31,12 +31,15 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
   var justify = ContentJustify.Start
   var endPin: EndPin? = null
   var cardPin: CardPin? = null
+  var focusPin: FocusPin? = null
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+    if (!state.isPreLayout) focusPin?.passBegan()
     super.onLayoutChildren(recycler, state)
     if (justify != ContentJustify.Start) placeShortContent(this, state, justify)
     endPin?.let { pinEnd(it, recycler, state) }
     cardPin?.let { pinCard(it, recycler, state) }
+    focusPin?.let { pinFocus(it, recycler, state) }
   }
 
   override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) =
@@ -77,12 +80,15 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   var justify = ContentJustify.Start
   var endPin: EndPin? = null
   var cardPin: CardPin? = null
+  var focusPin: FocusPin? = null
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+    if (!state.isPreLayout) focusPin?.passBegan()
     super.onLayoutChildren(recycler, state)
     if (justify != ContentJustify.Start) placeShortContent(this, state, justify)
     endPin?.let { pinEnd(it, recycler, state) }
     cardPin?.let { pinCard(it, recycler, state) }
+    focusPin?.let { pinFocus(it, recycler, state) }
   }
   val fullSpanLookup = FlumeSpanSizeLookup { this.spanCount }
 
@@ -121,17 +127,16 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   override fun computeHorizontalScrollExtent(state: RecyclerView.State): Int = offsets.live()?.extentPx() ?: super.computeHorizontalScrollExtent(state)
 }
 
-// Whether the layout pass under way keeps the visual end in view, as a list that follows its end does.
+// How far the layout pass under way scrolls to keep the visual end in view, 0 for a list that does not follow its end.
 fun interface EndPin {
-  fun keeps(overflowPx: Int): Boolean
+  fun neededPx(overflowPx: Int): Int
 }
 
 // Rows that grew push the visual end out of view, so the pass that grew them scrolls by as much before it ends.
 private fun LinearLayoutManager.pinEnd(pin: EndPin, recycler: RecyclerView.Recycler, state: RecyclerView.State) {
   if (state.isPreLayout) return
   val overflow = endOverflowPx(state.itemCount) ?: return
-  if (!pin.keeps(overflow)) return
-  if (orientation == RecyclerView.HORIZONTAL) scrollHorizontallyBy(overflow, recycler, state) else scrollVerticallyBy(overflow, recycler, state)
+  scrollAlong(pin.neededPx(overflow), recycler, state)
 }
 
 // How far a list with snap props is from the card it rests on, 0 when it is there or has none.
@@ -145,11 +150,25 @@ private const val MAX_CARD_MOVES = 3
 private fun LinearLayoutManager.pinCard(pin: CardPin, recycler: RecyclerView.Recycler, state: RecyclerView.State) {
   if (state.isPreLayout) return
   repeat(MAX_CARD_MOVES) {
-    val needed = pin.neededPx()
-    if (needed == 0) return
-    val moved = if (orientation == RecyclerView.HORIZONTAL) scrollHorizontallyBy(needed, recycler, state) else scrollVerticallyBy(needed, recycler, state)
-    if (moved == 0) return
+    if (scrollAlong(pin.neededPx(), recycler, state) == 0) return
   }
+}
+
+// The input the user types in, which stays in view when the list changes size.
+interface FocusPin {
+  fun passBegan()
+
+  fun neededPx(): Int
+}
+
+private fun LinearLayoutManager.pinFocus(pin: FocusPin, recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+  if (!state.isPreLayout) scrollAlong(pin.neededPx(), recycler, state)
+}
+
+private fun LinearLayoutManager.scrollAlong(px: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int = when {
+  px == 0 -> 0
+  orientation == RecyclerView.HORIZONTAL -> scrollHorizontallyBy(px, recycler, state)
+  else -> scrollVerticallyBy(px, recycler, state)
 }
 
 // How far the visual end sits past the viewport, null while the row there is not laid out. RTL horizontal lists are not followed.

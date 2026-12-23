@@ -82,7 +82,7 @@ data class EndPass(
   // Only a pass that moved the end keeps it, and a scroll under way lands on the end itself. New rows count as item layout, as on LegendList.
   fun keepsEnd(follows: (FollowTrigger) -> Boolean): Boolean {
     if (!resting || footerFills || overflowPx == 0 || overflowPx == gapPx) return false
-    if (viewportChanged && !follows(FollowTrigger.Viewport)) return false
+    if (viewportChanged) return follows(FollowTrigger.Viewport)
     return follows(if (componentsChanged) FollowTrigger.ComponentLayout else FollowTrigger.ItemLayout)
   }
 }

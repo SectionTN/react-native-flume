@@ -98,6 +98,7 @@ class EndFollowingTest {
     val growth: (FollowTrigger) -> Boolean = { it == FollowTrigger.ItemLayout }
     assertTrue(grew.keepsEnd(growth))
     assertFalse(grew.copy(viewportChanged = true).keepsEnd(growth))
+    assertTrue(grew.copy(viewportChanged = true).keepsEnd { it == FollowTrigger.Viewport })
     assertFalse(grew.copy(componentsChanged = true).keepsEnd(growth))
     assertTrue(grew.copy(componentsChanged = true).keepsEnd { it == FollowTrigger.ComponentLayout })
   }
