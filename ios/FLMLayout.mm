@@ -146,6 +146,22 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   [self invalidateLayout];
 }
 
+- (void)measureAgain
+{
+  _model.invalidateLengths(false);
+  [self invalidateLayout];
+}
+
+- (void)scrollBegan
+{
+  _model.scrollBegan();
+}
+
+- (void)scrollEnded
+{
+  _model.scrollEnded();
+}
+
 - (void)catchUp
 {
   const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
