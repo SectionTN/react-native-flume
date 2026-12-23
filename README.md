@@ -274,6 +274,7 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 - On Android, any flick turns the page with `pagingEnabled`, as on iOS. FlatList goes back to the same page after a light flick.
 - `pagingEnabled` with `snapToAlignment` turns one row per swipe on both platforms. On iOS, FlatList ignores the alignment there and turns pages as long as the list.
 - `disableIntervalMomentum` works with `snapToOffsets` and `snapToIndices` too. On iOS, FlatList applies it to `snapToInterval` only.
+- A list with paging or `snapTo` props keeps the same card in place when the phone turns or the list changes size. FlatList keeps the old offset, which can show another card.
 - The scroll methods return a Promise. A ref typed as `FlatList<Item>`, `FlashListRef<Item>` or `LegendListRef` still fits the `ref` prop.
 - Coming from FlashList, `autoscrollToBottomThreshold` also keeps the list at its bottom when an item grows, a footer appears or the keyboard opens. Only the scroll to new items animates.
 - Coming from FlashList, flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
