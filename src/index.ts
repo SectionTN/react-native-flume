@@ -2,13 +2,16 @@ export { cell } from './cell';
 export { Flume } from './Flume';
 export {
   type SectionBase,
+  type SectionHead,
   SectionList,
   type SectionListData,
+  type SectionListPressInfo,
   type SectionListProps,
   type SectionListRef,
   type SectionListRenderItem,
   type SectionListRenderItemInfo,
   type SectionListScrollParams,
+  type SectionPressInfo,
   type SectionViewToken,
 } from './SectionList';
 export { unstable_logFlumeStats, unstable_setFlumeStats } from './stats';

@@ -141,10 +141,11 @@ void Engine::setSeparatorCell(int storeId, std::shared_ptr<worklets::Serializabl
   scheduleRefresh(store, true);
 }
 
-void Engine::setCellKinds(int storeId, bool reactByDefault, std::vector<std::string> reactTypes) {
+void Engine::setCellKinds(int storeId, bool reactByDefault, std::vector<std::string> reactTypes,
+                          std::string nativePrefix) {
   auto store = find(storeId);
   if (store == nullptr) return;
-  store->list.setKinds(reactByDefault, std::move(reactTypes));
+  store->list.setKinds(reactByDefault, std::move(reactTypes), std::move(nativePrefix));
   scheduleRefresh(store, true);
 }
 

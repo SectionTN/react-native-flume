@@ -283,6 +283,8 @@ export function unneededProps(props: object, unused: readonly string[] = []): st
 const INTERNAL_KEYS = [
   'stableKeys',
   'indexFree',
+  'nativeItem',
+  'nativePrefix',
 ] as const satisfies readonly (keyof FlumeInternals)[];
 const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS, ...INTERNAL_KEYS]);
 

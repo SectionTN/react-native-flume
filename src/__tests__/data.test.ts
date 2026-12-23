@@ -169,4 +169,15 @@ describe('diffData with many types', () => {
     expect([...d.typeIds]).toEqual(items.map((_, i) => i % 12));
     expect(d.changedIndices).toEqual([11, 23]);
   });
+
+  it('compares and sends what a row stands for', () => {
+    const item = { id: 'a' };
+    const row = (last: boolean) => ({ id: 'a', item, last });
+    const unwrap = (given: { item: object }) => given.item;
+    const first = diffData(undefined, [row(true)], undefined, undefined, undefined, unwrap);
+    expect(first.changedItems[0]).toBe(item);
+    const same = diffData(first.next, [row(false)], undefined, undefined, undefined, unwrap);
+    expect(same.changedItems).toEqual([]);
+    expect(same.next.items[0]).toEqual(row(false));
+  });
 });

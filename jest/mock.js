@@ -201,18 +201,34 @@ const Flume = forwardRef(function Flume(props, ref) {
   );
 });
 
-// The rows of a section list in order: what draws each, and what a cell renderer gets as its item.
+// What a worklet header or footer gets: the section without its items, functions and React elements.
+function sectionHead({ data: _data, ItemSeparatorComponent: _separator, ...section }) {
+  const fields = Object.entries(section).filter(
+    ([, value]) => typeof value !== 'function' && !isValidElement(value),
+  );
+  return Object.fromEntries(fields);
+}
+
+// The rows of a section list in order: what draws each, and what a cell renderer gets as its item. A row with a cell is a
+// native one.
 function sectionRows(props) {
   const { sections, renderItem, renderSectionHeader, renderSectionFooter, keyExtractor } = props;
   const { ItemSeparatorComponent, SectionSeparatorComponent, getItemType, inverted } = props;
+  const { renderCell, renderSectionHeaderCell, renderSectionFooterCell } = props;
   const rows = [];
   sections.forEach((section, at) => {
     const name = section.key || String(at);
-    const edge = (side, draw) => {
-      if (draw)
-        rows.push({ key: `${name}:${side}`, given: section, draw: () => draw({ section }) });
+    const edge = (part, drawCell, draw) => {
+      if (!drawCell && !draw) return;
+      rows.push({
+        key: `${name}:${part}`,
+        given: section,
+        cell: drawCell && (() => drawCell(sectionHead(section))),
+        draw: () => draw({ section }),
+        section: { section, part },
+      });
     };
-    edge('header', renderSectionHeader);
+    edge('header', renderSectionHeaderCell, renderSectionHeader);
     section.data.forEach((item, index) => {
       const keyOf = section.keyExtractor || keyExtractor;
       const key = keyOf ? keyOf(item, index) : (item?.key ?? item?.id ?? index);
@@ -238,9 +254,17 @@ function sectionRows(props) {
         ];
         return createElement(Fragment, null, ...(inverted ? parts.reverse() : parts));
       };
-      rows.push({ key: `${name}:${key}`, given: item, draw });
+      const cell = renderCell && !section.renderItem && (() => renderCell(item));
+      rows.push({
+        key: `${name}:${key}`,
+        given: item,
+        cell,
+        draw,
+        last,
+        item: { item, index, section },
+      });
     });
-    edge('footer', renderSectionFooter);
+    edge('footer', renderSectionFooterCell, renderSectionFooter);
   });
   return rows;
 }
@@ -258,6 +282,12 @@ const SectionList = forwardRef(function SectionList(props, ref) {
     legacyImplementation: _legacy,
     initialScrollIndex: _index,
     onViewableItemsChanged: _viewable,
+    renderCell: _cell,
+    renderSectionHeaderCell: _headerCell,
+    renderSectionFooterCell: _footerCell,
+    onPress,
+    onLongPress,
+    onSectionPress,
     ListEmptyComponent,
     CellRendererComponent,
     ...list
@@ -273,7 +303,15 @@ const SectionList = forwardRef(function SectionList(props, ref) {
     ...list,
     data: sectionRows(props),
     keyExtractor: (row) => row.key,
-    renderItem: (info) => info.item.draw(info),
+    getItemType: (row) => (row.cell ? 'cell' : 'react'),
+    renderCell: (row) => row.cell(),
+    reactCells: { react: (info) => info.item.draw(info) },
+    onPress:
+      (onPress || onSectionPress) &&
+      (({ item: row, id }) =>
+        row.item ? onPress?.({ ...row.item, id }) : onSectionPress?.({ ...row.section, id })),
+    onLongPress:
+      onLongPress && (({ item: row, id }) => row.item && onLongPress({ ...row.item, id })),
     ListEmptyComponent: sections.length === 0 ? ListEmptyComponent : undefined,
     CellRendererComponent:
       Cell && ((cell) => createElement(Cell, { ...cell, item: cell.item.given })),

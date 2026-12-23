@@ -44,7 +44,8 @@ class Engine {
   void setStickyHeaderIndices(int storeId, std::vector<int> sticky);
   void setCell(int storeId, std::shared_ptr<worklets::Serializable> renderCell);
   void setSeparatorCell(int storeId, std::shared_ptr<worklets::Serializable> separatorCell);  // null clears it
-  void setCellKinds(int storeId, bool reactByDefault, std::vector<std::string> reactTypes);
+  void setCellKinds(int storeId, bool reactByDefault, std::vector<std::string> reactTypes,
+                    std::string nativePrefix = "");
   void setReporter(int session, facebook::jsi::Function reporter);  // a function on the React runtime, development only
   void report(int level, const std::string& message);  // once per message: the reporter when set, else logcat
   void warn(const std::string& message) { report(1, message); }

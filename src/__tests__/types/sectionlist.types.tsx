@@ -8,6 +8,8 @@ import {
   View,
 } from 'react-native';
 import {
+  cell,
+  type SectionHead,
   SectionList,
   type SectionListData,
   type SectionListProps,
@@ -119,3 +121,39 @@ const styles = StyleSheet.create({
   header: { fontSize: 32, backgroundColor: '#fff' },
   title: { fontSize: 24 },
 });
+
+const letterCell = (section: SectionHead<Letter>) => {
+  'worklet';
+  return cell.text(section.letter);
+};
+
+export const NativeContacts = () => (
+  <SectionList<Contact, Letter>
+    sections={letters}
+    renderCell={(contact) => {
+      'worklet';
+      return cell.text(contact.name);
+    }}
+    renderSectionHeaderCell={letterCell}
+    renderSectionFooterCell={(section) => {
+      'worklet';
+      // @ts-expect-error a native header or footer gets the section without its items
+      return cell.text(`${section.data.length}`);
+    }}
+    onPress={({ item, index, section, id }) => {
+      console.log(item.name, index + 1, section.data.length, id);
+    }}
+    onLongPress={({ item }) => console.log(item.name)}
+    onSectionPress={({ section, part }) => {
+      if (part === 'header') console.log(section.letter);
+    }}
+  />
+);
+
+export const NativeMenu = () => (
+  <SectionList
+    sections={DATA}
+    renderCell={(dish) => cell.text(dish)}
+    renderSectionHeaderCell={(section) => cell.text(section.title)}
+  />
+);
