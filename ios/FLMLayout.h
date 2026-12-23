@@ -48,7 +48,11 @@ struct FLMPendingOffset {
                       typeOf:(flume::ListLayout::TypeOf)typeOf
                     fullSpan:(std::vector<int>)fullSpan
                       sticky:(std::vector<int>)sticky;
-- (void)invalidateLengths;
+- (void)invalidateLengths;  // for a new size, which can change every row
+- (void)measureAgain;  // for rows that come back as they were
+- (void)scrollBegan;  // by the user
+- (void)scrollEnded;
+- (void)moveOffset:(CGPoint)point;  // the list's own move, which keeps the card it rests on
 - (void)catchUp;  // rows not measured since then change by as much as the ones that were, with the row in view kept in place
 - (CGFloat)bindCrossLengthForItem:(NSInteger)index;
 - (CGFloat)contentLength;  // without the space a short list is stretched by

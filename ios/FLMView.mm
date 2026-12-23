@@ -213,6 +213,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   FLMSlots *_slots;
   BOOL _slotsFlushPending;
   NSInteger _batches;  // the batches UIKit still animates
+  BOOL _updating;  // while a batch applies, which moves the offset with its rows
   BOOL _reclaimSlots;  // slots lent around a reload go back to the pool after the next layout pass
   std::optional<std::pair<int, int>> _aheadRange;  // the first and last row of the last look-ahead, reset when rows change
   flume::ListLayoutConfig _layoutConfig;  // from the props, plus what the list components change in configureLayoutRows
@@ -681,6 +682,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)rebind
 {
   if (!_attached) {
+    // The rows show again at the new size once the list is back.
+    [_layout invalidateLengths];
     return;
   }
   flume::Engine::instance().invalidateMeasures(_storeId);
@@ -912,7 +915,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _stickyIndices = flume::Engine::instance().stickyIndices(_storeId);
   [self configureLayoutRows];
   if (sameRows) {
-    [_layout invalidateLengths];
+    [_layout measureAgain];
   } else {
     [_layout resetWithCount:_itemCount typeOf:[self typeOf]];
     _snapPoint.reset();
@@ -1050,6 +1053,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   __block std::vector<int> retyped;
   void (^update)(void) = ^{
     self->_batches++;
+    self->_updating = YES;
     [self->_collectionView performBatchUpdates:^{
       self->_itemCount = itemCount;
       retyped = [self->_layout applyOps:positions
@@ -1085,6 +1089,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     if (!reconfigures.empty()) {
       [self->_collectionView reconfigureItemsAtIndexPaths:FLMIndexPaths(reconfigures)];
     }
+    self->_updating = NO;
   };
   // An animated batch draws rows twice under a drag or a glide, and replays the growth after the end moved while it follows.
   if (_itemAnimations && !_collectionView.isDragging && !_collectionView.isDecelerating && !_pendingTarget && !following) {
@@ -1381,7 +1386,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const UIEdgeInsets inset = scrollView.adjustedContentInset;
   _visibleEnd = _horizontal ? CGRectGetMaxX(bounds) - inset.right : CGRectGetMaxY(bounds) - inset.bottom;
   // Any scroll takes the list off its point, UIKit's own for a screen reader too.
-  if (!_collectionView.layingOut && _batches == 0) {
+  if (!_collectionView.layingOut && !_updating) {
     _snapPoint.reset();
   }
   if (_emitScrollEvents && _scrollEvents.scrolled(CACurrentMediaTime() * 1000)) {
@@ -1440,6 +1445,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _pendingTarget.reset();
   _gliding = NO;
   _snapPoint.reset();
+  [_layout scrollBegan];
   [self dropJump];
   [self endCommand];
   _topTap.cancel();
@@ -1762,7 +1768,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self writeShadowOrigins];
     // A command that landed under the finger ends here, since no layout follows a release without momentum.
     [self settleCommand];
-    [self keepSnapPoint];
+    [self scrollRested];
   }
 }
 
@@ -1783,7 +1789,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // No layout follows the end of momentum, so a realign resumes and the command in flight ends here, as on Android.
   [self realignIfIdle];
   [self settleCommand];
-  [self keepSnapPoint];
+  [self scrollRested];
 }
 
 // Rows measured during the glide can move the target, so an animated command lands on it again.
@@ -1821,7 +1827,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self emitScrollEvents:std::vector<flume::ScrollEventKind>{flume::ScrollEventKind::ScrollToTop}
                   velocity:CGPointZero];
   }
-  [self keepSnapPoint];
+  [self scrollRested];
 }
 
 #pragma mark - Snapping
@@ -1912,6 +1918,14 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   return YES;
 }
 
+- (void)scrollRested
+{
+  [self keepSnapPoint];
+  if (_snapPoint) {
+    [_layout scrollEnded];
+  }
+}
+
 // At rest, the list stays on the card it snapped to when its size, its rows or the snap props change.
 - (void)keepSnapPoint
 {
@@ -1938,11 +1952,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     const std::optional<double> offset = [_layout offsetOfSnapPoint:*_snapPoint config:config insets:insets];
     if (offset) {
       if (std::fabs(*offset - now) > 0.5) {
-        const std::optional<flume::SnapPoint> kept = _snapPoint;
-        [_collectionView placeRows:^{
-          [self->_collectionView setContentOffset:[self pointAt:*offset] animated:NO];
-        }];
-        _snapPoint = kept;
+        [_layout moveOffset:[self pointAt:*offset]];
       }
       return;
     }
