@@ -35,7 +35,13 @@ export type FlumeHost = {
     storeId: number,
     separatorCell: SerializableRef<(info: never) => CellNode | null> | null,
   ): void;
-  setCellKinds(storeId: number, reactByDefault: boolean, reactTypes: string[]): void;
+  // A type that starts with the prefix is native whatever the default, and an empty prefix names none.
+  setCellKinds(
+    storeId: number,
+    reactByDefault: boolean,
+    reactTypes: string[],
+    nativePrefix: string,
+  ): void;
   // Sticky indices for the data native holds, applied with any pending data or alone.
   setStickyHeaderIndices(storeId: number, sticky: number[]): void;
   setReporter(reporter: (level: number, message: string) => void): void;

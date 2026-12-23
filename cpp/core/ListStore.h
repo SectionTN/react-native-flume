@@ -24,7 +24,8 @@ class ListStore {
   bool setSticky(std::vector<int> sticky);
 
   // JS thread; the next applyPending applies it, also when no data is pending.
-  void setKinds(bool reactByDefault, std::vector<std::string> reactTypes);
+  // A type that starts with the prefix is native whatever the default. An empty prefix names none.
+  void setKinds(bool reactByDefault, std::vector<std::string> reactTypes, std::string nativePrefix = "");
 
   // JS thread: with worklet separators on, applyPending lists the rows whose separator changed.
   void setSeparators(bool on);
@@ -42,7 +43,7 @@ class ListStore {
   int count() const { return static_cast<int>(keys_.size()); }
   bool isReactAt(int index) const { return reactByTypeId_[typeIds_[index]]; }
   int viewTypeAt(int index) const { return typeIdAt(index) * 2 + (isReactAt(index) ? 1 : 0); }  // odd for React
-  bool hasReactKinds() const { return kinds_.reactByDefault || !kinds_.reactTypes.empty(); }  // UI thread
+  bool hasReactKinds() const;  // UI thread
   const std::string& keyAt(int index) const { return keys_[index]; }
   const Value& itemAt(int index) const { return items_[index]; }
   uint64_t itemVersion(int index) const { return versions_[index]; }
@@ -64,6 +65,7 @@ class ListStore {
   struct Kinds {
     bool reactByDefault = false;
     std::unordered_set<std::string> reactTypes;
+    std::string nativePrefix;
   };
 
   void resolveKinds();

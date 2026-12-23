@@ -28,14 +28,17 @@ import {
   type SectionItemRow,
   type SectionRow,
   type SectionTable,
+  sectionCell,
 } from './sections';
 import { isDev } from './store';
 import type {
   CellInfo,
+  CellNode,
   CellRendererProps,
   FlumeInternals,
   FlumeProps,
   FlumeRef,
+  PressInfo,
   RowScroll,
   Separators,
   ViewToken,
@@ -84,6 +87,32 @@ export type SectionViewToken<ItemT, SectionT = DefaultSectionT> = Omit<
   'index'
 > & { index: number | null; section: SectionListData<ItemT, SectionT> };
 
+type SectionField<Name, Value> = Name extends 'data' | keyof SectionBase<unknown>
+  ? never
+  : NonNullable<Value> extends ((...args: never[]) => unknown) | ReactElement
+    ? never
+    : Name;
+
+// What a worklet header or footer gets: the section without its items, functions and React elements.
+export type SectionHead<SectionT = DefaultSectionT> = {
+  [Name in keyof SectionT as SectionField<Name, SectionT[Name]>]: SectionT[Name];
+} & { key?: string };
+
+export type SectionListPressInfo<ItemT, SectionT = DefaultSectionT> = {
+  item: ItemT;
+  // Inside the section.
+  index: number;
+  section: SectionListData<ItemT, SectionT>;
+  // Of the cell.pressable that was pressed, or undefined for the row itself.
+  id?: string;
+};
+
+export type SectionPressInfo<ItemT, SectionT = DefaultSectionT> = {
+  section: SectionListData<ItemT, SectionT>;
+  part: 'header' | 'footer';
+  id?: string;
+};
+
 // What counts or names flat rows has no meaning over sections.
 type FlatProps =
   | 'data'
@@ -115,6 +144,15 @@ export type SectionListProps<ItemT, SectionT = DefaultSectionT> = Omit<
   renderItem?: ((info: SectionListRenderItemInfo<ItemT, SectionT>) => ReactNode) | null;
   renderSectionHeader?: ((info: { section: SectionListData<ItemT, SectionT> }) => ReactNode) | null;
   renderSectionFooter?: ((info: { section: SectionListData<ItemT, SectionT> }) => ReactNode) | null;
+  // Worklets that draw natively, in place of renderItem, renderSectionHeader and renderSectionFooter.
+  renderCell?: ((item: ItemT) => CellNode) | null;
+  renderSectionHeaderCell?: ((section: SectionHead<SectionT>) => CellNode) | null;
+  renderSectionFooterCell?: ((section: SectionHead<SectionT>) => CellNode) | null;
+  // A press on an item renderCell drew. React rows handle their own.
+  onPress?: ((info: SectionListPressInfo<ItemT, SectionT>) => void) | null;
+  onLongPress?: ((info: SectionListPressInfo<ItemT, SectionT>) => void) | null;
+  // A press on a worklet header or footer.
+  onSectionPress?: ((info: SectionPressInfo<ItemT, SectionT>) => void) | null;
   // Between the items of a section.
   ItemSeparatorComponent?: SeparatorComponent;
   // Before the first item of a section and after its last one.
@@ -244,6 +282,8 @@ function SectionItem<Info>({ render, info }: { render: (info: Info) => ReactNode
 }
 
 const rowKey = (row: { key: string }) => row.key;
+const nativeItem = (row: SectionRow<unknown, unknown>) =>
+  row.kind === 'item' ? row.item : row.native;
 
 function SectionListInner<ItemT, SectionT>(
   props: SectionListProps<ItemT, SectionT>,
@@ -256,6 +296,12 @@ function SectionListInner<ItemT, SectionT>(
     renderItem: givenRenderItem,
     renderSectionHeader: givenHeader,
     renderSectionFooter: givenFooter,
+    renderCell: givenCell,
+    renderSectionHeaderCell: givenHeaderCell,
+    renderSectionFooterCell: givenFooterCell,
+    onPress: givenPress,
+    onLongPress: givenLongPress,
+    onSectionPress: givenSectionPress,
     ItemSeparatorComponent: givenItemSeparator,
     SectionSeparatorComponent: givenSectionSeparator,
     stickySectionHeadersEnabled,
@@ -271,15 +317,19 @@ function SectionListInner<ItemT, SectionT>(
   } = props;
   const { horizontal, inverted } = list;
   const renderItem = present(givenRenderItem);
-  const renderSectionHeader = present(givenHeader);
-  const renderSectionFooter = present(givenFooter);
+  const renderCell = present(givenCell);
+  const headerCell = present(givenHeaderCell);
+  const footerCell = present(givenFooterCell);
+  const renderSectionHeader = headerCell === undefined ? present(givenHeader) : undefined;
+  const renderSectionFooter = footerCell === undefined ? present(givenFooter) : undefined;
   const ItemSeparatorComponent = present(givenItemSeparator);
   const SectionSeparatorComponent = present(givenSectionSeparator);
   const CellRendererComponent = present(givenCellRenderer);
   const keyExtractor = present(givenKeyExtractor);
   const getItemType = present(givenItemType);
-  const header = renderSectionHeader !== undefined;
-  const footer = renderSectionFooter !== undefined;
+  const header = renderSectionHeader !== undefined || headerCell !== undefined;
+  const footer = renderSectionFooter !== undefined || footerCell !== undefined;
+  const nativeEdges = headerCell !== undefined || footerCell !== undefined;
   const around =
     isComponent(ItemSeparatorComponent) ||
     isComponent(SectionSeparatorComponent) ||
@@ -290,10 +340,10 @@ function SectionListInner<ItemT, SectionT>(
     () =>
       flattenSections<ItemT, Section>(
         sections,
-        { header, footer, around, keyExtractor },
+        { header, footer, around, nativeEdges, keyExtractor },
         last.current,
       ),
-    [sections, header, footer, around, keyExtractor],
+    [sections, header, footer, around, nativeEdges, keyExtractor],
   );
   const pins = (stickySectionHeadersEnabled ?? Platform.OS === 'ios') && header;
   // In the commit, so never from a render React throws away, and before the list sends a scroll again for new rows.
@@ -303,11 +353,33 @@ function SectionListInner<ItemT, SectionT>(
 
   const undrawn =
     renderItem === undefined &&
+    renderCell === undefined &&
     sections.some((section) => section.data.length > 0 && !section.renderItem);
   useEffect(() => {
     if (!isDev) return;
     if (undrawn) console.error('[Flume] SectionList has items but no renderItem');
   }, [undrawn]);
+  const notes = [
+    renderCell !== undefined &&
+      renderItem !== undefined &&
+      'renderItem is ignored when renderCell is given',
+    headerCell !== undefined &&
+      Boolean(givenHeader) &&
+      'renderSectionHeader is ignored when renderSectionHeaderCell is given',
+    footerCell !== undefined &&
+      Boolean(givenFooter) &&
+      'renderSectionFooter is ignored when renderSectionFooterCell is given',
+    renderCell !== undefined &&
+      ((ItemSeparatorComponent ?? SectionSeparatorComponent) !== undefined ||
+        sections.some((section) => section.ItemSeparatorComponent && !section.renderItem)) &&
+      'separator components draw on React rows only, not on the items renderCell draws',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  useEffect(() => {
+    if (!isDev || notes === '') return;
+    for (const note of notes.split('\n')) console.warn(`[Flume] ${note}`);
+  }, [notes]);
   useEffect(() => {
     if (!isDev || unneededProps({ getItemLayout }, ['getItemLayout']).length === 0) return;
     console.info('[Flume] You can remove getItemLayout, SectionList does not need it');
@@ -384,13 +456,25 @@ function SectionListInner<ItemT, SectionT>(
       registry,
     ],
   );
+  const itemsAreNative = renderCell !== undefined;
+  const nativeHeader = headerCell !== undefined;
+  const nativeFooter = footerCell !== undefined;
   const rowType = useCallback(
-    (row: Row): string =>
-      row.kind === 'item'
-        ? `${ITEM}${getItemType?.(row.item, row.index, row.section) ?? ''}`
-        : row.kind,
-    [getItemType],
+    (row: Row): string => {
+      if (row.kind !== 'item') {
+        return (row.kind === 'header' ? nativeHeader : nativeFooter) ? NATIVE + row.kind : row.kind;
+      }
+      const native = itemsAreNative && !row.section.renderItem;
+      return `${native ? NATIVE : ''}${ITEM}${getItemType?.(row.item, row.index, row.section) ?? ''}`;
+    },
+    [getItemType, itemsAreNative, nativeHeader, nativeFooter],
   );
+  const cell = useMemo(
+    () =>
+      itemsAreNative || nativeEdges ? sectionCell(renderCell, headerCell, footerCell) : undefined,
+    [itemsAreNative, nativeEdges, renderCell, headerCell, footerCell],
+  );
+  const mixed = cell !== undefined;
   // React Native gives the wrapper the item, or the section for a header and a footer.
   const cellRenderer = useMemo(() => {
     if (CellRendererComponent === undefined) return undefined;
@@ -446,18 +530,37 @@ function SectionListInner<ItemT, SectionT>(
       const { item, index } = row;
       return { item, index, key: keyOf(item, index), section, isViewable };
     });
+  const pressed = (
+    onItem: ((info: SectionListPressInfo<ItemT, SectionT>) => void) | undefined,
+    onSection: ((info: SectionPressInfo<ItemT, SectionT>) => void) | undefined,
+  ) =>
+    onItem === undefined && onSection === undefined
+      ? undefined
+      : ({ item: row, id }: PressInfo<Row>) => {
+          const { section } = row;
+          if (row.kind === 'item') onItem?.({ item: row.item, index: row.index, section, id });
+          else onSection?.({ section, part: row.kind, id });
+        };
   const opensAt =
     initialScrollIndex == null || initialScrollIndex <= 0
       ? initialScrollIndex
       : (rowOfFlatIndex(table, initialScrollIndex) ?? table.rows.length);
 
-  const internals: FlumeInternals = { stableKeys: table.stable, indexFree: true };
+  const internals: FlumeInternals<Row> = {
+    stableKeys: table.stable,
+    indexFree: true,
+    nativeItem: mixed ? nativeItem : undefined,
+    nativePrefix: mixed ? NATIVE : undefined,
+  };
   return createElement(Flume<Row>, {
     ...(list as Omit<FlumeProps<Row>, 'data'>),
     ...internals,
     ref: handle,
     data: table.rows,
     renderItem: renderRow,
+    renderCell: cell,
+    onPress: pressed(present(givenPress), present(givenSectionPress)),
+    onLongPress: pressed(present(givenLongPress), undefined),
     keyExtractor: rowKey,
     getItemType: rowType,
     stickyHeaderIndices: pins ? table.headers : undefined,
@@ -477,6 +580,8 @@ function SectionListInner<ItemT, SectionT>(
 
 // Before the type of an item, so none can be the one of the headers or the footers.
 const ITEM = 'item:';
+// Before the type of a row a worklet draws.
+const NATIVE = 'native:';
 
 // biome-ignore lint/suspicious/noExplicitAny: React Native's default, for sections typed any
 type SectionListComponent = <ItemT = any, SectionT = DefaultSectionT>(

@@ -255,6 +255,24 @@ TEST_CASE("an append to a full last grid row rebinds that whole row") {
   CHECK(ops->neighbors == std::vector<int>{6, 7, 8});
 }
 
+TEST_CASE("a type is native by its prefix, also one that comes later") {
+  flume::ListStore store;
+  store.setKinds(true, {}, "native:");
+  applyKeys(store, {"a", "b"}, {0, 1}, {"native:item", "item"});
+  CHECK_FALSE(store.isReactAt(0));
+  CHECK(store.isReactAt(1));
+  CHECK(store.hasReactKinds());
+  applyKeys(store, {"a", "c"}, {1}, {"native:item", "native:big"});
+  CHECK_FALSE(store.isReactAt(1));
+}
+
+TEST_CASE("a store whose types are all native by their prefix has no React kinds") {
+  flume::ListStore store;
+  store.setKinds(true, {}, "native:");
+  applyKeys(store, {"a"}, {0}, {"native:item"});
+  CHECK_FALSE(store.hasReactKinds());
+}
+
 TEST_CASE("without separators no neighbor rebinds") {
   flume::ListStore store;
   separated(store, 5);

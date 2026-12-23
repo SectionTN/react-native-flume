@@ -496,11 +496,15 @@ export type RowScroll = Omit<Parameters<FlumeRef['scrollToIndex']>[0], 'index'> 
 };
 
 // What SectionList tells the list it draws on, not for apps.
-export type FlumeInternals = {
+export type FlumeInternals<T = never> = {
   // False when the keys of this data can name other rows than before.
   stableKeys?: boolean;
   // The renderer does not read a row's index, so a row that only moved keeps what it drew.
   indexFree?: boolean;
+  // What native compares and gets for a row, in place of the row.
+  nativeItem?: (row: T) => unknown;
+  // What the types that renderCell draws start with. renderItem draws the others.
+  nativePrefix?: string;
 };
 
 export type ListRenderItem<T> = ReactCell<T>;

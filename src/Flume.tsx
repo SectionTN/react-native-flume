@@ -111,7 +111,12 @@ function coordinate(value: number | undefined): number {
 
 function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const props = settleProps(given);
-  const { stableKeys = true, indexFree = false } = given as FlumeInternals;
+  const {
+    stableKeys = true,
+    indexFree = false,
+    nativeItem,
+    nativePrefix,
+  } = given as FlumeInternals<T>;
   const {
     data,
     renderCell,
@@ -251,7 +256,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     if (unneeded !== '')
       console.info(`[Flume] You can remove these props, Flume does not need them: ${unneeded}`);
   }
-  if (renderCell !== undefined && renderItem !== undefined) {
+  if (renderCell !== undefined && renderItem !== undefined && nativePrefix === undefined) {
     warn('renderItem is ignored when renderCell is given; use reactCells to mix the two');
   }
 
@@ -286,10 +291,10 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     }
   }, [host, storeId, renderSeparatorCell]);
 
-  const kinds = cellKinds({ renderCell, reactCells });
+  const kinds = cellKinds({ renderCell, reactCells, nativePrefix });
   const prerendering = useRef(false);
-  const latest = useRef({ renderCell, renderItem, reactCells, kinds });
-  latest.current = { renderCell, renderItem, reactCells, kinds };
+  const latest = useRef({ renderCell, renderItem, reactCells, nativePrefix, kinds });
+  latest.current = { renderCell, renderItem, reactCells, nativePrefix, kinds };
   const { signature } = kinds;
 
   // The diff runs during render so a React cell sees its new item in the commit that changes the data;
@@ -314,11 +319,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     const current = latest.current;
     const native: NativeItems =
       current.renderCell === undefined && current.renderItem !== undefined ? 'none' : sendsItem;
-    const diff = diffData(base, data, keyExtractor, getItemType, native);
+    const diff = diffData(base, data, keyExtractor, getItemType, native, nativeItem);
     const diffMs = start === null ? null : performance.now() - start;
     if (!stableKeys) diff.stableKeys = false;
     return { kinds: latest.current.kinds, diff, missing, first: base === undefined, diffMs };
-  }, [storeId, signature, data, keyExtractor, getItemType, stableKeys]);
+  }, [storeId, signature, data, keyExtractor, getItemType, stableKeys, nativeItem]);
 
   // The sticky indices go to native with the data they index, or alone when only they changed.
   const stickyIndices = useMemo(() => ascendingIndices(stickyHeaderIndices), [stickyHeaderIndices]);
@@ -330,7 +335,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   useLayoutEffect(() => {
     const { kinds, diff, missing } = commit;
     if (prev.current.storeId !== storeId || prev.current.signature !== kinds.signature) {
-      host.setCellKinds(storeId, kinds.reactByDefault, kinds.reactTypes);
+      host.setCellKinds(storeId, kinds.reactByDefault, kinds.reactTypes, kinds.nativePrefix);
     }
     prev.current = { storeId, signature: kinds.signature, state: diff.next };
     for (const type of missing) report('error', `no renderer for type "${type}"`);
@@ -614,7 +619,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         host,
         renderCell,
         renderSeparatorCell,
-        items: data,
+        items: nativeItem === undefined ? data : data.slice(0, MAX_ROWS + 1).map(nativeItem),
         lastStart,
         isReact,
         horizontal,

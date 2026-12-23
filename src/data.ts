@@ -16,7 +16,7 @@ export type DataDiff<T> = {
   keys: string[];
   types: string[];
   changedIndices: number[];
-  changedItems: T[];
+  changedItems: unknown[];
   next: DataState<T>;
   stableKeys: boolean;
   duplicates: string[];
@@ -55,16 +55,18 @@ export function typeOf(state: DataState<unknown> | undefined, key: string): stri
 // Changed means a new key, a new reference or a new type; only items of native types are compared and sent.
 // Keys are stable (so moves can animate) with a user extractor or when every item carries an id or key.
 // A repeated key gets a numeric suffix so the native diff stays consistent; the wrapper warns in development.
+// With unwrap, native compares and gets what it returns for an item.
 export function diffData<T>(
   prev: DataState<T> | undefined,
   data: readonly T[],
   keyExtractor: KeyExtractor<T> | undefined,
   getItemType?: TypeExtractor<T>,
   sendsItem?: NativeItems,
+  unwrap?: (item: T) => unknown,
 ): DataDiff<T> {
   return (
-    scan(prev, data, keyExtractor, getItemType, sendsItem, false) ??
-    (scan(prev, data, keyExtractor, getItemType, sendsItem, true) as DataDiff<T>)
+    scan(prev, data, keyExtractor, getItemType, sendsItem, unwrap, false) ??
+    (scan(prev, data, keyExtractor, getItemType, sendsItem, unwrap, true) as DataDiff<T>)
   );
 }
 
@@ -78,6 +80,7 @@ function scan<T>(
   keyExtractor: KeyExtractor<T> | undefined,
   getItemType: TypeExtractor<T> | undefined,
   sendsItem: NativeItems | undefined,
+  unwrap: ((item: T) => unknown) | undefined,
   dedupe: boolean,
 ): DataDiff<T> | undefined {
   const extract = keyExtractor ?? defaultKey;
@@ -87,7 +90,7 @@ function scan<T>(
   const types = new Array<string>(count);
   const index = new Map<string, number>();
   const changedIndices: number[] = [];
-  const changedItems: T[] = [];
+  const changedItems: unknown[] = [];
   const duplicates: string[] = [];
   const sendsAll = sendsItem === undefined;
   const sendsNone = sendsItem === 'none';
@@ -135,15 +138,19 @@ function scan<T>(
     typeIds[i] = typeId;
     if (same && (prev?.keys[i] !== key || prev?.types[i] !== type)) same = false;
     if (!sendsById[typeId]) continue;
+    const sent = unwrap === undefined ? item : unwrap(item);
     let changed = true;
     if (prev !== undefined) {
       const previous = prev.keys[i] === key ? i : prev.index.get(key);
+      const before = previous === undefined ? undefined : (prev.items[previous] as T);
       changed =
-        previous === undefined || prev.items[previous] !== item || prev.types[previous] !== type;
+        previous === undefined ||
+        (unwrap === undefined ? before : unwrap(before as T)) !== sent ||
+        prev.types[previous] !== type;
     }
     if (changed) {
       changedIndices.push(i);
-      changedItems.push(item);
+      changedItems.push(sent);
     }
   }
   if (!dedupe && index.size !== count) return undefined;

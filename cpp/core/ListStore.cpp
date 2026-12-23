@@ -69,9 +69,9 @@ bool ListStore::attached() const {
   return attached_;
 }
 
-void ListStore::setKinds(bool reactByDefault, std::vector<std::string> reactTypes) {
+void ListStore::setKinds(bool reactByDefault, std::vector<std::string> reactTypes, std::string nativePrefix) {
   std::lock_guard<std::mutex> lock(mutex_);
-  pendingKinds_ = Kinds{reactByDefault, {reactTypes.begin(), reactTypes.end()}};
+  pendingKinds_ = Kinds{reactByDefault, {reactTypes.begin(), reactTypes.end()}, std::move(nativePrefix)};
 }
 
 void ListStore::setSeparators(bool on) {
@@ -82,13 +82,20 @@ void ListStore::setSeparators(bool on) {
 void ListStore::resolveKinds() {
   reactByTypeId_.assign(typeRegistry_.size(), false);
   for (const auto& [name, id] : typeRegistry_) {
-    reactByTypeId_[id] = kinds_.reactByDefault || kinds_.reactTypes.count(name) != 0;
+    const bool native = !kinds_.nativePrefix.empty() && name.rfind(kinds_.nativePrefix, 0) == 0;
+    reactByTypeId_[id] = !native && (kinds_.reactByDefault || kinds_.reactTypes.count(name) != 0);
   }
 }
 
 bool ListStore::hasPending() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return pending_ || pendingKinds_ || pendingSticky_;
+}
+
+// With a prefix only the types seen tell, since a list can hold native ones alone.
+bool ListStore::hasReactKinds() const {
+  if (kinds_.nativePrefix.empty()) return kinds_.reactByDefault || !kinds_.reactTypes.empty();
+  return std::find(reactByTypeId_.begin(), reactByTypeId_.end(), true) != reactByTypeId_.end();
 }
 
 std::optional<ListOps> ListStore::applyPending() {

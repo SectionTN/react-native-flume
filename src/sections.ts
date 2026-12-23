@@ -1,4 +1,6 @@
+import { isValidElement } from 'react';
 import { defaultKey, hasOwnKey } from './data';
+import type { CellNode } from './types';
 
 type KeyOf<ItemT> = (item: ItemT, index: number) => string;
 
@@ -11,6 +13,31 @@ export type SectionShape<ItemT> = {
 
 // A section as it was drawn last, since an app can change one in place and hand it over again.
 type Shape = { fields: Record<string, unknown>; count: number };
+
+type Fields = Record<string, unknown>;
+
+// What native gets for a header or a footer. The items stay out, or each header would copy its whole section.
+export type NativeEdge = { __flumeSection: 'header' | 'footer'; section: Fields };
+
+type NativeEdges = { header: NativeEdge; footer: NativeEdge };
+
+type EdgeCell = (section: never) => CellNode;
+
+// One worklet for every native row, since a list has one. The mark on a header or a footer picks its renderer.
+export function sectionCell(
+  renderItem: ((item: never) => CellNode) | undefined,
+  renderHeader: EdgeCell | undefined,
+  renderFooter: EdgeCell | undefined,
+): (row: unknown) => CellNode {
+  return (row) => {
+    'worklet';
+    const edge = row as NativeEdge | null | undefined;
+    const part = edge?.__flumeSection;
+    if (part === 'header') return (renderHeader as EdgeCell)(edge?.section as never);
+    if (part === 'footer') return (renderFooter as EdgeCell)(edge?.section as never);
+    return (renderItem as (item: never) => CellNode)(row as never);
+  };
+}
 
 // The neighbours a separator component gets as props.
 export type Around<ItemT, SectionT> = {
@@ -40,6 +67,7 @@ export type SectionEdgeRow<SectionT> = {
   key: string;
   section: SectionT;
   shape: Shape;
+  native: NativeEdge | undefined;
 };
 
 export type SectionRow<ItemT, SectionT> =
@@ -54,6 +82,8 @@ export type SectionTable<ItemT, SectionT> = {
   starts: readonly number[];
   counts: readonly number[];
   shapes: ReadonlyMap<SectionT, Shape>;
+  // By the name of the section, so a new object for the same section keeps them.
+  edges: ReadonlyMap<string, NativeEdges>;
   // Whether every key belongs to what it names, not to a place another row can take.
   stable: boolean;
   header: boolean;
@@ -65,6 +95,8 @@ export type SectionOptions<ItemT> = {
   footer: boolean;
   // Whether a separator shows its neighbours, which then belong to the row.
   around: boolean;
+  // Whether a header or a footer draws natively, which then belongs to the row.
+  nativeEdges?: boolean;
   keyExtractor?: KeyOf<ItemT>;
 };
 
@@ -86,7 +118,8 @@ function sameRow<ItemT, SectionT>(
   b: SectionRow<ItemT, SectionT>,
 ): boolean {
   if (a.section !== b.section || a.shape !== b.shape) return false;
-  if (a.kind !== 'item' || b.kind !== 'item') return a.kind === b.kind;
+  if (a.kind !== 'item') return a.kind === b.kind && a.native === (b as typeof a).native;
+  if (b.kind !== 'item') return false;
   return (
     a.item === b.item &&
     a.index === b.index &&
@@ -108,6 +141,31 @@ function shapeOf(section: { readonly data: readonly unknown[] }, before: Shape |
   return same ? before : { fields: { ...fields }, count: section.data.length };
 }
 
+const NOT_SENT = new Set(['data', 'renderItem', 'ItemSeparatorComponent', 'keyExtractor']);
+
+// The same objects as before while the section has the same fields, so native gets them once.
+function edgesOf(section: object, before: NativeEdges | undefined): NativeEdges {
+  const all = section as Fields;
+  const fields: Fields = {};
+  for (const name of Object.keys(section)) {
+    const value = all[name];
+    // An element points into React's own tree, which native would copy.
+    if (NOT_SENT.has(name) || typeof value === 'function' || isValidElement(value)) continue;
+    fields[name] = value;
+  }
+  const old = before?.header.section;
+  const names = Object.keys(fields);
+  const same =
+    old !== undefined &&
+    names.length === Object.keys(old).length &&
+    names.every((name) => old[name] === fields[name]);
+  if (same && before !== undefined) return before;
+  return {
+    header: { __flumeSection: 'header', section: fields },
+    footer: { __flumeSection: 'footer', section: fields },
+  };
+}
+
 const sameNumbers = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((value, index) => value === b[index]);
 
@@ -118,12 +176,13 @@ export function flattenSections<ItemT, SectionT extends SectionShape<ItemT>>(
   options: SectionOptions<ItemT>,
   prev?: SectionTable<ItemT, SectionT>,
 ): SectionTable<ItemT, SectionT> {
-  const { header, footer, around, keyExtractor } = options;
+  const { header, footer, around, nativeEdges, keyExtractor } = options;
   const rows: SectionRow<ItemT, SectionT>[] = [];
   const headers: number[] = [];
   const starts: number[] = [];
   const counts: number[] = [];
   const shapes = new Map<SectionT, Shape>();
+  const edges = new Map<string, NativeEdges>();
   // A section without a key is named by its place, which another one takes when their number changes.
   let stable =
     prev === undefined ||
@@ -148,12 +207,15 @@ export function flattenSections<ItemT, SectionT extends SectionShape<ItemT>>(
     const keyOf = section.keyExtractor || keyExtractor || defaultKey;
     const shape = shapeOf(section, prev?.shapes.get(section));
     shapes.set(section, shape);
+    const edgeName = edges.has(name) ? `${name}:${sectionIndex}` : name;
+    const edge = nativeEdges === true ? edgesOf(section, prev?.edges.get(edgeName)) : undefined;
+    if (edge !== undefined) edges.set(edgeName, edge);
     let before: string | undefined;
     starts.push(rows.length);
     counts.push(count);
     if (header) {
       headers.push(rows.length);
-      add({ kind: 'header', key: `${name}:header`, section, shape });
+      add({ kind: 'header', key: `${name}:header`, section, shape, native: edge?.header });
     }
     for (let index = 0; index < count; index++) {
       const item = data[index] as ItemT;
@@ -180,7 +242,8 @@ export function flattenSections<ItemT, SectionT extends SectionShape<ItemT>>(
       });
       before = key;
     }
-    if (footer) add({ kind: 'footer', key: `${name}:footer`, section, shape });
+    if (footer)
+      add({ kind: 'footer', key: `${name}:footer`, section, shape, native: edge?.footer });
   });
   const kept = same && prev?.rows.length === rows.length ? prev : undefined;
   return {
@@ -189,6 +252,7 @@ export function flattenSections<ItemT, SectionT extends SectionShape<ItemT>>(
     starts,
     counts,
     shapes,
+    edges,
     stable,
     header,
     footer,

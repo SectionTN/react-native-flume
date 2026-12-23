@@ -209,11 +209,12 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
                         });
   }
   if (name == "setCellKinds") {
-    return hostFunction(rt, "setCellKinds", 3,
+    return hostFunction(rt, "setCellKinds", 4,
                         [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
                           if (count < 3) throw jsi::JSError(rt, "setCellKinds needs a store id, a default and types");
                           engine.setCellKinds(static_cast<int>(args[0].asNumber()), args[1].getBool(),
-                                              stringsOf(rt, args[2]));
+                                              stringsOf(rt, args[2]),
+                                              count > 3 ? args[3].asString(rt).utf8(rt) : "");
                           return jsi::Value::undefined();
                         });
   }
