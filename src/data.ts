@@ -35,6 +35,8 @@ function ownKey(item: unknown): string | undefined {
   return undefined;
 }
 
+export const hasOwnKey = (item: unknown) => ownKey(item) !== undefined;
+
 // FlatList's default: item.key, then item.id, then the index.
 export function defaultKey(item: unknown, index: number): string {
   return ownKey(item) ?? String(index);
