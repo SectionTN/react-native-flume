@@ -17,7 +17,8 @@ Pod::Spec.new do |s|
   s.private_header_files = "ios/**/*.h", "cpp/**/*.h"
 
   s.pod_target_xcconfig = {
-    "HEADER_SEARCH_PATHS" => "\"$(PODS_TARGET_SRCROOT)/cpp\" \"$(PODS_ROOT)/Headers/Public/RNWorklets\""
+    "HEADER_SEARCH_PATHS" => "\"$(PODS_TARGET_SRCROOT)/cpp\" \"$(PODS_ROOT)/Headers/Public/RNWorklets\"",
+    "GCC_PREPROCESSOR_DEFINITIONS" => '$(inherited) WORKLETS_STABLE_API_TARGET=\"0.14.0\"'
   }
 
   s.dependency "RNWorklets"

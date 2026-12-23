@@ -34,6 +34,7 @@ let package = Package(
       cxxSettings: [
         .headerSearchPath("cpp"),
         .define("RCT_NEW_ARCH_ENABLED", to: "1"),
+        .define("WORKLETS_STABLE_API_TARGET", to: "\"0.14.0\""),
         // The prebuilt React is compiled this way, and the Fabric shadow node layout depends on it.
         .define("DEBUG", .when(configuration: .debug)),
         .define("NDEBUG", .when(configuration: .release)),
