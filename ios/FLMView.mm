@@ -502,10 +502,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)updateScrollProps:(const FlumeViewProps &)next old:(const FlumeViewProps &)old
 {
   UICollectionView *view = _collectionView;
-  // The card it rests on takes its new place with the next layout.
+  // The card it rests on takes its new place with the next layout, and a snap on its way looks for its point again.
   if (next.snapToInterval != old.snapToInterval || next.snapToAlignment != old.snapToAlignment ||
       next.pagingEnabled != old.pagingEnabled || next.snapToOffsets != old.snapToOffsets ||
       next.snapToIndices != old.snapToIndices) {
+    _snapGlides = 0;
     [view setNeedsLayout];
   }
   if (next.scrollEnabled != old.scrollEnabled) {
@@ -774,6 +775,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const CGFloat cross = _horizontal ? size.height : size.width;
   // Rows take their width from the list's, a horizontal list's too, and most of them only once JS renders them again.
   const BOOL rewidens = _horizontal && _lastWidth > 0 && size.width != _lastWidth;
+  if (size.width != _lastWidth || cross != _lastCross) {
+    _snapGlides = 0;
+  }
   _lastWidth = size.width;
   const BOOL resized = _lastCross > 0 && cross != _lastCross;
   _lastCross = cross;
@@ -1891,6 +1895,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (!_snap || _collectionView.isTracking) {
     return NO;
   }
+  // After a turn, the points of the new props fit the rows only once these have their new lengths.
+  [_layout catchUp];
   const CGFloat now = [self currentOffset];
   const CGFloat point = [self pointOfSnap:*_snap near:now];
   if (std::fabs(point - now) <= 0.5 || _snapGlides >= kFLMMaxRealigns) {
@@ -1912,6 +1918,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // The end a list follows has it, whatever card shows there.
   if (_follow.following()) {
     _snapPoint.reset();
+  }
+  // UIKit stops a glide when the list changes size, and may not tell.
+  if (_snap && !_collectionView.isDragging && !_collectionView.isDecelerating && !_gliding && [self finishSnap]) {
+    return;
   }
   if (![self restsForSnapping]) {
     return;
