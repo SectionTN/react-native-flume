@@ -205,6 +205,9 @@ data class PendingAlign(
 )
 
 object AlignCorrection {
+  // The correction after rows came or went, null once its row is gone.
+  fun follow(pending: PendingAlign, after: (Int) -> Int?): PendingAlign? = after(pending.position)?.let { pending.copy(position = it) }
+
   // The offset to apply again when the target does not start where its length puts it (targetStartPx null: out of the
   // layout); null where it sits, and at viewPosition 0 when the anchor keeps it (not under stackFromEnd or over the padding).
   fun offsetPx(pending: PendingAlign, targetReady: Boolean, targetLengthPx: Int, targetStartPx: Int?, viewportPx: Int): Int? {

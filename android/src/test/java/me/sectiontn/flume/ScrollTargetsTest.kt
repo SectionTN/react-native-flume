@@ -112,6 +112,13 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun aCorrectionFollowsItsRowWhenRowsComeAndGo() {
+    val pending = PendingAlign(12, 0f, 0, 40)
+    assertEquals(17, AlignCorrection.follow(pending) { it + 5 }?.position)
+    assertNull(AlignCorrection.follow(pending) { null })
+  }
+
+  @Test
   fun indicesAreClampedToTheList() {
     assertEquals(9, ScrollTargets.clampIndex(12, 10))
     assertEquals(0, ScrollTargets.clampIndex(-1, 10))

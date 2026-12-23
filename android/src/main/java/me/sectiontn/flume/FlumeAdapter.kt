@@ -28,8 +28,8 @@ class FlumeAdapter(
   // Every row binds again at the same data, which the list lays out without item animations.
   var onRebindAll: (() -> Unit)? = null
   var onDataChanged: ((reset: Boolean, trigger: FollowTrigger) -> Unit)? = null
-  // Rows came, went or changed places, so a position can hold another row.
-  var onRowsMoved: (() -> Unit)? = null
+  // Rows came, went or changed places. The function gives a row's new position, null once it is gone.
+  var onRowsMoved: ((after: (Int) -> Int?) -> Unit)? = null
   var onStickyIndicesChanged: (() -> Unit)? = null
   // Data indices of the applied data, from the store with each data change.
   var stickyIndices = IntArray(0)
@@ -99,7 +99,7 @@ class FlumeAdapter(
       val first = setCount(attachedCount)
       if (ModelOps.resetsOnAttach(previousStore, storeId, previousCount, attachedCount)) {
         model.reset(storeId, rows)
-        onRowsMoved?.invoke()
+        onRowsMoved?.invoke { null }
       } else {
         model.invalidateLengths(resized = false)
       }
@@ -136,12 +136,17 @@ class FlumeAdapter(
     val reload = ModelOps.reloads(reset, rows, rows.copy(dataCount = count))
     val before = if (reload) null else anchorState()
     val anchorLost = !reload && AnchorPolicy.losesEveryRow(laidOutDataIndices(), removed)
+    val previous = rows
     val first = setCount(count)
     // Rows for an empty list open it, so they never count as an append.
     val trigger = if (first) FollowTrigger.Data else FollowTriggers.of(reload, removed, inserted, moved, count, geometry.inverted)
     if (reload) model.reset(storeId, rows) else model.apply(storeId, rows, false, removed, inserted, moved, changed, rows.fullSpanPositions(sticky))
     ListOpsApplier.apply(reload, removed, inserted, moved, changed, this)
-    if (reload || removed.isNotEmpty() || inserted.isNotEmpty() || moved.isNotEmpty()) onRowsMoved?.invoke()
+    if (reload || removed.isNotEmpty() || inserted.isNotEmpty() || moved.isNotEmpty()) {
+      onRowsMoved?.invoke { position ->
+        if (reload) null else previous.positionIn(rows, position) { ListOpsApplier.indexAfter(it, removed, inserted, moved) }
+      }
+    }
     refreshDecorations()
     reindexSlots()
     anchor(before, inserted, count, anchorLost, scrolls = followsChange?.invoke(trigger) != true)
@@ -271,6 +276,7 @@ class FlumeAdapter(
       if (after.hasEmptyRow) notifyItemInserted(after.headerCount) else notifyItemRemoved(after.headerCount)
     }
     if (before.footer != after.footer) if (after.footer) notifyItemInserted(after.itemCount - 1) else notifyItemRemoved(after.itemCount)
+    onRowsMoved?.invoke { position -> before.positionIn(after, position) { it } }
     refreshDecorations()
   }
 

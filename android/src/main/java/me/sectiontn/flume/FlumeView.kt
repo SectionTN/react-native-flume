@@ -394,8 +394,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
         commands.begin(commands.pending)
       }
       if (reset) {
-        replacing { recycler.stopScroll() }
         pendingAlign = null
+        replacing { recycler.stopScroll() }
       }
       applySpans()
       if (again != null) {
@@ -407,7 +407,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
       if (model.following()) animator.holdsMoves = true
     }
     adapter.onStickyIndicesChanged = { applySpans() }
-    adapter.onRowsMoved = restingCard::forget
+    adapter.onRowsMoved = { after ->
+      restingCard.forget()
+      pendingAlign = pendingAlign?.let { AlignCorrection.follow(it, after) }
+    }
     recycler.onSnap = { velocityX, velocityY -> snapFling(if (geometry.horizontal) velocityX else velocityY) }
     recycler.onLeavingWindow = {
       landSnap()
@@ -1270,10 +1273,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val target = ScrollTargets.clampIndex(at.position, rows.itemCount) ?: return if (command) landCommand() else Unit
     val token = scrollToken
     if (command) viewability.interacted = true
+    // Before stopScroll, whose idle state would correct the scroll this one replaces.
+    pendingAlign = null
     replacing { recycler.stopScroll() }
     val anchoredAtEnd = layoutManager.stackFromEnd
     val realigns = ScrollTargets.realigns(isReactRow(target), viewPosition, anchoredAtEnd, overPadding)
-    pendingAlign = null
     if (animated) {
       val visible = layoutManager.findFirstVisibleItemPosition()
       val perScreen = if (visible == RecyclerView.NO_POSITION) 0 else layoutManager.findLastVisibleItemPosition() - visible + 1

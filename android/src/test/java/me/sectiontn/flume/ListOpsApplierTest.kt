@@ -24,4 +24,16 @@ class ListOpsApplierTest {
     ListOpsApplier.apply(true, intArrayOf(0, 1), intArrayOf(), intArrayOf(), intArrayOf(), notifier)
     assertEquals(listOf("reset"), log)
   }
+
+  @Test
+  fun aRowIsFollowedThroughTheOperations() {
+    val none = intArrayOf()
+    // Rows 6 and 7, then row 1, go away.
+    val removed = intArrayOf(6, 2, 1, 1)
+    assertEquals(listOf(0, null, 1, 2, 3, 4, null, null, 5), (0..8).map { ListOpsApplier.indexAfter(it, removed, none, none) })
+    // Two rows come in front, one behind row 2.
+    assertEquals(listOf(2, 3, 5), (0..2).map { ListOpsApplier.indexAfter(it, none, intArrayOf(0, 2, 4, 1), none) })
+    assertEquals(listOf(1, 2, 3, 0, 4), (0..4).map { ListOpsApplier.indexAfter(it, none, none, intArrayOf(3, 0)) })
+    assertEquals(listOf(3, 0, 1, 2, 4), (0..4).map { ListOpsApplier.indexAfter(it, none, none, intArrayOf(0, 3)) })
+  }
 }
