@@ -98,6 +98,8 @@ struct FLMPendingOffset {
 @property (nonatomic, readonly) CGFloat keptShift;  // the offset moves that kept content in place, summed
 
 @property (nonatomic) flume::AnchorConfig anchorConfig;
+// The rows on screen and one viewport around them, before their cells bind again in place.
+- (void)measureShownRows;
 // Before performBatchUpdates, at list positions: records the rows in view and decides what the batch keeps.
 - (flume::AnchorDecision)prepareForOps:(const flume::ListOps &)ops count:(NSInteger)count edges:(flume::EdgeInserts)edges;
 

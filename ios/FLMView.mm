@@ -246,6 +246,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _opened;  // the index or end opening ran, once per mounted list
   CGFloat _lastCross;
   CGFloat _lastWidth;
+  CFTimeInterval _rebindEnds;  // when the animation around the last rebind in place ends
   CGFloat _paddingWidth;  // the width percent padding last resolved against
   CGFloat _fontScale;  // the font size multiplier the store's text was measured at
   UILongPressGestureRecognizer *_rowLongPress;
@@ -689,8 +690,57 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   flume::Engine::instance().invalidateMeasures(_storeId);
   _fontScale = RCTFontSizeMultiplier();
   [_layout invalidateLengths];
+  if ([self rebindInPlace]) {
+    return;
+  }
   [self lendSlotCells];
   [self reloadCollection];
+  if (UIView.inheritedAnimationDuration > 0 && _batches == 0) {
+    [UIView performWithoutAnimation:^{
+      [self->_collectionView layoutIfNeeded];
+    }];
+  }
+}
+
+// A reload inside an animation, as when the phone turns, fades every row out and in. The cells bind again in place instead.
+- (BOOL)rebindInPlace
+{
+  const CFTimeInterval duration = UIView.inheritedAnimationDuration;
+  // UIKit keeps the cells that leave during an animation and gives no way to reach them, so a second turn reloads.
+  if (duration <= 0 || CACurrentMediaTime() < _rebindEnds || _batches > 0 || _layout.reloadPending) {
+    return NO;
+  }
+  NSArray<NSIndexPath *> *visible = [_collectionView.indexPathsForVisibleItems sortedArrayUsingSelector:@selector(compare:)];
+  if (visible.count == 0) {
+    return NO;
+  }
+  // UIKit also holds cells it prepared around the ones on screen. A pinned header can be far above the rest.
+  constexpr NSInteger kPreparedReach = 256;
+  NSMutableArray<NSIndexPath *> *paths = [NSMutableArray array];
+  NSInteger next = 0;
+  for (NSIndexPath *shown in visible) {
+    const NSInteger last = MIN(_itemCount - 1, shown.item + kPreparedReach);
+    for (next = MAX(next, shown.item - kPreparedReach); next <= last; next++) {
+      NSIndexPath *path = [NSIndexPath indexPathForItem:next inSection:0];
+      if ([_collectionView cellForItemAtIndexPath:path] != nil) {
+        [paths addObject:path];
+      }
+    }
+  }
+  _rebindEnds = CACurrentMediaTime() + duration;
+  [_layout measureShownRows];
+  // Bound here, since reconfigureItemsAtIndexPaths: lays out first and misses the cells that leave in that pass.
+  for (NSIndexPath *path in paths) {
+    const int position = static_cast<int>(path.item);
+    UICollectionViewCell *cell = [_collectionView cellForItemAtIndexPath:path];
+    if ([cell isKindOfClass:FLMSlotCell.class]) {
+      [self bindSlotCell:(FLMSlotCell *)cell position:position viewType:FLMViewType(_storeId, _rows, position)];
+    } else {
+      [self bindCell:(FLMCell *)cell position:position];
+    }
+  }
+  [_layout invalidateLayout];
+  return YES;
 }
 
 // UIKit performs a reloadData at its next layout, so until then a batch would land on rows reloaded from the new data.
@@ -1171,7 +1221,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       }
     };
   }
-  const CGFloat cross = [_layout bindCrossLengthForItem:indexPath.item];
+  [self bindCell:cell position:position];
+  return cell;
+}
+
+- (void)bindCell:(FLMCell *)cell position:(int)position
+{
+  const CGFloat cross = [_layout bindCrossLengthForItem:position];
   cell.stretches = !_horizontal && _layoutConfig.lanes > 1;
   if ([cell bindStore:_storeId
                 index:_rows.dataIndex(position)
@@ -1182,7 +1238,6 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     // UIKit asks the layout nothing when a cell is as long as its estimate.
     [_layout confirmLength:cell.length forItem:position];
   }
-  return cell;
 }
 
 // A React row's cell takes its key's slot, and shows its view at once when the slot has mounted.
