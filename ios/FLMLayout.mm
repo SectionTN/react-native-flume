@@ -568,7 +568,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 #pragma mark - Anchoring
 
 // A row that self-sizes inside performBatchUpdates loses its offset adjustment, so the rows a batch can show measure first.
-- (void)measureBatchRowsThrough:(const flume::ListOps &)ops
+- (void)measureBatchRowsThrough:(const flume::ListOps *)ops
 {
   [self beginMeasuring];
   const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
@@ -577,13 +577,30 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   if (!visible.empty()) {
     const auto [low, high] = std::minmax_element(visible.begin(), visible.end());
     const flume::IndexRange rows{_model.rowOf(*low), _model.rowOf(*high)};
-    [self measureRows:rows through:&ops];
+    [self measureRows:rows through:ops];
     flume::batchRows(rows, _measureViewport, _model.rowCount(), [&](int row) {
-      [self measureRows:flume::IndexRange{row, row} through:&ops];
+      [self measureRows:flume::IndexRange{row, row} through:ops];
       return _model.rowStride(row);
     });
   }
   [self endMeasuring];
+}
+
+// What is on screen stays in place, or the end of a list that follows it.
+- (void)measureShownRows
+{
+  const BOOL follows = !_model.bottomAnchored() && [self followsViewportNow];
+  [self measureBatchRowsThrough:nullptr];
+  if (!follows || _pendingOffset) {
+    return;
+  }
+  CGPoint offset = self.collectionView.contentOffset;
+  if (_config.horizontal) {
+    offset.x = [self clampedOffset:INFINITY];
+  } else {
+    offset.y = [self clampedOffset:INFINITY];
+  }
+  [self moveOffset:offset];
 }
 
 // The rows a batch adds measure once its ops are in the layout, around the row it keeps in place or the kept offset.
@@ -625,7 +642,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 
 - (flume::AnchorDecision)prepareForOps:(const flume::ListOps &)ops count:(NSInteger)count edges:(flume::EdgeInserts)edges
 {
-  [self measureBatchRowsThrough:ops];
+  [self measureBatchRowsThrough:&ops];
   const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
   const float start = static_cast<float>(viewport.start);
   const float length = static_cast<float>(viewport.length);
