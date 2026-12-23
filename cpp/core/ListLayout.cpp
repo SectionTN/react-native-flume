@@ -43,6 +43,7 @@ ListLayout::Item ListLayout::make(int index, const TypeOf& typeOf) const {
 
 void ListLayout::reset(int count, const TypeOf& typeOf) {
   awaitsMeans_ = told_ = false;
+  forgetPlaced();
   items_.clear();
   settled_.clear();
   items_.reserve(std::max(0, count));
@@ -55,6 +56,7 @@ std::vector<int> ListLayout::apply(const ListOps& ops, int count, const TypeOf& 
     reset(count, typeOf);
     return {};
   }
+  forgetPlaced();
   fullSpan_ = std::move(fullSpan);
   for (const auto& range : ops.removed) {
     if (range.index < 0 || range.index + range.count > this->count()) continue;
@@ -171,6 +173,25 @@ void ListLayout::confirm(int index, float length, float slop) {
   record(index, items_[index].length);
 }
 
+void ListLayout::place(int first, int last) {
+  placedFirst_ = first;
+  placedLast_ = last;
+}
+
+void ListLayout::forgetPlaced() {
+  place(0, -1);
+  heldFirst_ = 0;
+  heldLast_ = -1;
+}
+
+bool ListLayout::takesEstimate(int index) {
+  if (!items_[index].guessed) return false;
+  if (index < placedFirst_ || index > placedLast_) return true;
+  if (heldFirst_ > heldLast_) heldFirst_ = index;
+  heldLast_ = index;
+  return false;
+}
+
 // Only the rows after the visible ones, so a scroll offset holds. An inverted list counts its offset from the far end, so it takes no mean.
 void ListLayout::settleEstimates(int laidOut) {
   if (config_.estimatedItemLength >= 0 || config_.inverted) return;
@@ -183,20 +204,27 @@ void ListLayout::settleEstimates(int laidOut) {
     it->second = now;
     moved = true;
   }
-  if (!moved) return;
+  // The placed rows that a new estimate skipped take it once they left without measuring.
+  const bool left = heldFirst_ <= heldLast_ && (heldFirst_ < placedFirst_ || heldLast_ > placedLast_);
+  if (!moved && !left) return;
   int last = count() - 1;
   while (last >= 0 && !(isData(last) && items_[last].measured)) last--;
   if (last < 0) return;
   last = std::clamp(laidOut, last, count() - 1);
+  const int from = moved ? last + 1 : std::max(last + 1, heldFirst_);
+  const int to = moved ? count() - 1 : std::min(count() - 1, heldLast_);
+  heldFirst_ = 0;
+  heldLast_ = -1;
   int type = 0;
   float length = -1;
-  for (int i = last + 1; i < count(); i++) {
-    if (!items_[i].guessed || !isData(i)) continue;
+  for (int i = from; i <= to; i++) {
+    if (!isData(i) || !takesEstimate(i)) continue;
     if (length < 0 || items_[i].type != type) length = estimate(type = items_[i].type);
     items_[i].length = length;
     items_[i].aged = false;
   }
-  for (int row = rowOf_[last]; row < rowCount(); row++) updateRow(row);
+  if (from > to) return;
+  for (int row = rowOf_[from]; row <= rowOf_[to]; row++) updateRow(row);
 }
 
 double ListLayout::contentStartOf(int index, float viewportLength) const {
@@ -226,7 +254,7 @@ void ListLayout::spreadMeans() {
   awaitsMeans_ = false;
   int first = count();
   for (int i = 0; i < count(); i++) {
-    const float length = items_[i].guessed ? estimate(items_[i].type) : items_[i].length;
+    const float length = takesEstimate(i) ? estimate(items_[i].type) : items_[i].length;
     if (length == items_[i].length) continue;
     items_[i].length = length;
     first = std::min(first, i);

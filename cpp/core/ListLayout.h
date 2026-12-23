@@ -88,6 +88,9 @@ class ListLayout {
   int setLengths(const int* pairs, int pairCount, int laidOut = -1);
   // An item that measured its estimate, give or take slop. It counts as measured and nothing moves.
   void confirm(int index, float length, float slop);
+  // The rows the platform holds frames for. They keep their estimate until they measure, since it asks nothing about a row
+  // whose own length is the frame it holds.
+  void place(int first, int last);
   // An offset counted from the content start in content order, which is the visual bottom when inverted.
   OffsetLanding landingAt(double contentOffset, float viewportLength) const;
   double contentStartOf(int index, float viewportLength) const;  // in content order from the content start
@@ -115,6 +118,9 @@ class ListLayout {
   int dataStart() const { return config_.dataStart; }  // the first data row, after a header
   bool measuredWithin(float length) const;  // every row that starts in the content's first length, so nothing there is an estimate
   float estimate(int type) const;
+  // Whether an unmeasured row takes a new estimate now. A placed one is held back.
+  bool takesEstimate(int index);
+  void forgetPlaced();
   double contentLength(float viewportLength) const;
   // FlatList's content container: its own length, or the viewport's when the content grows.
   double contentBox(float viewportLength) const;
@@ -201,6 +207,10 @@ class ListLayout {
   std::unordered_map<int, Mean> means_;
   std::unordered_map<int, float> settled_;  // the mean each type's rows last took
   bool awaitsMeans_ = false;  // takeMeans came before any row measured
+  int placedFirst_ = 0;  // from place, none once placedLast_ is before it
+  int placedLast_ = -1;
+  int heldFirst_ = 0;  // the placed rows that a new estimate skipped, none once heldLast_ is before it
+  int heldLast_ = -1;
   int event_ = 0;  // the resizes and the changes of the data
   int scrollEvent_ = 0;  // the last one before the scroll under way
   int turns_ = 0;  // the lengths measured
