@@ -199,28 +199,35 @@ type Places = Pick<SectionTable<unknown, unknown>, 'starts' | 'counts' | 'header
   rows: { readonly length: number };
 };
 
-// React Native's location: item 0 is the header, the one after the last item the footer. One without a row takes the
-// row after it.
-export function rowOfLocation(
-  table: Places,
-  sectionIndex: number,
-  itemIndex: number,
-): number | undefined {
-  const start = table.starts[sectionIndex];
-  const count = table.counts[sectionIndex];
-  if (start === undefined || count === undefined) return undefined;
-  if (itemIndex < 0 || itemIndex > count + 1 || table.rows.length === 0) return undefined;
-  const row = itemIndex === 0 ? start : start + Number(table.header) + itemIndex - 1;
+// A section's own row, where item 0 is the header and the one after its last item the footer. One without a row takes
+// the row after it.
+function rowIn(table: Places, section: number, item: number): number | undefined {
+  if (table.rows.length === 0) return undefined;
+  const start = table.starts[section] ?? 0;
+  const row = item === 0 ? start : start + Number(table.header) + item - 1;
   return Math.min(row, table.rows.length - 1);
 }
 
 // The index React Native's list would have, with a header and a footer for every section.
 export function rowOfFlatIndex(table: Places, index: number): number | undefined {
   let rest = index;
-  for (let section = 0; section < table.counts.length; section++) {
+  for (let section = 0; section < table.counts.length && rest >= 0; section++) {
     const size = (table.counts[section] ?? 0) + 2;
-    if (rest < size) return rowOfLocation(table, section, rest);
+    if (rest < size) return rowIn(table, section, rest);
     rest -= size;
   }
   return undefined;
+}
+
+// React Native's location, which it adds up to a flat index, so an item past an end is one of the next section.
+export function rowOfLocation(
+  table: Places,
+  sectionIndex: number,
+  itemIndex: number,
+): number | undefined {
+  if (table.counts[sectionIndex] === undefined) return undefined;
+  let index = itemIndex;
+  for (let section = 0; section < sectionIndex; section++)
+    index += (table.counts[section] ?? 0) + 2;
+  return rowOfFlatIndex(table, index);
 }

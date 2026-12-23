@@ -79,6 +79,7 @@ class StickyHeaderHost(
     // A copy can render at rest, after the last layout pass wrote the origins.
     reactPinned.onReady = {
       refresh()
+      view.pinnedHeaderRendered()
       view.requestOrigins()
     }
   }

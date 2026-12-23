@@ -400,6 +400,48 @@ describe('SectionList ref', () => {
   });
 });
 
+describe('SectionList scrollToLocation', () => {
+  type Sent = { at: (fresh: boolean) => number };
+  async function locate(props: Partial<Props>, params: object) {
+    const scrollToIndex = vi.fn((_params: Sent) => Promise.resolve());
+    list.methods = { scrollToIndex };
+    const ref = createRef<SectionListRef>();
+    await mount(props, ref);
+    await ref.current?.scrollToLocation(params as never);
+    const sent = scrollToIndex.mock.calls[0]?.[0];
+    return { ...sent, index: sent?.at(true) };
+  }
+
+  it('counts the header as item 0 and lands items under the pinned header', async () => {
+    const props = { renderSectionHeader: header };
+    const item = await locate(props, {
+      sectionIndex: 1,
+      itemIndex: 1,
+      viewOffset: 4,
+      animated: false,
+    });
+    expect(item).toMatchObject({ index: 4, belowHeader: true, viewOffset: 4, animated: false });
+    expect(await locate(props, { sectionIndex: 1, itemIndex: 1, animated: null })).toMatchObject({
+      animated: true,
+    });
+    expect(await locate(props, { sectionIndex: 1, itemIndex: 0 })).toMatchObject({
+      index: 3,
+      belowHeader: false,
+    });
+  });
+
+  it('finds items without a header renderer', async () => {
+    expect(await locate({}, { sectionIndex: 0, itemIndex: 2 })).toMatchObject({ index: 1 });
+  });
+
+  it('goes past the data for a place that is not there yet, and names it', async () => {
+    expect(await locate({}, { sectionIndex: 7, itemIndex: 0 })).toMatchObject({
+      index: 3,
+      place: 'section 7, item 0',
+    });
+  });
+});
+
 describe('SectionList with values a condition left out', () => {
   // React Native reads these as absent, so code such as open && renderHeader works there.
   it('takes false for every renderer, separator and handler', async () => {

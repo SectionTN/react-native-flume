@@ -146,6 +146,7 @@ struct FLMPendingTarget {
   double viewOffset;
   double offset = 0;  // Offset's content offset from the content start, as scrollToOffset takes it
   bool overflow = false;  // Offset may rest past the content, as scrollToOverflowEnabled lets a command
+  bool belowHeader = false;  // Index lands under the header that pins above it
 };
 
 // A command held until the React rows it shows render: their slots belong to owner until it runs.
@@ -2315,7 +2316,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   return [_layout targetOffsetForIndex:_rows.position(target.index)
                           viewPosition:target.viewPosition
-                            viewOffset:target.viewOffset];
+                            viewOffset:target.viewOffset
+                           belowHeader:target.belowHeader];
 }
 
 // The visual bottom is the content end, or the content start when inverted.
@@ -2392,6 +2394,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const flume::IndexRange items = [_layout jumpItemsToIndex:position
                                               viewPosition:viewPosition
                                                 viewOffset:index ? target.viewOffset : 0
+                                               belowHeader:index && target.belowHeader
                                                 glideStart:glideStart];
   std::vector<int> positions;
   for (int at = items.first; at <= items.last; at++) {
@@ -2399,6 +2402,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   // The sticky row that pins at the landing comes from outside the window.
   positions.push_back([_layout pinnedIndexAt:viewport.start + landing - current]);
+  if (index && target.belowHeader) {
+    positions.push_back([_layout headerOverIndex:position]);
+  }
   // An offset counts the rows between it and the content start, so those renderAhead would draw there measure first.
   if (offset) {
     const double drawDistance = static_cast<const FlumeViewProps &>(*_props).drawDistance;
@@ -2840,11 +2846,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     }
   }
   if (target.kind == FLMPendingTarget::Kind::Offset) {
-    [_layout measureGlideToIndex:[self positionAt:[self offsetOf:target]] viewPosition:0.5 viewOffset:0];
+    [_layout measureGlideToIndex:[self positionAt:[self offsetOf:target]] viewPosition:0.5 viewOffset:0 belowHeader:NO];
   } else {
     [_layout measureGlideToIndex:_rows.position(target.index)
                    viewPosition:target.viewPosition
-                     viewOffset:target.viewOffset];
+                     viewOffset:target.viewOffset
+                    belowHeader:target.belowHeader];
   }
   _startingGlide = NO;
   const CGFloat offset = [self offsetOf:target];
@@ -2859,14 +2866,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
              animated:(BOOL)animated
          viewPosition:(double)viewPosition
            viewOffset:(double)viewOffset
+          belowHeader:(BOOL)belowHeader
 {
   [self beginCommand:requestId];
   if (!_attached) {
     [self landCommand];
     return;
   }
-  [self scrollToTarget:FLMPendingTarget{FLMPendingTarget::Kind::Index, static_cast<int>(index), viewPosition, viewOffset}
-              animated:animated];
+  FLMPendingTarget target{FLMPendingTarget::Kind::Index, static_cast<int>(index), viewPosition, viewOffset};
+  target.belowHeader = belowHeader;
+  [self scrollToTarget:target animated:animated];
 }
 
 // The content start lands on measured rows; further offsets stay on the estimates.

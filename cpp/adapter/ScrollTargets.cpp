@@ -17,6 +17,19 @@ float alignedViewportStart(float itemStart, float itemLength, float viewportLeng
   return itemStart + itemLength + before - viewportLength;
 }
 
+std::optional<int> headerOver(const std::vector<int>& sortedSticky, int target, bool inverted) {
+  if (inverted) {
+    const auto after = std::upper_bound(sortedSticky.begin(), sortedSticky.end(), target);
+    return after == sortedSticky.end() ? std::nullopt : std::optional<int>(*after);
+  }
+  const auto at = std::lower_bound(sortedSticky.begin(), sortedSticky.end(), target);
+  return at == sortedSticky.begin() ? std::nullopt : std::optional<int>(*(at - 1));
+}
+
+float headerLead(float headerLength, float viewPosition, bool inverted) {
+  return inverted ? -viewPosition * headerLength : (1 - viewPosition) * headerLength;
+}
+
 float clampOffset(float offset, float contentLength, float boundsLength, float insetStart, float insetEnd) {
   const float low = -insetStart;
   return std::clamp(offset, low, std::max(low, contentLength - boundsLength + insetEnd));

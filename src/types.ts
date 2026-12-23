@@ -485,6 +485,16 @@ export type FlumeProps<T> = FlumeOwnProps<T> &
   IgnoredProps<T> &
   Omit<ViewProps, keyof FlumeOwnProps<T> | keyof IgnoredProps<T> | 'children'>;
 
+// How SectionList scrolls to a row, whose index it looks up again each time the scroll is sent.
+export type RowScroll = Omit<Parameters<FlumeRef['scrollToIndex']>[0], 'index'> & {
+  // Fresh in the frame of the call, when the place counts. Later the row it named does, wherever new data put it.
+  at: (fresh: boolean) => number;
+  // Lands it under the header that pins above it, when one does.
+  belowHeader: boolean;
+  // What a warning calls it.
+  place: string;
+};
+
 // What SectionList tells the list it draws on, not for apps.
 export type FlumeInternals = {
   // False when the keys of this data can name other rows than before.

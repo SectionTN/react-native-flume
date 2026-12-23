@@ -1572,7 +1572,15 @@ describe('Flume ref', () => {
       tree.update(createElement(Flume, { ref, data: [item, { id: 'b' }], renderCell })),
     );
     expect(host.log.slice(-3)).toEqual(['index 1', 'data [1]', 'index 2']);
-    expect(Commands.scrollToIndex).toHaveBeenLastCalledWith(expect.anything(), 2, 1, false, 0, 0);
+    expect(Commands.scrollToIndex).toHaveBeenLastCalledWith(
+      expect.anything(),
+      2,
+      1,
+      false,
+      0,
+      0,
+      false,
+    );
   });
 
   it('keeps a scroll sent again pending until its new id ends', async () => {
@@ -1682,7 +1690,15 @@ describe('Flume ref', () => {
     const second = { id: 'b' };
     await mount(createElement(Flume, { ref, data: [item, second], renderCell }));
     ref.current?.scrollToItem({ item: second, viewPosition: 0.5 });
-    expect(Commands.scrollToIndex).toHaveBeenCalledWith(expect.anything(), 1, 1, true, 0.5, 0);
+    expect(Commands.scrollToIndex).toHaveBeenCalledWith(
+      expect.anything(),
+      1,
+      1,
+      true,
+      0.5,
+      0,
+      false,
+    );
   });
 
   it('scrollToItem resolves at once for an item not in data', async () => {
@@ -1737,6 +1753,7 @@ describe('Flume ref', () => {
       true,
       0,
       0,
+      false,
     );
   });
 
@@ -1868,7 +1885,7 @@ describe('Flume ref', () => {
     ref.current?.scrollToIndex({ index: 0 });
     ref.current?.scrollToOffset({ offset: 20, animated: false });
     ref.current?.scrollToEnd();
-    expect(Commands.scrollToIndex).toHaveBeenCalledWith(expect.anything(), 1, 0, true, 0, 0);
+    expect(Commands.scrollToIndex).toHaveBeenCalledWith(expect.anything(), 1, 0, true, 0, 0, false);
     expect(Commands.scrollToOffset).toHaveBeenCalledWith(expect.anything(), 2, 20, false);
     expect(Commands.scrollToEnd).toHaveBeenCalledWith(expect.anything(), 3, true);
   });

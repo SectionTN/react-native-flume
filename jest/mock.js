@@ -265,7 +265,7 @@ const SectionList = forwardRef(function SectionList(props, ref) {
   const [methods] = useState(() => {
     const { scrollToIndex, scrollToItem, scrollIndexIntoView, scrollItemIntoView, ...rest } =
       handle();
-    return rest;
+    return { ...rest, scrollToLocation: done };
   });
   useImperativeHandle(ref, () => methods, [methods]);
   const Cell = CellRendererComponent;

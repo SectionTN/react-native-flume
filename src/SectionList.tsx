@@ -11,6 +11,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -23,6 +24,7 @@ import { unneededProps } from './foreign';
 import {
   flattenSections,
   rowOfFlatIndex,
+  rowOfLocation,
   type SectionItemRow,
   type SectionRow,
   type SectionTable,
@@ -34,6 +36,7 @@ import type {
   FlumeInternals,
   FlumeProps,
   FlumeRef,
+  RowScroll,
   Separators,
   ViewToken,
 } from './types';
@@ -155,7 +158,19 @@ const REF_METHODS = [
   'getAnimatableRef',
 ] as const satisfies readonly (keyof FlumeRef)[];
 
-export type SectionListRef = Pick<FlumeRef, (typeof REF_METHODS)[number]>;
+// Item 0 of a section is its header and the one after its last item its footer, as in React Native.
+export type SectionListScrollParams = {
+  sectionIndex: number;
+  itemIndex: number;
+  animated?: boolean | null;
+  viewOffset?: number;
+  viewPosition?: number;
+};
+
+export type SectionListRef = Pick<FlumeRef, (typeof REF_METHODS)[number]> & {
+  // An item lands under its pinned header. Resolves as scrollToIndex does.
+  scrollToLocation(params: SectionListScrollParams): Promise<void>;
+};
 
 type Update = (props: Record<string, unknown>) => void;
 
@@ -280,8 +295,9 @@ function SectionListInner<ItemT, SectionT>(
       ),
     [sections, header, footer, around, keyExtractor],
   );
-  // After the commit, so a render React throws away is not what the next one compares with.
-  useLayoutEffect(() => {
+  const pins = (stickySectionHeadersEnabled ?? Platform.OS === 'ios') && header;
+  // In the commit, so never from a render React throws away, and before the list sends a scroll again for new rows.
+  useInsertionEffect(() => {
     last.current = table;
   }, [table]);
 
@@ -388,7 +404,31 @@ function SectionListInner<ItemT, SectionT>(
 
   const handle = useRef<FlumeRef<Row>>(null);
   useImperativeHandle(ref, () => {
-    const methods: Partial<Record<keyof SectionListRef, unknown>> = {};
+    const methods: Partial<Record<keyof SectionListRef, unknown>> = {
+      scrollToLocation: (params: SectionListScrollParams) => {
+        const { sectionIndex, itemIndex, animated, viewOffset, viewPosition } = params;
+        let key: string | undefined;
+        const to: RowScroll = {
+          at: (fresh) => {
+            const rows = last.current?.rows ?? [];
+            const kept = fresh ? -1 : rows.findIndex((row) => row.key === key);
+            const index =
+              kept >= 0
+                ? kept
+                : ((last.current && rowOfLocation(last.current, sectionIndex, itemIndex)) ??
+                  rows.length);
+            key = rows[index]?.key;
+            return index;
+          },
+          belowHeader: itemIndex > 0,
+          animated: animated ?? true,
+          viewOffset,
+          viewPosition,
+          place: `section ${sectionIndex}, item ${itemIndex}`,
+        };
+        return handle.current?.scrollToIndex(to as never) ?? Promise.resolve();
+      },
+    };
     for (const name of REF_METHODS) {
       methods[name] = (...args: unknown[]) =>
         (handle.current?.[name] as ((...given: unknown[]) => unknown) | undefined)?.(...args);
@@ -406,7 +446,6 @@ function SectionListInner<ItemT, SectionT>(
       const { item, index } = row;
       return { item, index, key: keyOf(item, index), section, isViewable };
     });
-  const pins = stickySectionHeadersEnabled ?? Platform.OS === 'ios';
   const opensAt =
     initialScrollIndex == null || initialScrollIndex <= 0
       ? initialScrollIndex

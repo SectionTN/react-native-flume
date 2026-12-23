@@ -66,7 +66,13 @@ struct FLMPendingOffset {
 // Whether the list follows its end through a viewport change, so a resize, an inset or a reshape keeps that end.
 @property (nonatomic, copy, nullable) BOOL (^followsViewport)(void);
 // The clamped content offset that lands the item per viewPosition, after measuring the rows the landing shows.
-- (CGFloat)targetOffsetForIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition viewOffset:(CGFloat)viewOffset;
+// belowHeader places the item in the area under the header that pins above it.
+- (CGFloat)targetOffsetForIndex:(NSInteger)index
+                    viewPosition:(CGFloat)viewPosition
+                      viewOffset:(CGFloat)viewOffset
+                     belowHeader:(BOOL)belowHeader;
+// The sticky row that covers the top of the list with this item in view, -1 for none.
+- (int)headerOverIndex:(NSInteger)index;
 // The content offset of a visual edge, after measuring the rows it shows; the content end includes the padding.
 - (CGFloat)offsetForVisualEdge:(flume::VisualEdge)edge;
 - (CGFloat)offsetForContentOffset:(CGFloat)offset overflow:(BOOL)overflow;  // from the content start, as scrollToOffset takes it
@@ -82,11 +88,15 @@ struct FLMPendingOffset {
                                     insets:(UIEdgeInsets)insets;
 - (BOOL)pagesAsScrollView:(const flume::SnapConfig &)config insets:(UIEdgeInsets)insets;  // UIScrollView's own pager would turn the same pages
 // Measures the rows between the viewport and the item's landing, capped at the rows nearest the landing.
-- (void)measureGlideToIndex:(NSInteger)index viewPosition:(CGFloat)viewPosition viewOffset:(CGFloat)viewOffset;
+- (void)measureGlideToIndex:(NSInteger)index
+               viewPosition:(CGFloat)viewPosition
+                 viewOffset:(CGFloat)viewOffset
+                belowHeader:(BOOL)belowHeader;
 // The items a jump shows: its landing, and for a glide the rows from the viewport at glideStart, NAN for none.
 - (flume::IndexRange)jumpItemsToIndex:(NSInteger)index
                          viewPosition:(CGFloat)viewPosition
                            viewOffset:(CGFloat)viewOffset
+                          belowHeader:(BOOL)belowHeader
                            glideStart:(CGFloat)glideStart;
 // Applied at the end of the next prepareLayout with rows and a size, so the rows at the wrong end never bind.
 - (void)scheduleOffset:(const FLMPendingOffset &)pending;

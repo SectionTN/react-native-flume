@@ -1,7 +1,7 @@
-import { createElement, useState } from 'react';
+import { createElement, createRef, useState } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SectionListProps } from '../SectionList';
+import type { SectionListProps, SectionListRef } from '../SectionList';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -12,7 +12,11 @@ vi.mock('react-native-worklets', () => ({
   runOnRuntimeSync: (_runtime: unknown, worklet: () => void) => worklet(),
 }));
 vi.mock('../specs/NativeFlume', () => ({ default: {} }));
-vi.mock('../specs/FlumeViewNativeComponent', () => ({ default: 'FlumeView', Commands: {} }));
+const commands = vi.hoisted(() => ({ scrollToIndex: vi.fn(), scrollToOffset: vi.fn() }));
+vi.mock('../specs/FlumeViewNativeComponent', () => ({
+  default: 'FlumeView',
+  Commands: commands,
+}));
 vi.mock('../specs/FlumeSlotViewNativeComponent', () => ({ default: 'FlumeSlotView' }));
 vi.mock('react-native', () => ({
   Dimensions: { get: () => ({ width: 360, height: 800 }) },
@@ -43,10 +47,11 @@ beforeEach(() => {
 });
 
 // The list on the real Flume, whose slots only draw a row again when something it shows changed.
-async function mount(props: Partial<Props>) {
+async function mount(props: Partial<Props>, ref?: React.Ref<SectionListRef>) {
   const { SectionList } = await import('../SectionList');
   const element = (more: Partial<Props>) =>
     createElement(SectionList<Item, Section>, {
+      ref,
       style: { height: 800 },
       sections: [],
       ...props,
@@ -54,7 +59,7 @@ async function mount(props: Partial<Props>) {
     });
   let tree: ReactTestRenderer | undefined;
   act(() => {
-    tree = create(element({}));
+    tree = create(element({}), { createNodeMock: () => ({}) });
   });
   const mounted = tree as ReactTestRenderer;
   let current: Partial<Props> = {};
@@ -180,5 +185,89 @@ describe('SectionList on Flume', () => {
     // An item without a key of its own is named by its place.
     update({ sections: [{ key: 'a', data: ['x'] as never }] });
     expect(stable.slice(-4)).toEqual([true, false, true, false]);
+  });
+
+  it('scrolls to a section the same handler added', async () => {
+    const frames: Array<() => void> = [];
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SectionListRef>();
+    const a: Section = { key: 'a', data: items('1') };
+    const { update } = await mount({ sections: [a], renderItem: () => null }, ref);
+    commands.scrollToIndex.mockClear();
+    void ref.current?.scrollToLocation({ sectionIndex: 1, itemIndex: 2, viewOffset: 3 });
+    update({ sections: [a, { key: 'b', data: items('2', '3') }] });
+    for (const run of frames.splice(0)) run();
+    // Past the data at first, then again on its row.
+    expect(commands.scrollToIndex.mock.calls.map((call) => call.slice(2))).toEqual([
+      [1, true, 0, 3, true],
+      [2, true, 0, 3, true],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+    void ref.current?.scrollToLocation({ sectionIndex: 5, itemIndex: 0 });
+    for (const run of frames.splice(0)) run();
+    expect(warn).toHaveBeenCalledWith(
+      '[Flume] scrollToLocation: section 5, item 0 is out of range for 3 items',
+    );
+  });
+
+  it('scrolls again under the headers the same handler pins', async () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    const ref = createRef<SectionListRef>();
+    const list = {
+      sections: [{ key: 'a', data: items('1', '2') }],
+      renderItem: () => null,
+      renderSectionHeader: () => null,
+    };
+    const { update } = await mount({ ...list, stickySectionHeadersEnabled: false }, ref);
+    commands.scrollToIndex.mockClear();
+    void ref.current?.scrollToLocation({ sectionIndex: 0, itemIndex: 2 });
+    update({ ...list, stickySectionHeadersEnabled: true });
+    expect(commands.scrollToIndex.mock.calls.map(([, , index]) => index)).toEqual([2, 2]);
+    // An offset does not depend on the headers.
+    ref.current?.scrollToOffset({ offset: 40 });
+    const sent = commands.scrollToOffset.mock.calls.length;
+    update({ ...list, stickySectionHeadersEnabled: false });
+    expect(commands.scrollToOffset.mock.calls).toHaveLength(sent);
+    expect(commands.scrollToIndex.mock.calls).toHaveLength(2);
+  });
+
+  it('keeps a scroll on its item while other data arrives', async () => {
+    const frames: Array<() => void> = [];
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
+    const ref = createRef<SectionListRef>();
+    const b: Section = { key: 'b', data: items('3') };
+    const { tree, update } = await mount(
+      {
+        sections: [{ key: 'a', data: items('1', '2') }, b],
+        renderItem: () => null,
+        renderSectionHeader: () => null,
+      },
+      ref,
+    );
+    commands.scrollToIndex.mockClear();
+    void ref.current?.scrollToLocation({ sectionIndex: 1, itemIndex: 1 });
+    for (const run of frames.splice(0)) run();
+    // The same place in the same rows is not sent again.
+    update({ sections: [{ key: 'a', data: items('9', '2') }, b] });
+    // A new first section moves both the row and the numbers, and the scroll stays with the row.
+    update({
+      sections: [{ key: 'new', data: [] }, { key: 'a', data: items('1', '2') }, b],
+    });
+    const sent = () =>
+      commands.scrollToIndex.mock.calls.map(([, , index, , , , below]) => [index, below]);
+    expect(sent()).toEqual([
+      [4, true],
+      [5, true],
+    ]);
+    // Once the scroll ended the list stays where it is.
+    const [, id] = commands.scrollToIndex.mock.calls.at(-1) ?? [];
+    act(() => {
+      tree.root
+        .find((node) => String(node.type) === 'FlumeView')
+        .props.onScrollCommandEnd({ nativeEvent: { id } });
+    });
+    update({ sections: [b] });
+    expect(sent()).toHaveLength(2);
   });
 });
