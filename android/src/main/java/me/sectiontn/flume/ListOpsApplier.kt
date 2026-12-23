@@ -20,4 +20,26 @@ object ListOpsApplier {
     for (i in moved.indices step 2) notifier.moved(moved[i], moved[i + 1])
     for (index in changed) notifier.changed(index)
   }
+
+  // Where a row is once these operations ran, null when they removed it.
+  fun indexAfter(index: Int, removed: IntArray, inserted: IntArray, moved: IntArray): Int? {
+    var at = index
+    for (i in removed.indices step 2) {
+      val end = removed[i] + removed[i + 1]
+      if (at in removed[i] until end) return null
+      if (at >= end) at -= removed[i + 1]
+    }
+    for (i in inserted.indices step 2) if (inserted[i] <= at) at += inserted[i + 1]
+    for (i in moved.indices step 2) {
+      val from = moved[i]
+      val to = moved[i + 1]
+      at = when (at) {
+        from -> to
+        in from + 1..to -> at - 1
+        in to until from -> at + 1
+        else -> at
+      }
+    }
+    return at
+  }
 }

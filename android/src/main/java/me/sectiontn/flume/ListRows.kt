@@ -40,6 +40,14 @@ data class ListRows(
 
   fun position(dataIndex: Int): Int = dataIndex + headerCount
 
+  // Where a position is among the next rows, null once its row is gone. indexAfter follows a data row.
+  fun positionIn(next: ListRows, position: Int, indexAfter: (Int) -> Int?): Int? = when (kind(position)) {
+    RowKind.HEADER -> 0.takeIf { next.header }
+    RowKind.DATA -> indexAfter(dataIndex(position))?.let(next::position)
+    RowKind.EMPTY -> next.headerCount.takeIf { next.hasEmptyRow }
+    RowKind.FOOTER -> (next.itemCount - 1).takeIf { next.footer }
+  }
+
   fun fullSpanPositions(stickyDataIndices: IntArray): IntArray {
     val positions = ArrayList<Int>(stickyDataIndices.size + 3)
     if (header) positions.add(0)
