@@ -94,7 +94,11 @@ class ListLayout {
   // Every item no one has measured takes the mean of its type, the ones before the first measured one too. Without a
   // measured row yet, they do as soon as one is.
   void takeMeans();
-  void invalidateLengths();
+  // The lengths hold as guesses until the items measure again. Without a resize, they are expected to stay.
+  void invalidateLengths(bool resized = true);
+  // A scroll of the user. What a row measures after the end of one is its own, and tells nothing about the others.
+  void scrollBegan() { scrollEvent_ = event_; }
+  void scrollEnded();
   // The rows no one measured since a resize or their new content change by as much as the ones that were.
   // So does one that left the screen before they did, as the ones shown keep the length they have. Whether any length moved.
   bool catchUp(int firstShown = 0, int lastShown = -1);
@@ -198,6 +202,7 @@ class ListLayout {
   std::unordered_map<int, float> settled_;  // the mean each type's rows last took
   bool awaitsMeans_ = false;  // takeMeans came before any row measured
   int event_ = 0;  // the resizes and the changes of the data
+  int scrollEvent_ = 0;  // the last one before the scroll under way
   int turns_ = 0;  // the lengths measured
   bool told_ = false;  // a row told how it changed since the last catchUp
   std::vector<Row> rows_;

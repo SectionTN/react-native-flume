@@ -307,7 +307,9 @@ bool ListLayout::catchUp(int firstShown, int lastShown) {
     const bool shown = i >= firstShown && i <= lastShown;
     if (!item.aged && (shown || !item.fresh() || item.before <= 0)) continue;
     const auto found = growths.find({item.event, item.type});
-    const bool left = !item.aged && found != growths.end() && item.turn < found->second.since && !found->second.fits(item);
+    // It measured its old content once more, and the turn then pushed it out of view.
+    const bool left = !item.aged && found != growths.end() && item.turn < found->second.since &&
+                      std::fabs(item.length - item.before) <= pixel() && !found->second.fits(item);
     item.aged = item.aged || left;
     if (!item.aged) continue;
     if (found == growths.end()) continue;
@@ -326,15 +328,26 @@ bool ListLayout::catchUp(int firstShown, int lastShown) {
   return true;
 }
 
-void ListLayout::invalidateLengths() {
-  const Growths growths = this->growths();
-  event_++;
+void ListLayout::invalidateLengths(bool resized) {
+  const Growths growths = resized ? this->growths() : Growths();
+  if (resized) event_++;
   for (Item& item : items_) {
-    age(item, growths);
+    if (resized) {
+      age(item, growths);
+    } else if (!item.aged) {
+      item.before = 0;
+    }
     item.measured = false;
   }
   means_.clear();
   settled_.clear();
+}
+
+// One that came during the scroll waits for the end of the next, as JS can still answer it.
+void ListLayout::scrollEnded() {
+  for (Item& item : items_) {
+    if (item.fresh() && item.event <= scrollEvent_) item.before = 0;
+  }
 }
 
 bool ListLayout::measuredWithin(float length) const {
