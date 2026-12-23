@@ -768,6 +768,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const float start = _config.horizontal ? CGRectGetMinX(rect) : CGRectGetMinY(rect);
   const float end = _config.horizontal ? CGRectGetMaxX(rect) : CGRectGetMaxY(rect);
   std::vector<int> items = _model.itemsIn(start, end, _viewportLength);
+  if (!items.empty()) {
+    const auto [first, last] = std::minmax_element(items.begin(), items.end());
+    _model.place(*first, *last);
+  }
   auto pinned = [self pinned];
   NSMutableArray<UICollectionViewLayoutAttributes *> *out = [NSMutableArray arrayWithCapacity:items.size() + 1];
   bool pinnedListed = false;
