@@ -33,6 +33,33 @@ class ViewabilityTrackerTest {
 
   @Test fun aZeroViewportReportsNothing() = assertArrayEquals(intArrayOf(), ViewabilityTracker(ViewabilityConfig()).compute(0, rows))
 
+  @Test
+  fun eachCallbackKeepsWhatItSawWhileTheOthersComeAndGo() {
+    val half = ViewabilityConfig(itemVisiblePercentThreshold = 50.0)
+    val trackers = ViewabilityTrackers()
+    assertTrue(trackers.isEmpty)
+    assertTrue(trackers.configure(mapOf(1 to half)))
+    assertNotNull(trackers.find(1)!!.report(tokens(1 to "b")))
+    assertTrue(trackers.configure(mapOf(0 to ViewabilityConfig(), 1 to half)))
+    assertNull(trackers.find(1)!!.report(tokens(1 to "b")))
+    assertNotNull(trackers.find(0)!!.report(tokens(1 to "b")))
+    assertEquals(false, trackers.configure(mapOf(1 to half)))
+    assertTrue(trackers.configure(mapOf(1 to ViewabilityConfig())))
+    assertNull(trackers.find(0))
+    assertArrayEquals(intArrayOf(0, 1, 2), trackers.find(1)!!.compute(100, rows))
+  }
+
+  @Test
+  fun anInteractionCountsForEveryCallbackALaterOneToo() {
+    val waits = ViewabilityConfig(waitForInteraction = true)
+    val trackers = ViewabilityTrackers()
+    trackers.configure(mapOf(1 to waits))
+    assertArrayEquals(intArrayOf(), trackers.find(1)!!.compute(100, rows))
+    trackers.interact()
+    trackers.configure(mapOf(1 to waits, 2 to waits))
+    trackers.forEach { _, tracker -> assertArrayEquals(intArrayOf(0, 1, 2), tracker.compute(100, rows)) }
+  }
+
   @Test fun waitsForAnInteraction() {
     val tracker = ViewabilityTracker(ViewabilityConfig(waitForInteraction = true))
     assertArrayEquals(intArrayOf(), tracker.compute(100, rows))
@@ -97,5 +124,5 @@ class ViewabilityTrackerTest {
     assertEquals(listOf(ViewableChange(ViewToken(0, "a"), false)), tracker.report(emptyList())!!.changed)
   }
 
-  @Test fun aReportIsNotReplacedByTheNextOne() = assertFalse(FlumeViewabilityEvent(1, 2, emptyList(), emptyList()).canCoalesce())
+  @Test fun aReportIsNotReplacedByTheNextOne() = assertFalse(FlumeViewabilityEvent(1, 2, 1, emptyList(), emptyList()).canCoalesce())
 }

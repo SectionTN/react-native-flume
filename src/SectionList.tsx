@@ -41,6 +41,7 @@ import type {
   PressInfo,
   RowScroll,
   Separators,
+  ViewabilityConfig,
   ViewToken,
 } from './types';
 
@@ -87,6 +88,16 @@ export type SectionViewToken<ItemT, SectionT = DefaultSectionT> = Omit<
   'index'
 > & { index: number | null; section: SectionListData<ItemT, SectionT> };
 
+type SectionViewableHandler<ItemT, SectionT> = (info: {
+  viewableItems: SectionViewToken<ItemT, SectionT>[];
+  changed: SectionViewToken<ItemT, SectionT>[];
+}) => void;
+
+export type SectionViewabilityConfigCallbackPair<ItemT, SectionT = DefaultSectionT> = {
+  viewabilityConfig?: ViewabilityConfig | null;
+  onViewableItemsChanged?: SectionViewableHandler<ItemT, SectionT> | null;
+};
+
 type SectionField<Name, Value> = Name extends 'data' | keyof SectionBase<unknown>
   ? never
   : NonNullable<Value> extends ((...args: never[]) => unknown) | ReactElement
@@ -132,7 +143,8 @@ type FlatProps =
   | 'initialScrollIndex'
   | 'initialScrollIndexParams'
   | 'ItemSeparatorComponent'
-  | 'onViewableItemsChanged';
+  | 'onViewableItemsChanged'
+  | 'viewabilityConfigCallbackPairs';
 
 export type SectionListProps<ItemT, SectionT = DefaultSectionT> = Omit<
   FlumeProps<ItemT>,
@@ -166,11 +178,9 @@ export type SectionListProps<ItemT, SectionT = DefaultSectionT> = Omit<
         section: SectionListData<ItemT, SectionT>,
       ) => string | number | null | undefined)
     | null;
-  onViewableItemsChanged?:
-    | ((info: {
-        viewableItems: SectionViewToken<ItemT, SectionT>[];
-        changed: SectionViewToken<ItemT, SectionT>[];
-      }) => void)
+  onViewableItemsChanged?: SectionViewableHandler<ItemT, SectionT> | null;
+  viewabilityConfigCallbackPairs?:
+    | readonly SectionViewabilityConfigCallbackPair<ItemT, SectionT>[]
     | null;
   /** @deprecated Flume lays rows out natively and does not use this. */
   getItemLayout?: (
@@ -309,6 +319,7 @@ function SectionListInner<ItemT, SectionT>(
     ListEmptyComponent,
     CellRendererComponent: givenCellRenderer,
     onViewableItemsChanged,
+    viewabilityConfigCallbackPairs,
     getItemLayout,
     legacyImplementation: _legacyImplementation,
     ...list
@@ -530,6 +541,16 @@ function SectionListInner<ItemT, SectionT>(
       const { item, index } = row;
       return { item, index, key: keyOf(item, index), section, isViewable };
     });
+  const watched = (handler: SectionViewableHandler<ItemT, SectionT> | null | undefined) =>
+    handler
+      ? ({
+          viewableItems,
+          changed,
+        }: {
+          viewableItems: ViewToken<Row>[];
+          changed: ViewToken<Row>[];
+        }) => handler({ viewableItems: tokens(viewableItems), changed: tokens(changed) })
+      : undefined;
   const pressed = (
     onItem: ((info: SectionListPressInfo<ItemT, SectionT>) => void) | undefined,
     onSection: ((info: SectionPressInfo<ItemT, SectionT>) => void) | undefined,
@@ -570,13 +591,13 @@ function SectionListInner<ItemT, SectionT>(
     // Sections that are all empty show nothing, as in React Native.
     ListEmptyComponent: sections.length === 0 ? ListEmptyComponent : undefined,
     CellRendererComponent: cellRenderer,
-    onViewableItemsChanged: onViewableItemsChanged
-      ? ({ viewableItems, changed }) =>
-          onViewableItemsChanged({
-            viewableItems: tokens(viewableItems),
-            changed: tokens(changed),
-          })
-      : undefined,
+    onViewableItemsChanged: watched(onViewableItemsChanged),
+    viewabilityConfigCallbackPairs: (viewabilityConfigCallbackPairs || [])
+      .filter(Boolean)
+      .map((pair) => ({
+        viewabilityConfig: pair.viewabilityConfig,
+        onViewableItemsChanged: watched(pair.onViewableItemsChanged),
+      })),
   });
 }
 

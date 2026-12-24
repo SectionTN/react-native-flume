@@ -164,10 +164,23 @@ export type PressInfo<T> = { item: T; index: number; id?: string };
 export type ViewToken<T = any> = { item: T; key: string; index: number; isViewable: boolean };
 
 export type ViewabilityConfig = {
+  // LegendList's name for one of several, so a pair is known again when the pairs change.
+  id?: string;
   itemVisiblePercentThreshold?: number;
   viewAreaCoveragePercentThreshold?: number;
   minimumViewTime?: number;
   waitForInteraction?: boolean;
+};
+
+type ViewableItemsHandler<T> = (info: {
+  viewableItems: ViewToken<T>[];
+  changed: ViewToken<T>[];
+}) => void;
+
+// biome-ignore lint/suspicious/noExplicitAny: React Native's default
+export type ViewabilityConfigCallbackPair<T = any> = {
+  viewabilityConfig?: ViewabilityConfig | null;
+  onViewableItemsChanged?: ViewableItemsHandler<T> | null;
 };
 
 // ScrollView's own scroll methods, for code written against a ScrollView ref. scrollTo moves along the list's axis.
@@ -395,10 +408,10 @@ export type FlumeOwnProps<T> = {
   // The content container's width and height, as ScrollView reports them, on the first layout and on every change.
   onContentSizeChange?: ((width: number, height: number) => void) | null;
   scrollEventThrottle?: number;
-  onViewableItemsChanged?:
-    | ((info: { viewableItems: ViewToken<T>[]; changed: ViewToken<T>[] }) => void)
-    | null;
+  onViewableItemsChanged?: ViewableItemsHandler<T> | null;
   viewabilityConfig?: ViewabilityConfig | null;
+  // Each calls back by its own config, next to onViewableItemsChanged. They can change at any time.
+  viewabilityConfigCallbackPairs?: readonly ViewabilityConfigCallbackPair<T>[] | null;
   onEndReached?: ((info: { distanceFromEnd: number }) => void) | null;
   onEndReachedThreshold?: number | null;
   onStartReached?: ((info: { distanceFromStart: number }) => void) | null;

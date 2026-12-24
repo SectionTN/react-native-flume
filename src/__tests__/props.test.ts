@@ -242,10 +242,33 @@ describe('nativeProps viewability', () => {
         warn,
       ),
     ).toMatchObject({
-      emitViewabilityEvents: true,
-      viewabilityConfig: { itemVisiblePercentThreshold: 50 },
+      viewabilityConfigs: [{ id: 0, itemVisiblePercentThreshold: 50 }],
     });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('exactly one'));
+  });
+
+  it('sends one config per callback, and none without one', () => {
+    const seen = () => {};
+    const configs = (props: object) =>
+      nativeProps({ data: [], ...props }, vi.fn()).viewabilityConfigs;
+    const pair = (percent: number) => ({
+      viewabilityConfig: { itemVisiblePercentThreshold: percent },
+      onViewableItemsChanged: seen,
+    });
+    expect(configs({ viewabilityConfig: { minimumViewTime: 5 } })).toEqual([]);
+    expect(configs({ viewabilityConfigCallbackPairs: [pair(10), pair(90)] })).toEqual([
+      { id: 1, itemVisiblePercentThreshold: 10 },
+      { id: 2, itemVisiblePercentThreshold: 90 },
+    ]);
+    expect(
+      configs({
+        onViewableItemsChanged: seen,
+        viewabilityConfigCallbackPairs: [
+          { viewabilityConfig: { minimumViewTime: 5 }, onViewableItemsChanged: null },
+          { onViewableItemsChanged: seen },
+        ],
+      }),
+    ).toEqual([{ id: 0 }, { id: 1 }]);
   });
 });
 
@@ -422,7 +445,7 @@ describe('nativeProps anchoring', () => {
     ).toMatchObject({
       horizontal: false,
       inverted: false,
-      viewabilityConfig: undefined,
+      viewabilityConfigs: [],
       endReachedThreshold: 2,
       startReachedThreshold: 2,
       refreshing: false,

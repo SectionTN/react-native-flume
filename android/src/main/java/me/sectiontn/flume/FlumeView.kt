@@ -149,8 +149,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var reclaimOnLayout = false
   private var reclaimOnIdle = false
   var emitScrollEvents = false
-  private val viewability = ViewabilityTracker(ViewabilityConfig())
-  var emitViewabilityEvents = false
+  private val viewability = ViewabilityTrackers()
   private val edges = EdgeTracker()
   var endReachedThresholdViewports = 2.0
   var startReachedThresholdViewports = 2.0
@@ -474,7 +473,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
           snapRests = 0
           jumps.cancel()?.let { dropJump(it) }
           endScrollCommand()
-          viewability.interacted = true
+          viewability.interact()
           evaluateViewability()
           if (keyboardDismissOnDrag) recycler.dismissKeyboard()
         }
@@ -1298,7 +1297,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val overPadding = at.overPadding
     val target = ScrollTargets.clampIndex(at.position, rows.itemCount) ?: return if (command) landCommand() else Unit
     val token = scrollToken
-    if (command) viewability.interacted = true
+    if (command) viewability.interact()
     // Before stopScroll, whose idle state would correct the scroll this one replaces.
     pendingAlign = null
     replacing { recycler.stopScroll() }
@@ -1518,7 +1517,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // Offsets count from the content start. The jump finds the row that holds the offset each time it reads it, so it follows new data.
   fun scrollToOffset(id: Int, offsetDp: Double, animated: Boolean) {
     beginCommand(id)
-    viewability.interacted = true
+    viewability.interact()
     // Before stopScroll, whose idle state would run an older command's realign.
     pendingAlign = null
     jumps.cancel()?.let { dropJump(it) }
@@ -1576,7 +1575,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   fun flashScrollIndicators() = recycler.flashScrollIndicators()
 
   fun recordInteraction() {
-    viewability.interacted = true
+    viewability.interact()
     evaluateViewability()
   }
 
@@ -1610,24 +1609,31 @@ class FlumeView(context: Context) : FrameLayout(context) {
     if (refreshing) refreshLayout.isRefreshing = true
   }
 
-  fun setViewabilityConfig(config: ViewabilityConfig) {
-    viewability.config = config
+  fun setViewabilityConfigs(configs: Map<Int, ViewabilityConfig>) {
+    // A layout pass evaluates, with every change of the same commit in place.
+    if (viewability.configure(configs) && didLayout) recycler.requestLayout()
   }
 
   // A changed set is reported after minimumViewTime with the rows still in view then, the way FlatList does.
   private fun evaluateViewability() {
-    if (!emitViewabilityEvents || storeId == 0) return
+    if (viewability.isEmpty || storeId == 0) return
     // As FlatList, the whole list counts, padding included. The frames count from the padded start.
     val paddingPx = if (geometry.horizontal) recycler.paddingLeft else recycler.paddingTop
     val frames = childFrames().mapNotNull { frame -> rows.dataIndex(frame.position).takeIf { it >= 0 }?.let { frame.copy(position = it) } }
-    val tokens = viewability.keyed(viewability.compute(axisLengthPx(), frames, -paddingPx)) { FlumeJni.keyAt(storeId, it) } ?: return
-    val delay = viewability.config.minimumViewTime
-    if (delay > 0) postDelayed({ emitViewability(viewability.reportDelayed(tokens)) }, delay) else emitViewability(viewability.report(tokens))
+    viewability.forEach { callback, tracker ->
+      val tokens = tracker.keyed(tracker.compute(axisLengthPx(), frames, -paddingPx)) { FlumeJni.keyAt(storeId, it) } ?: return@forEach
+      val delay = tracker.config.minimumViewTime
+      if (delay > 0) {
+        postDelayed({ emitViewability(callback, viewability.find(callback)?.reportDelayed(tokens)) }, delay)
+      } else {
+        emitViewability(callback, tracker.report(tokens))
+      }
+    }
   }
 
-  private fun emitViewability(report: ViewabilityReport?) {
+  private fun emitViewability(callback: Int, report: ViewabilityReport?) {
     if (report == null) return
-    dispatch(FlumeViewabilityEvent(UIManagerHelper.getSurfaceId(this), id, report.viewable, report.changed))
+    dispatch(FlumeViewabilityEvent(UIManagerHelper.getSurfaceId(this), id, callback, report.viewable, report.changed))
   }
 
   private fun applyFullSpan() {

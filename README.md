@@ -194,6 +194,7 @@ Visibility, loading and refresh:
 | --- | --- | --- | --- |
 | `onViewableItemsChanged` | `({ viewableItems, changed }) => void` | | Called when items come into view or leave it. |
 | `viewabilityConfig` | `ViewabilityConfig` | | Sets when an item counts as visible, with FlatList's options. |
+| `viewabilityConfigCallbackPairs` | `{ viewabilityConfig, onViewableItemsChanged }[]` | | Calls each `onViewableItemsChanged` by its own `viewabilityConfig`. The list's own `onViewableItemsChanged` keeps working next to them, and the pairs can change at any time. |
 | `onEndReached` | `({ distanceFromEnd }) => void` | | Called when the end of the list comes within `onEndReachedThreshold`. |
 | `onEndReachedThreshold` | `number` | `2` | Sets the distance from the end, in screens, that calls `onEndReached`. |
 | `onStartReached` | `({ distanceFromStart }) => void` | | Called when the start of the list comes within `onStartReachedThreshold`. |
@@ -389,7 +390,8 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] Paging and snapping
     - [x] `onContentSizeChange`
     - [x] Lists that stay at the end as their content grows
-    - [ ] A pinned `ListHeaderComponent` and `viewabilityConfigCallbackPairs`
+    - [x] `viewabilityConfigCallbackPairs`
+    - [ ] A pinned `ListHeaderComponent`
     - [ ] `automaticallyAdjustKeyboardInsets`, `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
     - [x] `SectionList`
     - [ ] Masonry layouts and items that span columns

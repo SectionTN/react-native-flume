@@ -373,6 +373,33 @@ describe('SectionList viewability', () => {
       ],
     });
   });
+
+  it('names them in every callback of the pairs too', async () => {
+    const onViewableItemsChanged = vi.fn();
+    const viewabilityConfig = { itemVisiblePercentThreshold: 50 };
+    await mount({
+      viewabilityConfigCallbackPairs: [
+        { viewabilityConfig, onViewableItemsChanged },
+        { viewabilityConfig, onViewableItemsChanged: null },
+      ],
+    });
+    const { data } = given();
+    const pairs = given().viewabilityConfigCallbackPairs as {
+      viewabilityConfig: object;
+      onViewableItemsChanged?: (info: object) => void;
+    }[];
+    expect(pairs.map((pair) => pair.viewabilityConfig)).toEqual([
+      viewabilityConfig,
+      viewabilityConfig,
+    ]);
+    expect(pairs[1]?.onViewableItemsChanged).toBeUndefined();
+    const token = { item: data[0], key: 'a:1', index: 0, isViewable: true };
+    pairs[0]?.onViewableItemsChanged?.({ viewableItems: [token], changed: [] });
+    expect(onViewableItemsChanged).toHaveBeenCalledWith({
+      viewableItems: [expect.objectContaining({ section: sections[0], index: 0 })],
+      changed: [],
+    });
+  });
 });
 
 describe('SectionList ref', () => {

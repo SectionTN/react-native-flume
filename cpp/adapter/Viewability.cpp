@@ -72,4 +72,34 @@ std::optional<ViewabilityReport> ViewabilityTracker::reportDelayed(const std::ve
   return report(still);
 }
 
+bool ViewabilityTrackers::configure(const std::vector<std::pair<int, ViewabilityConfig>>& configs) {
+  bool news = false;
+  std::vector<Watch> next;
+  for (const auto& [id, config] : configs) {
+    ViewabilityTracker* known = find(id);
+    news = news || known == nullptr || !(known->config == config);
+    next.push_back(Watch{id, known != nullptr ? std::move(*known) : ViewabilityTracker()});
+    next.back().tracker.config = config;
+    next.back().tracker.interacted = interacted_;
+  }
+  watches_ = std::move(next);
+  return news;
+}
+
+ViewabilityTracker* ViewabilityTrackers::find(int id) {
+  for (Watch& watch : watches_) {
+    if (watch.id == id) return &watch.tracker;
+  }
+  return nullptr;
+}
+
+void ViewabilityTrackers::interact() {
+  interacted_ = true;
+  for (Watch& watch : watches_) watch.tracker.interacted = true;
+}
+
+void ViewabilityTrackers::invalidate() {
+  for (Watch& watch : watches_) watch.tracker.invalidate();
+}
+
 }  // namespace flume

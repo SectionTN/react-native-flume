@@ -266,20 +266,18 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.emitScrollEvents = value
   }
 
-  @ReactProp(name = "emitViewabilityEvents")
-  override fun setEmitViewabilityEvents(view: FlumeView, value: Boolean) {
-    view.emitViewabilityEvents = value
-  }
-
-  @ReactProp(name = "viewabilityConfig")
-  override fun setViewabilityConfig(view: FlumeView, value: ReadableMap?) {
-    view.setViewabilityConfig(
-      ViewabilityConfig(
-        itemVisiblePercentThreshold = value.doubleOrNull("itemVisiblePercentThreshold"),
-        viewAreaCoveragePercentThreshold = value.doubleOrNull("viewAreaCoveragePercentThreshold"),
-        minimumViewTime = value.doubleOrNull("minimumViewTime")?.toLong() ?: 0,
-        waitForInteraction = value != null && value.hasKey("waitForInteraction") && !value.isNull("waitForInteraction") && value.getBoolean("waitForInteraction"),
-      ),
+  @ReactProp(name = "viewabilityConfigs")
+  override fun setViewabilityConfigs(view: FlumeView, value: ReadableArray?) {
+    val configs = (0 until (value?.size() ?: 0)).mapNotNull { value?.getMap(it) }
+    view.setViewabilityConfigs(
+      configs.associate { config ->
+        config.getInt("id") to ViewabilityConfig(
+          itemVisiblePercentThreshold = config.doubleOrNull("itemVisiblePercentThreshold"),
+          viewAreaCoveragePercentThreshold = config.doubleOrNull("viewAreaCoveragePercentThreshold"),
+          minimumViewTime = config.doubleOrNull("minimumViewTime")?.toLong() ?: 0,
+          waitForInteraction = config.boolOr("waitForInteraction", false),
+        )
+      },
     )
   }
 

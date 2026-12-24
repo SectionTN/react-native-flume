@@ -24,6 +24,8 @@ export type ScrollEvent = Readonly<{
 }>;
 
 export type ViewabilityEvent = Readonly<{
+  // Of the config it answers.
+  id: CodegenTypes.Int32;
   viewable: { index: CodegenTypes.Int32; key: string; isViewable: boolean }[];
   changed: { index: CodegenTypes.Int32; key: string; isViewable: boolean }[];
 }>;
@@ -99,7 +101,6 @@ export interface NativeProps extends ViewProps {
   // Scroll events reach JS only when a handler is set; drag and momentum events are per gesture.
   emitScrollEvents?: CodegenTypes.WithDefault<boolean, false>;
   emitContentSize?: CodegenTypes.WithDefault<boolean, false>;
-  emitViewabilityEvents?: CodegenTypes.WithDefault<boolean, false>;
   // In viewports, as FlatList counts them.
   endReachedThreshold?: CodegenTypes.WithDefault<CodegenTypes.Double, 2>;
   startReachedThreshold?: CodegenTypes.WithDefault<CodegenTypes.Double, 2>;
@@ -177,12 +178,16 @@ export interface NativeProps extends ViewProps {
     onComponentLayout?: boolean;
     onViewport?: boolean;
   }>;
-  viewabilityConfig?: Readonly<{
-    itemVisiblePercentThreshold?: CodegenTypes.Double;
-    viewAreaCoveragePercentThreshold?: CodegenTypes.Double;
-    minimumViewTime?: CodegenTypes.Double;
-    waitForInteraction?: boolean;
-  }>;
+  // One for each callback, none without one.
+  viewabilityConfigs?: ReadonlyArray<
+    Readonly<{
+      id: CodegenTypes.Int32;
+      itemVisiblePercentThreshold?: CodegenTypes.Double;
+      viewAreaCoveragePercentThreshold?: CodegenTypes.Double;
+      minimumViewTime?: CodegenTypes.Double;
+      waitForInteraction?: boolean;
+    }>
+  >;
   onCellPress?: CodegenTypes.DirectEventHandler<PressEvent>;
   onCellLongPress?: CodegenTypes.DirectEventHandler<PressEvent>;
   onScroll?: CodegenTypes.DirectEventHandler<ScrollEvent>;

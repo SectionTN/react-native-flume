@@ -127,3 +127,41 @@ TEST_CASE("clearing the data reports the exits") {
   REQUIRE(report);
   CHECK(report->changed == std::vector<ViewableChange>{{ViewToken{0, "a"}, false}});
 }
+
+TEST_CASE("each callback keeps what it saw while the others come and go") {
+  ViewabilityTrackers trackers;
+  CHECK(trackers.all().empty());
+  ViewabilityConfig half;
+  half.itemVisiblePercentThreshold = 50;
+  CHECK(trackers.configure({{1, half}}));
+  CHECK(trackers.find(1)->compute(100, kRows) == std::vector<int>{1});
+  CHECK(trackers.find(1)->report(tokens({{1, "b"}})));
+  CHECK(trackers.configure({{0, {}}, {1, half}}));
+  CHECK_FALSE(trackers.find(1)->report(tokens({{1, "b"}})));
+  CHECK(trackers.find(0)->report(tokens({{1, "b"}})));
+  CHECK_FALSE(trackers.configure({{1, half}}));
+  CHECK(trackers.configure({{1, {}}}));
+  CHECK(trackers.find(0) == nullptr);
+  CHECK(trackers.find(1)->compute(100, kRows) == std::vector<int>{0, 1, 2});
+}
+
+TEST_CASE("an interaction counts for every callback, a later one too") {
+  ViewabilityConfig waits;
+  waits.waitForInteraction = true;
+  ViewabilityTrackers trackers;
+  trackers.configure({{1, waits}});
+  CHECK(trackers.find(1)->compute(100, kRows).empty());
+  trackers.interact();
+  trackers.configure({{1, waits}, {2, waits}});
+  CHECK(trackers.find(1)->compute(100, kRows).size() == 3);
+  CHECK(trackers.find(2)->compute(100, kRows).size() == 3);
+}
+
+TEST_CASE("a data change counts for every callback") {
+  ViewabilityTrackers trackers;
+  trackers.configure({{1, {}}, {2, {}}});
+  for (auto& watch : trackers.all()) CHECK(watch.tracker.changed({0, 1}));
+  for (auto& watch : trackers.all()) CHECK_FALSE(watch.tracker.changed({0, 1}));
+  trackers.invalidate();
+  for (auto& watch : trackers.all()) CHECK(watch.tracker.changed({0, 1}));
+}
