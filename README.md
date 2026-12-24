@@ -10,7 +10,7 @@ A native list for React Native. It's built on RecyclerView on Android and UIColl
 - Rows built on the UI thread from a worklet
 - React rows through `renderItem`, or through `reactCells` next to worklet rows
 - Most of FlatList's props, events and ref methods, under the same names ([migrating](#migrating-from-flatlist))
-- Grids, sticky headers, inverted lists and separators
+- Grids, sections, sticky headers, inverted lists and separators
 - Keeps the visible rows in place when items load above them
 - Pull to refresh, viewability and end reached events
 
@@ -248,6 +248,73 @@ The scroll methods animate unless `animated` is `false`. Each returns a Promise 
 | `getScrollableNode()` | Returns the native list view. |
 | `getAnimatableRef()` | Returns the native list view for Animated and Reanimated. |
 
+### `SectionList`
+
+`SectionList` shows items grouped in sections and takes the props of React Native's `SectionList` under the same names. Worklets can build its items, headers and footers:
+
+```tsx
+import { type CellNode, cell, type SectionHead, SectionList } from 'react-native-flume';
+
+type City = { id: string; name: string };
+type Country = { title: string; data: City[] };
+
+const countries: Country[] = [
+  { title: 'Tunisia', data: ['Sfax', 'Sousse', 'Tunis'].map((name) => ({ id: name, name })) },
+  { title: 'Türkiye', data: ['Ankara', 'Istanbul', 'Izmir'].map((name) => ({ id: name, name })) },
+];
+
+function cityCell(city: City): CellNode {
+  'worklet';
+  return cell.view({ padding: 16 }, [cell.text(city.name, { fontSize: 16 })]);
+}
+
+function countryCell(country: SectionHead<Country>): CellNode {
+  'worklet';
+  return cell.view({ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#eeeeee' }, [
+    cell.text(country.title, { fontWeight: '700' }),
+  ]);
+}
+
+export function Cities() {
+  return (
+    <SectionList
+      sections={countries}
+      renderCell={cityCell}
+      renderSectionHeaderCell={countryCell}
+      stickySectionHeadersEnabled
+      style={{ flex: 1, backgroundColor: '#ffffff' }}
+    />
+  );
+}
+```
+
+It takes the [props](#props) of `Flume`, except the ones that count or name the rows of a flat list, such as `numColumns` and `stickyHeaderIndices`. These are its own:
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `sections` | `readonly SectionListData<Item, Section>[]` | Required | Sets the sections, each with its items in `data`. A section can have its own `key`, `renderItem`, `ItemSeparatorComponent` and `keyExtractor`. |
+| `renderItem` | `({ item, index, section, separators }) => ReactNode` | | Renders each item with React when `renderCell` isn't set. `index` counts from the start of the section. |
+| `renderSectionHeader` | `({ section }) => ReactNode` | | Renders a header above the items of each section. |
+| `renderSectionFooter` | `({ section }) => ReactNode` | | Renders a footer below the items of each section. |
+| `renderCell` | `(item) => CellNode` | | Builds each item from a worklet that returns [cell nodes](#cells). |
+| `renderSectionHeaderCell` | `(section) => CellNode` | | Builds each header from a worklet, which gets the section without its `data`, functions and React elements. |
+| `renderSectionFooterCell` | `(section) => CellNode` | | Builds each footer from a worklet, which gets the same as `renderSectionHeaderCell`. |
+| `onPress` | `({ item, index, section, id }) => void` | | Called when an item built by `renderCell` or a `cell.pressable` in it is tapped. |
+| `onLongPress` | `({ item, index, section, id }) => void` | | Called when an item built by `renderCell` or a `cell.pressable` in it is touched and held. |
+| `onSectionPress` | `({ section, part, id }) => void` | | Called when a header or a footer built by a worklet is tapped. `part` is `'header'` or `'footer'`. |
+| `ItemSeparatorComponent` | `ComponentType \| ReactElement` | | Renders a component between the React items of a section. `separator` draws in the same places, and so does `renderSeparatorCell` for worklet items. |
+| `SectionSeparatorComponent` | `ComponentType \| ReactElement` | | Renders a component before the first React item of a section and after the last one. |
+| `stickySectionHeadersEnabled` | `boolean` | `true` on iOS, `false` on Android | Pins each header to the top while its section scrolls. |
+| `initialScrollIndex` | `number` | | Opens the list at this row. It counts a header and a footer for every section, as on React Native's `SectionList`. |
+
+On Android, a pinned header from `renderSectionHeader` is a second copy of the header. Keep its state outside the header, or a change made while it's pinned is gone when it scrolls back into place.
+
+Its ref, `SectionListRef`, has the [methods](#methods) that take no `index` or `item`, and one of its own:
+
+| Method | Description |
+| --- | --- |
+| `scrollToLocation({ sectionIndex, itemIndex, animated?, viewPosition?, viewOffset? })` | Scrolls to an item of a section and places it below the pinned header. An `itemIndex` of 0 is the section's header and 1 is its first item. |
+
 ## Migrating from `FlatList`
 
 Change the import:
@@ -282,6 +349,20 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 - `getScrollResponder()` returns an object with ScrollView's scroll methods, not the ScrollView itself.
 - In development, Flume warns about each prop it doesn't support yet. It also logs the ones it doesn't need, such as `windowSize`, so you can remove them.
 
+## Migrating from `SectionList`
+
+Change the import:
+
+```diff
+-import { SectionList } from 'react-native';
++import { SectionList } from 'react-native-flume';
+```
+
+The changes listed for [FlatList](#migrating-from-flatlist) apply here too, and two more:
+
+- `scrollToLocation` reaches items that haven't rendered yet, so you can remove `getItemLayout` and `onScrollToIndexFailed`.
+- A `gap` in `contentContainerStyle` counts once between two sections without headers. React Native counts it again for each header and footer you don't render.
+
 ## Testing
 
 Add the setup file to your Jest config. It renders every row in JavaScript, so your tests find them all:
@@ -310,7 +391,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] Lists that stay at the end as their content grows
     - [ ] A pinned `ListHeaderComponent` and `viewabilityConfigCallbackPairs`
     - [ ] `automaticallyAdjustKeyboardInsets`, `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
-    - [ ] `SectionList`
+    - [x] `SectionList`
     - [ ] Masonry layouts and items that span columns
     - [ ] Migration notes for FlashList and LegendList
 - [ ] 0.3: Native views in worklet rows, starting with Lottie, blur and gradients
