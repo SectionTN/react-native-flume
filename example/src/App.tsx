@@ -7,6 +7,7 @@ import CompareScreen from './screens/CompareScreen';
 import GridScreen from './screens/GridScreen';
 import ReactScreen from './screens/ReactScreen';
 import ScrollScreen from './screens/ScrollScreen';
+import SectionsScreen from './screens/SectionsScreen';
 import SnapScreen from './screens/SnapScreen';
 import StylesScreen from './screens/StylesScreen';
 
@@ -23,12 +24,13 @@ export default function App() {
           screenOptions={{
             tabBarLabelPosition: 'beside-icon',
             tabBarIconStyle: { display: 'none' },
-            tabBarLabelStyle: { fontSize: 14 },
+            tabBarLabelStyle: { fontSize: 10, marginStart: -5, marginEnd: -5 },
           }}
         >
           <Tab.Screen name="Chat" component={ChatScreen} />
           <Tab.Screen name="React" component={ReactScreen} />
           <Tab.Screen name="Grid" component={GridScreen} />
+          <Tab.Screen name="Sections" component={SectionsScreen} />
           <Tab.Screen name="Scroll" component={ScrollScreen} />
           <Tab.Screen name="Snap" component={SnapScreen} />
           <Tab.Screen name="Styles" component={StylesScreen} />

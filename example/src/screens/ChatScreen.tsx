@@ -9,13 +9,13 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
-  Pressable,
   Text,
   TextInput,
   ToastAndroid,
   View,
 } from 'react-native';
 import { Flume, type FlumeRef, type PressInfo } from 'react-native-flume';
+import { Chip } from '../Chip';
 import {
   accentColor,
   type Chat,
@@ -124,40 +124,6 @@ function Readout({ metrics, inverted }: { metrics: Metrics; inverted: boolean })
 }
 
 // Labels never change length and the first row has fixed widths, so scripted taps keep their places.
-function Chip({
-  title,
-  onPress,
-  on = false,
-  wide = false,
-}: {
-  title: string;
-  onPress: () => void;
-  on?: boolean;
-  wide?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: on }}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        width: wide ? '23%' : undefined,
-        alignItems: 'center',
-        paddingHorizontal: 8,
-        paddingVertical: 5,
-        borderRadius: 6,
-        borderWidth: 1,
-        borderColor: '#0066ff',
-        backgroundColor: on ? '#0066ff' : pressed ? '#d6e6ff' : 'transparent',
-      })}
-    >
-      <Text numberOfLines={1} style={{ fontSize: 13, color: on ? '#ffffff' : '#0066ff' }}>
-        {title}
-      </Text>
-    </Pressable>
-  );
-}
-
 export default function ChatScreen() {
   const ref = useRef<FlumeRef>(null);
   const otherRef = useRef<Scroller>(null);
