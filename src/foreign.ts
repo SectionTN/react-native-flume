@@ -172,6 +172,7 @@ export const OWN_KEYS = [
   'scrollEventThrottle',
   'onViewableItemsChanged',
   'viewabilityConfig',
+  'viewabilityConfigCallbackPairs',
   'onEndReached',
   'onEndReachedThreshold',
   'onStartReached',
@@ -242,7 +243,6 @@ void everyIgnoredKey;
 
 // What another list does with these, Flume does not do yet.
 const MISSING = [
-  'viewabilityConfigCallbackPairs',
   'automaticallyAdjustKeyboardInsets',
   'fadingEdgeLength',
   'endFillColor',

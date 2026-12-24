@@ -2,6 +2,7 @@
 import { type ComponentRef, useRef, useState } from 'react';
 import {
   type FlatList,
+  type FlatListProps,
   RefreshControl,
   type ListRenderItem as RNListRenderItem,
   StyleSheet,
@@ -127,5 +128,18 @@ export function FlatListChat() {
       renderItem={renderItem}
       onContentSizeChange={() => ref.current?.scrollToEnd()}
     />
+  );
+}
+
+// Pairs kept in a ref, since FlatList does not take new ones after its first render.
+export function FlatListViewability() {
+  const pairs = useRef<FlatListProps<ItemData>['viewabilityConfigCallbackPairs']>([
+    {
+      viewabilityConfig: { itemVisiblePercentThreshold: 50, minimumViewTime: 1000 },
+      onViewableItemsChanged: ({ viewableItems }) => console.log(viewableItems[0]?.item.title),
+    },
+  ]);
+  return (
+    <Flume data={DATA} renderItem={renderItem} viewabilityConfigCallbackPairs={pairs.current} />
   );
 }

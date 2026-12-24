@@ -282,6 +282,7 @@ const SectionList = forwardRef(function SectionList(props, ref) {
     legacyImplementation: _legacy,
     initialScrollIndex: _index,
     onViewableItemsChanged: _viewable,
+    viewabilityConfigCallbackPairs: _pairs,
     renderCell: _cell,
     renderSectionHeaderCell: _headerCell,
     renderSectionFooterCell: _footerCell,

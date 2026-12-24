@@ -12,6 +12,7 @@ export {
   type SectionListRenderItemInfo,
   type SectionListScrollParams,
   type SectionPressInfo,
+  type SectionViewabilityConfigCallbackPair,
   type SectionViewToken,
 } from './SectionList';
 export { unstable_logFlumeStats, unstable_setFlumeStats } from './stats';
@@ -40,5 +41,6 @@ export type {
   SeparatorProps,
   Separators,
   ViewabilityConfig,
+  ViewabilityConfigCallbackPair,
   ViewToken,
 } from './types';

@@ -259,8 +259,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   UILongPressGestureRecognizer *_rowLongPress;
   flume::ScrollEvents _scrollEvents;
   BOOL _emitScrollEvents;
-  flume::ViewabilityTracker _viewability;
-  BOOL _emitViewability;
+  flume::ViewabilityTrackers _viewability;
   flume::EdgeTracker _edges;
   CGFloat _sentFitLength;  // what JS is already told, until it asks for another length
   flume::ContentSizeWatch _contentSizeWatch;  // the content box JS was last told
@@ -479,11 +478,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [_collectionView setNeedsLayout];
   }
   _emitScrollEvents = next.emitScrollEvents;
-  _emitViewability = next.emitViewabilityEvents;
-  const auto &viewability = next.viewabilityConfig;
-  _viewability.config = flume::ViewabilityConfig{viewability.itemVisiblePercentThreshold,
-                                                 viewability.viewAreaCoveragePercentThreshold,
-                                                 viewability.minimumViewTime, viewability.waitForInteraction};
+  std::vector<std::pair<int, flume::ViewabilityConfig>> viewability;
+  for (const auto &config : next.viewabilityConfigs) {
+    viewability.emplace_back(config.id, flume::ViewabilityConfig{config.itemVisiblePercentThreshold,
+                                                                 config.viewAreaCoveragePercentThreshold,
+                                                                 config.minimumViewTime, config.waitForInteraction});
+  }
+  if (_viewability.configure(viewability)) {
+    [_collectionView setNeedsLayout];
+  }
   if (next.scrollEventThrottle != old.scrollEventThrottle) {
     _scrollEvents.setThrottleMs(next.scrollEventThrottle);
   }
@@ -1549,7 +1552,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // The list takes the touch, so no React handler under it may still press, as on Android.
   FLMCancelJSTouches(self);
   [self emitScrollEvents:_scrollEvents.willBeginDragging() velocity:CGPointZero];
-  _viewability.interacted = true;
+  _viewability.interact();
   [self evaluateViewability];
 }
 
@@ -1796,7 +1799,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 - (void)evaluateViewability
 {
-  if (!_emitViewability || !_attached) {
+  if (_viewability.all().empty() || !_attached) {
     return;
   }
   const FLMViewport viewport = [_layout viewportFor:_collectionView.bounds];
@@ -1808,36 +1811,43 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       spans.push_back(flume::ItemSpan{index, span.start, span.end});
     }
   }
-  const std::vector<int> viewable = _viewability.compute(static_cast<float>(viewport.length), spans);
   const int storeId = _storeId;
-  auto keyed =
-      _viewability.keyed(viewable, [storeId](int index) { return flume::Engine::instance().keyAt(storeId, index); });
-  if (!keyed) {
-    return;
+  const auto keyAt = [storeId](int index) { return flume::Engine::instance().keyAt(storeId, index); };
+  for (auto &[id, tracker] : _viewability.all()) {
+    const auto keyed = tracker.keyed(tracker.compute(static_cast<float>(viewport.length), spans), keyAt);
+    if (!keyed) {
+      continue;
+    }
+    if (tracker.config.minimumViewTimeMs <= 0) {
+      [self emitViewability:tracker.report(*keyed) to:id];
+    } else {
+      [self reportViewable:*keyed to:id after:tracker.config.minimumViewTimeMs];
+    }
   }
-  const double delayMs = _viewability.config.minimumViewTimeMs;
-  if (delayMs <= 0) {
-    [self emitViewability:_viewability.report(*keyed)];
-    return;
-  }
+}
+
+- (void)reportViewable:(std::vector<flume::ViewToken>)scheduled to:(int)callback after:(double)delayMs
+{
   __weak FLMView *weakSelf = self;
-  const std::vector<flume::ViewToken> scheduled = *keyed;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(delayMs * NSEC_PER_MSEC)),
                  dispatch_get_main_queue(), ^{
                    FLMView *view = weakSelf;
-                   if (view != nil && view->_attached) {
-                     [view emitViewability:view->_viewability.reportDelayed(scheduled)];
+                   flume::ViewabilityTracker *tracker =
+                       view != nil && view->_attached ? view->_viewability.find(callback) : nullptr;
+                   if (tracker != nullptr) {
+                     [view emitViewability:tracker->reportDelayed(scheduled) to:callback];
                    }
                  });
 }
 
-- (void)emitViewability:(const std::optional<flume::ViewabilityReport> &)report
+- (void)emitViewability:(const std::optional<flume::ViewabilityReport> &)report to:(int)callback
 {
   auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter);
   if (!report || emitter == nullptr) {
     return;
   }
   FlumeViewEventEmitter::OnViewableItemsChanged event;
+  event.id = callback;
   for (const flume::ViewToken &token : report->viewable) {
     event.viewable.push_back({token.index, token.key, true});
   }
@@ -2351,7 +2361,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // A command or a status bar tap counts as an interaction for viewability, as a drag does.
 - (void)scrollToTarget:(const FLMPendingTarget &)target animated:(BOOL)animated
 {
-  _viewability.interacted = true;
+  _viewability.interact();
   [self jumpTo:target animated:animated];
   [self startFollowScroll:[self reachesVisualBottom:target]];
 }
@@ -2949,7 +2959,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 - (void)recordInteraction
 {
-  _viewability.interacted = true;
+  _viewability.interact();
   [self evaluateViewability];
 }
 

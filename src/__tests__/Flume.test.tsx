@@ -1426,6 +1426,7 @@ describe('Flume viewability', () => {
     const native = tree.root.find((node) => String(node.type) === 'FlumeView');
     native.props.onViewableItemsChanged({
       nativeEvent: {
+        id: 0,
         viewable: [{ index: 0, key: 'a', isViewable: true }],
         changed: [
           { index: 0, key: 'a', isViewable: true },
@@ -1450,6 +1451,7 @@ describe('Flume viewability', () => {
     const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
     native().props.onViewableItemsChanged({
       nativeEvent: {
+        id: 0,
         viewable: [
           { index: 0, key: 'a', isViewable: true },
           { index: 1, key: 'b', isViewable: true },
@@ -1465,6 +1467,7 @@ describe('Flume viewability', () => {
     });
     native().props.onViewableItemsChanged({
       nativeEvent: {
+        id: 0,
         viewable: [{ index: 0, key: 'a', isViewable: true }],
         changed: [{ index: 1, key: 'b', isViewable: false }],
       },
@@ -1473,6 +1476,69 @@ describe('Flume viewability', () => {
       viewableItems: [{ item, key: 'a', index: 0, isViewable: true }],
       changed: [{ item: removed, key: 'b', index: 1, isViewable: false }],
     });
+  });
+
+  it('calls the callback of the pair native reports, the latest one', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const calls: string[] = [];
+    const list = (name: string, data: object[], both = true) =>
+      createElement(Flume, {
+        data,
+        renderCell,
+        onViewableItemsChanged: () => calls.push(`own ${name}`),
+        viewabilityConfigCallbackPairs: [
+          ...(both
+            ? [
+                {
+                  viewabilityConfig: { itemVisiblePercentThreshold: 50 },
+                  onViewableItemsChanged: () => calls.push(`first ${name}`),
+                },
+              ]
+            : []),
+          {
+            viewabilityConfig: { itemVisiblePercentThreshold: 100 },
+            onViewableItemsChanged: ({ changed }) =>
+              calls.push(
+                `second ${name} ${changed.map((token) => (token.item as { id: string }).id)}`,
+              ),
+          },
+        ],
+      });
+    const removed = { id: 'b' };
+    const tree = await mount(list('before', [item, removed]));
+    const send = (id: number, viewable: string[], changed: string[]) =>
+      tree.root
+        .find((node) => String(node.type) === 'FlumeView')
+        .props.onViewableItemsChanged({
+          nativeEvent: {
+            id,
+            viewable: viewable.map((key, index) => ({ index, key, isViewable: true })),
+            changed: changed.map((key, index) => ({ index, key, isViewable: false })),
+          },
+        });
+    send(2, ['a', 'b'], ['a', 'b']);
+    // Another callback saw less, which takes nothing from what the second one saw.
+    send(1, ['a'], ['a']);
+    await act(async () => {
+      tree.update(list('after', [item]));
+    });
+    send(2, ['a'], ['b']);
+    send(0, ['a'], ['a']);
+    send(7, ['a'], ['a']);
+    // Without the first pair, the second one keeps its id and the item it saw.
+    await act(async () => {
+      tree.update(list('alone', [], false));
+    });
+    send(1, [], ['a']);
+    send(2, [], ['a']);
+    expect(calls).toEqual([
+      'second before a,b',
+      'first before',
+      'second after b',
+      'own after',
+      'second alone a',
+    ]);
   });
 });
 

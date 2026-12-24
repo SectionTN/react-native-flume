@@ -4,6 +4,7 @@ import type { Size } from './measure';
 import { openingOf } from './opening';
 import type { NativeProps } from './specs/FlumeViewNativeComponent';
 import type { FlumeProps, ViewabilityConfig } from './types';
+import { ruleOf, type Watcher, watchersOf } from './viewability';
 
 export type Warn = (message: string) => void;
 
@@ -58,8 +59,7 @@ export type FlatProps = Pick<
   | 'scrollEventThrottle'
   | 'emitScrollEvents'
   | 'emitContentSize'
-  | 'emitViewabilityEvents'
-  | 'viewabilityConfig'
+  | 'viewabilityConfigs'
   | 'endReachedThreshold'
   | 'startReachedThreshold'
   | 'refreshEnabled'
@@ -562,6 +562,7 @@ const NULLABLE = [
   'horizontal',
   'inverted',
   'viewabilityConfig',
+  'viewabilityConfigCallbackPairs',
   'onEndReachedThreshold',
   'onStartReachedThreshold',
   'refreshing',
@@ -707,8 +708,13 @@ function contentGrowth<T>(
     contentGrows,
   };
 }
-export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
+export function nativeProps<T>(
+  given: FlumeProps<T>,
+  warn: Warn,
+  watching?: readonly Watcher<T>[],
+): FlatProps {
   const props = settleProps(given);
+  const watchers = watching ?? watchersOf(props, []);
   const refresh = refreshOf(props);
   const horizontal = props.horizontal === true;
   let numColumns = props.numColumns ?? 1;
@@ -766,8 +772,10 @@ export function nativeProps<T>(given: FlumeProps<T>, warn: Warn): FlatProps {
       props.onMomentumScrollBegin !== undefined ||
       props.onMomentumScrollEnd !== undefined,
     emitContentSize: props.onContentSizeChange != null,
-    emitViewabilityEvents: props.onViewableItemsChanged !== undefined,
-    viewabilityConfig: viewability(props.viewabilityConfig, warn),
+    viewabilityConfigs: watchers.map(({ id, viewabilityConfig }) => ({
+      ...ruleOf(viewability(viewabilityConfig ?? undefined, warn)),
+      id,
+    })),
     endReachedThreshold: props.onEndReachedThreshold ?? 2,
     startReachedThreshold: props.onStartReachedThreshold ?? 2,
     refreshEnabled: refresh.enabled && refresh.onRefresh !== undefined,

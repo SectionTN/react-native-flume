@@ -85,9 +85,42 @@ class ViewabilityTracker(var config: ViewabilityConfig) {
   }
 }
 
+// One tracker for each callback, kept by its id while the configs change.
+class ViewabilityTrackers {
+  private var trackers = emptyMap<Int, ViewabilityTracker>()
+  private var interacted = false
+  val isEmpty: Boolean get() = trackers.isEmpty()
+
+  // True when a callback is new or has another rule, so it may have to hear of the rows on screen now.
+  fun configure(configs: Map<Int, ViewabilityConfig>): Boolean {
+    val known = trackers
+    val news = configs.any { (id, config) -> known[id]?.config != config }
+    trackers = configs.mapValues { (id, config) ->
+      (known[id] ?: ViewabilityTracker(config)).also {
+        it.config = config
+        it.interacted = interacted
+      }
+    }
+    return news
+  }
+
+  // Null once its callback is gone.
+  fun find(id: Int): ViewabilityTracker? = trackers[id]
+
+  fun forEach(action: (id: Int, tracker: ViewabilityTracker) -> Unit) = trackers.forEach { (id, tracker) -> action(id, tracker) }
+
+  fun interact() {
+    interacted = true
+    trackers.values.forEach { it.interacted = true }
+  }
+
+  fun invalidate() = trackers.values.forEach { it.invalidate() }
+}
+
 class FlumeViewabilityEvent(
   surfaceId: Int,
   viewTag: Int,
+  private val callback: Int,
   private val viewable: List<ViewToken>,
   private val changed: List<ViewableChange>,
 ) : Event<FlumeViewabilityEvent>(surfaceId, viewTag) {
@@ -97,6 +130,7 @@ class FlumeViewabilityEvent(
   override fun canCoalesce(): Boolean = false
 
   override fun getEventData(): WritableMap = Arguments.createMap().apply {
+    putInt("id", callback)
     putArray("viewable", Arguments.createArray().apply { for (token in viewable) pushMap(token(token, true)) })
     putArray("changed", Arguments.createArray().apply { for (change in changed) pushMap(token(change.token, change.isViewable)) })
   }

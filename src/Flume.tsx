@@ -81,6 +81,7 @@ import type {
   SeparatorProps,
   ViewToken,
 } from './types';
+import { type Watcher, watchersOf } from './viewability';
 
 type NativeView = ComponentRef<typeof FlumeViewNativeComponent>;
 type RecentCommand = {
@@ -154,7 +155,6 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     onMomentumScrollEnd,
     onScrollToTop,
     onContentSizeChange,
-    onViewableItemsChanged,
     onEndReached,
     onStartReached,
     keyboardShouldPersistTaps,
@@ -204,7 +204,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       nativeRefreshing.current = wantsRefreshing;
     }
   });
-  const lastViewable = useRef(new Map<string, T>());
+  const watched = useRef<readonly Watcher<T>[]>([]);
+  // By the callback that saw them.
+  const lastViewable = useRef(new Map<number, Map<string, T>>());
   const count = useRef(data.length);
   count.current = data.length;
   const dataRef = useRef<readonly unknown[]>(data);
@@ -887,20 +889,35 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
           if (item !== undefined) handler({ item, index, id: id === '' ? undefined : id });
         };
 
+  const watchers = watchersOf(props, watched.current);
+  // Only what a commit showed counts as known, and a callback that is gone leaves nothing behind.
+  useInsertionEffect(() => {
+    watched.current = watchers;
+    for (const id of lastViewable.current.keys()) {
+      if (!watchers.some((watcher) => watcher.id === id)) lastViewable.current.delete(id);
+    }
+  });
   // Native reports keys; the exit of an item that left the data resolves from the last viewable items.
   const viewability =
-    onViewableItemsChanged === undefined
+    watchers.length === 0
       ? undefined
       : (event: { nativeEvent: ViewabilityEvent }) => {
+          const { id } = event.nativeEvent;
+          const last = lastViewable.current.get(id);
           const tokens = (entries: ViewabilityEvent['viewable']): ViewToken<T>[] =>
             entries.flatMap(({ index, key, isViewable }) => {
-              const item = itemOf(prev.current.state, key) ?? lastViewable.current.get(key);
+              const item = itemOf(prev.current.state, key) ?? last?.get(key);
               return item === undefined ? [] : [{ item, key, index, isViewable }];
             });
           const viewableItems = tokens(event.nativeEvent.viewable);
           const changed = tokens(event.nativeEvent.changed);
-          lastViewable.current = new Map(viewableItems.map((token) => [token.key, token.item]));
-          onViewableItemsChanged({ viewableItems, changed });
+          lastViewable.current.set(
+            id,
+            new Map(viewableItems.map((token) => [token.key, token.item])),
+          );
+          watchers
+            .find((watcher) => watcher.id === id)
+            ?.onViewableItemsChanged?.({ viewableItems, changed });
         };
 
   // The length its rows gave the list, for the estimate once some of them have no slot.
@@ -913,7 +930,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   return (
     <FlumeViewNativeComponent
       {...hostProps(given)}
-      {...nativeProps(props, warn)}
+      {...nativeProps(props, warn, watchers)}
       ref={nativeRef}
       onScrollCommandEnd={endCommand}
       storeId={storeId}

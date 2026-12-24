@@ -3,6 +3,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace flume {
@@ -12,6 +13,7 @@ struct ViewabilityConfig {
   double viewAreaCoveragePercentThreshold = 0;  // above 0 selects the area rule
   double minimumViewTimeMs = 0;
   bool waitForInteraction = false;
+  bool operator==(const ViewabilityConfig&) const = default;
 };
 
 struct ItemSpan {
@@ -59,6 +61,26 @@ class ViewabilityTracker {
   bool dirty_ = false;
   std::vector<ViewToken> current_;
   std::vector<ViewToken> lastReported_;
+};
+
+// One tracker for each callback, kept by its id while the configs change.
+class ViewabilityTrackers {
+ public:
+  struct Watch {
+    int id;
+    ViewabilityTracker tracker;
+  };
+
+  // True when a callback is new or has another rule, so it may have to hear of the rows on screen now.
+  bool configure(const std::vector<std::pair<int, ViewabilityConfig>>& configs);
+  std::vector<Watch>& all() { return watches_; }
+  ViewabilityTracker* find(int id);  // null once its callback is gone
+  void interact();
+  void invalidate();
+
+ private:
+  std::vector<Watch> watches_;
+  bool interacted_ = false;
 };
 
 }  // namespace flume
