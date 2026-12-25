@@ -86,6 +86,11 @@ void ListStore::resolveKinds() {
   }
 }
 
+bool ListStore::hasPending() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return pending_ || pendingKinds_ || pendingSticky_;
+}
+
 std::optional<ListOps> ListStore::applyPending() {
   std::optional<Pending> pending;
   std::optional<Kinds> kinds;
