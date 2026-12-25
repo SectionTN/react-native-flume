@@ -2,6 +2,7 @@ package me.sectiontn.flume
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -95,4 +96,6 @@ class ViewabilityTrackerTest {
     assertTrue(tracker.changed(IntArray(0)))
     assertEquals(listOf(ViewableChange(ViewToken(0, "a"), false)), tracker.report(emptyList())!!.changed)
   }
+
+  @Test fun aReportIsNotReplacedByTheNextOne() = assertFalse(FlumeViewabilityEvent(1, 2, emptyList(), emptyList()).canCoalesce())
 }
