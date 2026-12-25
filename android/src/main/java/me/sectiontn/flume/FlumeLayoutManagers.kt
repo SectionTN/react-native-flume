@@ -50,6 +50,10 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
     onLaidOut?.invoke()
   }
 
+  // True says the focus was handled, so the list stays where it is.
+  override fun onRequestChildFocus(parent: RecyclerView, state: RecyclerView.State, child: View, focused: View?): Boolean =
+    (parent as? FlumeRecyclerView)?.scrollsChildToFocus == false || super.onRequestChildFocus(parent, state, child, focused)
+
   // Each scroll step lays out the rows it brings in, whose lengths the offset model then takes.
   override fun scrollVerticallyBy(dy: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
     super.scrollVerticallyBy(dy, recycler, state).also { onScrolledBy?.invoke() }
@@ -105,6 +109,10 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
     super.onLayoutCompleted(state)
     onLaidOut?.invoke()
   }
+
+  // True says the focus was handled, so the list stays where it is.
+  override fun onRequestChildFocus(parent: RecyclerView, state: RecyclerView.State, child: View, focused: View?): Boolean =
+    (parent as? FlumeRecyclerView)?.scrollsChildToFocus == false || super.onRequestChildFocus(parent, state, child, focused)
 
   // Each scroll step lays out the rows it brings in, whose lengths the offset model then takes.
   override fun scrollVerticallyBy(dy: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =

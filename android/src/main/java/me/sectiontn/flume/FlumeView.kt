@@ -299,7 +299,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     override fun passBegan() = focusHold.passBegan(laidOutAxisPx)
 
     // A jump under way goes where it was asked to.
-    override fun neededPx(): Int = if (!resized() || jumpsNow()) 0 else focusHold.showPx(rowsStartPx(), rowsEndPx())
+    override fun neededPx(): Int = if (!recycler.scrollsChildToFocus || !resized() || jumpsNow()) 0 else focusHold.showPx(rowsStartPx(), rowsEndPx())
 
     private fun jumpsNow() = jumps.pending != null || landing != null || pendingAlign != null || positionPending ||
       (!opening.settled && rows.dataCount > 0)
@@ -1522,6 +1522,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     set(value) {
       if (field == value) return
       field = value
+      recycler.contentGrows = value
       pushModelConfig()
       // No row moves when only the growth changes, so no layout pass would send the new box.
       evaluateContentSize()
@@ -1643,6 +1644,16 @@ class FlumeView(context: Context) : FrameLayout(context) {
   fun recordInteraction() {
     viewability.interact()
     evaluateViewability()
+  }
+
+  // In dp.
+  private var fadingStartDp = 0.0
+  private var fadingEndDp = 0.0
+
+  fun setFadingEdges(startDp: Double = fadingStartDp, endDp: Double = fadingEndDp) {
+    fadingStartDp = startDp
+    fadingEndDp = endDp
+    recycler.setFadingEdges((startDp * density).roundToInt(), (endDp * density).roundToInt())
   }
 
   fun setListOverScrollMode(value: String?) {

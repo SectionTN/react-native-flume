@@ -483,6 +483,12 @@ export type FlumeOwnProps<T> = {
   automaticallyAdjustsScrollIndicatorInsets?: boolean;
   // Android only: the scroll bar stays instead of fading.
   persistentScrollbar?: boolean;
+  // Android only, in dp: the rows fade out toward the start and the end of the list.
+  fadingEdgeLength?: number | { start: number; end: number };
+  // Android only: the color of the space that the rows leave in a list longer than them.
+  endFillColor?: ColorValue;
+  // Android only: whether an input that takes the focus scrolls into view.
+  scrollsChildToFocus?: boolean;
   // interactive is iOS only.
   keyboardDismissMode?: 'none' | 'on-drag' | 'interactive';
   keyboardShouldPersistTaps?: 'always' | 'never' | 'handled';

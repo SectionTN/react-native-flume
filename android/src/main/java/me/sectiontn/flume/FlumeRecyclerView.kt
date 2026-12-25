@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.os.Build
 import android.view.MotionEvent
 import android.view.View
@@ -146,17 +147,86 @@ class FlumeRecyclerView(context: Context) :
     awakenScrollBars()
   }
 
+  // Fills the space that the rows leave past their end.
+  var endFillColor = 0
+    set(value) {
+      field = value
+      endFillPaint.color = value
+      invalidate()
+    }
+  private val endFillPaint = Paint()
+
+  private var fades = FadingEdges(0, 0)
+
+  fun setFadingEdges(startPx: Int, endPx: Int) {
+    fades = FadingEdges(startPx, endPx)
+    setFadingEdgeLength(fades.lengthPx)
+    invalidate()
+  }
+
+  private val horizontal: Boolean get() = (layoutManager as? LinearLayoutManager)?.orientation == HORIZONTAL
+  // Whether the first row is at the right or at the bottom.
+  private val reversed: Boolean
+    get() = ((layoutManager as? LinearLayoutManager)?.reverseLayout == true) != (horizontal && layoutDirection == LAYOUT_DIRECTION_RTL)
+
+  override fun getTopFadingEdgeStrength(): Float = if (horizontal) 0f else fades.share(atStart = !reversed)
+  override fun getBottomFadingEdgeStrength(): Float = if (horizontal) 0f else fades.share(atStart = reversed)
+  override fun getLeftFadingEdgeStrength(): Float = if (horizontal) fades.share(atStart = !reversed) else 0f
+  override fun getRightFadingEdgeStrength(): Float = if (horizontal) fades.share(atStart = reversed) else 0f
+
+  // The rows show in the padding too, so the edges fade from the view's own, as ListView's do.
+  override fun isPaddingOffsetRequired(): Boolean = fades.lengthPx > 0
+  override fun getLeftPaddingOffset(): Int = -paddingLeft
+  override fun getTopPaddingOffset(): Int = -paddingTop
+  override fun getRightPaddingOffset(): Int = paddingRight
+  override fun getBottomPaddingOffset(): Int = paddingBottom
+
+  // The content box fills the view, so nothing is left past its end.
+  var contentGrows = false
+    set(value) {
+      if (field == value) return
+      field = value
+      invalidate()
+    }
+
+  // Whether an input that takes the focus scrolls into view.
+  var scrollsChildToFocus = true
+
+  override fun requestChildRectangleOnScreen(child: View, rect: Rect, immediate: Boolean): Boolean =
+    scrollsChildToFocus && super.requestChildRectangleOnScreen(child, rect, immediate)
+
+  override fun draw(c: Canvas) {
+    // An edge fades only along the scroll axis, since Android shortens the fade of a view that is small on either one.
+    isVerticalFadingEdgeEnabled = fades.lengthPx > 0 && !horizontal
+    isHorizontalFadingEdgeEnabled = fades.lengthPx > 0 && horizontal
+    // Before the fades, which leave it solid.
+    if (Color.alpha(endFillColor) != 0 && !contentGrows) {
+      ContentBackground.pastEnd(contentSpan(), if (horizontal) width else height, reversed)?.let { (from, to) ->
+        drawAlong(c, from, to, endFillPaint)
+      }
+    }
+    super.draw(c)
+    // Rows that move on their own do not draw the list again.
+    val follows = Color.alpha(endFillColor) != 0 || Color.alpha(contentBackground) != 0
+    if (follows && itemAnimator?.isRunning == true) postInvalidateOnAnimation()
+  }
+
   // Under the decorations, so a separator line draws over it.
   override fun onDraw(c: Canvas) {
-    if (Color.alpha(contentBackground) != 0) drawContentBackground(c)
+    if (Color.alpha(contentBackground) != 0) contentSpan()?.let { (from, to) -> drawAlong(c, from, to, backgroundPaint) }
     super.onDraw(c)
   }
 
-  private fun drawContentBackground(c: Canvas) {
-    val lm = layoutManager as? LinearLayoutManager ?: return
+  private fun drawAlong(c: Canvas, from: Int, to: Int, paint: Paint) {
+    if (horizontal) c.drawRect(from.toFloat(), 0f, to.toFloat(), height.toFloat(), paint)
+    else c.drawRect(0f, from.toFloat(), width.toFloat(), to.toFloat(), paint)
+  }
+
+  // Where the rows and their padding are along the scroll axis, null without any.
+  private fun contentSpan(): IntArray? {
+    val lm = layoutManager as? LinearLayoutManager ?: return null
     val count = adapter?.itemCount ?: 0
-    if (childCount == 0 || count == 0) return
-    val horizontal = lm.orientation == HORIZONTAL
+    if (childCount == 0 || count == 0) return null
     val firstPosition = if (lm.reverseLayout) count - 1 else 0
     val lastPosition = if (lm.reverseLayout) 0 else count - 1
     var firstStart = Int.MAX_VALUE
@@ -174,13 +244,11 @@ class FlumeRecyclerView(context: Context) :
       if (position == firstPosition) hasFirst = true
       if (position == lastPosition) hasLast = true
     }
-    val span = ContentBackground.span(
+    return ContentBackground.span(
       firstStart, lastEnd, hasFirst, hasLast,
       if (horizontal) paddingLeft else paddingTop, if (horizontal) paddingRight else paddingBottom,
       if (horizontal) width else height,
     )
-    if (horizontal) c.drawRect(span[0].toFloat(), 0f, span[1].toFloat(), height.toFloat(), backgroundPaint)
-    else c.drawRect(0f, span[0].toFloat(), width.toFloat(), span[1].toFloat(), backgroundPaint)
   }
 
   // The keyboard policy sees every gesture here, including the ones a row consumes.
@@ -266,4 +334,18 @@ class FlumeRecyclerView(context: Context) :
 object ContentBackground {
   fun span(firstStart: Int, lastEnd: Int, hasFirst: Boolean, hasLast: Boolean, paddingStart: Int, paddingEnd: Int, viewLength: Int): IntArray =
     intArrayOf(if (hasFirst) firstStart - paddingStart else 0, if (hasLast) lastEnd + paddingEnd else viewLength)
+
+  // The space past the content's end, before it in a reversed list. All of the view without rows, null when they fill it.
+  fun pastEnd(span: IntArray?, viewLength: Int, reversed: Boolean): IntArray? = when {
+    span == null -> intArrayOf(0, viewLength)
+    reversed -> if (span[0] > 0) intArrayOf(0, span[0]) else null
+    else -> if (span[1] < viewLength) intArrayOf(span[1], viewLength) else null
+  }
+}
+
+// ScrollView's fadingEdgeLength: the longer edge gives the length, and the other one fades by its share of it.
+data class FadingEdges(val startPx: Int, val endPx: Int) {
+  val lengthPx: Int get() = maxOf(startPx, endPx)
+
+  fun share(atStart: Boolean): Float = if (lengthPx == 0) 0f else (if (atStart) startPx else endPx).toFloat() / lengthPx
 }
