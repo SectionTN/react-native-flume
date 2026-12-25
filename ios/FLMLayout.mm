@@ -41,6 +41,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   CGSize _bounds;
   CGFloat _viewportLength;  // inside the adjusted insets, as of the last prepareLayout
   int _pinnedIndex;  // the header pinned by the last layout pass, -1 for none
+  BOOL _listHeaderPinned;  // by the last layout pass
   BOOL _preparing;  // inside prepareLayout, where measuring leaves the offset to the caller
   float _measureViewport;  // the measuring session's viewport length
   int _measureAnchor;
@@ -347,6 +348,23 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return _model.pinned(_sticky, [self viewportFor:self.collectionView.bounds].start, _viewportLength);
 }
 
+- (BOOL)pinsListHeader
+{
+  return _config.pinsListHeader && !_config.inverted && _config.dataStart > 0;
+}
+
+- (std::optional<flume::Pinned>)pinnedListHeader
+{
+  return _model.pinnedListHeader([self viewportFor:self.collectionView.bounds].start, _viewportLength);
+}
+
+- (CGFloat)pinnedListHeaderLength
+{
+  const auto header = [self pinnedListHeader];
+  return header ? _model.itemLength(header->index) : 0;
+}
+
+// The list's header is over the sticky row that a next one pushes under it.
 - (void)pin:(UICollectionViewLayoutAttributes *)attributes at:(CGFloat)start
 {
   CGRect frame = attributes.frame;
@@ -356,7 +374,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     frame.origin.y = start;
   }
   attributes.frame = frame;
-  attributes.zIndex = 1;
+  attributes.zIndex = attributes.indexPath.item < _config.dataStart ? 2 : 1;
 }
 
 #pragma mark - Measuring
@@ -456,22 +474,27 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return flume::headerOver(_sticky, static_cast<int>(index), _config.inverted).value_or(-1);
 }
 
-// Inside beginMeasuring. The view offset that places the item under the header that pins above it.
-- (float)measureHeaderOver:(int)target viewPosition:(CGFloat)viewPosition
+// Inside beginMeasuring. The view offset that places the item under the headers that pin above it.
+- (float)measureHeadersOver:(int)target under:(FLMUnder)under viewPosition:(CGFloat)viewPosition
 {
-  const int header = [self headerOverIndex:target];
-  if (header < 0 || header >= _model.count()) {
-    return 0;
+  float length = 0;
+  const int sticky = under == FLMUnderEveryHeader ? [self headerOverIndex:target] : -1;
+  const int list = under != FLMUnderNone && self.pinsListHeader && target > 0 ? 0 : -1;
+  for (const int header : {list, sticky}) {
+    if (header < 0 || header >= _model.count()) {
+      continue;
+    }
+    const int row = _model.rowOf(header);
+    [self measureRows:flume::IndexRange{row, row}];
+    length += _model.itemLength(header);
   }
-  const int row = _model.rowOf(header);
-  [self measureRows:flume::IndexRange{row, row}];
-  return flume::headerLead(_model.itemLength(header), static_cast<float>(viewPosition), _config.inverted);
+  return flume::headerLead(length, static_cast<float>(viewPosition), _config.inverted);
 }
 
 - (CGFloat)targetOffsetForIndex:(NSInteger)index
                     viewPosition:(CGFloat)viewPosition
                       viewOffset:(CGFloat)viewOffset
-                     belowHeader:(BOOL)belowHeader
+                           under:(FLMUnder)under
 {
   const std::optional<int> target = flume::clampIndex(static_cast<int>(index), _model.count());
   if (!target) {
@@ -479,7 +502,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
   [self beginMeasuring];
   const float lengthBefore =
-      static_cast<float>(viewOffset) + (belowHeader ? [self measureHeaderOver:*target viewPosition:viewPosition] : 0);
+      static_cast<float>(viewOffset) + [self measureHeadersOver:*target under:under viewPosition:viewPosition];
   [self measureLandingOfRow:_model.rowOf(*target) viewPosition:viewPosition lengthBefore:lengthBefore];
   [self endMeasuring];
   const flume::ItemRect rect = _model.rectOf(*target, [self crossLength:self.collectionView.bounds.size], _measureViewport);
@@ -558,7 +581,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 - (void)measureGlideToIndex:(NSInteger)index
                viewPosition:(CGFloat)viewPosition
                  viewOffset:(CGFloat)viewOffset
-                belowHeader:(BOOL)belowHeader
+                      under:(FLMUnder)under
 {
   const std::optional<int> target = flume::clampIndex(static_cast<int>(index), _model.count());
   if (!target) {
@@ -569,7 +592,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const float start = static_cast<float>(viewport.start);
   const std::vector<int> visible = _model.itemsIn(start, start + _measureViewport, _measureViewport);
   const float lengthBefore =
-      static_cast<float>(viewOffset) + (belowHeader ? [self measureHeaderOver:*target viewPosition:viewPosition] : 0);
+      static_cast<float>(viewOffset) + [self measureHeadersOver:*target under:under viewPosition:viewPosition];
   const flume::IndexRange landing = [self measureLandingOfRow:_model.rowOf(*target)
                                                  viewPosition:viewPosition
                                                  lengthBefore:lengthBefore];
@@ -583,7 +606,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 - (flume::IndexRange)jumpItemsToIndex:(NSInteger)index
                          viewPosition:(CGFloat)viewPosition
                            viewOffset:(CGFloat)viewOffset
-                          belowHeader:(BOOL)belowHeader
+                                under:(FLMUnder)under
                            glideStart:(CGFloat)glideStart
 {
   const std::optional<int> target = flume::clampIndex(static_cast<int>(index), _model.count());
@@ -592,7 +615,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
   [self beginMeasuring];
   const float lengthBefore =
-      static_cast<float>(viewOffset) + (belowHeader ? [self measureHeaderOver:*target viewPosition:viewPosition] : 0);
+      static_cast<float>(viewOffset) + [self measureHeadersOver:*target under:under viewPosition:viewPosition];
   flume::IndexRange rows = [self measureLandingOfRow:_model.rowOf(*target)
                                         viewPosition:viewPosition
                                         lengthBefore:lengthBefore];
@@ -750,7 +773,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 {
   switch (pending.kind) {
     case FLMPendingOffset::Kind::Landing:
-      return [self targetOffsetForIndex:pending.index viewPosition:pending.viewPosition viewOffset:pending.viewOffset belowHeader:NO];
+      return [self targetOffsetForIndex:pending.index viewPosition:pending.viewPosition viewOffset:pending.viewOffset under:FLMUnderListHeader];
     case FLMPendingOffset::Kind::Edge:
       return [self offsetForVisualEdge:pending.edge];
     case FLMPendingOffset::Kind::Offset:
@@ -808,23 +831,24 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     const auto [first, last] = std::minmax_element(items.begin(), items.end());
     _model.place(*first, *last);
   }
-  auto pinned = [self pinned];
-  NSMutableArray<UICollectionViewLayoutAttributes *> *out = [NSMutableArray arrayWithCapacity:items.size() + 1];
-  bool pinnedListed = false;
+  const auto sticky = [self pinned];
+  const auto listHeader = [self pinnedListHeader];
+  NSMutableArray<UICollectionViewLayoutAttributes *> *out = [NSMutableArray arrayWithCapacity:items.size() + 2];
   for (int index : items) {
-    UICollectionViewLayoutAttributes *attributes = [self attributesOf:index];
-    if (pinned && pinned->index == index) {
-      [self pin:attributes at:pinned->start];
-      pinnedListed = true;
+    if ((sticky && sticky->index == index) || (listHeader && listHeader->index == index)) {
+      continue;
     }
-    [out addObject:attributes];
+    [out addObject:[self attributesOf:index]];
   }
-  if (pinned && !pinnedListed) {
-    UICollectionViewLayoutAttributes *attributes = [self attributesOf:pinned->index];
-    [self pin:attributes at:pinned->start];
-    [out addObject:attributes];
+  for (const auto &pinned : {sticky, listHeader}) {
+    if (pinned) {
+      UICollectionViewLayoutAttributes *attributes = [self attributesOf:pinned->index];
+      [self pin:attributes at:pinned->start];
+      [out addObject:attributes];
+    }
   }
-  _pinnedIndex = pinned ? pinned->index : -1;
+  _pinnedIndex = sticky ? sticky->index : -1;
+  _listHeaderPinned = listHeader.has_value();
   return out;
 }
 
@@ -835,9 +859,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     return nil;
   }
   UICollectionViewLayoutAttributes *attributes = [self attributesOf:index];
-  auto pinned = [self pinned];
-  if (pinned && pinned->index == index) {
-    [self pin:attributes at:pinned->start];
+  for (const auto &pinned : {[self pinned], [self pinnedListHeader]}) {
+    if (pinned && pinned->index == index) {
+      [self pin:attributes at:pinned->start];
+    }
   }
   return attributes;
 }
@@ -978,10 +1003,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 
 - (BOOL)shouldInvalidateLayoutForBoundsChange:(CGRect)newBounds
 {
-  return !CGSizeEqualToSize(newBounds.size, _bounds) || !_sticky.empty();
+  return !CGSizeEqualToSize(newBounds.size, _bounds) || !_sticky.empty() || self.pinsListHeader;
 }
 
-// A scroll with sticky headers moves only the pinned header and the one taking its place.
+// A scroll with pinned headers moves only them and the one taking a sticky row's place.
 - (UICollectionViewLayoutInvalidationContext *)invalidationContextForBoundsChange:(CGRect)newBounds
 {
   UICollectionViewLayoutInvalidationContext *context = [super invalidationContextForBoundsChange:newBounds];
@@ -998,8 +1023,13 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   if (after && after->index != _pinnedIndex) {
     [paths addObject:[NSIndexPath indexPathForItem:after->index inSection:0]];
   }
-  // UIKit can ask for these two alone, and never for the rows around them.
+  const BOOL listHeaderPins = _model.pinnedListHeader(viewport.start, viewport.length).has_value();
+  if (_listHeaderPinned || listHeaderPins) {
+    [paths addObject:[NSIndexPath indexPathForItem:0 inSection:0]];
+  }
+  // UIKit can ask for these alone, and never for the rows around them.
   _pinnedIndex = after ? after->index : -1;
+  _listHeaderPinned = listHeaderPins;
   if (paths.count > 0) {
     [context invalidateItemsAtIndexPaths:paths];
   }

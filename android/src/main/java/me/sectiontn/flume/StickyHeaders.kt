@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import kotlin.math.abs
 
 // A laid-out row along the scroll axis, in px from the viewport's leading edge after padding, translation included.
 data class ChildFrame(val position: Int, val start: Int, val end: Int)
@@ -37,6 +38,18 @@ object StickyPlacement {
     frames.map { it.copy(start = it.start + leadingPaddingPx, end = it.end + leadingPaddingPx) }
 }
 
+// Where a pinned list header is drawn: on its row until the list has passed it, then at the viewport's leading edge.
+object ListHeaderPlacement {
+  // Frames count from the viewport's edge. Null while no row is laid out.
+  fun startPx(frames: List<ChildFrame>): Int? {
+    if (frames.isEmpty()) return null
+    return maxOf(0, frames.firstOrNull { it.position == 0 }?.start ?: 0)
+  }
+
+  // How far the line that sticky rows pin at moves: not while the header still moves with its row.
+  fun coverPx(startPx: Int, lengthPx: Int): Int = if (startPx > 0) 0 else lengthPx
+}
+
 // The sticky rows that keep a React copy: the pinned one and the laid-out ones, so the next is rendered before it pins.
 object StickyCopies {
   fun wanted(stickyPositions: IntArray, laidOut: List<ChildFrame>, pinned: Int, isReact: (position: Int) -> Boolean): IntArray {
@@ -45,26 +58,49 @@ object StickyCopies {
   }
 }
 
-// Owns the pinned copy of the current sticky row: a holder of its own, bound through the engine like any row.
-// A drag that starts on the pinned header belongs to the list once it leaves the touch slop; a tap stays with the header.
+// A drag along the list that starts on a pinned header belongs to the list. A tap and a drag across it, such as a strip of
+// filters in the header, stay with the header.
 object PinnedDrag {
-  fun takesOver(onPinned: Boolean, dx: Float, dy: Float, slopPx: Int): Boolean =
-    onPinned && dx * dx + dy * dy > slopPx.toFloat() * slopPx
+  fun takesOver(onPinned: Boolean, along: Float, across: Float, slopPx: Int): Boolean =
+    onPinned && abs(along) > slopPx && abs(along) > abs(across)
 }
 
+// Owns the pinned copy of the current sticky row: a holder of its own, bound through the engine like any row.
 class StickyHeaderHost(
   private val view: FlumeView,
   val pinnedView: FlumeCellView,
   private val holderId: Int,
   val reactPinned: FlumeSlotHolder,
+  val listHeader: FlumeSlotHolder,
 ) {
   var indices = IntArray(0)
   var pinnedIndex = -1
     private set
   private var pinnedLength = 0
 
-  // How much of the list's start the pinned header covers.
-  val coveredPx: Int get() = if (pinnedIndex >= 0) pinnedLength else 0
+  // What the pinned list header covers of the list's start, 0 while it moves with its row.
+  var listHeaderPx = 0
+    private set
+
+  // The length of the pinned sticky row, 0 without one.
+  val pinnedRowPx: Int get() = if (pinnedIndex >= 0) pinnedLength else 0
+
+  // How much of the list's start the pinned headers cover.
+  val coveredPx: Int get() = listHeaderPx + pinnedRowPx
+
+  // The header has one view, in this host from the start, so an input inside keeps its focus while the list scrolls.
+  var pinsListHeader = false
+    set(value) {
+      if (field == value) return
+      field = value
+      if (value) {
+        view.showListHeaderIn(listHeader)
+      } else {
+        listHeaderPx = 0
+        view.slots.recycle(listHeader)
+        view.showListHeaderIn(null)
+      }
+    }
 
   private var wanted = IntArray(0)
   private val copies = HashMap<Int, Int>()
@@ -85,15 +121,17 @@ class StickyHeaderHost(
   }
 
   // Whether a touch in the host's coordinates lands on a pinned copy where it is drawn.
-  fun contains(x: Float, y: Float): Boolean = drawnAt(pinnedView, x, y) || drawnAt(reactPinned, x, y)
+  fun contains(x: Float, y: Float): Boolean = drawnAt(pinnedView, x, y) || reactAt(x, y) != null
+
+  // The list's header is drawn over a sticky row that a next one pushes under it.
+  private fun reactAt(x: Float, y: Float): FlumeSlotHolder? = listOf(listHeader, reactPinned).firstOrNull { drawnAt(it, x, y) }
 
   fun textInputAt(x: Float, y: Float): Boolean =
-    drawnAt(reactPinned, x, y) &&
-      TextInputHit.at(reactPinned, x - reactPinned.left - reactPinned.translationX, y - reactPinned.top - reactPinned.translationY)
+    reactAt(x, y)?.let { TextInputHit.at(it, x - it.left - it.translationX, y - it.top - it.translationY) } == true
 
   // A React copy handles its own taps; a worklet copy does where it is pressable.
   fun pressableAt(x: Float, y: Float): Boolean {
-    if (drawnAt(reactPinned, x, y)) return true
+    if (reactAt(x, y) != null) return true
     val left = x - pinnedView.left - pinnedView.translationX
     val top = y - pinnedView.top - pinnedView.translationY
     return pinnedView.isClickable || pinnedView.hasPressableAt(left.toInt(), top.toInt())
@@ -114,13 +152,15 @@ class StickyHeaderHost(
     val recycler = view.recycler
     val lm = recycler.layoutManager as? LinearLayoutManager ?: return
     val count = recycler.adapter?.itemCount ?: 0
+    val horizontal = lm.orientation == RecyclerView.HORIZONTAL
+    val edgePx = if (horizontal) recycler.paddingLeft else recycler.paddingTop
+    if (pinsListHeader) placeListHeader(StickyPlacement.fromViewportEdge(view.childFrames(), edgePx), horizontal)
     if (indices.isEmpty() || count == 0 || view.storeId == 0) {
       syncCopies(IntArray(0), force)
       hide()
       return
     }
-    val horizontal = lm.orientation == RecyclerView.HORIZONTAL
-    val frames = StickyPlacement.fromViewportEdge(view.childFrames(), if (horizontal) recycler.paddingLeft else recycler.paddingTop)
+    val frames = StickyPlacement.fromViewportEdge(view.childFrames(), edgePx - listHeaderPx)
     var result = StickyResolver.resolve(indices, frames, count, lm.reverseLayout, pinnedLength)
     syncCopies(StickyCopies.wanted(indices, frames, result?.index ?: -1, view::isReactRow), force)
     if (result == null) {
@@ -131,7 +171,7 @@ class StickyHeaderHost(
       pinnedView.visibility = View.GONE
       if (!pinReact(result.index, horizontal)) return
       result = StickyResolver.resolve(indices, frames, count, lm.reverseLayout, pinnedLength) ?: return hide()
-      translate(reactPinned, horizontal, result.translation)
+      translate(reactPinned, horizontal, listHeaderPx + result.translation)
       return
     }
     view.slots.show(reactPinned, 0)
@@ -141,7 +181,17 @@ class StickyHeaderHost(
     }
     place(pinnedView, horizontal)
     pinnedView.visibility = View.VISIBLE
-    translate(pinnedView, horizontal, result.translation)
+    translate(pinnedView, horizontal, listHeaderPx + result.translation)
+  }
+
+  private fun placeListHeader(frames: List<ChildFrame>, horizontal: Boolean) {
+    val start = ListHeaderPlacement.startPx(frames) ?: return
+    listHeader.horizontal = horizontal
+    place(listHeader, horizontal, lanes = false)
+    if (listHeader.isLayoutRequested) layoutCopy(listHeader, horizontal, lanes = false)
+    val header = listHeader.view?.takeIf { listHeader.ready }
+    listHeaderPx = if (header == null) 0 else ListHeaderPlacement.coverPx(start, header.lengthPx(horizontal))
+    translate(listHeader, horizontal, start)
   }
 
   // Each wanted sticky row keeps a STICKY slot for its key; the holder below shows the pinned one.
@@ -192,35 +242,37 @@ class StickyHeaderHost(
   }
 
   // A header often pins inside the host's own layout pass, which drops the layout request it makes, so the copy is measured here.
-  private fun layoutCopy(copy: View, horizontal: Boolean) {
+  private fun layoutCopy(copy: View, horizontal: Boolean, lanes: Boolean = true) {
     val recycler = view.recycler
     val geometry = view.geometry
     copy.forceLayout()
-    val laneWidthPx = geometry.innerWidthPx - geometry.lanes.insetStartPx - geometry.lanes.insetEndPx
+    val laneWidthPx = geometry.innerWidthPx - if (lanes) geometry.lanes.insetStartPx + geometry.lanes.insetEndPx else 0
     val widthSpec = if (horizontal) View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED) else View.MeasureSpec.makeMeasureSpec(laneWidthPx, View.MeasureSpec.EXACTLY)
     val heightSpec = if (horizontal) View.MeasureSpec.makeMeasureSpec(geometry.innerHeightPx, View.MeasureSpec.EXACTLY) else View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
     copy.measure(widthSpec, heightSpec)
-    val (left, top) = margins(horizontal)
+    val (left, top) = margins(horizontal, lanes)
     copy.layout(left, top, left + copy.measuredWidth, top + copy.measuredHeight)
   }
 
-  // A sticky row is a data row, so it keeps a grid's lane insets.
-  private fun margins(horizontal: Boolean): IntArray {
+  // A sticky row is a data row, so it keeps a grid's lane insets. The list's header does not.
+  private fun margins(horizontal: Boolean, lanes: Boolean): IntArray {
     val recycler = view.recycler
-    val lanes = view.geometry.lanes
+    val insets = view.geometry.lanes
+    val start = if (lanes) insets.insetStartPx else 0
+    val end = if (lanes) insets.insetEndPx else 0
     return StickyPlacement.margins(
-      horizontal, recycler.paddingLeft + lanes.insetStartPx, recycler.paddingTop, recycler.paddingRight + lanes.insetEndPx, recycler.paddingBottom,
+      horizontal, recycler.paddingLeft + start, recycler.paddingTop, recycler.paddingRight + end, recycler.paddingBottom,
     )
   }
 
   // A copy sits at the viewport's leading edge, inside the content padding across the scroll axis, full width or full height.
-  private fun place(copy: View, horizontal: Boolean) {
+  private fun place(copy: View, horizontal: Boolean, lanes: Boolean = true) {
     val params = FrameLayout.LayoutParams(
       if (horizontal) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT,
       if (horizontal) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
       Gravity.TOP or Gravity.START,
     )
-    val (left, top, right, bottom) = margins(horizontal)
+    val (left, top, right, bottom) = margins(horizontal, lanes)
     params.setMargins(left, top, right, bottom)
     val current = copy.layoutParams as? FrameLayout.LayoutParams
     if (current == null || current.width != params.width || current.height != params.height ||
@@ -232,7 +284,8 @@ class StickyHeaderHost(
   }
 
   private fun translate(copy: View, horizontal: Boolean, translation: Int) {
-    if (horizontal) copy.translationX = translation.toFloat() else copy.translationY = translation.toFloat()
+    copy.translationX = if (horizontal) translation.toFloat() else 0f
+    copy.translationY = if (horizontal) 0f else translation.toFloat()
   }
 
   private fun drawnAt(copy: View, x: Float, y: Float): Boolean {

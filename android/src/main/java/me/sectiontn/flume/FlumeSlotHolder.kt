@@ -13,8 +13,10 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
   var owner = 0
   var slot = 0
   var group: SlotGroup? = null
-  var view: FlumeSlotView? = null
-    private set
+  // The holder above the list that shows this row's view. This one keeps the row's place, at the length of that view.
+  var stand: FlumeSlotHolder? = null
+  private var own: FlumeSlotView? = null
+  val view: FlumeSlotView? get() = stand?.view ?: own
   var onReady: (() -> Unit)? = null
   private var touch = PointerEvents.NONE
   private var shown = false
@@ -29,13 +31,13 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
 
   // The incoming holder can bind before the outgoing one recycles, so a view goes back to the bay only from its holder.
   fun show(next: FlumeSlotView?) {
-    val previous = view
+    val previous = own
     if (previous !== next) {
       if (previous != null && previous.parent === this) {
         removeView(previous)
         parking.addView(previous)
       }
-      view = next
+      own = next
       if (next != null) {
         (next.parent as? ViewGroup)?.removeView(next)
         addView(next)
@@ -55,9 +57,8 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
 
   // A ReactViewGroup throws on an UNSPECIFIED spec, so the view is measured at its own Fabric size.
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-    val shown = view?.takeIf { it.measured }
-    shown?.measure(exactly(shown.measuredWidth), exactly(shown.measuredHeight))
-    val main = shown?.lengthPx(horizontal) ?: estimatePx
+    own?.takeIf { it.measured }?.let { it.measure(exactly(it.measuredWidth), exactly(it.measuredHeight)) }
+    val main = view?.takeIf { it.measured }?.lengthPx(horizontal) ?: estimatePx
     if (horizontal) {
       setMeasuredDimension(main, MeasureSpec.getSize(heightMeasureSpec))
     } else {
@@ -66,7 +67,7 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
   }
 
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-    view?.takeIf { it.measured }?.let { it.layout(0, 0, it.measuredWidth, it.measuredHeight) }
+    own?.takeIf { it.measured }?.let { it.layout(0, 0, it.measuredWidth, it.measuredHeight) }
   }
 
   private fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY)

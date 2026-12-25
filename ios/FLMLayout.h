@@ -25,6 +25,13 @@ struct FLMPendingOffset {
   bool opens = false;  // the list opens here, so the rows no one has seen take the mean of the ones it shows
 };
 
+// The pinned headers an item lands under: none, the list's own, or the sticky row above the item too.
+typedef NS_ENUM(NSInteger, FLMUnder) {
+  FLMUnderNone,
+  FLMUnderListHeader,
+  FLMUnderEveryHeader,
+};
+
 // The collection view layout over the shared ListLayout model: estimates, self-sizing with offset compensation, sticky headers.
 @interface FLMLayout : UICollectionViewLayout
 
@@ -40,6 +47,8 @@ struct FLMPendingOffset {
 - (CGFloat)emptyMinLength;  // the viewport the padding, the header and the footer leave
 - (CGFloat)growMinLength;  // a growing footer's share of the viewport, 0 without one
 - (int)pinnedIndexAt:(CGFloat)viewportStart;  // the sticky row pinned with the viewport there, -1 for none
+@property (nonatomic, readonly) BOOL pinsListHeader;  // the list's header is there and pins
+@property (nonatomic, readonly) CGFloat pinnedListHeaderLength;  // 0 while it moves with the rows
 // Breaks are the data rows with no line after them.
 - (void)configure:(const flume::ListLayoutConfig &)config
          fullSpan:(std::vector<int>)fullSpan
@@ -71,11 +80,10 @@ struct FLMPendingOffset {
 // Whether the list follows its end through a viewport change, so a resize, an inset or a reshape keeps that end.
 @property (nonatomic, copy, nullable) BOOL (^followsViewport)(void);
 // The clamped content offset that lands the item per viewPosition, after measuring the rows the landing shows.
-// belowHeader places the item in the area under the header that pins above it.
 - (CGFloat)targetOffsetForIndex:(NSInteger)index
                     viewPosition:(CGFloat)viewPosition
                       viewOffset:(CGFloat)viewOffset
-                     belowHeader:(BOOL)belowHeader;
+                           under:(FLMUnder)under;
 // The sticky row that covers the top of the list with this item in view, -1 for none.
 - (int)headerOverIndex:(NSInteger)index;
 // The content offset of a visual edge, after measuring the rows it shows; the content end includes the padding.
@@ -96,12 +104,12 @@ struct FLMPendingOffset {
 - (void)measureGlideToIndex:(NSInteger)index
                viewPosition:(CGFloat)viewPosition
                  viewOffset:(CGFloat)viewOffset
-                belowHeader:(BOOL)belowHeader;
+                      under:(FLMUnder)under;
 // The items a jump shows: its landing, and for a glide the rows from the viewport at glideStart, NAN for none.
 - (flume::IndexRange)jumpItemsToIndex:(NSInteger)index
                          viewPosition:(CGFloat)viewPosition
                            viewOffset:(CGFloat)viewOffset
-                          belowHeader:(BOOL)belowHeader
+                                under:(FLMUnder)under
                            glideStart:(CGFloat)glideStart;
 // Applied at the end of the next prepareLayout with rows and a size, so the rows at the wrong end never bind.
 - (void)scheduleOffset:(const FLMPendingOffset &)pending;

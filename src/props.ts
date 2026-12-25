@@ -43,6 +43,7 @@ export type FlatProps = Pick<
   | 'laneInsetEnd'
   | 'estimatedItemSize'
   | 'listHeader'
+  | 'pinsListHeader'
   | 'listFooter'
   | 'listEmpty'
   | 'drawDistance'
@@ -728,6 +729,10 @@ export function nativeProps<T>(
       `initialScrollIndex ${initial} is past the ${props.data.length} items; scrolling to the end`,
     );
   }
+  const pinned = props.stickyListHeader === true;
+  if (pinned && props.inverted === true) {
+    warn('stickyListHeader does nothing in an inverted list, whose header is at the bottom');
+  }
   const padding = listPadding(props);
   if (padding.unsupported.length > 0) {
     warn(
@@ -751,6 +756,7 @@ export function nativeProps<T>(
     ...contentGrowth(props),
     estimatedItemSize: props.estimatedItemSize ?? -1,
     listHeader: props.ListHeaderComponent != null,
+    pinsListHeader: pinned && props.inverted !== true,
     listFooter: props.ListFooterComponent != null,
     listEmpty: props.ListEmptyComponent != null,
     drawDistance: props.drawDistance ?? -1,

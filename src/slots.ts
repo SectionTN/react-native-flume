@@ -155,6 +155,8 @@ export type PrerenderArgs = {
   // Every row, and the empty row with no data, for a short list that its rows size.
   fill?: boolean;
   empty?: boolean;
+  // The header shows wherever the list opens.
+  pinsHeader?: boolean;
 };
 
 // Whether a list without a height renders every row up front: a short one, or one that its rows size and that grows by
@@ -204,7 +206,7 @@ export function prerender(args: PrerenderArgs): SlotEntry[] {
   const out: SlotEntry[] = [];
   const add = (kind: number, key: string, index: number) =>
     out.push({ slot: nextId - out.length, kind, key, index, bound: true, minMain: 0 });
-  if (header && !hasHeader && (keys.length === 0 || window[0] === 0))
+  if (header && !hasHeader && (args.pinsHeader || keys.length === 0 || window[0] === 0))
     add(SlotKind.header, 'header', -1);
   for (const index of window) {
     const key = keys[index];

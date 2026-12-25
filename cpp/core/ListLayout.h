@@ -29,6 +29,7 @@ struct ListLayoutConfig {
   float laneInsetStart = 0, laneInsetEnd = 0;  // a data row's cross insets, inside the cross padding
   int dataStart = 0, afterData = 0;  // the items before and after the data rows: the header and the footer
   int emptyIndex = -1;  // the empty row, -1 for none
+  bool pinsListHeader = false;  // the header stays at the viewport's start once the list passes it
   float separatorInsetStart = 0, separatorInsetEnd = 0;  // across the scroll axis, from the padded edges
   // startRenderingFromBottom on an upright list; short content sits at the end, sizes keep the last row in view.
   bool stackFromEnd = false;
@@ -140,7 +141,10 @@ class ListLayout {
   std::vector<int> itemsIn(double start, double end, float viewportLength) const;
   double emptyMinLength(float viewportLength) const;  // the viewport the padding and the other rows leave
   double growMinLength(float viewportLength) const;  // the same for a growing footer
+  // The sticky row at the viewport's start, or at the end of a pinned list header.
   std::optional<Pinned> pinned(const std::vector<int>& sticky, double viewportStart, float viewportLength) const;
+  // None while the header is in its place, where a scroll moves it with the rows.
+  std::optional<Pinned> pinnedListHeader(double viewportStart, float viewportLength) const;
   // Relative to the item's origin: the gap after its row in content order, none after the last row.
   std::optional<ItemRect> separatorRect(int index, float listCrossLength) const;
   // Inverted or stacked from the end: the list keeps its end where it was.
