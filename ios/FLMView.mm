@@ -426,6 +426,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       next.listEmpty != old.listEmpty;
   const flume::ListRows rowsBefore = _rows;
   if (components) {
+    [self layoutOwedRows];
     _rows.header = next.listHeader;
     _rows.footer = next.listFooter;
     _rows.emptyComponent = next.listEmpty;
@@ -1065,6 +1066,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _listener.reset();
   [self lendSlotCells];
   _attached = NO;
+}
+
+// A scroll that has not laid out yet binds its cells inside the next batch, at the old positions but from the new data.
+// So they bind before the data changes.
+- (void)layoutOwedRows
+{
+  if (_attached && _itemCount > 0 && !_layout.reloadPending) {
+    [_collectionView layoutIfNeeded];
+  }
 }
 
 - (void)applyListOps:(const flume::ListOps &)ops count:(int)count

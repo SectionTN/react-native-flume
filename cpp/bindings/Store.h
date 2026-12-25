@@ -25,6 +25,8 @@ namespace flume {
 
 struct StoreListener {
   virtual ~StoreListener() = default;
+  // The store still holds the data the view shows, for a layout the view owes from it.
+  virtual void onListWillChange() {}  // UI thread
   virtual void onListChanged(const ListOps& ops, int count) = 0;  // UI thread
 };
 
