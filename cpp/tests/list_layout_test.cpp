@@ -442,6 +442,58 @@ TEST_CASE("no header pins while the first one is below the viewport start") {
   CHECK_FALSE(layout.pinned({3}, 100, 1000).has_value());
 }
 
+// A header of 100, then rows of 100. Sticky rows are positions, the header counted.
+static ListLayout withListHeader(bool pins, float paddingStart = 0, bool inverted = false) {
+  ListLayoutConfig config;
+  config.dataStart = 1;
+  config.pinsListHeader = pins;
+  config.paddingStart = paddingStart;
+  config.inverted = inverted;
+  return measured(20, 100, config);
+}
+
+TEST_CASE("a pinned list header stays in its place until the list passes it") {
+  ListLayout layout = withListHeader(true, 30);
+  CHECK_FALSE(layout.pinnedListHeader(0, 1000).has_value());
+  CHECK_FALSE(layout.pinnedListHeader(29, 1000).has_value());
+  auto header = layout.pinnedListHeader(30, 1000);
+  REQUIRE(header.has_value());
+  CHECK(header->index == 0);
+  CHECK(header->start == 30);
+}
+
+TEST_CASE("no sticky row pushes a pinned list header") {
+  ListLayout layout = withListHeader(true);
+  CHECK(layout.pinnedListHeader(1000, 1000)->start == 1000);
+  CHECK_FALSE(withListHeader(false).pinnedListHeader(1000, 1000).has_value());
+}
+
+TEST_CASE("sticky rows pin and push each other under a pinned list header") {
+  ListLayout layout = withListHeader(true);
+  // Row 3 starts at 300, so it reaches the header's end at 200 and not at 300.
+  CHECK_FALSE(layout.pinned({3, 8}, 199, 1000).has_value());
+  auto pin = layout.pinned({3, 8}, 250, 1000);
+  REQUIRE(pin.has_value());
+  CHECK(pin->index == 3);
+  CHECK(pin->start == 350);
+  auto pushed = layout.pinned({3, 8}, 650, 1000);
+  REQUIRE(pushed.has_value());
+  CHECK(pushed->index == 3);
+  CHECK(pushed->start == 700);
+}
+
+TEST_CASE("a pinned list header that grows takes the sticky row with it") {
+  ListLayout layout = withListHeader(true);
+  layout.setLength(0, 140, 0);
+  CHECK(layout.pinned({3}, 400, 1000)->start == 540);
+}
+
+TEST_CASE("a list header at the bottom of an inverted list does not pin") {
+  ListLayout layout = withListHeader(true, 0, true);
+  CHECK_FALSE(layout.pinnedListHeader(1000, 1000).has_value());
+  CHECK(layout.pinned({14}, 900, 1000)->start == 900);
+}
+
 TEST_CASE("an inverted list pins the first header at or above the top row") {
   ListLayout layout = inverted(20, 100);
   auto pin = layout.pinned({4, 9, 14}, 900, 1000);

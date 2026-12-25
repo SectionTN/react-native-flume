@@ -146,8 +146,16 @@ struct FLMPendingTarget {
   double viewOffset;
   double offset = 0;  // Offset's content offset from the content start, as scrollToOffset takes it
   bool overflow = false;  // Offset may rest past the content, as scrollToOverflowEnabled lets a command
-  bool belowHeader = false;  // Index lands under the header that pins above it
+  bool belowHeader = false;  // Index lands under the sticky row that pins above it
 };
+
+static FLMUnder FLMUnderOf(const FLMPendingTarget &target)
+{
+  if (target.kind != FLMPendingTarget::Kind::Index) {
+    return FLMUnderNone;
+  }
+  return target.belowHeader ? FLMUnderEveryHeader : FLMUnderListHeader;
+}
 
 // A command held until the React rows it shows render: their slots belong to owner until it runs.
 struct FLMJump {
@@ -224,6 +232,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   std::optional<std::pair<int, int>> _aheadRange;  // the first and last row of the last look-ahead, reset when rows change
   flume::ListLayoutConfig _layoutConfig;  // from the props, plus what the list components change in configureLayoutRows
   std::vector<int> _stickyIndices;  // data indices
+  BOOL _pinsListHeader;
   std::vector<int> _separatorBreaks;  // data indices
   BOOL _componentsMoved;  // a list component came or went while detached, so the next attach resets the rows
   FlumeViewShadowNode::ConcreteState::Shared _state;
@@ -425,6 +434,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                                         .onViewport = follow.onViewport});
   const BOOL components = next.listHeader != old.listHeader || next.listFooter != old.listFooter ||
       next.listEmpty != old.listEmpty;
+  const BOOL pins = next.pinsListHeader != old.pinsListHeader;
+  // Until the batch below has the new header, the first item of the layout is still a row, which must not pin.
+  const BOOL headerArrives = next.pinsListHeader && next.listHeader && !old.listHeader && _itemCount > 0;
+  const UIEdgeInsets insets = _collectionView.adjustedContentInset;
+  const BOOL atStart = headerArrives && !next.inverted && next.storeId == _storeId &&
+      [self currentOffset] <= 0.5 - (_horizontal ? insets.left : insets.top);
+  _pinsListHeader = next.pinsListHeader && !headerArrives;
   const flume::ListRows rowsBefore = _rows;
   if (components) {
     [self layoutOwedRows];
@@ -432,7 +448,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _rows.footer = next.listFooter;
     _rows.emptyComponent = next.listEmpty;
   }
-  if (layout || components) {
+  if (layout || components || pins) {
     [self configureLayout:next];
   }
   // Turning inverted on or off keeps item 0 in view.
@@ -467,6 +483,14 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     // Inverted too: a separator worklet sits after its row, or before it when inverted.
     if (shape || next.inverted != old.inverted) {
       [self rebind];
+    }
+  }
+  if (headerArrives) {
+    _pinsListHeader = YES;
+    [self configureLayoutRows];
+    // Kept in place, the first rows would be under the header.
+    if (atStart) {
+      [self scheduleOffset:FLMPendingOffset{FLMPendingOffset::Kind::Edge, 0, 0, flume::VisualEdge::Top}];
     }
   }
   if (next.emitContentSize != old.emitContentSize) {
@@ -671,6 +695,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   config.dataStart = _rows.headerCount();
   config.afterData = _rows.footer ? 1 : 0;
   config.emptyIndex = _rows.hasEmptyRow() ? _rows.headerCount() : -1;
+  config.pinsListHeader = _pinsListHeader && _rows.header;
   const CGFloat scale = self.traitCollection.displayScale;
   config.pixel = scale > 0 ? static_cast<float>(1 / scale) : 0;
   std::vector<int> sticky = [self stickyPositions];
@@ -2347,7 +2372,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   return [_layout targetOffsetForIndex:_rows.position(target.index)
                           viewPosition:target.viewPosition
                             viewOffset:target.viewOffset
-                           belowHeader:target.belowHeader];
+                                 under:FLMUnderOf(target)];
 }
 
 // The visual bottom is the content end, or the content start when inverted.
@@ -2424,7 +2449,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const flume::IndexRange items = [_layout jumpItemsToIndex:position
                                               viewPosition:viewPosition
                                                 viewOffset:index ? target.viewOffset : 0
-                                               belowHeader:index && target.belowHeader
+                                                     under:FLMUnderOf(target)
                                                 glideStart:glideStart];
   std::vector<int> positions;
   for (int at = items.first; at <= items.last; at++) {
@@ -2434,6 +2459,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   positions.push_back([_layout pinnedIndexAt:viewport.start + landing - current]);
   if (index && target.belowHeader) {
     positions.push_back([_layout headerOverIndex:position]);
+  }
+  if (_layout.pinsListHeader) {
+    positions.push_back(0);
   }
   // An offset counts the rows between it and the content start, so those renderAhead would draw there measure first.
   if (offset) {
@@ -2876,12 +2904,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     }
   }
   if (target.kind == FLMPendingTarget::Kind::Offset) {
-    [_layout measureGlideToIndex:[self positionAt:[self offsetOf:target]] viewPosition:0.5 viewOffset:0 belowHeader:NO];
+    [_layout measureGlideToIndex:[self positionAt:[self offsetOf:target]] viewPosition:0.5 viewOffset:0 under:FLMUnderNone];
   } else {
     [_layout measureGlideToIndex:_rows.position(target.index)
                    viewPosition:target.viewPosition
                      viewOffset:target.viewOffset
-                    belowHeader:target.belowHeader];
+                          under:FLMUnderOf(target)];
   }
   _startingGlide = NO;
   const CGFloat offset = [self offsetOf:target];
@@ -2977,12 +3005,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   std::optional<float> viewPosition = 1;
   if (_rows.dataCount > 0 && index < _rows.dataCount) {
     const FLMViewport viewport = [_layout viewportFor:_collectionView.bounds];
+    const float covered = static_cast<float>(_layout.pinnedListHeaderLength);
     int firstFull = INT_MAX;
     int lastFull = -1;
     int lastVisible = -1;
     for (const flume::ItemSpan &span : [_layout spansIn:viewport]) {
       lastVisible = std::max(lastVisible, span.index);
-      if (span.start >= -0.5f && span.end <= viewport.length + 0.5f) {
+      if (span.start >= covered - 0.5f && span.end <= viewport.length + 0.5f) {
         firstFull = std::min(firstFull, span.index);
         lastFull = std::max(lastFull, span.index);
       }

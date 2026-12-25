@@ -156,6 +156,7 @@ export const OWN_KEYS = [
   'ListItemComponent',
   'CellRendererComponent',
   'stickyHeaderIndices',
+  'stickyListHeader',
   'ListHeaderComponent',
   'ListFooterComponent',
   'ListEmptyComponent',

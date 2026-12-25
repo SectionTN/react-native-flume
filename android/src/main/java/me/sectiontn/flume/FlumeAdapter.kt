@@ -31,6 +31,13 @@ class FlumeAdapter(
   // Rows came, went or changed places. The function gives a row's new position, null once it is gone.
   var onRowsMoved: ((after: (Int) -> Int?) -> Unit)? = null
   var onStickyIndicesChanged: (() -> Unit)? = null
+  // Shows the list's header above the list, whose row then only keeps its place.
+  var listHeaderHolder: FlumeSlotHolder? = null
+    set(value) {
+      if (field === value) return
+      field = value
+      if (rows.header) notifyItemChanged(0)
+    }
   // Data indices of the applied data, from the store with each data change.
   var stickyIndices = IntArray(0)
     private set
@@ -352,6 +359,13 @@ class FlumeAdapter(
     holder.slot?.let { slot ->
       if (slot.horizontal != geometry.horizontal) orient(slot)
       val request = slotRequest(position, holder.itemViewType)
+      val shower = listHeaderHolder
+      if (shower != null && request.kind == SlotKinds.HEADER) {
+        slot.estimatePx = model.itemLengthPx(position)
+        slots.stand(slot, shower)
+        return
+      }
+      slot.stand = null
       slots.bind(slot, request.group, request.kind, request.key, request.index, model.itemLengthPx(position))
       return
     }

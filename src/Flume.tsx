@@ -131,6 +131,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     horizontal = false,
     numColumns = 1,
     stickyHeaderIndices,
+    stickyListHeader,
     ListHeaderComponent,
     ListFooterComponent,
     ListEmptyComponent,
@@ -504,6 +505,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       nextId: nextSlot.current,
       fill: flows && (horizontal ? next.keys.length === 0 : fillsColumn(table, next.keys, grows)),
       empty: empty !== null,
+      pinsHeader: stickyListHeader === true && inverted !== true,
       react: (key) => {
         const type = typeOf(next, key);
         return (
@@ -522,6 +524,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     gridWaiting,
     flows,
     horizontal,
+    stickyListHeader,
+    inverted,
   ]);
   // React Native schedules the mount after the layout effects, so a data change that brings pre-rendered cells
   // waits in the store until native has registered them (first data waits for nothing: the list mounts with it).

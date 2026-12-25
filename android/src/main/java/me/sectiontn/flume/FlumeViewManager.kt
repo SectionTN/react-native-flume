@@ -198,6 +198,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.listHeader = value
   }
 
+  @ReactProp(name = "pinsListHeader")
+  override fun setPinsListHeader(view: FlumeView, value: Boolean) {
+    view.pinsListHeader = value
+  }
+
   @ReactProp(name = "listFooter")
   override fun setListFooter(view: FlumeView, value: Boolean) {
     view.listFooter = value

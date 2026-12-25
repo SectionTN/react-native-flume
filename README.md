@@ -117,6 +117,7 @@ Layout:
 | `ItemSeparatorComponent` | `ComponentType \| ReactElement` | | Renders a component between React rows, with `leadingItem`, `trailingItem` and `highlighted` as props. Worklet rows take `renderSeparatorCell` instead. |
 | `separator` | `{ size, color?, insetStart?, insetEnd? }` | | Adds a line `size` dp thick between rows, inset from the start and end edges. |
 | `stickyHeaderIndices` | `readonly number[]` | | Pins the items at these indices to the top while their section scrolls. |
+| `stickyListHeader` | `boolean` | `false` | Keeps `ListHeaderComponent` at the top once the rows scroll past it. Rows pinned by `stickyHeaderIndices` stop under it. It does nothing in an inverted list. |
 | `ListHeaderComponent` | `ComponentType \| ReactElement` | | Renders a row before the first item. |
 | `ListFooterComponent` | `ComponentType \| ReactElement` | | Renders a row after the last item. |
 | `ListEmptyComponent` | `ComponentType \| ReactElement` | | Renders in place of the rows while `data` is empty, filling the list. |
@@ -335,7 +336,7 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 - In a grid, a React row stays at its content height, so a tile with `flex: 1` doesn't stretch to the tallest tile in its row. Worklet rows stretch as on FlatList.
 - `columnWrapperStyle` takes gaps and horizontal padding. Its `rowGap` spaces the grid's rows, where FlatList ignores it.
 - A horizontal list keeps each React row at its own height. FlatList stretches a row without a height to the list's height.
-- `stickyHeaderIndices` counts items only. With a `ListHeaderComponent`, subtract 1 from FlatList's indices.
+- `stickyHeaderIndices` counts items only. With a `ListHeaderComponent`, subtract 1 from FlatList's indices. To pin the header itself, set `stickyListHeader`. It stays when the next pinned row arrives, where FlatList pushes it away.
 - `contentContainerStyle` takes padding, gaps, a background, and `flexGrow` with `justifyContent` to place short content. Other style keys are ignored.
 - Rows animate when `data` changes and stay in place when items load above them. `itemAnimations` and `maintainVisibleContentPosition` turn this off.
 - `onContentSizeChange` also fires when a row the list hasn't measured yet comes on screen, so calling `scrollToEnd()` from it pulls a user who scrolls up back to the end. Open a chat at its end with `initialScrollAtEnd` and keep it there with `maintainScrollAtEnd`.
@@ -391,7 +392,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] `onContentSizeChange`
     - [x] Lists that stay at the end as their content grows
     - [x] `viewabilityConfigCallbackPairs`
-    - [ ] A pinned `ListHeaderComponent`
+    - [x] A pinned `ListHeaderComponent`
     - [ ] `automaticallyAdjustKeyboardInsets`, `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
     - [x] `SectionList`
     - [ ] Masonry layouts and items that span columns

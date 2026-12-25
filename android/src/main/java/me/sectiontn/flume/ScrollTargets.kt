@@ -23,8 +23,8 @@ data class JumpLanding(
   val overPadding: Boolean = false,
   // The room the view offset and a header keep before the position.
   val beforePx: Int = 0,
-  // Under a header: its position, and its length when this was computed.
-  val header: Int? = null,
+  // The headers it lands under, and the sum of their lengths when this was computed.
+  val headers: List<Int> = emptyList(),
   val headerPx: Int = 0,
 )
 
@@ -213,22 +213,21 @@ data class PendingAlign(
   val anchoredAtEnd: Boolean = false,
   val padded: Boolean = false,
   val overPadding: Boolean = false,
-  // The header the target rests under and the length it was given, which can still be an estimate.
-  val header: Int? = null,
+  // The headers the target rests under and the length they were given, which can still be an estimate.
+  val headers: List<Int> = emptyList(),
   val headerPx: Int = 0,
 )
 
 object AlignCorrection {
-  // The correction after rows came or went, null once its row or its header is gone.
+  // The correction after rows came or went, null once its row or a header of it is gone.
   fun follow(pending: PendingAlign, after: (Int) -> Int?): PendingAlign? {
     val position = after(pending.position) ?: return null
-    val header = pending.header?.let { after(it) ?: return null }
-    return pending.copy(position = position, header = header)
+    return pending.copy(position = position, headers = pending.headers.map { after(it) ?: return null })
   }
 
-  // The alignment with the header at its length now.
+  // The alignment with the headers at their length now.
   fun underHeader(pending: PendingAlign, headerPx: Int, inverted: Boolean): PendingAlign {
-    if (pending.header == null || headerPx == pending.headerPx) return pending
+    if (pending.headers.isEmpty() || headerPx == pending.headerPx) return pending
     val moved = ScrollTargets.headerLeadPx(headerPx, pending.viewPosition, inverted) - ScrollTargets.headerLeadPx(pending.headerPx, pending.viewPosition, inverted)
     return pending.copy(viewOffsetPx = pending.viewOffsetPx + moved, headerPx = headerPx)
   }

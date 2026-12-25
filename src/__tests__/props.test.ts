@@ -16,6 +16,24 @@ import type { FlumeProps } from '../types';
 // Stands in for React Native's RefreshControl.
 const RefreshControlStub = (_props: RefreshControlProps) => null;
 
+describe('stickyListHeader', () => {
+  const pins = (props: Partial<FlumeProps<object>>, warn = vi.fn()) =>
+    nativeProps({ data: [], stickyListHeader: true, ...props }, warn).pinsListHeader;
+
+  it('stays the same while the header comes and goes', () => {
+    expect(pins({ ListHeaderComponent: () => null })).toBe(true);
+    // Android sets one prop at a time, so a header that comes with its own flag would land before it pins.
+    expect(pins({})).toBe(true);
+    expect(pins({ ListHeaderComponent: () => null, stickyListHeader: false })).toBe(false);
+  });
+
+  it('says why it does nothing in an inverted list', () => {
+    const warn = vi.fn();
+    expect(pins({ ListHeaderComponent: () => null, inverted: true }, warn)).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('stickyListHeader'));
+  });
+});
+
 describe('contentPadding', () => {
   it('resolves the padding shorthands like React Native', () => {
     expect(contentPadding({ padding: 4, paddingHorizontal: 8, paddingLeft: 12 })).toMatchObject({

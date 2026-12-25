@@ -186,6 +186,21 @@ describe('prerender', () => {
     expect(out.find((e) => e.kind === SlotKind.header)?.slot).toBeLessThan(0);
   });
 
+  it('renders a pinned header with the first rows of a list that opens in the middle', () => {
+    const open = (pinsHeader: boolean) =>
+      prerender({
+        table: blank,
+        keys: Array.from({ length: 100 }, (_, i) => `k${i}`),
+        header: true,
+        footer: false,
+        start: 50,
+        nextId: -1,
+        pinsHeader,
+      }).filter((entry) => entry.kind === SlotKind.header).length;
+    expect(open(true)).toBe(1);
+    expect(open(false)).toBe(0);
+  });
+
   it('renders a new key where native shows rows', () => {
     const native = ['a', 'b', 'c'].map((key, index) => bound(index + 1, key, index));
     const out = prerender({

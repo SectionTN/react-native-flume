@@ -94,7 +94,18 @@ class FlumeSlots(private val host: FlumeView) {
     flush()
   }
 
+  // Any holder with the kind's slot, one RecyclerView keeps off screen included.
+  fun holderOf(kind: Int): FlumeSlotHolder? = holders.values.firstOrNull { pool.entry(it.slot)?.kind == kind }
+
+  // The holder keeps a row's place for another one, which shows the row's view above the list.
+  fun stand(holder: FlumeSlotHolder, shower: FlumeSlotHolder) {
+    recycle(holder)
+    holder.stand = shower
+    holder.refresh()
+  }
+
   fun recycle(holder: FlumeSlotHolder) {
+    holder.stand = null
     release(holder)
     holder.show(null)
     flush()

@@ -500,8 +500,15 @@ std::vector<int> ListLayout::itemsIn(double start, double end, float viewportLen
   return out;
 }
 
+std::optional<Pinned> ListLayout::pinnedListHeader(double viewportStart, float viewportLength) const {
+  if (!config_.pinsListHeader || config_.inverted || config_.dataStart == 0 || rows_.empty()) return std::nullopt;
+  if (startOf(0, viewportLength) > viewportStart) return std::nullopt;
+  return Pinned{0, viewportStart};
+}
+
 std::optional<Pinned> ListLayout::pinned(const std::vector<int>& sticky, double viewportStart,
                                          float viewportLength) const {
+  if (const auto header = pinnedListHeader(viewportStart, viewportLength)) viewportStart += items_[header->index].length;
   const int top = indexAt(viewportStart, viewportLength);
   if (top < 0) return std::nullopt;
   std::optional<int> index;

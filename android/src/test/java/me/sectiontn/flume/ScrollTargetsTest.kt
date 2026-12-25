@@ -142,10 +142,10 @@ class ScrollTargetsTest {
 
   @Test
   fun aCorrectionFollowsItsRowWhenRowsComeAndGo() {
-    val pending = PendingAlign(12, 0f, 0, 40, header = 10, headerPx = 30)
+    val pending = PendingAlign(12, 0f, 0, 40, headers = listOf(10), headerPx = 30)
     val moved = AlignCorrection.follow(pending) { it + 5 }
     assertEquals(17, moved?.position)
-    assertEquals(15, moved?.header)
+    assertEquals(listOf(15), moved?.headers)
     assertNull(AlignCorrection.follow(pending) { if (it == 12) null else it })
     assertNull(AlignCorrection.follow(pending) { if (it == 10) null else it })
     assertEquals(9, AlignCorrection.follow(PendingAlign(12, 0f, 0, 40)) { it - 3 }?.position)
@@ -153,13 +153,13 @@ class ScrollTargetsTest {
 
   @Test
   fun aHeaderThatMeasuresLateMovesTheTargetWithIt() {
-    val pending = PendingAlign(50, 0f, 100, 40, overPadding = true, header = 40, headerPx = 100)
+    val pending = PendingAlign(50, 0f, 100, 40, overPadding = true, headers = listOf(40), headerPx = 100)
     val measured = AlignCorrection.underHeader(pending, 40, inverted = false)
     assertEquals(40, measured.viewOffsetPx)
     assertEquals(40, AlignCorrection.offsetPx(measured, targetReady = true, targetLengthPx = 40, targetStartPx = 100, viewportPx = 600))
     assertEquals(measured, AlignCorrection.underHeader(measured, 40, inverted = false))
     // At the end of the viewport the header takes nothing from the target.
-    val atEnd = PendingAlign(50, 1f, 0, 40, header = 40, headerPx = 100)
+    val atEnd = PendingAlign(50, 1f, 0, 40, headers = listOf(40), headerPx = 100)
     assertEquals(0, AlignCorrection.underHeader(atEnd, 40, inverted = false).viewOffsetPx)
   }
 

@@ -78,6 +78,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     FlumeCellView(context, measurer),
     adapter.allocateHolderId(),
     FlumeSlotHolder(context, slots.parking).apply { owner = adapter.allocateHolderId() },
+    FlumeSlotHolder(context, slots.parking).apply { owner = adapter.allocateHolderId() },
   )
   private var stickySet: Set<Int> = emptySet()
   private val measureHolderId = adapter.allocateHolderId()
@@ -109,6 +110,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val takesOver: Boolean = false,
     // Lands under the header that pins above the target.
     val belowHeader: Boolean = false,
+    // An index lands under the pinned list header. A snap does not, since its point is an offset.
+    val belowListHeader: Boolean = true,
   )
 
   private val jumps = JumpGate<Jump>()
@@ -198,6 +201,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     set(value) {
       field = value
       rebuildLayoutManager()
+      applyListHeaderPin()
     }
 
   // -1 is one viewport on each side.
@@ -317,7 +321,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
   var refreshing = false
     set(value) {
       field = value
-      if (didLayout) refreshLayout.isRefreshing = value
+      if (!didLayout) return
+      if (value) applyRefreshOffset()
+      refreshLayout.isRefreshing = value
     }
 
   // A pull starts the circle without a prop change; the wrapper sends the controlled value back.
@@ -351,7 +357,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
     layoutPending = false
     slots.onRendered = { slot -> jumps.rendered(slot)?.let { runJump(it) } }
     slots.onHeaderMeasured = { view ->
-      if (listHeader && storeId != 0 && snapProps.active) {
+      if (sticky.pinsListHeader) {
+        listHeaderRow()?.requestLayout()
+        sticky.refresh()
+        applyRefreshOffset()
+        pinnedHeaderRendered()
+        requestOrigins()
+      }
+      if (listHeader && storeId != 0 && (snapProps.active || sticky.pinsListHeader)) {
         model.push(intArrayOf(0, view.lengthPx(geometry.horizontal)), 1, LengthFeed.lastPosition(childSamples()))
         if (restsForSnapping()) recycler.requestLayout()
       }
@@ -378,6 +391,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
     addView(refreshLayout, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     addView(sticky.pinnedView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     addView(sticky.reactPinned, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    addView(sticky.listHeader, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    // Its row in the list is empty, so a screen reader takes the header itself before the rows.
+    recycler.id = generateViewId()
+    sticky.listHeader.accessibilityTraversalBefore = recycler.id
     adapter.followsChange = { model.follows(it) }
     adapter.onDataChanged = { reset, trigger ->
       viewability.invalidate()
@@ -546,10 +563,45 @@ class FlumeView(context: Context) : FrameLayout(context) {
       applyListComponents()
     }
 
+  // Keeps the header at the list's start once the rows scroll past it.
+  var pinsListHeader = false
+    set(value) {
+      if (field == value) return
+      field = value
+      applyListHeaderPin()
+    }
+
+  private fun applyListHeaderPin() {
+    val pins = pinsListHeader && listHeader && !inverted
+    if (sticky.pinsListHeader == pins) return
+    sticky.pinsListHeader = pins
+    sticky.refresh(force = true)
+    applyRefreshOffset()
+  }
+
+  // Null gives the header's view back to its row.
+  fun showListHeaderIn(holder: FlumeSlotHolder?) {
+    // A row that is not on screen can still hold the header's view.
+    slots.holderOf(SlotKinds.HEADER)?.let(slots::recycle)
+    listHeaderRow()?.let { row -> if (holder == null) slots.recycle(row) else slots.stand(row, holder) }
+    if (holder != null) {
+      val request = adapter.slotRequest(0, viewTypeAt(0))
+      slots.bind(holder, request.group, request.kind, request.key, request.index, 0)
+    }
+    adapter.listHeaderHolder = holder
+  }
+
+  private fun listHeaderRow(): FlumeSlotHolder? = (recycler.findViewHolderForAdapterPosition(0) as? FlumeAdapter.Holder)?.slot?.takeIf { rows.header }
+
   private fun applyListComponents() {
     forgetSnapRow()
     restingCard.forget()
+    if (!listHeader) applyListHeaderPin()
+    // RecyclerView would put a new header above the rows it keeps in place, and the pinned one over the first of them.
+    val opensHeader = pinsListHeader && listHeader && !rows.header && !inverted && scrollMetrics().offsetPx <= 0
     adapter.setListComponents(listHeader, listFooter, listEmpty)
+    applyListHeaderPin()
+    if (opensHeader) layoutManager.scrollToPositionWithOffset(0, 0)
     applySpans()
     // The component at the visual bottom, a footer or an inverted list's header, keeps the end while the list follows.
     if (model.follows(FollowTrigger.ComponentLayout)) followToEnd(false)
@@ -716,9 +768,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
       val view = holder.view?.takeIf { it.measured && it.parent === holder } ?: continue
       origins.writeSlot(view, left + holder.left, top + holder.top)
     }
-    val pinned = sticky.reactPinned
-    val view = pinned.view?.takeIf { it.measured && pinned.visibility == VISIBLE } ?: return
-    origins.writeSlot(view, pinned.left + pinned.translationX.roundToInt(), pinned.top + pinned.translationY.roundToInt())
+    for (pinned in arrayOf(sticky.reactPinned, sticky.listHeader)) {
+      val view = pinned.view?.takeIf { it.measured && pinned.visibility == VISIBLE } ?: continue
+      origins.writeSlot(view, pinned.left + pinned.translationX.roundToInt(), pinned.top + pinned.translationY.roundToInt())
+    }
   }
 
   // The model takes its geometry before the store's rows, so their estimates are in px.
@@ -902,7 +955,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val paddingPx = if (geometry.horizontal) recycler.paddingLeft else recycler.paddingTop
     val viewPosition = when {
       position == null || target.waitsForData(rows) -> 1f
-      else -> IntoView.target(position, childFrames(), -paddingPx, axisLengthPx() - paddingPx)
+      else -> IntoView.target(position, childFrames(), sticky.listHeaderPx - paddingPx, axisLengthPx() - paddingPx)
     }
     if (viewPosition == null) {
       // As any new scroll does: an earlier command's realign or glide must not move the row back out.
@@ -956,7 +1009,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
       ScrollTargets.leadFirst(window.first, ExtraLayoutSpace.of(drawDistancePx, axisLengthPx()), ::windowLengthPx)..window.last
     }
     val pinned = ScrollTargets.pinnedOver(sticky.indices, shown.screens, inverted) + listOfNotNull(headerOver(jump))
-    val requests = window.filter { isReactRow(it) }.map { adapter.slotRequest(it, viewTypeAt(it)) } +
+    val listHeader = if (sticky.pinsListHeader) listOf(0) else emptyList()
+    val requests = (window + listHeader).distinct().filter { isReactRow(it) }.map { adapter.slotRequest(it, viewTypeAt(it)) } +
       pinned.distinct().filter(::isReactRow).map { adapter.pinnedRequest(it, viewTypeAt(it)) }
     return slots.reserve(jump.owner, requests)
   }
@@ -1004,6 +1058,16 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return jump.target.position(rows)?.let { ScrollTargets.headerOver(sticky.indices, it, inverted) }
   }
 
+  // The headers a row asked for by its index lands under: the pinned list header, then the sticky row over it.
+  private fun headersOver(target: JumpTarget, stickyRow: Int? = null, belowListHeader: Boolean = true): List<Int> {
+    val underList = belowListHeader && sticky.pinsListHeader && target is JumpTarget.Index && (target.position(rows) ?: 0) > 0
+    return listOfNotNull(if (underList) 0 else null, stickyRow)
+  }
+
+  private fun headersLengthPx(headers: List<Int>): Int = headers.sumOf(::headerLengthPx)
+
+  private fun headersRendered(headers: List<Int>): Boolean = headers.all { !isReactRow(it) || headerRenderedPx(it) != null }
+
   // The length of a React header once one of its two views rendered, null before.
   private fun headerRenderedPx(position: Int): Int? {
     val viewType = viewTypeAt(position)
@@ -1013,13 +1077,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   private fun headerLengthPx(position: Int): Int = (if (isReactRow(position)) headerRenderedPx(position) else null) ?: rowLengthPx(position)
 
-  private fun landingOf(jump: Jump): JumpLanding? {
-    val at = landingOf(jump.target, jump.viewOffsetDp) ?: return null
-    val header = headerOver(jump) ?: return at
-    val headerPx = headerLengthPx(header)
-    val leadPx = ScrollTargets.headerLeadPx(headerPx, jump.viewPosition, inverted)
-    // The first visible row is one under the header, and RecyclerView keeps that one in place instead of the target.
-    return at.copy(viewOffsetPx = at.viewOffsetPx + leadPx, overPadding = true, beforePx = at.beforePx + leadPx, header = header, headerPx = headerPx)
+  private fun landingOf(jump: Jump): JumpLanding? =
+    landingOf(jump.target, jump.viewOffsetDp)?.let { under(headersOver(jump.target, headerOver(jump), jump.belowListHeader), it, jump.viewPosition) }
+
+  private fun under(headers: List<Int>, at: JumpLanding, viewPosition: Float): JumpLanding {
+    if (headers.isEmpty()) return at
+    val headerPx = headersLengthPx(headers)
+    val leadPx = ScrollTargets.headerLeadPx(headerPx, viewPosition, inverted)
+    // The first visible row is one under the headers, and RecyclerView keeps that one in place instead of the target.
+    return at.copy(viewOffsetPx = at.viewOffsetPx + leadPx, overPadding = true, beforePx = at.beforePx + leadPx, headers = headers, headerPx = headerPx)
   }
 
   private fun landingOf(target: JumpTarget, viewOffsetDp: Double): JumpLanding? = when (target) {
@@ -1182,7 +1248,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val needed = point?.let { ScrollTargets.neededPx(it, contentOffsetPx(), inverted) } ?: snapNeededPx(target)
     val jump = point?.let(JumpTarget::Offset) ?: SnapTargets.jump(target, rows)
     momentum.hold(scrollState == RecyclerView.SCROLL_STATE_SETTLING)
-    runJump(Jump(jump, animated = false, target.align.ordinal / 2f, 0.0, adapter.allocateHolderId(), command = false))
+    runJump(Jump(jump, animated = false, target.align.ordinal / 2f, 0.0, adapter.allocateHolderId(), command = false, belowListHeader = false))
     // The momentum ends where the list comes back, not where it was stopped.
     for (kind in momentum.release()) emitScroll(kind, metrics = metrics.copy(offsetPx = metrics.offsetPx + needed))
   }
@@ -1303,7 +1369,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     replacing { recycler.stopScroll() }
     val anchoredAtEnd = layoutManager.stackFromEnd
     // A header that has not rendered is still an estimate, whatever the target is.
-    val lateHeader = at.header?.let { isReactRow(it) && headerRenderedPx(it) == null } == true
+    val lateHeader = !headersRendered(at.headers)
     val realigns = ScrollTargets.realigns(isReactRow(target) || lateHeader, viewPosition, anchoredAtEnd, overPadding)
     if (animated) {
       val visible = layoutManager.findFirstVisibleItemPosition()
@@ -1324,7 +1390,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
             anchoredAtEnd = anchoredAtEnd,
             padded = padded,
             overPadding = overPadding,
-            header = at.header,
+            headers = at.headers,
             headerPx = at.headerPx,
           )
         }
@@ -1352,7 +1418,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
     val viewportPx = boxLengthPx(padded)
     val itemPx = if (ScrollTargets.needsLength(viewPosition)) rowLengthPx(target) else 0
-    if (realigns) pendingAlign = PendingAlign(target, viewPosition, viewOffsetPx, itemPx, anchoredAtEnd = anchoredAtEnd, padded = padded, overPadding = overPadding, header = at.header, headerPx = at.headerPx)
+    if (realigns) pendingAlign = PendingAlign(target, viewPosition, viewOffsetPx, itemPx, anchoredAtEnd = anchoredAtEnd, padded = padded, overPadding = overPadding, headers = at.headers, headerPx = at.headerPx)
     layoutManager.scrollToPositionWithOffset(target, ScrollTargets.offsetPx(viewPosition, viewOffsetPx, viewportPx, itemPx))
     positionPending = true
     if (command) landOnLayout = true
@@ -1377,7 +1443,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // The pinned copy renders outside the list, so no layout pass of the list tells its length.
   fun pinnedHeaderRendered() {
-    if (pendingAlign?.header == null) return
+    if (pendingAlign?.headers.isNullOrEmpty()) return
     removeCallbacks(realignAfterLayout)
     post(realignAfterLayout)
   }
@@ -1386,8 +1452,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun realign() {
     val asked = pendingAlign ?: return
     if (scrollState != RecyclerView.SCROLL_STATE_IDLE) return
-    val pending = asked.header?.let { AlignCorrection.underHeader(asked, headerLengthPx(it), inverted) } ?: asked
-    val headerReady = asked.header?.let { !isReactRow(it) || headerRenderedPx(it) != null } != false
+    val pending = AlignCorrection.underHeader(asked, headersLengthPx(asked.headers), inverted)
+    val headerReady = headersRendered(asked.headers)
     val item = recycler.findViewHolderForAdapterPosition(pending.position) as? FlumeAdapter.Holder
     val target = item?.slot?.let { slot -> slot.view?.takeIf { slot.ready } }
     val horizontal = geometry.horizontal
@@ -1593,19 +1659,29 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   fun setRefreshProgressViewOffset(offsetDp: Double) {
     refreshProgressViewOffsetDp = offsetDp
-    if (didLayout) applyRefreshOffset()
+    applyRefreshOffset()
   }
 
+  private var refreshOffsetDp = 0.0
+
+  // The spinner comes out from under the pinned headers, which are drawn above it.
   private fun applyRefreshOffset() {
-    val (start, end) = RefreshOffsets.of(refreshProgressViewOffsetDp, density, refreshLayout.progressCircleDiameter)
+    if (!didLayout || geometry.horizontal) return
+    val listHeaderPx = sticky.listHeader.view?.takeIf { sticky.pinsListHeader && it.measured }?.let { recycler.paddingTop + it.lengthPx(false) } ?: 0
+    val offsetDp = refreshProgressViewOffsetDp + (listHeaderPx + sticky.pinnedRowPx) / density
+    if (offsetDp == refreshOffsetDp) return
+    refreshOffsetDp = offsetDp
+    val (start, end) = RefreshOffsets.of(offsetDp, density, refreshLayout.progressCircleDiameter)
     refreshLayout.setProgressViewOffset(false, start, end)
+    // SwipeRefreshLayout ends a running refresh when its offsets change.
+    if (refreshing) refreshLayout.isRefreshing = true
   }
 
   override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
     super.onLayout(changed, left, top, right, bottom)
     if (didLayout) return
     didLayout = true
-    if (refreshProgressViewOffsetDp != 0.0) applyRefreshOffset()
+    applyRefreshOffset()
     if (refreshing) refreshLayout.isRefreshing = true
   }
 
@@ -1768,7 +1844,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val viewPosition = if (end) 1f else opening.viewPosition
     val viewOffsetDp = if (end) 0.0 else opening.viewOffsetDp
     val at = landingOf(target, viewOffsetDp) ?: return
-    startScroll(at, false, viewPosition, command = false)
+    startScroll(under(headersOver(target), at, viewPosition), false, viewPosition, command = false)
     requestJump(target, false, viewPosition, viewOffsetDp, command = false)
   }
 
@@ -1861,12 +1937,22 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private val pinnedTap = KeyboardGesture()
   private var swallowingPinned = false
 
+  private fun dragsFromPinned(onPinned: Boolean, e: MotionEvent): Boolean {
+    val dx = e.x - downX
+    val dy = e.y - downY
+    return if (geometry.horizontal) PinnedDrag.takesOver(onPinned, dx, dy, touchSlop) else PinnedDrag.takesOver(onPinned, dy, dx, touchSlop)
+  }
+
   // A drag that starts on the pinned header scrolls the list, as it does on a ScrollView's sticky header; a tap stays with the
   // header, through the list's keyboard policy: under never it only closes the keyboard, and React hears it was taken.
   override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
     when (e.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         downOnPinned = sticky.contains(e.x, e.y)
+        // The sticky row at the top can be another one than at the last pull.
+        if (!refreshing) applyRefreshOffset()
+        // A touch on a row stops a fling, and so does one on a header above the rows.
+        if (downOnPinned && scrollState == RecyclerView.SCROLL_STATE_SETTLING) recycler.stopScroll()
         downX = e.x
         downY = e.y
         pinnedTap.down(if (downOnPinned) recycler.keyboardDecision(sticky.pressableAt(e.x, e.y), sticky.textInputAt(e.x, e.y)) else TapDecision(dismiss = false, swallow = false))
@@ -1876,7 +1962,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
           return true
         }
       }
-      MotionEvent.ACTION_MOVE -> if (PinnedDrag.takesOver(downOnPinned, e.x - downX, e.y - downY, touchSlop)) {
+      MotionEvent.ACTION_MOVE -> if (dragsFromPinned(downOnPinned, e)) {
         forwardToList(e)
         return true
       }
@@ -1889,7 +1975,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   override fun onTouchEvent(e: MotionEvent): Boolean {
     if (swallowingPinned) {
       when (e.actionMasked) {
-        MotionEvent.ACTION_MOVE -> if (PinnedDrag.takesOver(true, e.x - downX, e.y - downY, touchSlop)) forwardToList(e)
+        MotionEvent.ACTION_MOVE -> if (dragsFromPinned(true, e)) forwardToList(e)
         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
           swallowingPinned = false
           NativeGestureUtil.notifyNativeGestureEnded(this, e)
