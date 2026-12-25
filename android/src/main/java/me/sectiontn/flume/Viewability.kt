@@ -93,6 +93,9 @@ class FlumeViewabilityEvent(
 ) : Event<FlumeViewabilityEvent>(surfaceId, viewTag) {
   override fun getEventName(): String = NAME
 
+  // Each report holds only what changed since the one before, so a later one must not replace it while JS is busy.
+  override fun canCoalesce(): Boolean = false
+
   override fun getEventData(): WritableMap = Arguments.createMap().apply {
     putArray("viewable", Arguments.createArray().apply { for (token in viewable) pushMap(token(token, true)) })
     putArray("changed", Arguments.createArray().apply { for (change in changed) pushMap(token(change.token, change.isViewable)) })
