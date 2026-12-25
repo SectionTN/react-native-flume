@@ -172,6 +172,9 @@ Scrolling:
 | `showsVerticalScrollIndicator` | `boolean` | `true` | Shows the vertical scroll bar. |
 | `showsHorizontalScrollIndicator` | `boolean` | `true` | Shows the horizontal scroll bar. |
 | `persistentScrollbar` | `boolean` | `false` | Keeps the scroll bar on screen on Android instead of fading it out. |
+| `fadingEdgeLength` | `number \| { start, end }` | `0` | Fades the rows out over this many dp at the start and the end of the list. Android only. |
+| `endFillColor` | `ColorValue` | | Fills the space below the rows when they are shorter than the list. Android only. |
+| `scrollsChildToFocus` | `boolean` | `true` | Scrolls to an input when it takes the focus. Android only. |
 | `indicatorStyle` | `'default' \| 'black' \| 'white'` | `'default'` | Sets the color of the scroll bars on iOS. |
 | `keyboardDismissMode` | `'none' \| 'on-drag' \| 'interactive'` | `'none'` | Sets whether dragging the list hides the keyboard. `'interactive'` works on iOS only. |
 | `keyboardShouldPersistTaps` | `'always' \| 'never' \| 'handled'` | `'never'` | Sets whether the keyboard stays up when the user taps the list, as on ScrollView. |
@@ -393,7 +396,8 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] Lists that stay at the end as their content grows
     - [x] `viewabilityConfigCallbackPairs`
     - [x] A pinned `ListHeaderComponent`
-    - [ ] `automaticallyAdjustKeyboardInsets`, `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
+    - [x] `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
+    - [ ] `automaticallyAdjustKeyboardInsets`
     - [x] `SectionList`
     - [ ] Masonry layouts and items that span columns
     - [ ] Migration notes for FlashList and LegendList

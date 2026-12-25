@@ -443,6 +443,22 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.recycler.isScrollbarFadingEnabled = !value
   }
 
+  @ReactProp(name = "fadingEdgeStart")
+  override fun setFadingEdgeStart(view: FlumeView, value: Double) = view.setFadingEdges(startDp = value)
+
+  @ReactProp(name = "fadingEdgeEnd")
+  override fun setFadingEdgeEnd(view: FlumeView, value: Double) = view.setFadingEdges(endDp = value)
+
+  @ReactProp(name = "endFillColor", customType = "Color")
+  override fun setEndFillColor(view: FlumeView, value: Int?) {
+    view.recycler.endFillColor = value ?: 0
+  }
+
+  @ReactProp(name = "scrollsChildToFocus", defaultBoolean = true)
+  override fun setScrollsChildToFocus(view: FlumeView, value: Boolean) {
+    view.recycler.scrollsChildToFocus = value
+  }
+
   override fun setRefreshTintColor(view: FlumeView, value: Int?) = Unit
 
   @ReactProp(name = "keyboardDismissMode")

@@ -1024,6 +1024,29 @@ describe('nativeProps wrapper props', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('fades both edges by one length, or each by its own', () => {
+    const edges = (fadingEdgeLength?: FlumeProps<object>['fadingEdgeLength']) => {
+      const { fadingEdgeStart, fadingEdgeEnd } = nativeProps(
+        { data: [], fadingEdgeLength },
+        vi.fn(),
+      );
+      return [fadingEdgeStart, fadingEdgeEnd];
+    };
+    expect(edges()).toEqual([0, 0]);
+    expect(edges(24)).toEqual([24, 24]);
+    expect(edges({ start: 0, end: 40 })).toEqual([0, 40]);
+    expect(edges(-8)).toEqual([0, 0]);
+    // Plain JavaScript can pass null, as for React Native's other props.
+    expect(edges(null as never)).toEqual([0, 0]);
+  });
+
+  it('scrolls to a focused input unless the app says not to', () => {
+    const scrolls = (props: Partial<FlumeProps<object>>) =>
+      nativeProps({ data: [], ...props }, vi.fn()).scrollsChildToFocus;
+    expect(scrolls({})).toBe(true);
+    expect(scrolls({ scrollsChildToFocus: false })).toBe(false);
+  });
+
   it('passes the platform scroll props to the native view', () => {
     expect(nativeProps({ data: [] }, vi.fn())).toMatchObject({
       alwaysBounceHorizontal: false,

@@ -156,6 +156,11 @@ export interface NativeProps extends ViewProps {
   automaticallyAdjustsScrollIndicatorInsets?: CodegenTypes.WithDefault<boolean, true>;
   // Android only: the scroll bar stays instead of fading.
   persistentScrollbar?: CodegenTypes.WithDefault<boolean, false>;
+  // In dp, Android only, as the two after them.
+  fadingEdgeStart?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
+  fadingEdgeEnd?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
+  endFillColor?: ColorValue;
+  scrollsChildToFocus?: CodegenTypes.WithDefault<boolean, true>;
   refreshTintColor?: ColorValue;
   keyboardDismissMode?: CodegenTypes.WithDefault<'none' | 'on-drag' | 'interactive', 'none'>;
   keyboardShouldPersistTaps?: CodegenTypes.WithDefault<'always' | 'never' | 'handled', 'never'>;

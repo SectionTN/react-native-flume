@@ -94,6 +94,10 @@ export type FlatProps = Pick<
   | 'scrollToOverflowEnabled'
   | 'automaticallyAdjustsScrollIndicatorInsets'
   | 'persistentScrollbar'
+  | 'fadingEdgeStart'
+  | 'fadingEdgeEnd'
+  | 'endFillColor'
+  | 'scrollsChildToFocus'
   | 'refreshTintColor'
   | 'keyboardDismissMode'
   | 'keyboardShouldPersistTaps'
@@ -709,6 +713,14 @@ function contentGrowth<T>(
     contentGrows,
   };
 }
+// ScrollView's: one length for both edges or one for each, where nothing under 0 fades.
+function fadingEdges(
+  length: FlumeProps<unknown>['fadingEdgeLength'],
+): Pick<FlatProps, 'fadingEdgeStart' | 'fadingEdgeEnd'> {
+  const { start, end } = length instanceof Object ? length : { start: length, end: length };
+  return { fadingEdgeStart: Math.max(0, start ?? 0), fadingEdgeEnd: Math.max(0, end ?? 0) };
+}
+
 export function nativeProps<T>(
   given: FlumeProps<T>,
   warn: Warn,
@@ -809,6 +821,9 @@ export function nativeProps<T>(
     automaticallyAdjustsScrollIndicatorInsets:
       props.automaticallyAdjustsScrollIndicatorInsets !== false,
     persistentScrollbar: props.persistentScrollbar === true,
+    ...fadingEdges(props.fadingEdgeLength),
+    endFillColor: props.endFillColor,
+    scrollsChildToFocus: props.scrollsChildToFocus !== false,
     refreshTintColor: refresh.tintColor,
     keyboardDismissMode: props.keyboardDismissMode ?? 'none',
     keyboardShouldPersistTaps: props.keyboardShouldPersistTaps ?? 'never',
