@@ -36,6 +36,7 @@ class ListStore {
   // Any thread; a detached store needs no UI wake, its attach applies what is pending.
   bool attached() const;
 
+  bool hasPending() const;  // any thread
   // UI thread; nullopt when nothing was pending.
   std::optional<ListOps> applyPending();
   int count() const { return static_cast<int>(keys_.size()); }

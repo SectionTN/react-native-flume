@@ -197,6 +197,23 @@ TEST_CASE("deferred data waits for its cells and applyNow applies it at once") {
   CHECK(listener.calls.size() == 1);
 }
 
+TEST_CASE("a view hears of new data while the store still holds the old one") {
+  struct Watcher : RecordingListener {
+    int id = 0;
+    std::vector<std::string> firstKeys;
+    void onListWillChange() override { firstKeys.push_back(flume::Engine::instance().keyAt(id, 0)); }
+  };
+  ReactSide side;
+  Watcher listener;
+  listener.id = stickyStore(side, listener);
+  side.rig.eval("__flume.setData(id, ['x', 'a', 'b', 'c'], ['row'], new Int32Array([0, 0, 0, 0]), [], [], true, false, [1]);");
+  CHECK(listener.firstKeys == std::vector<std::string>{"a"});
+  CHECK(flume::Engine::instance().keyAt(listener.id, 0) == "x");
+  // Nothing new, so no layout for nothing.
+  CHECK_FALSE(flume::Engine::instance().applyNow(listener.id));
+  CHECK(listener.firstKeys.size() == 1);
+}
+
 TEST_CASE("applyNow before the deferred data arrives reports nothing applied") {
   ReactSide side;
   RecordingListener listener;

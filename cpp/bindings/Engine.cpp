@@ -161,6 +161,7 @@ void Engine::scheduleRefresh(const std::shared_ptr<Store>& store, bool always) {
 }
 
 bool Engine::applyPending(Store& store, bool always) {
+  if (store.listener != nullptr && (always || store.list.hasPending())) store.listener->onListWillChange();
   std::optional<ListOps> ops = store.list.applyPending();
   if (store.listener == nullptr || (!ops && !always)) return ops.has_value();
   ListOps reset;
