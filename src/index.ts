@@ -33,6 +33,8 @@ export type {
   ListRenderItemInfo,
   MaintainScrollAtEndOptions,
   MaintainVisibleContentPosition,
+  OnViewableItemsChanged,
+  OnViewableItemsChangedInfo,
   PressInfo,
   ReactCell,
   ScrollHandler,
@@ -42,5 +44,6 @@ export type {
   Separators,
   ViewabilityConfig,
   ViewabilityConfigCallbackPair,
+  ViewabilityConfigCallbackPairs,
   ViewToken,
 } from './types';

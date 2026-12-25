@@ -1,7 +1,12 @@
 // LegendList code from its README, with only the import and the names changed.
 import { type ReactElement, useRef } from 'react';
 import { Image, ScrollView, type ScrollViewProps, Text, View } from 'react-native';
-import { Flume, type FlumeRef, type ListRenderItemInfo } from 'react-native-flume';
+import {
+  Flume,
+  type FlumeRef,
+  type ListRenderItemInfo,
+  type OnViewableItemsChanged,
+} from 'react-native-flume';
 
 interface UserData {
   id: string;
@@ -98,5 +103,22 @@ export function LegendListChatExample({ data }: { data: UserData[] }) {
         }}
       />
     </>
+  );
+}
+
+// LegendList exports the handler's type, which may be null.
+export function LegendListViewability({
+  data,
+  onSeen,
+}: {
+  data: UserData[];
+  onSeen: OnViewableItemsChanged<UserData>;
+}) {
+  return (
+    <Flume
+      data={data}
+      renderItem={({ item }) => <Text>{item.name}</Text>}
+      onViewableItemsChanged={onSeen}
+    />
   );
 }

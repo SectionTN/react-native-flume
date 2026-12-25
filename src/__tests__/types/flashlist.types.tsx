@@ -1,6 +1,6 @@
 // FlashList code from its README, with only the import and the component name changed.
 import { ScrollView, Text, View } from 'react-native';
-import { Flume } from 'react-native-flume';
+import { Flume, type ViewabilityConfigCallbackPairs, type ViewToken } from 'react-native-flume';
 
 const DATA = [
   { title: 'First Item', kind: 1 },
@@ -54,6 +54,26 @@ export function FlashListScrollComponentExample() {
       data={DATA}
       renderItem={({ item }) => <Text>{item.title}</Text>}
       renderScrollComponent={ScrollView}
+    />
+  );
+}
+
+// FlashList's token has a timestamp, so its code may read one.
+const seenAt = new Map<string, number>();
+const markSeen = ({ changed }: { changed: ViewToken<(typeof DATA)[number]>[] }) => {
+  for (const { key, timestamp } of changed) seenAt.set(key, timestamp);
+};
+const pairs: ViewabilityConfigCallbackPairs<(typeof DATA)[number]> = [
+  { viewabilityConfig: { minimumViewTime: 250 }, onViewableItemsChanged: markSeen },
+];
+
+export function FlashListViewability() {
+  return (
+    <Flume
+      data={DATA}
+      renderItem={({ item }) => <Text>{item.title}</Text>}
+      onViewableItemsChanged={markSeen}
+      viewabilityConfigCallbackPairs={pairs}
     />
   );
 }

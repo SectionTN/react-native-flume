@@ -904,10 +904,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       : (event: { nativeEvent: ViewabilityEvent }) => {
           const { id } = event.nativeEvent;
           const last = lastViewable.current.get(id);
+          const timestamp = Date.now();
           const tokens = (entries: ViewabilityEvent['viewable']): ViewToken<T>[] =>
             entries.flatMap(({ index, key, isViewable }) => {
               const item = itemOf(prev.current.state, key) ?? last?.get(key);
-              return item === undefined ? [] : [{ item, key, index, isViewable }];
+              return item === undefined ? [] : [{ item, key, index, isViewable, timestamp }];
             });
           const viewableItems = tokens(event.nativeEvent.viewable);
           const changed = tokens(event.nativeEvent.changed);

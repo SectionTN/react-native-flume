@@ -532,14 +532,15 @@ function SectionListInner<ItemT, SectionT>(
   }, []);
 
   const tokens = (viewable: ViewToken<Row>[]): SectionViewToken<ItemT, SectionT>[] =>
-    viewable.map(({ item: row, isViewable }) => {
+    viewable.map(({ item: row, isViewable, timestamp }) => {
       const { section } = row;
+      const seen = { section, isViewable, timestamp };
       if (row.kind !== 'item') {
-        return { item: section as never, index: null, key: row.key, section, isViewable };
+        return { ...seen, item: section as never, index: null, key: row.key };
       }
       const keyOf = section.keyExtractor || keyExtractor || defaultKey;
       const { item, index } = row;
-      return { item, index, key: keyOf(item, index), section, isViewable };
+      return { ...seen, item, index, key: keyOf(item, index) };
     });
   const watched = (handler: SectionViewableHandler<ItemT, SectionT> | null | undefined) =>
     handler

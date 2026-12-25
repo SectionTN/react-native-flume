@@ -1424,6 +1424,7 @@ describe('Flume viewability', () => {
       createElement(Flume, { data: [item], renderCell, onViewableItemsChanged }),
     );
     const native = tree.root.find((node) => String(node.type) === 'FlumeView');
+    vi.spyOn(Date, 'now').mockReturnValueOnce(1500);
     native.props.onViewableItemsChanged({
       nativeEvent: {
         id: 0,
@@ -1435,8 +1436,8 @@ describe('Flume viewability', () => {
       },
     });
     expect(onViewableItemsChanged).toHaveBeenCalledWith({
-      viewableItems: [{ item, key: 'a', index: 0, isViewable: true }],
-      changed: [{ item, key: 'a', index: 0, isViewable: true }],
+      viewableItems: [{ item, key: 'a', index: 0, isViewable: true, timestamp: 1500 }],
+      changed: [{ item, key: 'a', index: 0, isViewable: true, timestamp: 1500 }],
     });
   });
 
@@ -1473,8 +1474,8 @@ describe('Flume viewability', () => {
       },
     });
     expect(onViewableItemsChanged).toHaveBeenLastCalledWith({
-      viewableItems: [{ item, key: 'a', index: 0, isViewable: true }],
-      changed: [{ item: removed, key: 'b', index: 1, isViewable: false }],
+      viewableItems: [expect.objectContaining({ item, key: 'a', index: 0, isViewable: true })],
+      changed: [expect.objectContaining({ item: removed, key: 'b', index: 1, isViewable: false })],
     });
   });
 
