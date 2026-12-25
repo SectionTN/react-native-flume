@@ -161,7 +161,14 @@ export type CellPressableProps = CellStyle & { id: string; pressedOpacity?: numb
 export type PressInfo<T> = { item: T; index: number; id?: string };
 
 // biome-ignore lint/suspicious/noExplicitAny: React Native's default
-export type ViewToken<T = any> = { item: T; key: string; index: number; isViewable: boolean };
+export type ViewToken<T = any> = {
+  item: T;
+  key: string;
+  index: number;
+  isViewable: boolean;
+  // FlashList's: when the list reported the item, in milliseconds as Date.now() counts them.
+  timestamp: number;
+};
 
 export type ViewabilityConfig = {
   // LegendList's name for one of several, so a pair is known again when the pairs change.
@@ -172,16 +179,25 @@ export type ViewabilityConfig = {
   waitForInteraction?: boolean;
 };
 
-type ViewableItemsHandler<T> = (info: {
+// biome-ignore lint/suspicious/noExplicitAny: React Native's default
+export type OnViewableItemsChangedInfo<T = any> = {
   viewableItems: ViewToken<T>[];
   changed: ViewToken<T>[];
-}) => void;
+};
+
+// biome-ignore lint/suspicious/noExplicitAny: React Native's default
+export type OnViewableItemsChanged<T = any> =
+  | ((info: OnViewableItemsChangedInfo<T>) => void)
+  | null;
 
 // biome-ignore lint/suspicious/noExplicitAny: React Native's default
 export type ViewabilityConfigCallbackPair<T = any> = {
   viewabilityConfig?: ViewabilityConfig | null;
-  onViewableItemsChanged?: ViewableItemsHandler<T> | null;
+  onViewableItemsChanged?: OnViewableItemsChanged<T>;
 };
+
+// biome-ignore lint/suspicious/noExplicitAny: React Native's default
+export type ViewabilityConfigCallbackPairs<T = any> = ViewabilityConfigCallbackPair<T>[];
 
 // ScrollView's own scroll methods, for code written against a ScrollView ref. scrollTo moves along the list's axis.
 export type ScrollResponder = {
@@ -408,7 +424,7 @@ export type FlumeOwnProps<T> = {
   // The content container's width and height, as ScrollView reports them, on the first layout and on every change.
   onContentSizeChange?: ((width: number, height: number) => void) | null;
   scrollEventThrottle?: number;
-  onViewableItemsChanged?: ViewableItemsHandler<T> | null;
+  onViewableItemsChanged?: OnViewableItemsChanged<T>;
   viewabilityConfig?: ViewabilityConfig | null;
   // Each calls back by its own config, next to onViewableItemsChanged. They can change at any time.
   viewabilityConfigCallbackPairs?: readonly ViewabilityConfigCallbackPair<T>[] | null;

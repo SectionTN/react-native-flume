@@ -354,13 +354,28 @@ describe('SectionList viewability', () => {
       key: given().keyExtractor(data[index]),
       index,
       isViewable: true,
+      timestamp: 1500,
     });
     const send = given().onViewableItemsChanged as (info: object) => void;
     send({ viewableItems: [token(0), token(2)], changed: [token(4)] });
     expect(onViewableItemsChanged).toHaveBeenCalledWith({
       viewableItems: [
-        { item: sections[0], section: sections[0], index: null, key: 'a:header', isViewable: true },
-        { item: { id: '2' }, section: sections[0], index: 1, key: 'own-2', isViewable: true },
+        {
+          item: sections[0],
+          section: sections[0],
+          index: null,
+          key: 'a:header',
+          isViewable: true,
+          timestamp: 1500,
+        },
+        {
+          item: { id: '2' },
+          section: sections[0],
+          index: 1,
+          key: 'own-2',
+          isViewable: true,
+          timestamp: 1500,
+        },
       ],
       changed: [
         {
@@ -369,6 +384,7 @@ describe('SectionList viewability', () => {
           index: 0,
           key: 'sections',
           isViewable: true,
+          timestamp: 1500,
         },
       ],
     });
