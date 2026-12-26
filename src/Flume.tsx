@@ -71,7 +71,7 @@ import FlumeViewNativeComponent, {
   type ViewabilityEvent,
 } from './specs/FlumeViewNativeComponent';
 import { logSetData, statsEnabled } from './stats';
-import { getHost, isDev } from './store';
+import { expoApp, getHost, isDev } from './store';
 import type {
   CellRendererProps,
   FlumeInternals,
@@ -1057,6 +1057,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       ref={nativeRef}
       onScrollCommandEnd={endCommand}
       storeId={storeId}
+      expoApp={expoApp()}
       itemAnimations={itemAnimations}
       onCellPress={press(onPress)}
       onCellLongPress={press(onLongPress)}

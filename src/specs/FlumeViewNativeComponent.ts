@@ -173,6 +173,8 @@ export interface NativeProps extends ViewProps {
   fadingEdgeEnd?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
   endFillColor?: ColorValue;
   scrollsChildToFocus?: CodegenTypes.WithDefault<boolean, true>;
+  // iOS only: what Expo Modules ends its view names with, unset for the first app of a process.
+  expoApp?: string;
   refreshTintColor?: ColorValue;
   keyboardDismissMode?: CodegenTypes.WithDefault<'none' | 'on-drag' | 'interactive', 'none'>;
   keyboardShouldPersistTaps?: CodegenTypes.WithDefault<'always' | 'never' | 'handled', 'never'>;

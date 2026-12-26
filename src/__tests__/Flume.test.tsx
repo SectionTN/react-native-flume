@@ -318,6 +318,20 @@ describe('Flume props', () => {
     expect(onContentSizeChange).toHaveBeenCalledWith(390, 1200);
   });
 
+  it('tells the native list the number Expo Modules gave the app', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const app = globalThis as { expo?: { __expo_app_identifier__?: string } };
+    const sent = async () => {
+      const tree = await mount(createElement(Flume, { data: [item], renderCell }));
+      return tree.root.find((node) => String(node.type) === 'FlumeView').props.expoApp;
+    };
+    expect(await sent()).toBeUndefined();
+    app.expo = { __expo_app_identifier__: '1' };
+    expect(await sent()).toBe('1');
+    delete app.expo;
+  });
+
   it('calls onLoad with the time from its mount to the rows on screen', async () => {
     installHost();
     const { Flume } = await import('../Flume');

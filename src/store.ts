@@ -7,6 +7,12 @@ import {
 import NativeFlume from './specs/NativeFlume';
 import type { CellNode } from './types';
 
+// Expo Modules numbers every app after the first in a process, so a reloaded one has a number.
+export function expoApp(): string | undefined {
+  const { expo } = globalThis as { expo?: { __expo_app_identifier__?: string } };
+  return expo?.__expo_app_identifier__;
+}
+
 // The host object the native side installs as globalThis.__flume on the React runtime.
 export type FlumeHost = {
   install(): void;

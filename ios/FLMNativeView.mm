@@ -85,13 +85,13 @@ static constexpr Tag kFLMNoTag = -1;
 {
   _source = source;
   _kind = [source kindNamed:name];
-  if (_kind == nullptr) {
+  _view = _kind != nullptr ? _kind->makeView() : nil;
+  if (_view == nil) {
     _closed = YES;
     [self reportMissing:@(name.c_str())];
     return;
   }
   _family = _kind->descriptor->createFamily({.tag = kFLMNoTag, .surfaceId = kFLMNoSurface, .instanceHandle = nullptr});
-  _view = [[(Class)_kind->viewClass alloc] init];
   Props::Shared first = [self parse:props];
   [_view updateProps:first oldProps:nullptr];
   _props = first;
@@ -112,7 +112,7 @@ static constexpr Tag kFLMNoTag = -1;
   }
   [reported addObject:name];
   RCTLogWarn(@"cell.native found no native view called \"%@\". Check the name, and that the library is installed and has a "
-             @"view for the New Architecture. Views made with the Expo Modules API do not work here yet.",
+             @"view for the New Architecture. SwiftUI views do not work here.",
              name);
 }
 
