@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.text.StaticLayout
 import android.view.View
+import kotlin.math.floor
 
 class FlumeTextView(context: Context) : View(context) {
   private var layout: StaticLayout? = null
@@ -14,14 +15,14 @@ class FlumeTextView(context: Context) : View(context) {
   private var insetRight = 0f
   private var side = 0f
 
-  // The insets are the text node's padding plus border; Yoga's frame is the border box.
+  // The insets are the text node's padding plus border, in whole pixels as in <Text>. Yoga's frame is the border box.
   fun set(layout: StaticLayout, side: Float, color: Int, insetLeftPx: Float, insetTopPx: Float, insetRightPx: Float) {
     this.layout = layout
     this.side = side
     this.color = color
-    insetLeft = insetLeftPx
-    insetTop = insetTopPx
-    insetRight = insetRightPx
+    insetLeft = floor(insetLeftPx)
+    insetTop = floor(insetTopPx)
+    insetRight = floor(insetRightPx)
     invalidate()
   }
 

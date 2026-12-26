@@ -10,7 +10,7 @@ FLMTextStyle FLMTextStyleOf(const flume::TextMeasureRequest &request)
   FLMTextStyle style;
   style.family = std::string(request.fontFamily);
   style.size = request.fontSize;
-  style.weight = request.fontWeight;
+  style.weight = request.fontWeight ?: 400;
   style.italic = request.italic;
   style.lineHeight = request.lineHeight;
   style.letterSpacing = request.letterSpacing;
@@ -26,7 +26,7 @@ FLMTextStyle FLMTextStyleOf(const flume::TextSpec &spec)
   FLMTextStyle style;
   style.family = spec.fontFamily;
   style.size = spec.fontSize;
-  style.weight = spec.fontWeight;
+  style.weight = spec.fontWeight ?: 400;
   style.italic = spec.italic;
   style.lineHeight = spec.lineHeight;
   style.letterSpacing = spec.letterSpacing;
