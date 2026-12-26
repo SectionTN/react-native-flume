@@ -164,6 +164,9 @@ class ListLayout {
   int indexAt(double offset, float viewportLength) const;
   // The item whose edge stays put while rows measure, for setLength.
   int anchorAt(double viewportStart, float viewportLength) const;
+  // What stays in place while an item takes a new length: the item itself when it was empty and the content starts with it at
+  // that edge, so it grows into view.
+  int anchorFor(int index, double viewportStart, float viewportLength) const;
   // The edge that stays in place, its bottom when inverted or stacking from the end, in content coordinates.
   double anchorEdgeOf(int index, float viewportLength) const;
   std::vector<int> itemsIn(double start, double end, float viewportLength) const;

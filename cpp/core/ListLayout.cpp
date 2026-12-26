@@ -584,6 +584,16 @@ int ListLayout::anchorAt(double viewportStart, float viewportLength) const {
   return rows_[cut && row < last ? row + 1 : row].first;
 }
 
+int ListLayout::anchorFor(int index, double viewportStart, float viewportLength) const {
+  const bool leads = index >= 0 && index < count() && items_[index].length == 0 &&
+                     (config_.stackFromEnd ? index == count() - 1 : rowStart(rowOf_[index]) <= kEdgeSlop);
+  if (leads) {
+    const double edge = bottomAnchored() ? viewportStart + viewportLength : viewportStart;
+    if (std::fabs(anchorEdgeOf(index, viewportLength) - edge) <= kEdgeSlop) return index;
+  }
+  return anchorAt(viewportStart, viewportLength);
+}
+
 double ListLayout::anchorEdgeOf(int index, float viewportLength) const {
   if (index < 0 || index >= count()) return 0;
   return anchorEdge(rowOf_[index], viewportLength);
