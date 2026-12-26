@@ -121,6 +121,11 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
           if (view != null && parent != null) views.move(parent, view, ints[i + 2])
           i += 3
         }
+        11 -> {
+          val props = batch.values?.getOrNull(ints[i + 3])
+          if (props != null) target(id)?.let { views.native(it, strings[ints[i + 2]], props) }
+          i += 4
+        }
         else -> return rootHeightPx
       }
     }

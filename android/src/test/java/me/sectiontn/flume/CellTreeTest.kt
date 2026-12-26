@@ -1,5 +1,7 @@
 package me.sectiontn.flume
 
+import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.ReadableMap
 import kotlin.math.min
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -12,6 +14,7 @@ class FakeView(val kind: Int) {
   var insetPx: Pair<Float, Float>? = null
   var imageInsetsPx: List<Float>? = null
   var pressId: String? = null
+  var native: Pair<String, ReadableMap>? = null
 }
 
 class FakeViews : CellViews<FakeView> {
@@ -37,15 +40,34 @@ class FakeViews : CellViews<FakeView> {
     view.imageInsetsPx = listOf(leftPx, topPx, rightPx, bottomPx)
   }
   override fun pressable(view: FakeView, id: String, pressedOpacity: Float) { view.pressId = id }
+  override fun native(view: FakeView, name: String, props: ReadableMap) { view.native = name to props }
   override fun accessibility(view: FakeView, label: String?, testId: String?, role: Int, accessible: Int) = Unit
 }
 
-private fun batch(ints: IntArray, floats: FloatArray = FloatArray(0), first: Boolean = false, strings: Array<String> = emptyArray()) =
-  FlumeBatch(ints, floats, strings, 0f, 0f, 0f, 0f, first, null)
+private fun batch(ints: IntArray, floats: FloatArray = FloatArray(0), first: Boolean = false, strings: Array<String> = emptyArray(), values: Array<ReadableMap>? = null) =
+  FlumeBatch(ints, floats, strings, values, 0f, 0f, 0f, 0f, first, null)
 
 class CellTreeTest {
   private val views = FakeViews()
   private val tree = CellTree(views, 2f)
+
+  @Test
+  fun aNativeViewGetsItsNameAndPropsAndTheOpAfterItStillApplies() {
+    val props = JavaOnlyMap.of("loop", true)
+    tree.apply(
+      batch(
+        intArrayOf(1, 1, 4, 0, 0, 11, 1, 0, 0, 1, 2, 3, 0, 1, 7, 2, 1),
+        floatArrayOf(0.5f),
+        first = true,
+        strings = arrayOf("Lottie", "after"),
+        values = arrayOf(props),
+      ),
+    )
+    assertEquals(4, views.created[0].kind)
+    assertEquals("Lottie", views.created[0].native?.first)
+    assertSame(props, views.created[0].native?.second)
+    assertEquals("after", views.created[1].pressId)
+  }
 
   @Test
   fun imageInsetsArriveInPixelsAndTheOpAfterThemStillApplies() {

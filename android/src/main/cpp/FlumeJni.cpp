@@ -2,6 +2,7 @@
 #include <ReactCommon/CallInvoker.h>
 #include <fbjni/fbjni.h>
 #include <jsi/jsi.h>
+#include <react/jni/ReadableNativeMap.h>
 
 #include <memory>
 #include <unordered_map>
@@ -13,6 +14,7 @@
 #include "bindings/FlumeHost.h"
 #include "core/OpBatch.h"
 #include "core/RowMeasurer.h"
+#include "fabric/DynamicProps.h"
 
 namespace facebook::react {
 
@@ -28,12 +30,20 @@ struct JFlumeBatch : jni::JavaClass<JFlumeBatch> {
     if (!batch.floats.empty()) floats->setRegion(0, batch.floats.size(), batch.floats.data());
     auto strings = jni::JArrayClass<jni::JString::javaobject>::newArray(batch.strings.size());
     for (size_t i = 0; i < batch.strings.size(); i++) strings->setElement(i, jni::make_jstring(batch.strings[i]).get());
+    jni::local_ref<jni::JArrayClass<ReadableMap::javaobject>> values;
+    if (!batch.values.empty()) {
+      values = jni::JArrayClass<ReadableMap::javaobject>::newArray(batch.values.size());
+      for (size_t i = 0; i < batch.values.size(); i++) {
+        auto map = ReadableNativeMap::createWithContents(flume::toDynamic(batch.values[i]));
+        values->setElement(i, reinterpret_cast<ReadableMap::javaobject>(map.get()));
+      }
+    }
     jni::local_ref<jni::JArrayLong> stats;
     if (batch.timed) {
       stats = jni::JArrayLong::newArray(batch.stats.size());
       stats->setRegion(0, batch.stats.size(), batch.stats.data());
     }
-    return newInstance(ints, floats, strings, batch.rootWidth, batch.rootHeight, batch.rawWidth, batch.rawHeight,
+    return newInstance(ints, floats, strings, values, batch.rootWidth, batch.rootHeight, batch.rawWidth, batch.rawHeight,
                        jboolean(batch.first), stats);
   }
 };
