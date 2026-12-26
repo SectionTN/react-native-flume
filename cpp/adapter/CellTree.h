@@ -65,7 +65,7 @@ class CellViews {
   virtual void removeAll() = 0;
   virtual void frame(ViewHandle view, float x, float y, float width, float height) = 0;
   virtual void viewStyle(ViewHandle view, const ViewStyleSpec& style) = 0;
-  virtual void text(ViewHandle view, const TextSpec& text, float insetLeft, float insetTop) = 0;
+  virtual void text(ViewHandle view, const TextSpec& text, float insetLeft, float insetTop, float insetRight) = 0;
   virtual void image(ViewHandle view, const ImageSpec& image) = 0;
   virtual void imageInsets(ViewHandle view, float left, float top, float right, float bottom) = 0;
   virtual void pressable(ViewHandle view, const std::string& pressId, float pressedOpacity) = 0;

@@ -27,7 +27,7 @@ class FakeViews : public CellViews {
   std::vector<std::string> log;
   ViewStyleSpec lastStyle{};
   TextSpec lastText{};
-  float insetLeft = 0, insetTop = 0;
+  float insetLeft = 0, insetTop = 0, insetRight = 0;
   ImageSpec lastImage{};
   Value lastProps;
 
@@ -52,8 +52,9 @@ class FakeViews : public CellViews {
     lastStyle = s;
     log.push_back("style " + name(view));
   }
-  void text(ViewHandle view, const TextSpec& t, float left, float top) override {
+  void text(ViewHandle view, const TextSpec& t, float left, float top, float right) override {
     lastText = t;
+    insetRight = right;
     insetLeft = left;
     insetTop = top;
     log.push_back("text " + name(view));
@@ -195,7 +196,7 @@ TEST_CASE("text and image ops decode their specs") {
   i.borderRadii = {6.f, 6.f, 0.f, 0.f};
   OpBatch batch;
   batch.create(1, ViewKind::Text, 0, 0);
-  batch.text(1, "Hi", t, 200, false, 3, 4);
+  batch.text(1, "Hi", t, 200, false, 3, 4, 5);
   batch.create(2, ViewKind::Image, 0, 1);
   batch.image(2, "a.png", i, ResizeMode::Contain, 0xFF0000FFu, {{"A", "1"}, {"B", "2"}});
   FakeViews views;
@@ -216,6 +217,7 @@ TEST_CASE("text and image ops decode their specs") {
   CHECK_FALSE(views.lastText.allowFontScaling);
   CHECK(views.insetLeft == 3);
   CHECK(views.insetTop == 4);
+  CHECK(views.insetRight == 5);
   CHECK(views.lastImage.uri == "a.png");
   CHECK(views.lastImage.resizeMode == static_cast<int>(ResizeMode::Contain));
   CHECK(views.lastImage.tint == std::optional<uint32_t>{0xFF0000FFu});
@@ -228,7 +230,7 @@ TEST_CASE("text and image ops decode their specs") {
 TEST_CASE("a text without a family decodes an empty family") {
   OpBatch batch;
   batch.create(1, ViewKind::Text, 0, 0);
-  batch.text(1, "Hi", Style{}, 100, true, 0, 0);
+  batch.text(1, "Hi", Style{}, 100, true, 0, 0, 0);
   FakeViews views;
   CellTree tree(views);
   tree.apply(batch);

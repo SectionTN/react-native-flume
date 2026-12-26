@@ -43,6 +43,7 @@ struct Mounted {
   float emittedMaxWidth = -1;  // the width the last Text op carried; a text wrapped at another width is sent again
   float emittedInsetLeft = 0;  // the padding and border insets the last Text op carried
   float emittedInsetTop = 0;
+  float emittedInsetRight = 0;
   std::array<float, 4> emittedImageInsets{};  // the left, top, right and bottom the last ImageInsets op carried
   bool textDirty = false;      // set by the reconciler, cleared when the Text op is emitted after layout
   std::array<float, 4> lastFrame{NAN, NAN, NAN, NAN};  // the last Frame op sent; Yoga flags the root every pass

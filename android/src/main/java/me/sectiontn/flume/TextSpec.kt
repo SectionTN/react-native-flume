@@ -14,7 +14,14 @@ data class TextSpec(
   val maxWidthDp: Float,
   val numberOfLines: Int,
   val allowFontScaling: Boolean = true,
-)
+) {
+  // Of the text in its box: 0 is left, 0.5 the middle and 1 right.
+  val side: Float get() = when (textAlign) {
+    2 -> 1f
+    3 -> 0.5f
+    else -> 0f
+  }
+}
 
 // One image node as the Image op describes it, px units.
 data class ImageSpec(
