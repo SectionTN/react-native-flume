@@ -5,12 +5,14 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "core/KeyDiff.h"
 #include "core/LaneSpans.h"
+#include "core/Masonry.h"
 
 namespace flume {
 
@@ -18,6 +20,9 @@ struct ListLayoutConfig {
   bool horizontal = false;
   bool inverted = false;
   int lanes = 1;
+  // Items keep their own length and go under the shortest column, or one column after the other. For more than one lane.
+  bool masonry = false;
+  bool masonryInTurn = false;
   float paddingStart = 0, paddingEnd = 0;  // along the scroll axis, at the visual top or left and bottom or right
   float paddingCrossStart = 0, paddingCrossEnd = 0;
   float estimatedItemLength = -1;  // estimatedItemSize; negative for the per-type mean
@@ -88,11 +93,17 @@ class ListLayout {
   // The anchor's move is its top edge's, or its bottom edge's when inverted. ahead is a length with the content the next
   // apply brings.
   LengthChange setLength(int index, float length, int anchor, float viewportLength = 0, bool ahead = false);
+  // Many at once, which a masonry list places once.
+  LengthChange setLengths(std::span<const std::pair<int, float>> lengths, int anchor, float viewportLength, bool ahead = false);
   // Position and length pairs, with no anchor. Skips a position out of range and an unchanged measured length, returns how many changed.
   // The estimates up to laidOut stay, as the rows on screen were laid out at them.
   int setLengths(const int* pairs, int pairCount, int laidOut = -1);
   // An item that measured its estimate, give or take slop. It counts as measured and nothing moves.
   void confirm(int index, float length, float slop);
+  // The items on screen of a masonry list, which keep their columns from now on. place tells it too.
+  void show(int first, int last);
+  // The items before this one whose length is a guess, or from before a change.
+  std::vector<int> unmeasuredBefore(int index) const;
   // The rows the platform holds frames for. They keep their estimate until they measure, since it asks nothing about a row
   // whose own length is the frame it holds.
   void place(int first, int last);
@@ -114,7 +125,7 @@ class ListLayout {
   int rowCount() const { return static_cast<int>(rows_.size()); }
   int rowOf(int index) const { return rowOf_[index]; }
   float rowLength(int row) const { return rows_[row].length; }
-  float rowStride(int row) const;  // the row's length with the separator and the gaps after it
+  float rowStride(int row) const;  // the row's length with the separator and the gaps after it, or an item's share of masonry
   float itemLength(int index) const { return items_[index].length; }  // its own, measured or estimated
   IndexRange itemsOfRows(int firstRow, int lastRow) const;
   bool measured(int index) const;
@@ -195,8 +206,15 @@ class ListLayout {
   Growths growths() const { return growths(0, count() - 1); }
   void age(Item& item, const Growths& growths);  // for the event that comes
   float onGrid(double length) const;
+  void letGo(const ListOps& ops);
+  void letGo(int from);
   int spanOf(int index) const { return spans_.of(index, config_.lanes); }
   int laneOf(int index) const;  // the first lane it takes
+  bool walls() const { return config_.masonry && config_.lanes > 1 && !config_.horizontal; }
+  const Masonry& masonry() const;  // with every item placed
+  void tellMasonry(int index);
+  // From the start of the first item, in content order.
+  double insideOf(double offset, float viewportLength) const;
   void rebuildRows();
   void updateRow(int row);
   bool gapAfter(int row) const;
@@ -214,6 +232,7 @@ class ListLayout {
 
   ListLayoutConfig config_;
   LaneSpans spans_;
+  mutable Masonry masonry_;  // each item is a row of its own then
   std::vector<int> breaks_;  // data indices
   std::vector<Item> items_;
   std::unordered_map<int, Mean> means_;
@@ -221,6 +240,8 @@ class ListLayout {
   bool awaitsMeans_ = false;  // takeMeans came before any row measured
   int placedFirst_ = 0;  // from place, none once placedLast_ is before it
   int placedLast_ = -1;
+  int shownFirst_ = 0;  // from show, none once shownLast_ is before it
+  int shownLast_ = -1;
   int heldFirst_ = 0;  // the placed rows that a new estimate skipped, none once heldLast_ is before it
   int heldLast_ = -1;
   int event_ = 0;  // the resizes and the changes of the data
