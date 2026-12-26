@@ -1,5 +1,9 @@
 #include "FlumeShadowNodes.h"
 
+#ifdef RN_SERIALIZABLE_STATE
+#include <react/renderer/core/LayoutContext.h>
+#endif
+
 namespace facebook::react {
 
 extern const char FlumeViewComponentName[] = "FlumeView";
@@ -29,5 +33,21 @@ Point FlumeSlotViewShadowNode::getContentOriginOffset(bool includeTransform) con
   return transformed(
       includeTransform ? getTransform() : Transform::Identity(), state.origin.x - own.x, state.origin.y - own.y);
 }
+
+#ifdef RN_SERIALIZABLE_STATE
+void FlumeSlotViewShadowNode::layout(LayoutContext layoutContext) {
+  ConcreteViewShadowNode::layout(layoutContext);
+  const auto &yoga = yogaNode_.getLayout();
+  const Size exact{
+      .width = yoga.rawDimension(yoga::Dimension::Width), .height = yoga.rawDimension(yoga::Dimension::Height)};
+  auto state = getStateData();
+  if (state.exact == exact) {
+    return;
+  }
+  ensureUnsealed();
+  state.exact = exact;
+  setStateData(std::move(state));
+}
+#endif
 
 } // namespace facebook::react

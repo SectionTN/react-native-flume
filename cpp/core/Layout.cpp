@@ -139,6 +139,8 @@ void Layout::relayout(Mounted& root, bool horizontal, float main) {
 void Layout::readFrames(Mounted& root, OpBatch& out) {
   out.rootWidth = YGNodeLayoutGetWidth(root.yoga);
   out.rootHeight = YGNodeLayoutGetHeight(root.yoga);
+  out.rawWidth = YGNodeLayoutGetRawWidth(root.yoga);
+  out.rawHeight = YGNodeLayoutGetRawHeight(root.yoga);
   readFramesOf(root, out);
 }
 

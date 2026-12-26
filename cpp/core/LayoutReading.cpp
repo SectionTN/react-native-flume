@@ -42,13 +42,9 @@ bool isRow(const ListLayout& layout, int position) {
   return position >= config.dataStart && position < layout.count() - config.afterData && position != config.emptyIndex;
 }
 
-}  // namespace
-
-LayoutReading readLayout(const ListLayout& layout, const LayoutWindow& window) {
+// The first and the last data row in view, -1 for none.
+std::pair<int, int> rowsInView(const ListLayout& layout, const LayoutWindow& window) {
   const ListLayoutConfig& config = layout.config();
-  const double below = layout.contentLength(window.length) - window.length - window.start;
-  const double fromStart = config.inverted ? below : window.start;
-  const double fromEnd = config.inverted ? window.start : below;
   int first = -1;
   int last = -1;
   for (const int position : layout.itemsIn(window.start, window.start + window.length, window.length)) {
@@ -62,6 +58,17 @@ LayoutReading readLayout(const ListLayout& layout, const LayoutWindow& window) {
     first = first < 0 ? index : std::min(first, index);
     last = std::max(last, index);
   }
+  return {first, last};
+}
+
+}  // namespace
+
+LayoutReading readLayout(const ListLayout& layout, const LayoutWindow& window) {
+  const ListLayoutConfig& config = layout.config();
+  const double below = layout.contentLength(window.length) - window.length - window.start;
+  const double fromStart = (config.inverted ? below : window.start) + window.ahead;
+  const double fromEnd = window.left >= 0 ? window.left : (config.inverted ? window.start : below) - window.ahead;
+  const auto [first, last] = window.rows ? *window.rows : rowsInView(layout, window);
   const double start = firstRowStart(layout, window);
   const int footer = layout.count() - config.afterData;
   const double end = !isRow(layout, config.dataStart) ? start

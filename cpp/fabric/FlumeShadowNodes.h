@@ -37,11 +37,16 @@ class FlumeSlotViewState final {
   bool placed{false};
 
 #ifdef RN_SERIALIZABLE_STATE
-  FlumeSlotViewState(const FlumeSlotViewState & /*previous*/, folly::dynamic data)
-      : origin{static_cast<Float>(data["x"].getDouble()), static_cast<Float>(data["y"].getDouble())}, placed{true} {}
+  // Its size before Yoga rounds it to whole px. Android lays rows out in px, and the rounded ones do not add up to the app's sum.
+  Size exact{};
+
+  FlumeSlotViewState(const FlumeSlotViewState &previous, folly::dynamic data)
+      : origin{static_cast<Float>(data["x"].getDouble()), static_cast<Float>(data["y"].getDouble())},
+        placed{true},
+        exact{previous.exact} {}
 
   folly::dynamic getDynamic() const {
-    return folly::dynamic::object("x", origin.x)("y", origin.y);
+    return folly::dynamic::object("x", origin.x)("y", origin.y)("width", exact.width)("height", exact.height);
   }
 #endif
 };
@@ -69,6 +74,10 @@ class JSI_EXPORT FlumeSlotViewShadowNode final
   using ConcreteViewShadowNode::ConcreteViewShadowNode;
 
   Point getContentOriginOffset(bool includeTransform) const override;
+
+#ifdef RN_SERIALIZABLE_STATE
+  void layout(LayoutContext layoutContext) override;
+#endif
 };
 
 } // namespace facebook::react

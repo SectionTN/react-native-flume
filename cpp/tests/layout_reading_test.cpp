@@ -236,3 +236,24 @@ TEST_CASE("a fraction of a point does not put a row in view") {
   CHECK(readLayout(layout)->first == 0);
   CHECK(layout.versions() == std::array<uint64_t, 2>{0, 0});
 }
+
+TEST_CASE("a view of whole px tells its rows and its end itself") {
+  LockedLayout layout;
+  layout->configure({}, {});
+  layout->reset(10, kOneType);
+  for (int i = 0; i < 10; i++) layout->setLength(i, 100.4f, -1);
+  LayoutWindow window;
+  window.start = 502;
+  window.length = 500;
+  window.cross = 400;
+  window.ahead = 2;
+  window.left = 0;
+  window.rows = {5, 9};
+  layout.access().show(window);
+  const auto reading = readLayout(layout);
+  REQUIRE(reading);
+  CHECK(reading->offset == 504);
+  CHECK(reading->fromEnd == 0);
+  CHECK(reading->first == 5);
+  CHECK(reading->last == 9);
+}

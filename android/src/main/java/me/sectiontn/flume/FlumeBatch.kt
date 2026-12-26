@@ -12,6 +12,9 @@ constructor(
   @JvmField val strings: Array<String>,
   @JvmField val rootWidth: Float,
   @JvmField val rootHeight: Float,
+  // Before Yoga rounds them to whole px.
+  @JvmField val rawWidth: Float,
+  @JvmField val rawHeight: Float,
   @JvmField val first: Boolean,
   @JvmField val stats: LongArray?,
 )

@@ -201,8 +201,9 @@ TEST_CASE("the rows after a measured one take the mean of their type") {
 
 TEST_CASE("a batch of lengths moves the rows after it to their mean") {
   ListLayout layout = list(100);
-  const int pairs[] = {0, 60, 1, 100};
-  CHECK(layout.setLengths(pairs, 2) == 2);
+  const int rows[] = {0, 1};
+  const float lengths[] = {60, 100};
+  CHECK(layout.setLengths(rows, lengths, 2) == 2);
   CHECK(length(layout, 2) == 80);
   CHECK(layout.contentLength(500) == 60 + 100 + 98 * 80);
 }
@@ -266,8 +267,9 @@ TEST_CASE("an inverted list keeps its estimates, since the rows on screen would 
 
 TEST_CASE("the rows already laid out keep the estimate they were laid out at") {
   ListLayout layout = list(10);
-  const int pairs[] = {0, 72};
-  CHECK(layout.setLengths(pairs, 1, 4) == 1);
+  const int first = 0;
+  const float length72 = 72;
+  CHECK(layout.setLengths(&first, &length72, 1, 4) == 1);
   CHECK(length(layout, 4) == 50);
   CHECK(length(layout, 5) == 72);
 }
@@ -1081,14 +1083,58 @@ TEST_CASE("positions stay exact past 2^24") {
   CHECK(layout.indexAt(16777413.0 + 50, 800) == 166113);
 }
 
+TEST_CASE("lengths with a fraction of a pixel add up to the app's own sum") {
+  ListLayout layout;
+  layout.configure({.mainGap = 10.5}, {});
+  layout.reset(1000, [](int) { return 0; });
+  for (int i = 0; i < 1000; i++) {
+    const float length = 131.25;
+    layout.setLengths(&i, &length, 1);
+  }
+  CHECK(layout.rectOf(500, 1080, 2000).y == doctest::Approx(500 * (131.25 + 10.5)));
+}
+
+TEST_CASE("the screen moves by whole rows, lines and gaps, where the list counts their fractions") {
+  ListLayout layout;
+  layout.configure({.separator = 2.6f, .mainGap = 10.4f}, {});
+  layout.reset(20, [](int) { return 0; });
+  // The first ten rows are 131 px on screen. Rows no one has seen round like them.
+  for (int i = 0; i < 20; i++) layout.setLength(i, 131.25, -1);
+  for (int i = 0; i < 10; i++) {
+    const float length = 131.25;
+    const int view = 131;
+    layout.setLengths(&i, &length, 1, -1, &view);
+  }
+  CHECK(layout.wholeBetween(2, 5) == 3 * (131 + 3 + 10));
+  CHECK(layout.wholeBetween(5, 2) == -3 * (131 + 3 + 10));
+  CHECK(layout.wholeBetween(4, 4) == 0);
+  CHECK(layout.wholeBetween(8, 12) == 4 * (131 + 3 + 10));
+  // The last row has nothing after it.
+  CHECK(layout.wholeBetween(18, 20) == 131 + 3 + 10 + 131);
+  CHECK(layout.wholeBetween(-1, 3) == 0);
+  CHECK(layout.viewError(4) == -0.25);
+  // A list at another place on screen gives the same rows another pixel.
+  const int row = 3;
+  const float length = 131.25;
+  const int view = 132;
+  CHECK(layout.setLengths(&row, &length, 1, -1, &view) == 0);
+  CHECK(layout.wholeBetween(2, 5) == 3 * (131 + 3 + 10) + 1);
+  // A row that shows nothing takes nothing.
+  const float none = 0;
+  const int nothing = 0;
+  layout.setLengths(&row, &none, 1, -1, &nothing);
+  CHECK(layout.wholeBetween(3, 4) == 3 + 10);
+}
+
 TEST_CASE("setLengths skips unchanged lengths") {
   ListLayout layout = list(10);
-  const int twice[] = {3, 80, 3, 80};
-  CHECK(layout.setLengths(twice, 2) == 1);
-  const int same[] = {3, 80};
-  CHECK(layout.setLengths(same, 1) == 0);
-  const int outside[] = {3, 90, 42, 10};
-  CHECK(layout.setLengths(outside, 2) == 1);
+  const int twice[] = {3, 3};
+  const float lengths[] = {80, 80};
+  CHECK(layout.setLengths(twice, lengths, 2) == 1);
+  CHECK(layout.setLengths(twice, lengths, 1) == 0);
+  const int outside[] = {3, 42};
+  const float others[] = {90, 10};
+  CHECK(layout.setLengths(outside, others, 2) == 1);
   CHECK(layout.itemLength(3) == 90);
 }
 
@@ -1205,8 +1251,9 @@ TEST_CASE("a list that opens in the middle counts the rows before at the mean, w
     CHECK(opened.contentLength(390) == 20 * 390);
     ListLayout batch = list(20, config);
     batch.takeMeans();
-    const int pairs[] = {5, 300, 6, 400};
-    batch.setLengths(pairs, 2);
+    const int rows[] = {5, 6};
+    const float lengths[] = {300, 400};
+    batch.setLengths(rows, lengths, 2);
     CHECK(batch.contentStartOf(5, 390) == 5 * 350);
   }
 }

@@ -162,13 +162,13 @@ class RestingCard(private val model: SnapModel) {
     point = null
   }
 
-  fun take(config: SnapConfig, offsetPx: Int, viewportPx: Int) {
-    if (point == null) point = model.snapPoint(config, offsetPx.toDouble(), viewportPx)
+  fun take(config: SnapConfig, offsetPx: Double, viewportPx: Int) {
+    if (point == null) point = model.snapPoint(config, offsetPx, viewportPx)
   }
 
   // The scroll that takes the list back, in RecyclerView's direction. A list at rest can sit a pixel off its card.
-  fun neededPx(config: SnapConfig, offsetPx: Int, viewportPx: Int, inverted: Boolean): Int {
-    val target = point?.let { model.snapPointOffsetPx(it, config, offsetPx.toDouble(), viewportPx) } ?: return 0
+  fun neededPx(config: SnapConfig, offsetPx: Double, viewportPx: Int, inverted: Boolean): Int {
+    val target = point?.let { model.snapPointOffsetPx(it, config, offsetPx, viewportPx) } ?: return 0
     return ScrollTargets.neededPx(target, offsetPx, inverted).takeIf { abs(it) > 1 } ?: 0
   }
 }
@@ -177,7 +177,7 @@ class RestingCard(private val model: SnapModel) {
 @DoNotStrip
 fun interface RowMeasure {
   @DoNotStrip
-  fun lengthPx(position: Int): Int
+  fun lengthPx(position: Int): Float
 }
 
 object SnapTargets {

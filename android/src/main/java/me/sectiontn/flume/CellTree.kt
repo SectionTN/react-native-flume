@@ -11,12 +11,18 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
     private set
   var rootHeightPx = 0
     private set
+  var rawWidthDp = 0f
+    private set
+  var rawHeightDp = 0f
+    private set
 
   fun apply(batch: FlumeBatch): Int {
     if (batch.first) reset()
     val ints = batch.ints
     val floats = batch.floats
     val strings = batch.strings
+    rawWidthDp = batch.rawWidth
+    rawHeightDp = batch.rawHeight
     var i = 0
     var f = 0
     while (i + 1 < ints.size) {
@@ -134,6 +140,8 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
     frames.clear()
     rootWidthPx = 0
     rootHeightPx = 0
+    rawWidthDp = 0f
+    rawHeightDp = 0f
     views.removeAll()
   }
 }

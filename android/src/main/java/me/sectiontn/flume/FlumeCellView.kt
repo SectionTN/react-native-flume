@@ -64,15 +64,20 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
   // A list's own cell, which can stretch to its grid row. The pinned copy and the measuring holder keep 0.
   var storeId = 0
   private var naturalHeightPx = 0
+  private var naturalHeightDp = 0f
   private var stretchedPx = 0
 
   // Its own length along the axis, not the grid row's it stretches to, which is what the offset model holds.
   fun naturalLengthPx(horizontal: Boolean): Int = if (horizontal) tree.rootWidthPx else naturalHeightPx
 
+  fun exactLengthPx(horizontal: Boolean): Float =
+    LengthFeed.exactPx(if (horizontal) tree.rawWidthDp else naturalHeightDp, density, naturalLengthPx(horizontal))
+
   // A bind lays the root out at its own height, so the next measure stretches it again.
   fun apply(batch: FlumeBatch) {
     tree.apply(batch)
     naturalHeightPx = tree.rootHeightPx
+    naturalHeightDp = tree.rawHeightDp
     stretchedPx = 0
     requestLayout()
   }

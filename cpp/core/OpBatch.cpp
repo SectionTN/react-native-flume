@@ -90,6 +90,8 @@ void OpBatch::clear() {
   strings.clear();
   rootWidth = 0;
   rootHeight = 0;
+  rawWidth = 0;
+  rawHeight = 0;
   first = false;
   timed = false;
   stats.fill(0);

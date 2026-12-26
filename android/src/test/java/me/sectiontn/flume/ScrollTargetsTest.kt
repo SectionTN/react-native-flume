@@ -264,8 +264,8 @@ class ScrollTargetsTest {
 
   @Test
   fun anOffsetGlideNeedsTheDistanceLeftToItsOffset() {
-    assertEquals(-63, ScrollTargets.neededPx(3675.0, 3738, inverted = false))
-    assertEquals(63, ScrollTargets.neededPx(3675.0, 3738, inverted = true))
+    assertEquals(-63, ScrollTargets.neededPx(3675.0, 3738.0, inverted = false))
+    assertEquals(63, ScrollTargets.neededPx(3675.0, 3738.0, inverted = true))
   }
 
   @Test

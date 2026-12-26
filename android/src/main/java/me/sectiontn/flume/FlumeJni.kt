@@ -71,7 +71,18 @@ object FlumeJni {
 
   @JvmStatic external fun modelKeepRows(handle: Long, storeId: Int)
 
-  @JvmStatic external fun modelShowWindow(handle: Long, startPx: Int, lengthPx: Int, crossPx: Int, density: Float): Int
+  @JvmStatic
+  external fun modelShowWindow(
+    handle: Long,
+    exactPx: Double,
+    offsetPx: Int,
+    leftPx: Int,
+    lengthPx: Int,
+    crossPx: Int,
+    density: Float,
+    first: Int,
+    last: Int,
+  ): Int
 
   @JvmStatic external fun modelSetKnown(handle: Long, storeId: Int, density: Float)
 
@@ -109,7 +120,7 @@ object FlumeJni {
     fullSpan: IntArray,
   )
 
-  @JvmStatic external fun modelPush(handle: Long, pairs: IntArray, count: Int, laidOut: Int): Int
+  @JvmStatic external fun modelPush(handle: Long, positions: IntArray, lengthsPx: FloatArray, viewsPx: IntArray, count: Int, laidOut: Int): Int
 
   @JvmStatic external fun modelInvalidate(handle: Long, resized: Boolean)
 
@@ -156,6 +167,12 @@ object FlumeJni {
     viewportPx: Int,
     measure: RowMeasure,
   ): DoubleArray?
+
+  @JvmStatic external fun modelContentStart(handle: Long, position: Int, viewportPx: Int): Double
+
+  @JvmStatic external fun modelScreenPx(handle: Long, from: Int, to: Int): Int
+
+  @JvmStatic external fun modelViewError(handle: Long, position: Int): Double
 
   @JvmStatic external fun modelSnapDistance(handle: Long, position: Int, align: Int, offsetPx: Double, viewportPx: Int): Double
 

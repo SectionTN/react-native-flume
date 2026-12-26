@@ -33,7 +33,8 @@ struct JFlumeBatch : jni::JavaClass<JFlumeBatch> {
       stats = jni::JArrayLong::newArray(batch.stats.size());
       stats->setRegion(0, batch.stats.size(), batch.stats.data());
     }
-    return newInstance(ints, floats, strings, batch.rootWidth, batch.rootHeight, jboolean(batch.first), stats);
+    return newInstance(ints, floats, strings, batch.rootWidth, batch.rootHeight, batch.rawWidth, batch.rawHeight,
+                       jboolean(batch.first), stats);
   }
 };
 

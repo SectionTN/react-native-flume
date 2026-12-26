@@ -11,9 +11,10 @@ data class OffsetModelConfig(
   val paddingCrossEndPx: Int = 0,
   val estimatedPx: Float = -1f,
   val floorPx: Float = 0f,
-  val separatorPx: Int = 0,
-  val mainGapPx: Int = 0,
-  val gridRowGapPx: Int = 0,
+  // With their fraction of a pixel, which the views leave out.
+  val separatorPx: Float = 0f,
+  val mainGapPx: Float = 0f,
+  val gridRowGapPx: Float = 0f,
   val crossGapPx: Int = 0,
   val laneInsetStartPx: Int = 0,
   val laneInsetEndPx: Int = 0,
@@ -27,7 +28,7 @@ data class OffsetModelConfig(
   // Padding start, end, cross start, cross end, estimate, floor, separator, main gap, grid row gap, column gap, lane insets.
   fun floats(): FloatArray = floatArrayOf(
     paddingStartPx.toFloat(), paddingEndPx.toFloat(), paddingCrossStartPx.toFloat(), paddingCrossEndPx.toFloat(),
-    estimatedPx, floorPx, separatorPx.toFloat(), mainGapPx.toFloat(), gridRowGapPx.toFloat(),
+    estimatedPx, floorPx, separatorPx, mainGapPx, gridRowGapPx,
     crossGapPx.toFloat(), laneInsetStartPx.toFloat(), laneInsetEndPx.toFloat(),
   )
 
@@ -43,6 +44,19 @@ data class OffsetModelConfig(
     fun estimatePx(dp: Double, density: Float): Float = if (dp < 0) -1f else (dp * density).toFloat()
   }
 }
+
+// What the list shows for JS: the offset in the model and as it is reported, what is left to scroll or -1, the viewport, and the first
+// and last data row in view, -1 for none.
+data class ShownWindow(
+  val exactPx: Double,
+  val offsetPx: Int,
+  val leftPx: Int,
+  val lengthPx: Int,
+  val crossPx: Int,
+  val density: Float,
+  val first: Int,
+  val last: Int,
+)
 
 // The first item of the row that holds a content-start offset, and how far past that row's start the offset is.
 data class OffsetLanding(val position: Int, val remainderPx: Double)
@@ -115,7 +129,7 @@ interface OffsetModel {
   fun keepRows(storeId: Int) = Unit
 
   // The first data row in view, -1 for none.
-  fun showWindow(startPx: Int, lengthPx: Int, crossPx: Int, density: Float): Int = -1
+  fun showWindow(window: ShownWindow): Int = -1
 
   // The lengths the app gave the rows of the store's data, before that change too. When only they changed, takeKnown gives them to
   // the rows and says whether one has another length.
@@ -139,8 +153,9 @@ interface OffsetModel {
   // The header, footer and empty row changed with the same data: each comes or goes as one row.
   fun components(storeId: Int, rows: ListRows, fullSpanPositions: IntArray)
 
-  // Position and length pairs, count pairs long. Rows up to the last laid out one keep their estimates. Returns how many lengths changed.
-  fun push(pairs: IntArray, count: Int, laidOut: Int): Int
+  // The lengths of count positions, exact and as their views have them. Rows up to the last laid out one keep their estimates.
+  // Returns how many lengths changed.
+  fun push(positions: IntArray, lengthsPx: FloatArray, viewsPx: IntArray, count: Int, laidOut: Int): Int
 
   // Without a resize the lengths are expected to stay.
   fun invalidateLengths(resized: Boolean = true)
@@ -169,6 +184,15 @@ interface OffsetModel {
 
   // The position's start along the axis in the model's visual frame.
   fun startPx(position: Int, viewportPx: Int): Double
+
+  // From where the content starts, which is the visual end of an inverted list.
+  fun contentStartPx(position: Int, viewportPx: Int): Double
+
+  // How far the screen scrolls from one item's row to another's, or to the end for the item count. Each view and gap is whole px.
+  fun screenPx(from: Int, to: Int): Int
+
+  // How much longer an item's row is on screen than in the model.
+  fun viewErrorPx(position: Int): Double
 
   // The item's own length, measured or the estimate the model made it with.
   fun itemLengthPx(position: Int): Int
@@ -233,8 +257,10 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
     if (handle != 0L) FlumeJni.modelKeepRows(handle, storeId)
   }
 
-  override fun showWindow(startPx: Int, lengthPx: Int, crossPx: Int, density: Float): Int =
-    if (handle != 0L) FlumeJni.modelShowWindow(handle, startPx, lengthPx, crossPx, density) else -1
+  override fun showWindow(window: ShownWindow): Int = with(window) {
+    if (handle == 0L) -1
+    else FlumeJni.modelShowWindow(handle, exactPx, offsetPx, leftPx, lengthPx, crossPx, density, first, last)
+  }
 
   override fun setKnown(storeId: Int, density: Float) {
     if (handle != 0L) FlumeJni.modelSetKnown(handle, storeId, density)
@@ -278,8 +304,8 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
     FlumeJni.modelComponents(handle, storeId, rows.header, rows.dataCount, rows.emptyComponent, rows.footer, fullSpanPositions)
   }
 
-  override fun push(pairs: IntArray, count: Int, laidOut: Int): Int =
-    if (handle == 0L) 0 else FlumeJni.modelPush(handle, pairs, count, laidOut)
+  override fun push(positions: IntArray, lengthsPx: FloatArray, viewsPx: IntArray, count: Int, laidOut: Int): Int =
+    if (handle == 0L) 0 else FlumeJni.modelPush(handle, positions, lengthsPx, viewsPx, count, laidOut)
 
   override fun invalidateLengths(resized: Boolean) {
     askedBefore = 0
@@ -321,6 +347,13 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
     askedBefore = position
     return FlumeJni.modelUnmeasuredBefore(handle, position).filter { it >= from }.toIntArray()
   }
+
+  override fun contentStartPx(position: Int, viewportPx: Int): Double =
+    if (handle == 0L) 0.0 else FlumeJni.modelContentStart(handle, position, viewportPx)
+
+  override fun screenPx(from: Int, to: Int): Int = if (handle == 0L) 0 else FlumeJni.modelScreenPx(handle, from, to)
+
+  override fun viewErrorPx(position: Int): Double = if (handle == 0L) 0.0 else FlumeJni.modelViewError(handle, position)
 
   override fun startPx(position: Int, viewportPx: Int): Double =
     if (handle == 0L) 0.0 else FlumeJni.modelStart(handle, position, viewportPx)
