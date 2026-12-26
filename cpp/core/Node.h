@@ -7,10 +7,11 @@
 #include <vector>
 
 #include "core/Style.h"
+#include "core/Value.h"
 
 namespace flume {
 
-enum class NodeType : uint8_t { View, Text, Image, Pressable };
+enum class NodeType : uint8_t { View, Text, Image, Pressable, Native };
 
 // One parsed element from renderCell, before it is matched against a holder's mounted tree.
 struct Node {
@@ -24,6 +25,8 @@ struct Node {
   std::vector<std::pair<std::string, std::string>> imageHeaders;
   std::string pressId;
   float pressedOpacity = 0.7f;
+  std::string nativeName;  // the name a library registered its view under
+  Value nativeProps;       // an object without nulls
   std::string key;
   std::string testID;
   std::string accessibilityLabel;

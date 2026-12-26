@@ -12,6 +12,7 @@ ViewKind kindOf(NodeType type) {
     case NodeType::Text: return ViewKind::Text;
     case NodeType::Image: return ViewKind::Image;
     case NodeType::Pressable: return ViewKind::Pressable;
+    case NodeType::Native: return ViewKind::Native;
     default: return ViewKind::View;
   }
 }
@@ -54,6 +55,24 @@ bool imageChanged(const Mounted& m, const Node& n) {
          m.imageHeaders != n.imageHeaders;
 }
 
+// A native view keeps its class for life, so another name needs another view.
+bool sameView(const Mounted& m, const Node& n) {
+  return m.type == n.type && (m.type != NodeType::Native || m.nativeName == n.nativeName);
+}
+
+// As React Native sends them: what is new or different, and null for a prop that is gone.
+Value::Object changedProps(const Value& before, const Value& after) {
+  Value::Object changed;
+  for (const auto& [name, value] : after.asObject()) {
+    const Value* old = before.get(name);
+    if (old == nullptr || *old != value) changed.emplace_back(name, value);
+  }
+  for (const auto& entry : before.asObject()) {
+    if (after.get(entry.first) == nullptr) changed.emplace_back(entry.first, Value());
+  }
+  return changed;
+}
+
 bool pressableChanged(const Mounted& m, const Node& n) {
   return m.pressId != n.pressId || m.pressedOpacity != n.pressedOpacity;
 }
@@ -77,6 +96,8 @@ void copyProps(Mounted& mounted, Node& fresh) {
   mounted.imageHeaders = std::move(fresh.imageHeaders);
   mounted.pressId = std::move(fresh.pressId);
   mounted.pressedOpacity = fresh.pressedOpacity;
+  mounted.nativeName = std::move(fresh.nativeName);
+  mounted.nativeProps = std::move(fresh.nativeProps);
   mounted.key = std::move(fresh.key);
   mounted.testID = std::move(fresh.testID);
   mounted.accessibilityLabel = std::move(fresh.accessibilityLabel);
@@ -132,6 +153,7 @@ std::unique_ptr<Mounted> Reconciler::mountNew(Holder& holder, Node& fresh, int v
   if (drawsBox(mounted->type, mounted->style)) emitViewStyle(*mounted, out);
   if (mounted->type == NodeType::Image) emitImage(*mounted, out);
   if (mounted->type == NodeType::Pressable) emitPressable(*mounted, out);
+  if (mounted->type == NodeType::Native) out.native(viewId, mounted->nativeName, mounted->nativeProps);
   if (hasAccessibility(*mounted)) emitAccessibility(holder, *mounted, out);
   if (mounted->type == NodeType::Text) mounted->textDirty = true;
   mounted->children.reserve(fresh.children.size());
@@ -187,6 +209,7 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
     mounted.pressedOpacity = fresh.pressedOpacity;
     emitPressable(mounted, out);
   }
+  if (mounted.type == NodeType::Native) updateNative(mounted, fresh, out);
   if (accessibilityChanged(mounted, fresh)) {
     mounted.accessibilityLabel = std::move(fresh.accessibilityLabel);
     mounted.testID = std::move(fresh.testID);
@@ -197,7 +220,7 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
   reconcileChildren(holder, mounted, fresh, out);
 }
 
-// Keyed children match by key; unkeyed ones pair by ordinal and type, as React does; the rest are removed.
+// Keyed children match by key; unkeyed ones pair by ordinal and kind of view, as React does; the rest are removed.
 void Reconciler::reconcileChildren(Holder& holder, Mounted& mounted, Node& fresh, OpBatch& out) {
   auto& old = mounted.children;
   std::vector<int> match(fresh.children.size(), -1);
@@ -211,7 +234,7 @@ void Reconciler::reconcileChildren(Holder& holder, Mounted& mounted, Node& fresh
     const Node& f = *fresh.children[i];
     if (!f.key.empty()) {
       auto it = byKey.find(f.key);
-      if (it != byKey.end() && !claimed[it->second] && old[it->second]->type == f.type) {
+      if (it != byKey.end() && !claimed[it->second] && sameView(*old[it->second], f)) {
         match[i] = static_cast<int>(it->second);
         claimed[it->second] = true;
       }
@@ -219,7 +242,7 @@ void Reconciler::reconcileChildren(Holder& holder, Mounted& mounted, Node& fresh
     }
     while (cursor < old.size() && !old[cursor]->key.empty()) cursor++;
     if (cursor < old.size()) {
-      if (old[cursor]->type == f.type) {
+      if (sameView(*old[cursor], f)) {
         match[i] = static_cast<int>(cursor);
         claimed[cursor] = true;
       }
@@ -358,6 +381,13 @@ void Reconciler::emitImage(const Mounted& node, OpBatch& out) {
 
 void Reconciler::emitPressable(const Mounted& node, OpBatch& out) {
   out.pressable(node.viewId, node.pressId, node.pressedOpacity);
+}
+
+void Reconciler::updateNative(Mounted& node, Node& fresh, OpBatch& out) {
+  Value::Object changed = changedProps(node.nativeProps, fresh.nativeProps);
+  if (changed.empty()) return;
+  node.nativeProps = std::move(fresh.nativeProps);
+  out.native(node.viewId, node.nativeName, Value(std::move(changed)));
 }
 
 void Reconciler::emitAccessibility(Holder& holder, Mounted& node, OpBatch& out) {

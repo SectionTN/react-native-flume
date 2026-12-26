@@ -97,3 +97,49 @@ TEST_CASE("accessibility and test ids") {
   CHECK(r.root->accessibilityLabel == "Row one");
   CHECK(r.root->accessible == false);
 }
+
+TEST_CASE("a native element keeps its name and props, apart from its style") {
+  const auto r = flume::parseTree(obj({{"type", V("view")},
+                                       {"children", arr({obj({{"type", V("native")},
+                                                              {"name", V("LottieAnimationView")},
+                                                              {"props", obj({{"width", V(3)}, {"loop", V(true)}})},
+                                                              {"style", obj({{"width", V(40)}})}})})}}));
+  REQUIRE(r.root);
+  REQUIRE(r.root->children.size() == 1);
+  const auto& native = *r.root->children[0];
+  CHECK(native.type == flume::NodeType::Native);
+  CHECK(native.nativeName == "LottieAnimationView");
+  CHECK(native.nativeProps == obj({{"width", V(3)}, {"loop", V(true)}}));
+  CHECK(native.style.width.pointsOr(0) == 40.0f);
+}
+
+TEST_CASE("a native prop set to null counts as not set") {
+  const auto r = flume::parseTree(
+      obj({{"type", V("view")},
+           {"children", arr({obj({{"type", V("native")}, {"name", V("A")}, {"props", obj({{"a", flume::Value()}, {"b", V(1)}})}})})}}));
+  REQUIRE(r.root);
+  CHECK(r.root->children[0]->nativeProps == obj({{"b", V(1)}}));
+}
+
+TEST_CASE("a native element needs a name, and its props an object") {
+  CHECK(flume::parseTree(obj({{"type", V("native")}})).error == "native element without a view name");
+  CHECK(flume::parseTree(obj({{"type", V("native")}, {"name", V("")}})).error == "native element without a view name");
+  CHECK(flume::parseTree(obj({{"type", V("native")}, {"name", V("A")}, {"props", V("x")}})).error ==
+        "the props of the native view A are not an object");
+}
+
+TEST_CASE("a row that is a native element gets a view around it") {
+  const auto r = flume::parseTree(obj({{"type", V("native")}, {"name", V("A")}, {"style", obj({{"height", V(60)}})}}));
+  REQUIRE(r.root);
+  CHECK(r.root->type == flume::NodeType::View);
+  REQUIRE(r.root->children.size() == 1);
+  CHECK(r.root->children[0]->nativeName == "A");
+  CHECK(r.root->children[0]->style.height.pointsOr(0) == 60.0f);
+}
+
+TEST_CASE("a native element drops its children") {
+  const auto r = flume::parseTree(
+      obj({{"type", V("native")}, {"name", V("A")}, {"children", arr({obj({{"type", V("text")}, {"text", V("a")}})})}}));
+  REQUIRE(r.root);
+  CHECK(r.root->children[0]->children.empty());
+}

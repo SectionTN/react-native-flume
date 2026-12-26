@@ -59,6 +59,10 @@ class Value {
     return nullptr;
   }
 
+  // Objects compare in order, so the same entries in another order are not equal.
+  bool operator==(const Value& other) const { return v_ == other.v_; }
+  bool operator!=(const Value& other) const { return !(*this == other); }
+
  private:
   std::variant<std::monostate, bool, double, std::string, Array, Object> v_;
 };

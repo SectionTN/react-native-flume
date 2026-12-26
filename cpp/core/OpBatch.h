@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/Style.h"
+#include "core/Value.h"
 
 namespace flume {
 
@@ -21,9 +22,10 @@ enum class Op : int32_t {
   Pressable = 7,
   Accessibility = 8,
   Move = 9,
-  ImageInsets = 10
+  ImageInsets = 10,
+  Native = 11
 };
-enum class ViewKind : int32_t { View = 0, Text = 1, Image = 2, Pressable = 3 };
+enum class ViewKind : int32_t { View = 0, Text = 1, Image = 2, Pressable = 3, Native = 4 };
 using Headers = std::vector<std::pair<std::string, std::string>>;
 
 // The view operations of one bind as typed arrays, so a platform applies them in one call. Units are dp.
@@ -37,10 +39,12 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // Accessibility 8: ints [8, id, labelIdx (-1 none), testIdIdx (-1 none), role (0 none, 1 button), accessible (-1 unset, 0, 1)]
 // Move 9: ints [9, id, index]
 // ImageInsets 10: ints [10, id]; floats [left, top, right, bottom], the padding and border around an image's bitmap
+// Native 11: ints [11, id, nameIdx, valueIdx], the props that changed as an object, null for one that is gone
 struct OpBatch {
   std::vector<int32_t> ints;
   std::vector<float> floats;
   std::vector<std::string> strings;
+  std::vector<Value> values;
   float rootWidth = 0;
   float rootHeight = 0;
   float rawWidth = 0;  // before Yoga rounds them to whole px
@@ -61,6 +65,7 @@ struct OpBatch {
   void accessibility(int id, const std::string& label, const std::string& testID, int role, std::optional<bool> accessible);
   void move(int id, int index);
   void imageInsets(int id, float left, float top, float right, float bottom);
+  void native(int id, const std::string& name, Value props);
   int opCount() const { return count_; }
   void clear();
 

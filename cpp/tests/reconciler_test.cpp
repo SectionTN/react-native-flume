@@ -547,3 +547,68 @@ TEST_CASE("a holder rebound from a painted pressable root to a plain root clears
   CHECK(op.floats[1] == 0.0f);
   CHECK(op.floats[6] == 0.0f);
 }
+
+namespace {
+
+flume::Value nativeNode(const char* name, flume::Value props, const char* key = nullptr) {
+  flume::Value::Object node{{"type", V("native")},
+                            {"name", V(name)},
+                            {"props", std::move(props)},
+                            {"style", obj({{"width", V(40)}, {"height", V(40)}})}};
+  if (key != nullptr) node.emplace_back("key", V(key));
+  return flume::Value(std::move(node));
+}
+
+flume::Value rowOf(std::initializer_list<flume::Value> children) {
+  return obj({{"type", V("view")}, {"children", arr(children)}});
+}
+
+// The name and the props of the Native op of that view.
+std::pair<std::string, flume::Value> nativeOp(const flume::OpBatch& batch, int id) {
+  const auto op = firstOp(batch, 11, id);
+  if (op.ints[0] < 0) return {};
+  return {batch.strings[op.ints[0]], batch.values[op.ints[1]]};
+}
+
+}  // namespace
+
+TEST_CASE("a native view mounts with its name and every prop") {
+  Rig rig;
+  rig.bind(rowOf({nativeNode("Lottie", obj({{"loop", V(true)}, {"speed", V(2)}}))}));
+  CHECK(firstOp(rig.batch, 1, 1).ints[0] == static_cast<int>(flume::ViewKind::Native));
+  CHECK(nativeOp(rig.batch, 1) == std::pair<std::string, flume::Value>("Lottie", obj({{"loop", V(true)}, {"speed", V(2)}})));
+  CHECK(frameOf(rig.batch, 1) == Frame{0, 0, 40, 40});
+}
+
+TEST_CASE("a native view without props still gets its name") {
+  Rig rig;
+  rig.bind(rowOf({nativeNode("Lottie", obj({}))}));
+  CHECK(nativeOp(rig.batch, 1).first == "Lottie");
+}
+
+TEST_CASE("a rebind sends a native view only the props that changed, and null for one that is gone") {
+  Rig rig;
+  rig.bind(rowOf({nativeNode("Lottie", obj({{"loop", V(true)}, {"speed", V(2)}, {"color", V("red")}}))}));
+  rig.bind(rowOf({nativeNode("Lottie", obj({{"loop", V(true)}, {"speed", V(3)}, {"name", V("heart")}}))}));
+  CHECK(opsOf(rig.batch) == std::vector<int>{11});
+  CHECK(nativeOp(rig.batch, 1).second == obj({{"speed", V(3)}, {"name", V("heart")}, {"color", flume::Value()}}));
+  rig.bind(rowOf({nativeNode("Lottie", obj({{"loop", V(true)}, {"speed", V(3)}, {"name", V("heart")}}))}));
+  CHECK(opsOf(rig.batch).empty());
+}
+
+TEST_CASE("equal native props in another order send nothing") {
+  Rig rig;
+  rig.bind(rowOf({nativeNode("Lottie", obj({{"a", V(1)}, {"b", arr({V(1), obj({{"c", V(2)}})})}}))}));
+  rig.bind(rowOf({nativeNode("Lottie", obj({{"b", arr({V(1), obj({{"c", V(2)}})})}, {"a", V(1)}}))}));
+  CHECK(opsOf(rig.batch).empty());
+}
+
+TEST_CASE("another native view at the same place is a new view, with or without a key") {
+  for (const char* key : {static_cast<const char*>(nullptr), "k"}) {
+    Rig rig;
+    rig.bind(rowOf({nativeNode("Lottie", obj({{"loop", V(true)}}), key)}));
+    rig.bind(rowOf({nativeNode("Switch", obj({{"value", V(true)}}), key)}));
+    CHECK(firstOp(rig.batch, 2, 1).id == 1);
+    CHECK(nativeOp(rig.batch, 2) == std::pair<std::string, flume::Value>("Switch", obj({{"value", V(true)}})));
+  }
+}

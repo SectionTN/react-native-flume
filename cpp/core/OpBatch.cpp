@@ -84,10 +84,17 @@ void OpBatch::imageInsets(int id, float left, float top, float right, float bott
   count_++;
 }
 
+void OpBatch::native(int id, const std::string& name, Value props) {
+  values.push_back(std::move(props));
+  ints.insert(ints.end(), {code(Op::Native), id, addString(name), static_cast<int32_t>(values.size() - 1)});
+  count_++;
+}
+
 void OpBatch::clear() {
   ints.clear();
   floats.clear();
   strings.clear();
+  values.clear();
   rootWidth = 0;
   rootHeight = 0;
   rawWidth = 0;
