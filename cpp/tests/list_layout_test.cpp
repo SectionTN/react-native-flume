@@ -641,7 +641,16 @@ TEST_CASE("an empty row further down grows out of sight, over the rows in view")
   ListLayout layout = measured(10, 100);
   layout.setLength(5, 0, 0, 300);
   CHECK(layout.anchorFor(5, 500, 300) == 6);
+  // A hair before it, where a list at rest can be.
+  CHECK(layout.anchorFor(5, 499, 300) == 6);
   CHECK(layout.setLength(5, 120, layout.anchorFor(5, 500, 300), 300).anchorMoved == 120);
+}
+
+TEST_CASE("an empty row well inside the viewport grows down from its place") {
+  ListLayout layout = measured(10, 100);
+  layout.setLength(1, 0, 0, 300);
+  CHECK(layout.anchorFor(1, 10, 300) == 1);
+  CHECK(layout.setLength(1, 120, layout.anchorFor(1, 10, 300), 300).anchorMoved == 0);
 }
 
 TEST_CASE("inverted: an empty row at the bottom edge stays there as it grows, so it shows") {

@@ -39,8 +39,22 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
     if (!state.isPreLayout) focusPin?.passBegan()
+    hold.rowFor(state)?.let { (position, offset) -> super.scrollToPositionWithOffset(position, offset) }
     super.onLayoutChildren(recycler, state)
     settle(recycler, state)
+    hold.laidOut()
+  }
+
+  private val hold = RowHold(this, grid = false) { true }
+
+  override fun scrollToPosition(position: Int) {
+    hold.scrollAsked = true
+    super.scrollToPosition(position)
+  }
+
+  override fun scrollToPositionWithOffset(position: Int, offset: Int) {
+    hold.scrollAsked = true
+    super.scrollToPositionWithOffset(position, offset)
   }
 
   override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) =
@@ -48,6 +62,7 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
 
   override fun onLayoutCompleted(state: RecyclerView.State?) {
     super.onLayoutCompleted(state)
+    hold.scrollAsked = false
     onLaidOut?.invoke()
   }
 
@@ -93,55 +108,23 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
     if (!state.isPreLayout) focusPin?.passBegan()
-    holdFirstInView(state)
+    hold.rowFor(state)?.let { (position, offset) -> super.scrollToPositionWithOffset(position, offset) }
     super.onLayoutChildren(recycler, state)
     settle(recycler, state)
-    laidBottomPx = if (horizontal) width - paddingRight else height - paddingBottom
+    hold.laidOut()
   }
 
-  // A scroll waits for the next pass, which places its row.
-  private var scrollAsked = false
+  private val hold = RowHold(this, grid = true) { laneLookup.getSpanIndex(it, this.spanCount) == 0 }
 
   override fun scrollToPosition(position: Int) {
-    scrollAsked = true
+    hold.scrollAsked = true
     super.scrollToPosition(position)
   }
 
   override fun scrollToPositionWithOffset(position: Int, offset: Int) {
-    scrollAsked = true
+    hold.scrollAsked = true
     super.scrollToPositionWithOffset(position, offset)
   }
-
-  // The row to hold and its start, kept from a pre-layout pass, which lays the rows out at their new lengths.
-  private var heldRow: Pair<View, Int>? = null
-  private var laidBottomPx = 0
-
-  // GridLayoutManager takes a row that only touches the top for the first one in view and moves it there, a whole row away.
-  private fun holdFirstInView(state: RecyclerView.State) {
-    val kept = heldRow
-    heldRow = null
-    if (scrollAsked || focusedChild != null) return
-    if (horizontal && layoutDirection == View.LAYOUT_DIRECTION_RTL) return
-    val held = kept?.takeIf { !state.isPreLayout && it.first.parent != null && !isRemoved(it.first) } ?: rowToHold() ?: return
-    if (state.isPreLayout) heldRow = held else super.scrollToPositionWithOffset(getPosition(held.first), if (reverseLayout) 0 else held.second - topPx)
-  }
-
-  private fun rowToHold(): Pair<View, Int>? {
-    if (reverseLayout) return growingAtStart(laidBottomPx)?.let { it to laidBottomPx }
-    val rowStarts = (0 until childCount).mapNotNull(::getChildAt).filter {
-      !isRemoved(it) && laneLookup.getSpanIndex(getPosition(it), spanCount) == 0
-    }
-    if (rowStarts.none { endOf(it) == topPx && startOf(it) < topPx }) return null
-    return rowStarts.firstOrNull { endOf(it) > topPx }?.let { it to startOf(it) }
-  }
-
-  private val topPx get() = if (horizontal) paddingLeft else paddingTop
-
-  private fun startOf(child: View) = if (horizontal) getDecoratedLeft(child) else getDecoratedTop(child)
-
-  private fun endOf(child: View) = if (horizontal) getDecoratedRight(child) else getDecoratedBottom(child)
-
-  private fun isRemoved(child: View) = (child.layoutParams as RecyclerView.LayoutParams).isItemRemoved
 
   val laneLookup = FlumeSpanSizeLookup { this.spanCount }
 
@@ -156,7 +139,7 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
 
   override fun onLayoutCompleted(state: RecyclerView.State?) {
     super.onLayoutCompleted(state)
-    scrollAsked = false
+    hold.scrollAsked = false
     onLaidOut?.invoke()
   }
 
@@ -183,19 +166,6 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   override fun computeHorizontalScrollRange(state: RecyclerView.State): Int = offsets.live()?.rangePx() ?: super.computeHorizontalScrollRange(state)
 
   override fun computeHorizontalScrollExtent(state: RecyclerView.State): Int = offsets.live()?.extentPx() ?: super.computeHorizontalScrollExtent(state)
-}
-
-// An empty row the content starts with, such as a header before it has something to show. Kept at the list's start as it grows, it shows.
-internal fun ListManager.growingAtStart(edgePx: Int): View? {
-  val lm = views
-  var position = 0
-  while (true) {
-    val row = lm.findViewByPosition(position++) ?: return null
-    val start = if (horizontal) lm.getDecoratedLeft(row) else lm.getDecoratedTop(row)
-    val end = if (horizontal) lm.getDecoratedRight(row) else lm.getDecoratedBottom(row)
-    if (start != edgePx || end != edgePx) return null
-    if (row.isLayoutRequested) return row
-  }
 }
 
 // What each layout pass ends with, once the rows are in place.

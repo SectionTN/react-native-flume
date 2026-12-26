@@ -580,8 +580,11 @@ int ListLayout::anchorAt(double viewportStart, float viewportLength) const {
     return rows_[config_.inverted ? std::min(row + 1, last) : std::max(row - 1, 0)].first;
   }
   const int row = rowAt(viewportStart, viewportLength);
-  const bool cut = startOf(row, viewportLength) < viewportStart - kEdgeSlop;
-  return rows_[cut && row < last ? row + 1 : row].first;
+  if (startOf(row, viewportLength) >= viewportStart - kEdgeSlop) return rows_[row].first;
+  // The first one after the row the edge cuts. A list at rest can be a hair before an empty one, which then grows out of sight.
+  int next = std::min(row + 1, last);
+  while (next < last && rows_[next].length == 0 && startOf(next, viewportLength) <= viewportStart + 1) next++;
+  return rows_[next].first;
 }
 
 int ListLayout::anchorFor(int index, double viewportStart, float viewportLength) const {
