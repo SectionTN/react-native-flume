@@ -1203,9 +1203,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
       [super invalidationContextForPreferredLayoutAttributes:preferred withOriginalAttributes:original];
   const int index = static_cast<int>(original.indexPath.item);
   const int anchor = _model.anchorAt([self viewportFor:self.collectionView.bounds].start, _viewportLength);
+  const std::optional<flume::VisualEdge> edge = [self edgeHeldFor:index];
   const flume::LengthChange change =
       _model.setLength(index, [self mainLength:preferred.size], anchor, _viewportLength);
-  const CGFloat moved = [self offsetMoveAfter:change atItem:index];
+  const CGFloat moved = [self offsetMoveAfter:change atItem:index holding:edge];
   const CGFloat grown = change.contentMoved;
   context.contentOffsetAdjustment = _config.horizontal ? CGPointMake(moved, 0) : CGPointMake(0, moved);
   context.contentSizeAdjustment = _config.horizontal ? CGSizeMake(grown, 0) : CGSizeMake(0, grown);
@@ -1280,10 +1281,31 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
 }
 
-// The anchor's move, or the move onto the new content end while the list follows it, as LegendList pins it.
-- (CGFloat)offsetMoveAfter:(const flume::LengthChange &)change atItem:(int)index
+// The edge that a row's new length leaves the list on, asked before it. A masonry list at its end stays there while a row gets
+// its first length, since that moves one column and not the end with it.
+- (std::optional<flume::VisualEdge>)edgeHeldFor:(int)index
 {
   if (const auto edge = _edgeToHold != nil ? _edgeToHold() : std::nullopt) {
+    return edge;
+  }
+  UIScrollView *view = self.collectionView;
+  if (!_config.masonry || _model.measured(index) || view.isTracking || view.isDragging || view.isDecelerating) {
+    return std::nullopt;
+  }
+  const CGFloat top = [self clampedOffset:-INFINITY];
+  const CGFloat bottom = [self clampedOffset:INFINITY];
+  const CGFloat end = _config.inverted ? top : bottom;
+  // Content that fits rests at both edges.
+  if (bottom - top < 1 || std::fabs(end - view.contentOffset.y) > 0.5) {
+    return std::nullopt;
+  }
+  return _config.inverted ? flume::VisualEdge::Top : flume::VisualEdge::Bottom;
+}
+
+// The anchor's move, or the move onto the new content end while the list follows it, as LegendList pins it.
+- (CGFloat)offsetMoveAfter:(const flume::LengthChange &)change atItem:(int)index holding:(std::optional<flume::VisualEdge>)edge
+{
+  if (edge) {
     const CGPoint offset = self.collectionView.contentOffset;
     return [self clampedOffset:*edge == flume::VisualEdge::Top ? -INFINITY : INFINITY] - (_config.horizontal ? offset.x : offset.y);
   }
@@ -1327,9 +1349,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
   const float viewportLength = static_cast<float>(viewport.length);
   const int anchor = _model.anchorAt(viewport.start, viewportLength);
+  const std::optional<flume::VisualEdge> edge = [self edgeHeldFor:item];
   const flume::LengthChange change = _model.setLength(item, static_cast<float>(length), anchor, viewportLength);
   UICollectionViewLayoutInvalidationContext *context = [UICollectionViewLayoutInvalidationContext new];
-  const CGFloat moved = [self offsetMoveAfter:change atItem:item];
+  const CGFloat moved = [self offsetMoveAfter:change atItem:item holding:edge];
   const CGFloat grown = change.contentMoved;
   context.contentOffsetAdjustment = _config.horizontal ? CGPointMake(moved, 0) : CGPointMake(0, moved);
   context.contentSizeAdjustment = _config.horizontal ? CGSizeMake(grown, 0) : CGSizeMake(0, grown);
