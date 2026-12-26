@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -108,6 +109,24 @@ TEST_CASE("an inverted row shape puts the separator before the row") {
   REQUIRE(row);
   CHECK((*divider)[1] == 0);
   CHECK((*row)[1] == 1);
+}
+
+TEST_CASE("a row and its separator turn in a list that reads right to left") {
+  ReactSide side;
+  NullListener listener;
+  const int id = separatedStore(side, listener, 2, "0, 0");
+  side.rig.eval("__flume.setCell(" + std::to_string(id) + ", function () {"
+                "  'show source';"
+                "  return {type: 'view', style: {height: 10, paddingLeft: 30}, children: [{type: 'view', style: {width: 20}}]};"
+                "});"
+                "__flume.setSeparatorCell(" + std::to_string(id) + ", function () {"
+                "  'show source';"
+                "  return {type: 'view', style: {height: 1, marginLeft: 40}};"
+                "});");
+  flume::Engine::instance().setRowShape(id, {.direction = {.rightToLeft = true}});
+  const flume::OpBatch turned = bound(id, 0);
+  CHECK(frameOf(turned, 2) == std::array<float, 4>{250, 0, 20, 0});
+  CHECK(frameOf(turned, 3) == std::array<float, 4>{0, 10, 260, 1});
 }
 
 TEST_CASE("three lanes leave the last grid row without a separator") {

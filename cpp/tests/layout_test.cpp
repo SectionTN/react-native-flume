@@ -5,6 +5,7 @@
 
 #include "batch.h"
 #include "core/Layout.h"
+#include "core/ReadingDirection.h"
 #include "core/TreeParser.h"
 #include "fake_measurer.h"
 #include "values.h"
@@ -68,6 +69,21 @@ TEST_CASE("lays out the chat cell at 360") {
   CHECK(root->children[1]->children[0]->measuredMaxWidth == 284.0f);
   CHECK(layout.measureCalls == 2);
   CHECK(layout.measureHits == 0);
+}
+
+TEST_CASE("the chat cell is mirrored in an app that reads right to left") {
+  FakeMeasurer fake;
+  flume::Layout layout(fake, 1);
+  int nextId = 1;
+  auto parsed = flume::parseTree(chatCell());
+  flume::applyDirection(*parsed.root, {.rightToLeft = true});
+  auto root = mount(layout, *parsed.root, nextId, true);
+  flume::OpBatch batch;
+  layout.layout(*root, 360, NAN);
+  layout.readFrames(*root, batch);
+  CHECK(batch.rootHeight == 64.0f);
+  CHECK(frameOf(batch, 1) == Frame{308, 12, 40, 40});
+  CHECK(frameOf(batch, 2) == Frame{12, 14, 284, 36});
 }
 
 TEST_CASE("a three-line text grows the row past the image") {

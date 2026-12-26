@@ -53,7 +53,14 @@ object FlumeJni {
   @JvmStatic external fun applyNow(storeId: Int): Boolean
 
   // UI thread: the shape the rows are laid out with, before any bind that uses it.
-  @JvmStatic external fun setRowShape(storeId: Int, horizontal: Boolean, inverted: Boolean, lanes: Int)
+  @JvmStatic external fun setRowShape(
+    storeId: Int,
+    horizontal: Boolean,
+    inverted: Boolean,
+    lanes: Int,
+    rightToLeft: Boolean,
+    swapsSides: Boolean,
+  )
 
   // Binds read the clock and return stats only while this is on.
   @JvmStatic external fun setStatsEnabled(enabled: Boolean)

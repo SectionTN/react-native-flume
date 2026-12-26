@@ -134,8 +134,10 @@ struct JFlumeJni : jni::JavaClass<JFlumeJni> {
     return flume::Engine::instance().applyNow(storeId) ? JNI_TRUE : JNI_FALSE;
   }
 
-  static void setRowShape(jni::alias_ref<jclass>, jint storeId, jboolean horizontal, jboolean inverted, jint lanes) {
-    flume::Engine::instance().setRowShape(storeId, {horizontal == JNI_TRUE, inverted == JNI_TRUE, lanes});
+  static void setRowShape(jni::alias_ref<jclass>, jint storeId, jboolean horizontal, jboolean inverted, jint lanes,
+                          jboolean rightToLeft, jboolean swapsSides) {
+    const flume::ReadingDirection direction{rightToLeft == JNI_TRUE, swapsSides == JNI_TRUE, true};
+    flume::Engine::instance().setRowShape(storeId, {horizontal == JNI_TRUE, inverted == JNI_TRUE, lanes, direction});
   }
 
   static void setStatsEnabled(jni::alias_ref<jclass>, jboolean enabled) {

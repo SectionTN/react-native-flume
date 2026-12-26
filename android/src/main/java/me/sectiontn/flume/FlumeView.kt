@@ -23,6 +23,7 @@ import com.facebook.react.bridge.ReactContext
 import com.facebook.react.bridge.UIManager
 import com.facebook.react.bridge.UIManagerListener
 import com.facebook.react.common.annotations.UnstableReactNativeAPI
+import com.facebook.react.modules.i18nmanager.I18nUtil
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.StateWrapper
 import com.facebook.react.uimanager.UIManagerHelper
@@ -2333,6 +2334,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
       focusHold.release()
       if (model.follows(FollowTrigger.Viewport)) followToEnd(false)
     }
+  }
+
+  override fun onRtlPropertiesChanged(layoutDirection: Int) {
+    super.onRtlPropertiesChanged(layoutDirection)
+    adapter.setDirection(layoutDirection == LAYOUT_DIRECTION_RTL, I18nUtil.instance.doLeftAndRightSwapInRTL(context))
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

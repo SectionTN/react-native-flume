@@ -403,6 +403,7 @@ void Engine::bindOnRuntime(jsi::Runtime& rt, int index) {
       current_.error = "renderCell returned an invalid tree: " + parsed.error;
       return;
     }
+    applyDirection(*parsed.root, store->shape.direction);
     current_.fresh = std::move(parsed.root);
   } catch (const jsi::JSError& e) {
     current_.error = "renderCell threw: " + e.getMessage();
@@ -447,6 +448,7 @@ void Engine::composeOnRuntime(jsi::Runtime& rt, Store& store, int index) {
         ParseResult parsed = parseTree(toValue(rt, result), &unknownKeys);
         for (const std::string& key : unknownKeys) report(1, "unknown style key: " + key);
         if (parsed.root == nullptr) report(2, "renderSeparatorCell returned an invalid tree: " + parsed.error);
+        if (parsed.root != nullptr) applyDirection(*parsed.root, shape.direction);
         separator = std::move(parsed.root);
       }
     }
