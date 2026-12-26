@@ -104,6 +104,8 @@ export interface NativeProps extends ViewProps {
   // Scroll events reach JS only when a handler is set; drag and momentum events are per gesture.
   emitScrollEvents?: CodegenTypes.WithDefault<boolean, false>;
   emitContentSize?: CodegenTypes.WithDefault<boolean, false>;
+  masonry?: CodegenTypes.WithDefault<boolean, false>;
+  masonryInTurn?: CodegenTypes.WithDefault<boolean, false>;
   // Another one says that the spans JS sent last belong to this commit, whose views are in by now.
   spansToken?: CodegenTypes.WithDefault<CodegenTypes.Int32, 0>;
   emitStickyChange?: CodegenTypes.WithDefault<boolean, false>;

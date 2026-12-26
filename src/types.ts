@@ -374,6 +374,10 @@ export type FlumeOwnProps<T> = {
   numColumns?: number;
   // Set layout.span for an item that takes more than one column. Asked once per item when data, extraData or this changes.
   overrideItemLayout?: OverrideItemLayout<T> | null;
+  // Items keep their own height and go under the shortest column of a grid.
+  masonry?: boolean;
+  // With false, the items of a masonry list go to the columns in turn, from left to right.
+  optimizeItemArrangement?: boolean;
   inverted?: boolean | null;
   // Padding, and gap with rowGap or columnGap between every pair of rows. Other keys warn in development.
   contentContainerStyle?: StyleProp<ViewStyle>;

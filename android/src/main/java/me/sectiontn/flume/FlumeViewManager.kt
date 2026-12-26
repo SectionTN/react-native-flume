@@ -109,6 +109,16 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.numColumns = value
   }
 
+  @ReactProp(name = "masonry")
+  override fun setMasonry(view: FlumeView, value: Boolean) {
+    view.masonry = value
+  }
+
+  @ReactProp(name = "masonryInTurn")
+  override fun setMasonryInTurn(view: FlumeView, value: Boolean) {
+    view.masonryInTurn = value
+  }
+
   @ReactProp(name = "inverted")
   override fun setInverted(view: FlumeView, value: Boolean) {
     view.inverted = value

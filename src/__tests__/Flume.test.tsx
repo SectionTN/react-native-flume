@@ -848,7 +848,7 @@ describe('Flume props', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { Flume } = await import('../Flume');
     const spread = {
-      masonry: true,
+      onUserScroll: () => {},
       maximumZoomScale: 0,
       fadingEdgeLength: undefined,
       onContentSizeChange: () => {},
@@ -858,7 +858,7 @@ describe('Flume props', () => {
     await act(async () => {
       tree.update(list());
     });
-    expect(warn.mock.calls).toEqual([['[Flume] masonry does not work in Flume yet']]);
+    expect(warn.mock.calls).toEqual([['[Flume] onUserScroll does not work in Flume yet']]);
   });
 
   it('warns about what only the other lists have, and keeps it off the native view', async () => {
