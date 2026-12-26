@@ -9,7 +9,7 @@
 
 #include "bindings/Engine.h"
 #include "core/EndFollow.h"
-#include "core/ListLayout.h"
+#include "core/LockedLayout.h"
 #include "core/ListOpsArrays.h"
 #include "core/ListRows.h"
 #include "core/SnapTarget.h"
@@ -22,7 +22,7 @@ namespace {
 
 // One view's model in px: the layout, its geometry, the rows and full-span positions it was last given, and the end follow.
 struct ViewModel {
-  ListLayout layout;
+  SharedLayout layout;
   ListLayoutConfig config;
   ListRows rows;
   std::vector<int> fullSpan;
@@ -131,23 +131,23 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     config.masonry = i.size() > 7 && i[7] != 0;
     config.masonryInTurn = i.size() > 8 && i[8] != 0;
     model.fullSpan = intsOf(fullSpan);
-    model.layout.configure(config, model.spans());
+    model.layout->configure(config, model.spans());
   }
 
   // The lengths the app gave the store's rows, from dp to whole px as Android lays them out.
   static void modelSetKnown(jni::alias_ref<jclass>, jlong handle, jint storeId, jfloat density) {
     std::vector<float> lengths = Engine::instance().rowLengths(storeId);
     for (float& length : lengths) length = std::round(length * density);
-    modelOf(handle).layout.setKnown(std::move(lengths));
+    modelOf(handle).layout->setKnown(std::move(lengths));
   }
 
   // When only the lengths changed. Whether a row has another one.
   static jboolean modelTakeKnown(jni::alias_ref<jclass>, jlong handle) {
-    return modelOf(handle).layout.takeKnown() ? JNI_TRUE : JNI_FALSE;
+    return modelOf(handle).layout->takeKnown() ? JNI_TRUE : JNI_FALSE;
   }
 
   static void modelSetBreaks(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> breaks) {
-    modelOf(handle).layout.setBreaks(intsOf(breaks));
+    modelOf(handle).layout->setBreaks(intsOf(breaks));
   }
 
   static void modelSetWideRows(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> wide) {
@@ -158,8 +158,10 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
                          jboolean emptyComponent, jboolean footer) {
     ViewModel& model = modelOf(handle);
     setRows(model, ListRows{header != 0, dataCount, emptyComponent != 0, footer != 0});
-    model.layout.configure(model.config, model.spans());
-    model.layout.reset(model.rows.itemCount(), typeOf(storeId, model.rows));
+    // In one step, so no other thread sees the new header over the old rows.
+    const auto layout = model.layout.access();
+    layout->configure(model.config, model.spans());
+    layout->reset(model.rows.itemCount(), typeOf(storeId, model.rows));
   }
 
   static void modelApply(jni::alias_ref<jclass>, jlong handle, jint storeId, jboolean header, jint dataCount,
@@ -169,9 +171,10 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     ViewModel& model = modelOf(handle);
     setRows(model, ListRows{header != 0, dataCount, emptyComponent != 0, footer != 0});
     model.fullSpan = intsOf(fullSpan);
-    model.layout.configure(model.config, model.spans());
     const ListOps dataOps = listOpsFromArrays(reset != 0, intsOf(removed), intsOf(inserted), intsOf(moved), intsOf(changed));
-    model.layout.apply(model.rows.positions(dataOps), model.rows.itemCount(), typeOf(storeId, model.rows), model.spans());
+    const auto layout = model.layout.access();
+    layout->configure(model.config, model.spans());
+    layout->apply(model.rows.positions(dataOps), model.rows.itemCount(), typeOf(storeId, model.rows), model.spans());
   }
 
   // A header, footer or empty component toggle moves one row, so the data rows keep their measured lengths.
@@ -181,46 +184,47 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     const ListRows before = model.rows;
     setRows(model, ListRows{header != 0, dataCount, emptyComponent != 0, footer != 0});
     model.fullSpan = intsOf(fullSpan);
-    model.layout.configure(model.config, model.spans());
-    model.layout.apply(before.componentOps(model.rows), model.rows.itemCount(), typeOf(storeId, model.rows), model.spans());
+    const auto layout = model.layout.access();
+    layout->configure(model.config, model.spans());
+    layout->apply(before.componentOps(model.rows), model.rows.itemCount(), typeOf(storeId, model.rows), model.spans());
   }
 
   static jint modelPush(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> pairs, jint count,
                         jint laidOut) {
     const std::vector<int> values = intsOf(pairs);
     const int pairCount = std::min(static_cast<int>(count), static_cast<int>(values.size() / 2));
-    return modelOf(handle).layout.setLengths(values.data(), pairCount, laidOut);
+    return modelOf(handle).layout->setLengths(values.data(), pairCount, laidOut);
   }
 
   static void modelInvalidate(jni::alias_ref<jclass>, jlong handle, jboolean resized) {
-    modelOf(handle).layout.invalidateLengths(resized == JNI_TRUE);
+    modelOf(handle).layout->invalidateLengths(resized == JNI_TRUE);
   }
 
   static void modelScroll(jni::alias_ref<jclass>, jlong handle, jboolean began) {
-    ListLayout& layout = modelOf(handle).layout;
+    const auto layout = modelOf(handle).layout.access();
     if (began == JNI_TRUE) {
-      layout.scrollBegan();
+      layout->scrollBegan();
     } else {
-      layout.scrollEnded();
+      layout->scrollEnded();
     }
   }
 
-  static void modelTakeMeans(jni::alias_ref<jclass>, jlong handle) { modelOf(handle).layout.takeMeans(); }
+  static void modelTakeMeans(jni::alias_ref<jclass>, jlong handle) { modelOf(handle).layout->takeMeans(); }
 
   static jboolean modelCatchUp(jni::alias_ref<jclass>, jlong handle, jint firstShown, jint lastShown) {
-    return modelOf(handle).layout.catchUp(firstShown, lastShown) ? JNI_TRUE : JNI_FALSE;
+    return modelOf(handle).layout->catchUp(firstShown, lastShown) ? JNI_TRUE : JNI_FALSE;
   }
 
   // Five numbers for each item between two offsets: its position, x, y, width and height. A single item with no offsets.
   static jni::local_ref<jni::JArrayDouble> modelTiles(jni::alias_ref<jclass>, jlong handle, jint position, jdouble startPx,
                                                       jdouble endPx, jint widthPx, jint viewportPx) {
-    const ListLayout& layout = modelOf(handle).layout;
+    const auto layout = modelOf(handle).layout.access();
     const auto viewport = static_cast<float>(viewportPx);
-    const std::vector<int> items = position >= 0 ? std::vector<int>{position} : layout.itemsIn(startPx, endPx, viewport);
+    const std::vector<int> items = position >= 0 ? std::vector<int>{position} : layout->itemsIn(startPx, endPx, viewport);
     std::vector<jdouble> values;
     values.reserve(items.size() * 5);
     for (int item : items) {
-      const ItemRect rect = layout.rectOf(item, static_cast<float>(widthPx), viewport);
+      const ItemRect rect = layout->rectOf(item, static_cast<float>(widthPx), viewport);
       values.insert(values.end(), {static_cast<jdouble>(item), rect.x, rect.y, rect.width, rect.height});
     }
     auto out = jni::JArrayDouble::newArray(values.size());
@@ -228,10 +232,10 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     return out;
   }
 
-  static void modelShow(jni::alias_ref<jclass>, jlong handle, jint first, jint last) { modelOf(handle).layout.show(first, last); }
+  static void modelShow(jni::alias_ref<jclass>, jlong handle, jint first, jint last) { modelOf(handle).layout->show(first, last); }
 
   static jni::local_ref<jni::JArrayInt> modelUnmeasuredBefore(jni::alias_ref<jclass>, jlong handle, jint position) {
-    const std::vector<int> items = modelOf(handle).layout.unmeasuredBefore(position);
+    const std::vector<int> items = modelOf(handle).layout->unmeasuredBefore(position);
     auto out = jni::JArrayInt::newArray(items.size());
     out->setRegion(0, static_cast<jsize>(items.size()), items.data());
     return out;
@@ -239,31 +243,31 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
 
   static jdouble modelStart(jni::alias_ref<jclass>, jlong handle, jint position, jint viewportPx) {
     ViewModel& model = modelOf(handle);
-    const ItemRect rect = model.layout.rectOf(position, 0, static_cast<float>(viewportPx));
+    const ItemRect rect = model.layout->rectOf(position, 0, static_cast<float>(viewportPx));
     return model.config.horizontal ? rect.x : rect.y;
   }
 
   static jint modelItemLength(jni::alias_ref<jclass>, jlong handle, jint position) {
-    const ListLayout& layout = modelOf(handle).layout;
-    if (position < 0 || position >= layout.count()) return 0;
-    return static_cast<jint>(std::lround(layout.itemLength(position)));
+    const auto layout = modelOf(handle).layout.access();
+    if (position < 0 || position >= layout->count()) return 0;
+    return static_cast<jint>(std::lround(layout->itemLength(position)));
   }
 
   static jdouble modelContentLength(jni::alias_ref<jclass>, jlong handle, jint viewportPx) {
-    return modelOf(handle).layout.contentLength(static_cast<float>(viewportPx));
+    return modelOf(handle).layout->contentLength(static_cast<float>(viewportPx));
   }
 
   static jdouble modelContentBox(jni::alias_ref<jclass>, jlong handle, jint viewportPx) {
-    return modelOf(handle).layout.contentBox(static_cast<float>(viewportPx));
+    return modelOf(handle).layout->contentBox(static_cast<float>(viewportPx));
   }
 
   static jboolean modelMeasuredWithin(jni::alias_ref<jclass>, jlong handle, jint lengthPx) {
-    return modelOf(handle).layout.measuredWithin(static_cast<float>(lengthPx)) ? JNI_TRUE : JNI_FALSE;
+    return modelOf(handle).layout->measuredWithin(static_cast<float>(lengthPx)) ? JNI_TRUE : JNI_FALSE;
   }
 
   static jni::local_ref<jni::JArrayDouble> modelLanding(jni::alias_ref<jclass>, jlong handle, jdouble contentOffsetPx,
                                                         jint viewportPx) {
-    const OffsetLanding landing = modelOf(handle).layout.landingAt(contentOffsetPx, static_cast<float>(viewportPx));
+    const OffsetLanding landing = modelOf(handle).layout->landingAt(contentOffsetPx, static_cast<float>(viewportPx));
     auto out = jni::JArrayDouble::newArray(2);
     const jdouble values[] = {static_cast<jdouble>(landing.index), landing.remainder};
     out->setRegion(0, 2, values);
@@ -299,8 +303,11 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
                                                      jdouble landingPx, jdouble velocity, jint viewportPx,
                                                      jni::alias_ref<JRowMeasure> measure) {
     const SnapConfig config = snapConfigOf(intervalPx, offsetsPx, positions, flags);
-    const std::optional<SnapTarget> target = snapTarget(config, SnapRelease{offsetPx, landingPx, velocity},
-                                                        modelOf(handle).layout, static_cast<float>(viewportPx),
+    if (!config.active()) return nullptr;
+    // On a copy, as it binds the rows on the way.
+    const ListLayout layout = *modelOf(handle).layout.access();
+    const std::optional<SnapTarget> target = snapTarget(config, SnapRelease{offsetPx, landingPx, velocity}, layout,
+                                                        static_cast<float>(viewportPx),
                                                         [&](int position) { return measure->lengthPx(position); });
     if (!target) return nullptr;
     auto out = jni::JArrayDouble::newArray(3);
@@ -311,7 +318,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
 
   static jdouble modelSnapDistance(jni::alias_ref<jclass>, jlong handle, jint position, jint align, jdouble offsetPx,
                                    jint viewportPx) {
-    return snapDistance(position, static_cast<SnapAlign>(align), offsetPx, modelOf(handle).layout,
+    return snapDistance(position, static_cast<SnapAlign>(align), offsetPx, *modelOf(handle).layout.access(),
                         static_cast<float>(viewportPx));
   }
 
@@ -322,7 +329,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
                                                           jni::alias_ref<jni::JArrayInt> flags, jdouble offsetPx,
                                                           jint viewportPx) {
     const std::optional<SnapPoint> point = snapPointAt(snapConfigOf(intervalPx, offsetsPx, positions, flags), offsetPx,
-                                                       modelOf(handle).layout, static_cast<float>(viewportPx));
+                                                       *modelOf(handle).layout.access(), static_cast<float>(viewportPx));
     if (!point) return nullptr;
     auto out = jni::JArrayDouble::newArray(5);
     const jdouble values[] = {static_cast<jdouble>(point->index), static_cast<jdouble>(point->align),
@@ -339,7 +346,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     const std::vector<double> p = doublesOf(point);
     if (p.size() < 5) return NAN;
     const SnapPoint at{static_cast<int>(p[0]), static_cast<SnapAlign>(static_cast<int>(p[1])), p[2] != 0, p[3], p[4] != 0};
-    return snapPointOffset(at, snapConfigOf(intervalPx, offsetsPx, positions, flags), offsetPx, modelOf(handle).layout,
+    return snapPointOffset(at, snapConfigOf(intervalPx, offsetsPx, positions, flags), offsetPx, *modelOf(handle).layout.access(),
                            static_cast<float>(viewportPx))
         .value_or(NAN);
   }

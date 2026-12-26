@@ -4,7 +4,7 @@
 
 #include "adapter/ContentAnchor.h"
 #include "core/HiddenHeader.h"
-#include "core/ListLayout.h"
+#include "core/LockedLayout.h"
 #include "adapter/ScrollSnap.h"
 #include "adapter/ScrollTargets.h"
 #include "adapter/Viewability.h"
