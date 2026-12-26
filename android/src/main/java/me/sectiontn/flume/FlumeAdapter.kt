@@ -150,6 +150,7 @@ class FlumeAdapter(
     changed: IntArray,
     count: Int,
     sticky: IntArray,
+    sameRows: Boolean,
   ) {
     stickyIndices = sticky
     val breaks = FlumeJni.separatorBreaks(storeId)
@@ -171,11 +172,15 @@ class FlumeAdapter(
     val first = setCount(count)
     // Rows for an empty list open it, so they never count as an append.
     val trigger = if (first) FollowTrigger.Data else FollowTriggers.of(reload, removed, inserted, moved, count, geometry.inverted)
-    if (reload) model.reset(storeId, rows) else model.apply(storeId, rows, false, removed, inserted, moved, changed, rows.fullSpanPositions(sticky))
+    // Only what draws the rows changed, so each one keeps its length and its column until it measures again.
+    val same = reload && sameRows && previous == rows
+    if (same) model.invalidateLengths(resized = false)
+    else if (reload) model.reset(storeId, rows)
+    else model.apply(storeId, rows, false, removed, inserted, moved, changed, rows.fullSpanPositions(sticky))
     ListOpsApplier.apply(reload, removed, inserted, moved, changed, this)
     if (reload || removed.isNotEmpty() || inserted.isNotEmpty() || moved.isNotEmpty()) {
       onRowsMoved?.invoke { position ->
-        if (reload) null else previous.positionIn(rows, position) { ListOpsApplier.indexAfter(it, removed, inserted, moved) }
+        if (same) position else if (reload) null else previous.positionIn(rows, position) { ListOpsApplier.indexAfter(it, removed, inserted, moved) }
       }
     }
     refreshDecorations()

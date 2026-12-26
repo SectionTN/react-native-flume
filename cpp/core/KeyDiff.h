@@ -14,6 +14,7 @@ struct ListOps {
     bool operator==(const Range&) const = default;
   };
   bool reset = false;                      // reload without animation (unstable keys or a new cell)
+  bool sameRows = false;                   // with reset: only what draws the rows changed
   std::vector<Range> removed;              // previous positions, descending
   std::vector<Range> inserted;             // next positions, ascending
   std::vector<std::pair<int, int>> moved;  // from, to; sequential on the order left by removes then inserts
