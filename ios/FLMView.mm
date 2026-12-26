@@ -356,6 +356,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _layout.followsLengthAt = ^BOOL(NSInteger index) {
       return [weakSelf followsLengthAt:index];
     };
+    _layout.edgeToHold = ^std::optional<flume::VisualEdge> {
+      FLMView *view = weakSelf;
+      return view != nil ? [view edgeToHold] : std::nullopt;
+    };
     _layout.followsViewport = ^BOOL {
       return [weakSelf followsViewport];
     };
@@ -1107,6 +1111,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   pending.opens = opens && (_initialScrollAtEnd || landing);
   [self scheduleOffset:pending];
+  // The React cells of a grid render once its width is known, which is after it opened.
+  if (pending.opens && pending.kind == FLMPendingOffset::Kind::Edge) {
+    _realign = FLMPendingTarget{FLMPendingTarget::Kind::End};
+    _realigns = 0;
+  }
   [self startFollowScroll:pending.kind == FLMPendingOffset::Kind::Edge && pending.edge == flume::VisualEdge::Bottom];
 }
 
@@ -2869,6 +2878,14 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   const bool component = _rows.kind(static_cast<int>(position)) != flume::RowKind::Data;
   return _follow.follows(component ? flume::FollowTrigger::ComponentLayout : flume::FollowTrigger::ItemLayout);
+}
+
+- (std::optional<flume::VisualEdge>)edgeToHold
+{
+  if (!_realign || _realign->kind != FLMPendingTarget::Kind::End) {
+    return std::nullopt;
+  }
+  return _inverted ? flume::VisualEdge::Top : flume::VisualEdge::Bottom;
 }
 
 - (BOOL)followsViewport
