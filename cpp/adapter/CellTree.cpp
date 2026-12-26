@@ -93,10 +93,10 @@ void CellTree::apply(const OpBatch& batch) {
           text.maxWidth = floats[f + 1];
           text.lineHeight = floats[f + 2];
           text.letterSpacing = floats[f + 3];
-          views_.text(view, text, floats[f + 4], floats[f + 5]);
+          views_.text(view, text, floats[f + 4], floats[f + 5], floats[f + 6]);
         }
         i += 11;
-        f += 6;
+        f += 7;
         break;
       }
       case Op::Image: {

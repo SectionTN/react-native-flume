@@ -143,7 +143,7 @@ void FLMCellViews::viewStyle(flume::ViewHandle handle, const flume::ViewStyleSpe
   });
 }
 
-void FLMCellViews::text(flume::ViewHandle handle, const flume::TextSpec &text, float insetLeft, float insetTop)
+void FLMCellViews::text(flume::ViewHandle handle, const flume::TextSpec &text, float insetLeft, float insetTop, float insetRight)
 {
   UIView *view = FLMUIView(handle);
   if (![view isKindOfClass:FLMTextView.class]) {
@@ -152,7 +152,7 @@ void FLMCellViews::text(flume::ViewHandle handle, const flume::TextSpec &text, f
   [(FLMTextView *)view setText:FLMAttributedString(text.text, FLMTextStyleOf(text), RCTFontSizeMultiplier())
                          lines:text.numberOfLines
                       maxWidth:text.maxWidth
-                         inset:CGPointMake(insetLeft, insetTop)];
+                         insets:UIEdgeInsetsMake(insetTop, insetLeft, 0, insetRight)];
 }
 
 void FLMCellViews::image(flume::ViewHandle handle, const flume::ImageSpec &image)

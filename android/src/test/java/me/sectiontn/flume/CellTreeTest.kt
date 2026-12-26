@@ -11,7 +11,7 @@ import org.junit.Test
 class FakeView(val kind: Int) {
   val children = mutableListOf<FakeView>()
   var text: TextSpec? = null
-  var insetPx: Pair<Float, Float>? = null
+  var insetPx: List<Float>? = null
   var imageInsetsPx: List<Float>? = null
   var pressId: String? = null
   var native: Pair<String, ReadableMap>? = null
@@ -31,9 +31,9 @@ class FakeViews : CellViews<FakeView> {
   }
   override fun removeAll() { root.children.clear(); removeAllCalls++ }
   override fun viewStyle(view: FakeView, backgroundColor: Int, borderColor: Int, opacity: Float, radiiPx: FloatArray, borderWidthPx: Float, elevationPx: Float) = Unit
-  override fun text(view: FakeView, spec: TextSpec, color: Int, insetLeftPx: Float, insetTopPx: Float) {
+  override fun text(view: FakeView, spec: TextSpec, color: Int, insetLeftPx: Float, insetTopPx: Float, insetRightPx: Float) {
     view.text = spec
-    view.insetPx = insetLeftPx to insetTopPx
+    view.insetPx = listOf(insetLeftPx, insetTopPx, insetRightPx)
   }
   override fun image(view: FakeView, spec: ImageSpec) = Unit
   override fun imageInsets(view: FakeView, leftPx: Float, topPx: Float, rightPx: Float, bottomPx: Float) {
@@ -149,7 +149,7 @@ class CellTreeTextTest {
   @Test
   fun aTextOpCarriesAllowFontScaling() {
     val ints = intArrayOf(1, 1, 1, 0, 0, 5, 1, 0, 0xff000000.toInt(), 400, 0, -1, 0, 0, 0, 0)
-    tree.apply(batch(ints, floatArrayOf(14f, 100f, 0f, 0f, 0f, 0f), first = true, strings = arrayOf("hello")))
+    tree.apply(batch(ints, floatArrayOf(14f, 100f, 0f, 0f, 0f, 0f, 0f), first = true, strings = arrayOf("hello")))
     val spec = views.created[0].text
     assertEquals("hello", spec?.text)
     assertEquals(false, spec?.allowFontScaling)
@@ -158,8 +158,8 @@ class CellTreeTextTest {
   @Test
   fun aTextOpCarriesItsInsetsInPx() {
     val ints = intArrayOf(1, 1, 1, 0, 0, 5, 1, 0, 0xff000000.toInt(), 400, 0, -1, 0, 0, 0, 1)
-    tree.apply(batch(ints, floatArrayOf(14f, 100f, 0f, 0f, 13f, 5f), first = true, strings = arrayOf("hello")))
-    assertEquals(26f to 10f, views.created[0].insetPx)
+    tree.apply(batch(ints, floatArrayOf(14f, 100f, 0f, 0f, 13f, 5f, 7f), first = true, strings = arrayOf("hello")))
+    assertEquals(listOf(26f, 10f, 14f), views.created[0].insetPx)
   }
   @Test
   fun theRootFrameSetsBothSizes() {

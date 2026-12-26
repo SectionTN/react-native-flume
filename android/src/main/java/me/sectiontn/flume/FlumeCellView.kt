@@ -162,9 +162,9 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer, p
     if (borderWidthPx > 0f) setStroke(borderWidthPx.roundToInt(), borderColor)
   }
 
-  override fun text(view: View, spec: TextSpec, color: Int, insetLeftPx: Float, insetTopPx: Float) {
+  override fun text(view: View, spec: TextSpec, color: Int, insetLeftPx: Float, insetTopPx: Float, insetRightPx: Float) {
     (view as? FlumeTextView)?.let {
-      it.set(measurer.layoutFor(spec), color, insetLeftPx, insetTopPx)
+      it.set(measurer.layoutFor(spec), spec.side, color, insetLeftPx, insetTopPx, insetRightPx)
       // A custom-drawn text exposes nothing by itself; the description is what TalkBack names a pressable from.
       it.contentDescription = spec.text
     }

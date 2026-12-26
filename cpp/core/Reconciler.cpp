@@ -313,12 +313,13 @@ void Reconciler::emitContentOf(Mounted& node, OpBatch& out) {
     float maxWidth = node.measuredMaxWidth > 0 ? node.measuredMaxWidth
                                                : std::max(0.f, YGNodeLayoutGetWidth(node.yoga) - insetLeft - insetRight);
     if (node.textDirty || maxWidth != node.emittedMaxWidth || insetLeft != node.emittedInsetLeft ||
-        insetTop != node.emittedInsetTop) {
-      out.text(node.viewId, node.text, node.style, maxWidth, node.allowFontScaling, insetLeft, insetTop);
+        insetTop != node.emittedInsetTop || insetRight != node.emittedInsetRight) {
+      out.text(node.viewId, node.text, node.style, maxWidth, node.allowFontScaling, insetLeft, insetTop, insetRight);
       node.textDirty = false;
       node.emittedMaxWidth = maxWidth;
       node.emittedInsetLeft = insetLeft;
       node.emittedInsetTop = insetTop;
+      node.emittedInsetRight = insetRight;
     }
   }
   if (node.type == NodeType::Image) {
