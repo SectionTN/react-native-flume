@@ -123,6 +123,15 @@ class FlumeRecyclerView(context: Context) :
     scrollBarStyle = View.SCROLLBARS_OUTSIDE_OVERLAY
   }
 
+  // Android sorts children by where they are on screen, so a screen reader would jump between the columns of a masonry list.
+  override fun addChildrenForAccessibility(outChildren: ArrayList<View>) {
+    val from = outChildren.size
+    super.addChildrenForAccessibility(outChildren)
+    val manager = layoutManager as? FlumeMasonryLayoutManager ?: return
+    val order = compareBy<View> { findContainingViewHolder(it)?.layoutPosition ?: NO_POSITION }
+    outChildren.subList(from, outChildren.size).sortWith(if (manager.reversed) order.reversed() else order)
+  }
+
   // contentContainerStyle's backgroundColor, 0 for none: the rows and their padding, scrolled with them.
   var contentBackground = 0
     set(value) {
