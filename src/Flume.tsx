@@ -83,6 +83,7 @@ import type {
   ViewToken,
 } from './types';
 import { type Watcher, watchersOf } from './viewability';
+import { useSameWorklet } from './worklets';
 
 type NativeView = ComponentRef<typeof FlumeViewNativeComponent>;
 let lastSpansToken = 0;
@@ -126,8 +127,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   } = given as FlumeInternals<T>;
   const {
     data,
-    renderCell,
-    renderSeparatorCell,
+    renderCell: givenCell,
+    renderSeparatorCell: givenSeparatorCell,
     renderItem: givenRenderItem,
     reactCells,
     keyExtractor,
@@ -169,6 +170,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     onStartReached,
     keyboardShouldPersistTaps,
   } = props;
+  const renderCell = useSameWorklet(givenCell);
+  const renderSeparatorCell = useSameWorklet(givenSeparatorCell);
   useKeyboardEvent('keyboardWillShow', props.onKeyboardWillShow);
   useKeyboardEvent('keyboardWillHide', props.onKeyboardWillHide);
   useKeyboardEvent('keyboardDidShow', props.onKeyboardDidShow);

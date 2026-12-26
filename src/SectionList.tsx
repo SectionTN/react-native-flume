@@ -44,6 +44,7 @@ import type {
   ViewabilityConfig,
   ViewToken,
 } from './types';
+import { useSameWorklet } from './worklets';
 
 // biome-ignore lint/suspicious/noExplicitAny: React Native's default, so a section's own fields need no type
 export type DefaultSectionT = { [key: string]: any };
@@ -334,9 +335,9 @@ function SectionListInner<ItemT, SectionT>(
   } = props;
   const { horizontal, inverted } = list;
   const renderItem = present(givenRenderItem);
-  const renderCell = present(givenCell);
-  const headerCell = present(givenHeaderCell);
-  const footerCell = present(givenFooterCell);
+  const renderCell = useSameWorklet(present(givenCell));
+  const headerCell = useSameWorklet(present(givenHeaderCell));
+  const footerCell = useSameWorklet(present(givenFooterCell));
   const renderSectionHeader = headerCell === undefined ? present(givenHeader) : undefined;
   const renderSectionFooter = footerCell === undefined ? present(givenFooter) : undefined;
   const ItemSeparatorComponent = present(givenItemSeparator);
