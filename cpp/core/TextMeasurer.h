@@ -13,7 +13,7 @@ struct TextMetrics {
 struct TextMeasureRequest {
   std::string_view text;
   float fontSize;
-  int fontWeight;
+  int fontWeight;  // 0 when the style has none
   float maxWidth;
   int numberOfLines;
   std::string_view fontFamily;

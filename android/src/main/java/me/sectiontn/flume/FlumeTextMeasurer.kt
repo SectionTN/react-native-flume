@@ -19,7 +19,6 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 // Builds the StaticLayout that is both measured and drawn, so the two cannot disagree.
 @DoNotStrip
@@ -67,7 +66,7 @@ class FlumeTextMeasurer(private val context: Context) {
     val widthPx = max(0, min(floor(spec.maxWidthDp * density).toInt(), 1 shl 24))
     val source: CharSequence = if (spec.lineHeightDp > 0f) {
       SpannableString(spec.text).apply {
-        setSpan(FlumeLineHeightSpan(scaled(spec.lineHeightDp, spec.allowFontScaling).roundToInt()), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        setSpan(FlumeLineHeightSpan(wholePx(spec.lineHeightDp, spec.allowFontScaling)), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
       }
     } else {
       spec.text
@@ -75,6 +74,8 @@ class FlumeTextMeasurer(private val context: Context) {
     val builder = StaticLayout.Builder.obtain(source, 0, source.length, paintFor(spec), widthPx)
       .setIncludePad(true)
       .setAlignment(alignmentOf(spec))
+      .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
+    if (Build.VERSION.SDK_INT >= 28) builder.setUseLineSpacingFromFallbacks(true)
     if (spec.justified && Build.VERSION.SDK_INT >= 26) builder.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD)
     if (spec.numberOfLines > 0) builder.setMaxLines(spec.numberOfLines).setEllipsize(TextUtils.TruncateAt.END)
     val layout = builder.build()
@@ -93,12 +94,19 @@ class FlumeTextMeasurer(private val context: Context) {
   private fun scaled(value: Float, allowFontScaling: Boolean): Float =
     if (allowFontScaling) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, metrics) else value * density
 
+  // <Text> rounds its font size and line height up, so a text wraps at the same words in both.
+  private fun wholePx(value: Float, allowFontScaling: Boolean): Int = ceil(scaled(value, allowFontScaling)).toInt()
+
   private fun paintFor(spec: TextSpec): TextPaint {
     val key = PaintKey(spec.fontSizeDp, spec.fontWeight, spec.fontFamily, spec.italic, spec.letterSpacingDp, spec.decoration, spec.allowFontScaling)
     return paints.getOrPut(key) {
       TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = scaled(spec.fontSizeDp, spec.allowFontScaling)
-        typeface = typefaceFor(spec.fontFamily, spec.fontWeight, spec.italic)
+        textSize = wholePx(spec.fontSizeDp, spec.allowFontScaling).toFloat()
+        typeface = typefaceFor(spec.fontFamily, if (spec.fontWeight == 0) 400 else spec.fontWeight, spec.italic)
+        // <Text> places letters between pixels once the style picks a font.
+        val picked = spec.fontWeight != 0 || spec.italic || !spec.fontFamily.isNullOrEmpty()
+        isSubpixelText = picked
+        isLinearText = picked
         if (spec.letterSpacingDp != 0f) letterSpacing = scaled(spec.letterSpacingDp, spec.allowFontScaling) / textSize
         isUnderlineText = spec.decoration and 1 != 0
         isStrikeThruText = spec.decoration and 2 != 0

@@ -47,7 +47,7 @@ struct Style {
   std::array<std::optional<float>, 4> borderRadii;  // topLeft, topRight, bottomRight, bottomLeft
   std::optional<ResizeMode> resizeMode;
   float fontSize = 14;
-  int fontWeight = 400;
+  int fontWeight = 0;  // unset, which is 400
   int numberOfLines = 0;
   std::string fontFamily;
   bool italic = false;
