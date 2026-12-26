@@ -492,7 +492,10 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] Masonry layouts
     - [x] Row lengths your data already knows
     - [x] Migration notes for FlashList and LegendList
-- [ ] 0.3: Native views in worklet rows, starting with Lottie, blur and gradients
+- [x] 0.3: Native views in worklet rows
+  - [x] Lottie and other libraries' views
+  - [x] Views from Expo modules, such as gradients, blurs and images
+  - [x] Rows and grids that follow right-to-left apps
 - [ ] 0.4: A compiler that runs your `renderItem` on the UI thread
 - [ ] 0.5: Faster rows and no flash when the list changes
 - [ ] 0.6: Web
