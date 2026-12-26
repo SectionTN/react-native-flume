@@ -54,6 +54,8 @@ export type FlatProps = Pick<
   | 'initialScrollAtEnd'
   | 'initialOffset'
   | 'contentOffset'
+  | 'masonry'
+  | 'masonryInTurn'
   | 'separatorSize'
   | 'separatorColor'
   | 'separatorInsetStart'
@@ -314,8 +316,9 @@ function numberOf(flat: Record<string, unknown>, key: string): number | undefine
 }
 
 // FlatList's meanings: the content gap spaces every pair of rows, the column wrapper's spaces a grid row's columns.
+// A masonry list has no such rows, so there it spaces the items of a column too.
 export function gapsOf<T>(
-  props: Pick<FlumeProps<T>, 'contentContainerStyle' | 'columnWrapperStyle'>,
+  props: Pick<FlumeProps<T>, 'contentContainerStyle' | 'columnWrapperStyle' | 'masonry'>,
   horizontal: boolean,
   numColumns: number,
   warn: Warn = () => {},
@@ -348,7 +351,12 @@ export function gapsOf<T>(
   const across = numberOf(wrapper, 'paddingHorizontal') ?? all ?? 0;
   return {
     mainGap,
-    gridRowGap: Math.max(0, numberOf(wrapper, 'rowGap') ?? 0),
+    gridRowGap: Math.max(
+      0,
+      numberOf(wrapper, 'rowGap') ??
+        (props.masonry === true ? numberOf(wrapper, 'gap') : undefined) ??
+        0,
+    ),
     crossGap: Math.max(0, numberOf(wrapper, 'columnGap') ?? numberOf(wrapper, 'gap') ?? 0),
     laneInsetStart: numberOf(wrapper, 'paddingStart') ?? numberOf(wrapper, 'paddingLeft') ?? across,
     laneInsetEnd: numberOf(wrapper, 'paddingEnd') ?? numberOf(wrapper, 'paddingRight') ?? across,
@@ -459,9 +467,17 @@ function follow<T>(props: SettledProps<T>, warn: Warn): FollowFields {
   return FOLLOW_OFF;
 }
 
+// Whether the items keep their own height, each under the shortest column.
+export const isMasonry = (props: {
+  masonry?: boolean;
+  numColumns?: number;
+  horizontal?: boolean | null;
+}): boolean => props.masonry === true && !props.horizontal && (props.numColumns ?? 1) > 1;
+
 // Snap points in the order native searches them. A value no list can reach is dropped.
 function snapping<T>(
   props: SettledProps<T>,
+  masonry: boolean,
 ): Pick<
   FlatProps,
   | 'pagingEnabled'
@@ -474,12 +490,14 @@ function snapping<T>(
   | 'disableIntervalMomentum'
 > {
   const interval = props.snapToInterval ?? 0;
+  // The items of a masonry list make no rows to rest on, so its pages are the viewport's.
+  const byRow = props.pagingEnabled === true && !interval && !props.snapToOffsets?.length;
   return {
     pagingEnabled: props.pagingEnabled === true,
     snapToInterval: interval > 0 && Number.isFinite(interval) ? interval : 0,
     snapToOffsets: (props.snapToOffsets ?? []).filter(Number.isFinite).sort((a, b) => a - b),
-    snapToIndices: ascendingIndices(props.snapToIndices),
-    snapToAlignment: props.snapToAlignment ?? 'none',
+    snapToIndices: masonry ? [] : ascendingIndices(props.snapToIndices),
+    snapToAlignment: (masonry && byRow ? null : props.snapToAlignment) ?? 'none',
     snapToStart: props.snapToStart !== false,
     snapToEnd: props.snapToEnd !== false,
     disableIntervalMomentum: props.disableIntervalMomentum === true,
@@ -746,6 +764,15 @@ export function nativeProps<T>(
     warn('numColumns does not support horizontal; using one column');
     numColumns = 1;
   }
+  const masonry = isMasonry(props);
+  if (props.masonry === true && !masonry) warn('masonry needs numColumns above 1');
+  if (masonry) {
+    const { separator, ItemSeparatorComponent, renderSeparatorCell, snapToIndices } = props;
+    if (separator != null || ItemSeparatorComponent != null || renderSeparatorCell != null) {
+      warn('a masonry list draws no separators, use gap in columnWrapperStyle to space its items');
+    }
+    if (snapToIndices != null) warn('snapToIndices does nothing in a masonry list');
+  }
   const initial = props.initialScrollIndex;
   if (initial !== undefined && props.data.length > 0 && initial >= props.data.length) {
     warn(
@@ -793,7 +820,9 @@ export function nativeProps<T>(
     initialScrollAtEnd: props.initialScrollAtEnd === true,
     initialOffset: props.initialOffset ?? -1,
     contentOffset: finiteOffset(props.contentOffset),
-    separatorSize: props.separator?.size ?? 0,
+    masonry,
+    masonryInTurn: masonry && props.optimizeItemArrangement === false,
+    separatorSize: masonry ? 0 : (props.separator?.size ?? 0),
     separatorColor: props.separator?.color,
     separatorInsetStart: props.separator?.insetStart ?? 0,
     separatorInsetEnd: props.separator?.insetEnd ?? 0,
@@ -820,7 +849,7 @@ export function nativeProps<T>(
     nestedScrollEnabled: props.nestedScrollEnabled === true,
     overScrollMode: props.overScrollMode ?? 'auto',
     decelerationRate: decelerationRate(props.decelerationRate),
-    ...snapping(props),
+    ...snapping(props, masonry),
     showsVerticalScrollIndicator: props.showsVerticalScrollIndicator !== false,
     showsHorizontalScrollIndicator: props.showsHorizontalScrollIndicator !== false,
     contentInset: props.contentInset,

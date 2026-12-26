@@ -138,6 +138,8 @@ type FlatProps =
   | 'getItemLayout'
   | 'getFixedItemSize'
   | 'numColumns'
+  | 'masonry'
+  | 'optimizeItemArrangement'
   | 'overrideItemLayout'
   | 'columnWrapperStyle'
   | 'stickyHeaderIndices'

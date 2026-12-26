@@ -56,6 +56,23 @@ describe('contentLength', () => {
     expect(contentLength({ ...header, reported: { length: 10, rows: 10 } })).toBe(30 + 8 + 48);
   });
 
+  it('is as long as the longest column of a masonry list', () => {
+    const lengths = [100, 40, 50, 30];
+    const wall = { ...rows, count: 4, columns: 2, masonry: true, rowGap: 6 };
+    // The second column holds 40, 50 and 30 with two gaps.
+    expect(contentLength({ ...wall, length: (i) => lengths[i] })).toBe(132);
+    expect(contentLength({ ...wall, length: (i) => lengths[i], padding: 8, around: [20] })).toBe(
+      160,
+    );
+    // The third takes both columns, and the last starts under it.
+    const wide = { ...wall, columnsAt: (i: number) => (i === 2 ? 2 : 1) };
+    expect(contentLength({ ...wide, length: (i) => lengths[i] })).toBe(100 + 6 + 50 + 6 + 30);
+    // In turn, the first column holds 100 and 50, and the second one 40 and 30.
+    expect(contentLength({ ...wall, inTurn: true, length: (i) => lengths[i] })).toBe(156);
+    // An item nobody measured counts as the mean one.
+    expect(contentLength({ ...wall, count: 2, length: (i) => [100][i] })).toBe(100);
+  });
+
   it('gives a grid row the height of its tallest cell, and a full-span row its own', () => {
     const grid = { ...rows, count: 5, columns: 2, length: (i: number) => [10, 30, 5, 20, 20][i] };
     expect(contentLength(grid)).toBe(30 + 20 + 20);

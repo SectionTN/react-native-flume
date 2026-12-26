@@ -416,6 +416,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const auto &old = static_cast<const FlumeViewProps &>(*_props);
   // Fabric can send a prop again with the value the view already has, so only a changed value acts (bug-089).
   const BOOL shape = next.horizontal != old.horizontal || next.numColumns != old.numColumns ||
+      next.masonry != old.masonry || next.masonryInTurn != old.masonryInTurn ||
       [self crossPadding:next] != [self crossPadding:old] || next.crossGap != old.crossGap ||
       next.laneInsetStart != old.laneInsetStart || next.laneInsetEnd != old.laneInsetEnd;
   const BOOL layout = shape || next.inverted != old.inverted || next.mainGap != old.mainGap ||
@@ -678,6 +679,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   config.horizontal = props.horizontal;
   config.inverted = props.inverted;
   config.lanes = std::max(1, props.numColumns);
+  config.masonry = props.masonry;
+  config.masonryInTurn = props.masonryInTurn;
   const UIEdgeInsets padding = [self paddingOf:props];
   config.paddingStart = props.horizontal ? padding.left : padding.top;
   config.paddingEnd = props.horizontal ? padding.right : padding.bottom;
@@ -1346,7 +1349,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)bindCell:(FLMCell *)cell position:(int)position
 {
   const CGFloat cross = [_layout bindCrossLengthForItem:position];
-  cell.stretches = !_horizontal && _layoutConfig.lanes > 1;
+  cell.stretches = !_horizontal && _layoutConfig.lanes > 1 && !_layoutConfig.masonry;
   if ([cell bindStore:_storeId
                 index:_rows.dataIndex(position)
                 width:_horizontal ? NAN : cross
@@ -2475,11 +2478,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   switch (target.kind) {
     case FLMPendingTarget::Kind::Start:
-      return [_layout offsetForVisualEdge:_inverted ? flume::VisualEdge::Bottom : flume::VisualEdge::Top];
+      return [_layout targetOffsetForVisualEdge:_inverted ? flume::VisualEdge::Bottom : flume::VisualEdge::Top];
     case FLMPendingTarget::Kind::End:
-      return [_layout offsetForVisualEdge:_inverted ? flume::VisualEdge::Top : flume::VisualEdge::Bottom];
+      return [_layout targetOffsetForVisualEdge:_inverted ? flume::VisualEdge::Top : flume::VisualEdge::Bottom];
     case FLMPendingTarget::Kind::Offset:
-      return [_layout offsetForContentOffset:target.offset overflow:target.overflow];
+      return [_layout targetOffsetForContentOffset:target.offset overflow:target.overflow];
     case FLMPendingTarget::Kind::Index:
       break;
   }

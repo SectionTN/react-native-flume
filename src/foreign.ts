@@ -228,6 +228,8 @@ export const OWN_KEYS = [
   'onKeyboardDidHide',
   'alignItemsAtEnd',
   'overrideItemLayout',
+  'masonry',
+  'optimizeItemArrangement',
   'scrollViewRef',
   'refScrollView',
   'maintainVisibleContentPosition',
@@ -258,8 +260,6 @@ void everyIgnoredKey;
 const MISSING = [
   'invertStickyHeaders',
   'experimental_endDraggingSensitivityMultiplier',
-  'masonry',
-  'optimizeItemArrangement',
   'stickyHeaderConfig',
   'anchoredEndSpace',
   'dataKey',

@@ -110,8 +110,10 @@ Layout:
 | --- | --- | --- | --- |
 | `horizontal` | `boolean` | `false` | Scrolls the list sideways. |
 | `numColumns` | `number` | `1` | Lays the rows out in a grid with this many columns. It works on vertical lists only. |
+| `masonry` | `boolean` | `false` | Lets the items of a grid keep their own height and puts each one under the shortest column. An item stays in its column while it is on screen. It needs `numColumns` above 1, and it draws no separators. |
+| `optimizeItemArrangement` | `boolean` | `true` | Set it to `false` to give the items of a `masonry` list to the columns in turn, from left to right. |
 | `overrideItemLayout` | `(layout, item, index, maxColumns, extraData) => void` | | Makes an item of a grid wider when it sets `layout.span` to a number of columns. It runs once for each item when `data`, `extraData`, `numColumns` or the function changes, so define the function outside your component or wrap it in `useCallback`. |
-| `columnWrapperStyle` | `StyleProp<ViewStyle>` | | Sets the gaps between a grid's columns and rows and its horizontal padding. Other style keys are ignored. |
+| `columnWrapperStyle` | `StyleProp<ViewStyle>` | | Sets the gaps between a grid's columns and rows and its horizontal padding. `gap` spaces the columns, and in a `masonry` list the items of a column too. Other style keys are ignored. |
 | `inverted` | `boolean` | `false` | Flips the list so the first item shows at the bottom, as in a chat. The padding in the scroll direction flips with it, as on FlatList: `paddingTop` shows below the first item, and a horizontal list shows `paddingLeft` at the right. |
 | `contentContainerStyle` | `StyleProp<ViewStyle>` | | Sets the padding, the gaps between rows and the background behind them. `flexGrow` with `justifyContent` places short content, as on FlatList. Other style keys are ignored. |
 | `alignItemsAtEnd` | `boolean` | `false` | Places content shorter than the list at its end, as on LegendList. A `contentContainerStyle` with `flexGrow` and its own `justifyContent` places it instead. |
@@ -387,7 +389,7 @@ Then rename `<FlashList>` to `<Flume>`. A few things change:
 - A row belongs to one item and keeps its state for that item only. Replace `useRecyclingState` with `useState` and remove `useMappingHelper`. A row far out of view unmounts, as on FlatList.
 - Flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
 - `autoscrollToBottomThreshold` also keeps the list at its bottom when an item grows, a footer appears or the keyboard opens. Only the scroll to new items animates.
-- `masonry` and `stickyHeaderConfig` don't work yet.
+- `stickyHeaderConfig` doesn't work yet.
 - The ref has no methods that read the layout, such as `getLayout` and `computeVisibleIndices`. Use `onViewableItemsChanged` to know which rows are in view.
 
 ## Migrating from `LegendList`
@@ -440,7 +442,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] `automaticallyAdjustKeyboardInsets`
     - [x] `SectionList`
     - [x] Items that span columns
-    - [ ] Masonry layouts
+    - [x] Masonry layouts
     - [x] Migration notes for FlashList and LegendList
 - [ ] 0.3: Native views in worklet rows, starting with Lottie, blur and gradients
 - [ ] 0.4: A compiler that runs your `renderItem` on the UI thread

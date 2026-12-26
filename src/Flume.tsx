@@ -40,6 +40,7 @@ import {
   hasFlex,
   hasHeight,
   hasPercent,
+  isMasonry,
   listPadding,
   listStyle,
   nativeProps,
@@ -171,7 +172,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     keyboardShouldPersistTaps,
   } = props;
   const renderCell = useSameWorklet(givenCell);
-  const renderSeparatorCell = useSameWorklet(givenSeparatorCell);
+  const walls = isMasonry(props);
+  const renderSeparatorCell = useSameWorklet(walls ? undefined : givenSeparatorCell);
   useKeyboardEvent('keyboardWillShow', props.onKeyboardWillShow);
   useKeyboardEvent('keyboardWillHide', props.onKeyboardWillHide);
   useKeyboardEvent('keyboardDidShow', props.onKeyboardDidShow);
@@ -263,7 +265,12 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   if (CellRendererComponent != null && renderCell !== undefined) {
     warn('CellRendererComponent wraps React rows only; worklet rows ignore it');
   }
-  if (ItemSeparatorComponent != null && renderCell !== undefined && renderSeparatorCell == null) {
+  if (
+    ItemSeparatorComponent != null &&
+    renderCell !== undefined &&
+    renderSeparatorCell == null &&
+    !walls
+  ) {
     warn(
       'ItemSeparatorComponent draws on React rows only; give renderSeparatorCell for worklet rows',
     );
@@ -708,6 +715,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       count: data.length,
       columns,
       columnsAt,
+      masonry: walls,
+      inTurn: props.optimizeItemArrangement === false,
       length: (index) => lengths.get(index),
       around: [
         ...(header === null ? [] : [ends.get(SlotKind.header)]),
@@ -716,7 +725,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       padding: spread,
       mainGap: gaps.mainGap,
       // The mean one, since a section list draws no line after some rows.
-      rowGap: gaps.gridRowGap + lineSize * (1 - breaks / Math.max(1, gridRows - 1)),
+      rowGap: gaps.gridRowGap + (walls ? 0 : lineSize * (1 - breaks / Math.max(1, gridRows - 1))),
       estimate: props.estimatedItemSize ?? -1,
       reported: reported ? fit : undefined,
     });
@@ -748,7 +757,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const cellRenderer = (CellRendererComponent ?? null) as ComponentType<
     CellRendererProps<unknown>
   > | null;
-  const separator = (ItemSeparatorComponent ?? null) as
+  const separator = ((walls ? null : ItemSeparatorComponent) ?? null) as
     | ComponentType<SeparatorProps<unknown>>
     | ReactElement
     | null;

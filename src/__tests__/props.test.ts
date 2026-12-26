@@ -33,6 +33,58 @@ describe('numColumns', () => {
   });
 });
 
+describe('masonry', () => {
+  const wall = (props: Partial<FlumeProps<object>>, warn = vi.fn()) => {
+    const { masonry, masonryInTurn } = nativeProps({ data: [], masonry: true, ...props }, warn);
+    return { masonry, masonryInTurn, warned: warn.mock.calls.flat() };
+  };
+
+  it('puts items under the shortest column, or in turn without optimizeItemArrangement', () => {
+    const off = { masonry: true, masonryInTurn: false, warned: [] };
+    expect(wall({ numColumns: 2 })).toEqual(off);
+    expect(wall({ numColumns: 2, optimizeItemArrangement: true })).toEqual(off);
+    expect(wall({ numColumns: 2, optimizeItemArrangement: false }).masonryInTurn).toBe(true);
+    expect(wall({ numColumns: 2, masonry: false }).masonry).toBe(false);
+  });
+
+  it('spaces its items with one gap, which a grid gives to its columns alone', () => {
+    const gaps = (masonry: boolean, columnWrapperStyle: object) =>
+      nativeProps({ data: [], numColumns: 2, masonry, columnWrapperStyle }, vi.fn());
+    expect(gaps(false, { gap: 8 })).toMatchObject({ crossGap: 8, gridRowGap: 0 });
+    expect(gaps(true, { gap: 8 })).toMatchObject({ crossGap: 8, gridRowGap: 8 });
+    expect(gaps(true, { gap: 8, rowGap: 2 })).toMatchObject({ crossGap: 8, gridRowGap: 2 });
+  });
+
+  it('needs columns, and has no separators and no rows to snap to', () => {
+    const plain = wall({});
+    expect(plain.masonry).toBe(false);
+    expect(plain.warned).toEqual(['masonry needs numColumns above 1']);
+    const warn = vi.fn();
+    const native = nativeProps(
+      {
+        data: [],
+        masonry: true,
+        numColumns: 2,
+        separator: { size: 1, color: 'red' },
+        snapToIndices: [2],
+        pagingEnabled: true,
+        snapToAlignment: 'center',
+      },
+      warn,
+    );
+    expect(native).toMatchObject({ separatorSize: 0, snapToIndices: [], snapToAlignment: 'none' });
+    expect(warn.mock.calls.flat()).toEqual([
+      'a masonry list draws no separators, use gap in columnWrapperStyle to space its items',
+      'snapToIndices does nothing in a masonry list',
+    ]);
+    // An interval has nothing to do with rows.
+    const interval = { numColumns: 2, masonry: true, snapToInterval: 50 } as const;
+    expect(
+      nativeProps({ data: [], ...interval, snapToAlignment: 'center' }, warn).snapToAlignment,
+    ).toBe('center');
+  });
+});
+
 describe('stickyListHeader', () => {
   const pins = (props: Partial<FlumeProps<object>>, warn = vi.fn()) =>
     nativeProps({ data: [], stickyListHeader: true, ...props }, warn).pinsListHeader;

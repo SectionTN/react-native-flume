@@ -94,6 +94,9 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
 - (int)headerOverIndex:(NSInteger)index;
 // The content offset of a visual edge, after measuring the rows it shows; the content end includes the padding.
 - (CGFloat)offsetForVisualEdge:(flume::VisualEdge)edge;
+// The same for a jump, which measures all of a masonry list before the place it goes to.
+- (CGFloat)targetOffsetForVisualEdge:(flume::VisualEdge)edge;
+- (CGFloat)targetOffsetForContentOffset:(CGFloat)offset overflow:(BOOL)overflow;
 - (CGFloat)offsetForContentOffset:(CGFloat)offset overflow:(BOOL)overflow;  // from the content start, as scrollToOffset takes it
 // Where a release rests with the snap props, in the insets the list rests in. None leaves it to its momentum.
 - (std::optional<flume::SnapTarget>)snapFor:(const flume::SnapConfig &)config
