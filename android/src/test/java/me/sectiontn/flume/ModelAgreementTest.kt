@@ -17,7 +17,13 @@ class ModelAgreementTest {
 
   @Test
   fun reportsTheFirstDrift() {
-    assertEquals(Mismatch(1, 98.0, 96), ModelAgreement.firstMismatch(listOf(sample(0, 16), sample(1, 96), sample(2, 216)), starts(16.0, 98.0, 216.0)))
+    assertEquals(Mismatch(1, 99.0, 96), ModelAgreement.firstMismatch(listOf(sample(0, 16), sample(1, 96), sample(2, 216)), starts(16.0, 99.0, 216.0)))
+  }
+
+  @Test
+  fun wholePixelsInViewAreNoMismatch() {
+    val rows = (0..19).map { sample(it, 131 * it, 131) }
+    assertNull(ModelAgreement.firstMismatch(rows, { 131.5 * it }))
   }
 
   @Test

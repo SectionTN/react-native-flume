@@ -181,11 +181,14 @@ bool ListLayout::record(int index, float length, bool ahead) {
   return true;
 }
 
-int ListLayout::setLengths(const int* pairs, int pairCount, int laidOut) {
+int ListLayout::setLengths(const int* indices, const float* lengths, int size, int laidOut, const int* views) {
   int changed = 0;
-  for (int i = 0; i < pairCount; i++) {
-    const int index = pairs[2 * i];
-    if (index >= 0 && index < count() && record(index, static_cast<float>(pairs[2 * i + 1]))) changed++;
+  for (int i = 0; i < size; i++) {
+    if (indices[i] < 0 || indices[i] >= count()) continue;
+    if (record(indices[i], lengths[i])) changed++;
+    if (views == nullptr) continue;
+    items_[indices[i]].view = views[i];
+    viewError_ = static_cast<float>(views[i]) - lengths[i];
   }
   if (changed > 0) {
     settleEstimates(laidOut);
@@ -804,6 +807,36 @@ float ListLayout::rowStride(int row) const {
   const float data = gapAfter(row) ? lineAfter(row) + config_.gridRowGap : 0;
   const float main = row + 1 < static_cast<int>(rows_.size()) ? config_.mainGap : 0;
   return rows_[row].length + data + main;
+}
+
+int ListLayout::wholeBetween(int from, int to) const {
+  if (walls() || from < 0 || from >= count() || to < 0 || to > count()) return 0;
+  const int rows = static_cast<int>(rows_.size());
+  const int start = rowOf_[from];
+  const int end = to == count() ? rows : rowOf_[to];
+  double sum = 0;
+  for (int row = std::min(start, end); row < std::max(start, end); row++) {
+    sum += viewLength(row);
+    if (gapAfter(row)) sum += std::lround(lineAfter(row)) + std::lround(config_.gridRowGap);
+    if (row + 1 < rows) sum += std::lround(config_.mainGap);
+  }
+  return static_cast<int>(std::lround(start <= end ? sum : -sum));
+}
+
+double ListLayout::viewError(int index) const {
+  if (walls() || index < 0 || index >= count()) return 0;
+  return viewLength(rowOf_[index]) - rows_[rowOf_[index]].length;
+}
+
+// The views of one list round the same way, which depends on where the list is on screen.
+double ListLayout::viewLength(int row) const {
+  double longest = 0;
+  for (int i = rows_[row].first; i < rows_[row].first + rows_[row].count; i++) {
+    const Item& item = items_[i];
+    const bool shown = item.view >= 0 && std::fabs(static_cast<float>(item.view) - item.length) <= 1;
+    longest = std::max(longest, shown ? item.view : static_cast<double>(item.length + viewError_));
+  }
+  return longest;
 }
 
 double ListLayout::rowStart(int row) const {

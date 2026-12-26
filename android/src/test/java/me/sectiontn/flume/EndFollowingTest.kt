@@ -48,7 +48,7 @@ class EndFollowingTest {
   fun growthBelowTheViewportSinceTheLiftDoesNotCountAgainstAFling() {
     val credit = LiftCredit()
     credit.lifted(ScrollRange(offsetPx = 1000, rangePx = 3000, extentPx = 800))
-    credit.scrolled(1200)
+    credit.scrolled(1200) { 1.0 }
     // 400 px streamed in below while the fling ran to the old end.
     assertEquals(0, credit.distancePx(ScrollRange(offsetPx = 2200, rangePx = 3400, extentPx = 800)))
   }
@@ -57,7 +57,7 @@ class EndFollowingTest {
   fun growthAboveTheViewportIsNoCredit() {
     val credit = LiftCredit()
     credit.lifted(ScrollRange(offsetPx = 1000, rangePx = 3000, extentPx = 800))
-    credit.scrolled(900)
+    credit.scrolled(900) { 1.0 }
     // 300 px measured in above moved the offset too, and the fling stopped 300 px short.
     assertEquals(300, credit.distancePx(ScrollRange(offsetPx = 2200, rangePx = 3300, extentPx = 800)))
   }
@@ -155,7 +155,7 @@ class EndFollowingTest {
     val driver = EndFollowDriver(model)
     driver.dragBegan()
     driver.lifted(ScrollRange(1000, 3000, 800))
-    driver.scrolled(1200, underFinger = false)
+    driver.scrolled(1200, underFinger = false) { 1.0 }
     // The touch stops the fling: RecyclerView goes back to dragging and lifts without a move.
     driver.dragBegan()
     driver.dragSettled(ScrollRange(2200, 3400, 800), 800)
@@ -168,9 +168,9 @@ class EndFollowingTest {
     val driver = EndFollowDriver(model)
     driver.dragBegan()
     driver.lifted(ScrollRange(1000, 3000, 800))
-    driver.scrolled(1200, underFinger = false)
+    driver.scrolled(1200, underFinger = false) { 1.0 }
     driver.dragBegan()
-    driver.scrolled(-100, underFinger = true)
+    driver.scrolled(-100, underFinger = true) { 1.0 }
     driver.dragSettled(ScrollRange(2100, 3400, 800), 800)
     assertEquals("dragEnded 500", model.calls.last())
   }
@@ -194,5 +194,14 @@ class EndFollowingTest {
     assertEquals(listOf("commandStarted false false"), model.calls)
     driver.settle(rest, positionPending = false, { ScrollRange(0, 3000, 800) }, 800)
     assertEquals("commandEnded 2200", model.calls.last())
+  }
+
+  @Test
+  fun aLongFlingOverWholePixelsIsNoNewContent() {
+    val credit = LiftCredit()
+    credit.lifted(ScrollRange(offsetPx = 0, rangePx = 30000, extentPx = 800))
+    // 150 rows of 137.55 px that take 138 px each on screen.
+    repeat(150) { credit.scrolled(138) { 137.55 / 138 } }
+    assertEquals(30000 - 20633 - 800, credit.distancePx(ScrollRange(offsetPx = 20633, rangePx = 30000, extentPx = 800)))
   }
 }

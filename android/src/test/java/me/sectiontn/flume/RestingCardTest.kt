@@ -27,44 +27,44 @@ class RestingCardTest {
   fun aListGoesBackToItsCardAtTheNewLength() {
     val cards = Cards(300)
     val card = RestingCard(cards)
-    card.take(config, 1200, 400)
+    card.take(config, 1200.0, 400)
     cards.lengthPx = 600
-    assertEquals(1200, card.neededPx(config, 1200, 800, inverted = false))
-    assertEquals(-1200, card.neededPx(config, 1200, 800, inverted = true))
-    assertEquals(0, card.neededPx(config, 2400, 800, inverted = false))
+    assertEquals(1200, card.neededPx(config, 1200.0, 800, inverted = false))
+    assertEquals(-1200, card.neededPx(config, 1200.0, 800, inverted = true))
+    assertEquals(0, card.neededPx(config, 2400.0, 800, inverted = false))
   }
 
   @Test
   fun theCardStaysTheOneItTookFirst() {
     val cards = Cards(300)
     val card = RestingCard(cards)
-    card.take(config, 1200, 400)
-    card.take(config, 900, 400)
+    card.take(config, 1200.0, 400)
+    card.take(config, 900.0, 400)
     assertEquals(1, cards.asked)
-    assertEquals(300, card.neededPx(config, 900, 400, inverted = false))
+    assertEquals(300, card.neededPx(config, 900.0, 400, inverted = false))
   }
 
   @Test
   fun aPixelOffTheCardIsOnIt() {
     val card = RestingCard(Cards(300))
-    card.take(config, 1200, 400)
-    assertEquals(0, card.neededPx(config, 1199, 400, inverted = false))
+    card.take(config, 1200.0, 400)
+    assertEquals(0, card.neededPx(config, 1199.0, 400, inverted = false))
   }
 
   @Test
   fun aListThatScrolledHasNoCardUntilItRestsAgain() {
     val card = RestingCard(Cards(300))
-    card.take(config, 1200, 400)
+    card.take(config, 1200.0, 400)
     card.forget()
-    assertEquals(0, card.neededPx(config, 700, 400, inverted = false))
-    card.take(config, 600, 400)
-    assertEquals(-100, card.neededPx(config, 700, 400, inverted = false))
+    assertEquals(0, card.neededPx(config, 700.0, 400, inverted = false))
+    card.take(config, 600.0, 400)
+    assertEquals(-100, card.neededPx(config, 700.0, 400, inverted = false))
   }
 
   @Test
   fun aCardThatIsGoneMovesNothing() {
     val card = RestingCard(Cards(100))
-    card.take(config, 1200, 400)
-    assertEquals(0, card.neededPx(config, 300, 400, inverted = false))
+    card.take(config, 1200.0, 400)
+    assertEquals(0, card.neededPx(config, 300.0, 400, inverted = false))
   }
 }

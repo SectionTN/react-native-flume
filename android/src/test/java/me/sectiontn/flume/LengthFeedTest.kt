@@ -12,18 +12,28 @@ class LengthFeedTest {
 
   @Test
   fun pushesMeasuredChildren() {
-    val out = IntArray(8)
-    val count = LengthFeed.pairs(listOf(sample(4, 80), sample(5, 120), sample(6, 80)), out)
+    val positions = IntArray(4)
+    val lengths = FloatArray(4)
+    val views = IntArray(4)
+    val count = LengthFeed.fill(listOf(sample(4, 80), sample(5, 120).copy(exactPx = 120.25f), sample(6, 80)), positions, lengths, views)
     assertEquals(3, count)
-    assertArrayEquals(intArrayOf(4, 80, 5, 120, 6, 80), out.copyOf(6))
+    assertArrayEquals(intArrayOf(4, 5, 6), positions.copyOf(3))
+    assertArrayEquals(floatArrayOf(80f, 120.25f, 80f), lengths.copyOf(3), 0f)
+    assertArrayEquals(intArrayOf(80, 120, 80), views.copyOf(3))
   }
 
   @Test
   fun skipsAnUnrenderedReactRowAndALeavingRow() {
-    val out = IntArray(8)
-    val count = LengthFeed.pairs(listOf(sample(4, 80), sample(5, 0, measured = false), sample(6, 80, leaving = true)), out)
+    val positions = IntArray(4)
+    val count = LengthFeed.fill(listOf(sample(4, 80), sample(5, 0, measured = false), sample(6, 80, leaving = true)), positions, FloatArray(4), IntArray(4))
     assertEquals(1, count)
-    assertArrayEquals(intArrayOf(4, 80), out.copyOf(2))
+    assertEquals(4, positions[0])
+  }
+
+  @Test
+  fun aRowKeepsTheFractionItsViewLeavesOut() {
+    assertEquals(131.25f, LengthFeed.exactPx(50f, 2.625f, 131), 0f)
+    assertEquals(200f, LengthFeed.exactPx(50f, 2.625f, 200), 0f)
   }
 
   @Test

@@ -52,7 +52,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private val model = NativeOffsetModel()
   private val adapter = FlumeAdapter(context, measurer, recycler, slots, model)
   private var estimatedPx = -1f
-  private var lengthPairs = IntArray(64)
+  private var lengthPositions = IntArray(32)
+  private var lengthsPx = FloatArray(32)
+  private var viewsPx = IntArray(32)
   private val offsetReader = OffsetReader(
     model,
     object : OffsetFrame {
@@ -60,6 +62,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
       override val viewportPx get() = if (geometry.horizontal) recycler.width else recycler.height
       override val paddingStartPx get() = if (geometry.horizontal) recycler.paddingLeft else recycler.paddingTop
       override val paddingEndPx get() = if (geometry.horizontal) recycler.paddingRight else recycler.paddingBottom
+
+      override val reversed get() = inverted
+      override val lastPosition get() = if (shape?.masonry == true) -1 else rows.itemCount - 1
 
       override fun samples() = childSamples()
     },
@@ -71,6 +76,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private val paddingPercent = FloatArray(4)
   private var separator: SeparatorDecoration? = null
   private val gapsPx = IntArray(5)
+  private val exactGapsPx = FloatArray(5)
   private var gaps: GapDecoration? = null
   private val sticky = StickyHeaderHost(
     this,
@@ -143,6 +149,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // A finger moved the list, so it comes to rest on a snap point unless another scroll takes it.
   private var snapOwed = false
   private var snapSteers = 0
+  private var snapAimed = false
+  // The row the snap left from and where the model had it, as rows measured on the way move an offset with it.
+  private var snapFrom = -1
+  private var snapFromPx = 0.0
   private var snapRests = 0
   // An instant scroll lands with the next layout pass.
   private var landOnLayout = false
@@ -232,8 +242,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun measureRowsBefore(position: Int) {
-    val pairs = model.unmeasuredBefore(position).filterNot(::isReactRow).flatMap { listOf(it, rowLengthPx(it)) }
-    if (pairs.isNotEmpty()) model.push(pairs.toIntArray(), pairs.size / 2, -1)
+    val positions = model.unmeasuredBefore(position).filterNot(::isReactRow)
+    if (positions.isEmpty()) return
+    val lengths = FloatArray(positions.size) { exactRowLengthPx(positions[it]) }
+    model.push(positions.toIntArray(), lengths, IntArray(lengths.size) { lengths[it].roundToInt() }, lengths.size, -1)
   }
 
   // Which item holds an offset depends on the lengths before it, so a masonry list measures them and looks again.
@@ -461,7 +473,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
         requestOrigins()
       }
       if (listHeader && storeId != 0 && (snapProps.active || sticky.pinsListHeader)) {
-        model.push(intArrayOf(0, view.lengthPx(geometry.horizontal)), 1, LengthFeed.lastPosition(childSamples()))
+        val h = geometry.horizontal
+        model.push(intArrayOf(0), floatArrayOf(view.exactLengthPx(h)), intArrayOf(view.lengthPx(h)), 1, LengthFeed.lastPosition(childSamples()))
         if (restsForSnapping()) recycler.requestLayout()
       }
     }
@@ -533,7 +546,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       landScrollInFlight()
     }
     recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-      override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+      override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = holdingSamples {
         origins.scrolled(dx, dy)
         if (dx != 0 || dy != 0) {
           noteEndGap()
@@ -542,7 +555,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
             leaveCard()
             takeCard()
           } else {
-            follow.scrolled(if (geometry.horizontal) dx else dy, scrollState == RecyclerView.SCROLL_STATE_DRAGGING)
+            follow.scrolled(if (geometry.horizontal) dx else dy, scrollState == RecyclerView.SCROLL_STATE_DRAGGING) {
+              if (followConfig.enabled) offsetReader.modelPerScreenPx() else 1.0
+            }
           }
         }
         if (pressCanStart) requestOrigins()
@@ -623,9 +638,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun hookLayoutManager() {
     manager.onLaidOut = { onLaidOut() }
     manager.onScrolledBy = {
-      pushLengths()
-      showWindow()
+      showWindow(pushLengths())
       retargetGlide()
+      aimSnap()
       evaluateContentSize()
     }
     manager.offsets = offsetReader
@@ -803,10 +818,22 @@ class FlumeView(context: Context) : FrameLayout(context) {
     pushModelConfig()
   }
 
-  // What JS is told is in view.
-  private fun showWindow() {
+  // What JS is told is in view, by the views, as viewability counts them.
+  private fun showWindow(samples: List<ChildSample>) {
+    val viewportPx = axisLengthPx()
+    val read = offsetReader.read(samples)
+    val offsetPx = offsetReader.reportedPx(read)
+    var first = -1
+    var last = -1
+    for (sample in samples) {
+      if (sample.leaving || sample.startPx >= viewportPx || sample.startPx + sample.extentPx <= 0) continue
+      val row = rows.dataIndex(sample.position)
+      if (row < 0) continue
+      if (first < 0 || row < first) first = row
+      if (row > last) last = row
+    }
     val crossPx = if (geometry.horizontal) recycler.height else recycler.width
-    val index = model.showWindow(offsetReader.offsetPx(), axisLengthPx(), crossPx, density)
+    val index = model.showWindow(ShownWindow(read?.exactPx ?: offsetPx.toDouble(), offsetPx, read?.leftPx ?: -1, viewportPx, crossPx, density, first, last))
     if (!emitFirstVisible || storeId == 0 || index < 0) return
     val key = FlumeJni.keyAt(storeId, index)
     // New rows above give the same row another index.
@@ -817,8 +844,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun onLaidOut() {
-    checkModel(pushLengths())
-    showWindow()
+    val samples = pushLengths()
+    checkModel(samples)
+    showWindow(samples)
     retargetGlide()
     steerSnap()
     // A reload stopped the snap where it was.
@@ -914,9 +942,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
         paddingCrossEndPx = if (h) padding[3] else padding[2],
         estimatedPx = estimatedPx,
         floorPx = OffsetModelConfig.estimatePx(FlumeSlots.ESTIMATE_FLOOR_DP.toDouble(), density),
-        separatorPx = (separatorSizeDp * density).roundToInt().coerceAtLeast(0),
-        mainGapPx = gapsPx[0],
-        gridRowGapPx = gapsPx[1],
+        separatorPx = (separatorSizeDp * density).toFloat().coerceAtLeast(0f),
+        mainGapPx = exactGapsPx[0],
+        gridRowGapPx = exactGapsPx[1],
         crossGapPx = gapsPx[2],
         laneInsetStartPx = gapsPx[3],
         laneInsetEndPx = gapsPx[4],
@@ -935,9 +963,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun pushLengths(): List<ChildSample> {
     if (storeId == 0) return emptyList()
     val samples = childSamples()
-    if (lengthPairs.size < 2 * samples.size) lengthPairs = IntArray(4 * samples.size)
-    val count = LengthFeed.pairs(samples, lengthPairs)
-    if (count > 0) model.push(lengthPairs, count, LengthFeed.lastPosition(samples))
+    if (lengthPositions.size < samples.size) {
+      lengthPositions = IntArray(2 * samples.size)
+      lengthsPx = FloatArray(2 * samples.size)
+      viewsPx = IntArray(2 * samples.size)
+    }
+    val count = LengthFeed.fill(samples, lengthPositions, lengthsPx, viewsPx)
+    if (count > 0) model.push(lengthPositions, lengthsPx, viewsPx, count, LengthFeed.lastPosition(samples))
     return samples
   }
 
@@ -978,7 +1010,21 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   // Each child's own start and natural length. A React row that has not rendered has no length yet.
-  private fun childSamples(): List<ChildSample> {
+  private fun childSamples(): List<ChildSample> = heldSamples ?: readSamples()
+
+  // Several parts of one scroll step read the rows, which do not move in between.
+  private var heldSamples: List<ChildSample>? = null
+
+  private inline fun holdingSamples(block: () -> Unit) {
+    heldSamples = readSamples()
+    try {
+      block()
+    } finally {
+      heldSamples = null
+    }
+  }
+
+  private fun readSamples(): List<ChildSample> {
     val horizontal = geometry.horizontal
     // The layout manager's children leave out the views RecyclerView keeps only for an item animation.
     val lm = manager.views
@@ -999,8 +1045,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
         slot != null && slot.ready && view != null && view.measured -> view.lengthPx(horizontal)
         else -> -1
       }
+      val exact = when {
+        length < 0 -> 0f
+        cell != null -> cell.exactLengthPx(horizontal)
+        else -> view?.exactLengthPx(horizontal) ?: 0f
+      }
       val extent = if (horizontal) child.width else child.height
-      out += ChildSample(position, start, maxOf(0, length), length >= 0, leaving, extent)
+      out += ChildSample(position, start, maxOf(0, length), length >= 0, leaving, extent, exact)
     }
     return out
   }
@@ -1014,7 +1065,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   private fun evaluateFit() {
     if (fitLengthDp < 0 || fitCount != rows.dataCount || storeId == 0 || !geometry.ready) return
-    val content = model.contentLengthPx(0) / density
+    // The height its rows take on screen, or the last one would be cut.
+    val padding = resolvedPaddingPx()
+    val contentPx = if (shape?.masonry == true) model.contentLengthPx(0) else (padding[1] + model.screenPx(0, rows.itemCount) + padding[3]).toDouble()
+    val content = contentPx / density
     if (content <= 0 && rows.itemCount > 0) return
     if (!model.measuredWithin(recycler.height)) return
     if (content == sentFitLengthDp || !ContentFit.changed(fitLengthDp, content, (recycler.height / density).toDouble())) return
@@ -1272,17 +1326,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
     // Rows that measure can push an offset back and forth. The end moves only as the content does.
     if (tailSteers >= MAX_REALIGNS && !reachesVisualBottom(jump.target)) return
     val nowMs = AnimationUtils.currentAnimationTimeMillis()
-    val metrics = scrollMetrics()
-    val offsetPx = ScrollMetrics.fromContentStart(metrics.offsetPx, metrics.rangePx, metrics.extentPx, inverted)
     val target = jump.target
     val leftPx = when {
-      target is JumpTarget.Offset -> ScrollTargets.neededPx(landingOffsetPx(target), offsetPx, inverted)
-      reachesVisualBottom(target) -> EndDistance.px(metrics)
+      target is JumpTarget.Offset -> screenPxTo(landingOffsetPx(target))
+      reachesVisualBottom(target) -> offsetReader.read()?.leftPx?.takeUnless { inverted } ?: EndDistance.px(scrollMetrics())
       else -> return
     }
     val needed = ScrollTargets.steeredTail(leftPx, tail.remainingPx(nowMs)) ?: return
     val horizontal = geometry.horizontal
-    if (!(if (horizontal) recycler.canScrollHorizontally(needed) else recycler.canScrollVertically(needed))) return
+    if (!canScroll(needed)) return
     tailSteers++
     val ms = maxOf(tail.remainingMs(nowMs), scroller.decelerationMs(abs(needed)))
     scroller.tail = GlideTail(needed, ms, nowMs, scroller.decelerate::getInterpolation)
@@ -1302,14 +1354,22 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val config = snapProps.config(density, rows)
     val offsetPx = contentOffsetPx()
     val sign = if (inverted) -1 else 1
-    val target = model.snap(
-      config, offsetPx.toDouble(), offsetPx + sign * travelPx.toDouble(), sign * velocityPxPerMs.toDouble(), axisLengthPx(), wayLength,
-    ) ?: return false
-    val neededPx = ScrollTargets.neededPx(target.offsetPx, offsetPx, inverted)
-    // A list at rest can sit a pixel off its point.
-    if (neededPx == 0 || (velocityPxPerMs == 0f && abs(neededPx) <= 1)) return false
+    fun pick(fromPx: Double) =
+      model.snap(config, fromPx, fromPx + sign * travelPx.toDouble(), sign * velocityPxPerMs.toDouble(), axisLengthPx(), wayLength)
+    var target = pick(offsetPx) ?: return false
+    var neededPx = screenPxTo(target.offsetPx, target, snapLine())
+    // The point the list is on can be a px from where it reads, and a fling that picks it means the one after.
+    if (velocityPxPerMs != 0f && abs(neededPx) <= 1) {
+      target = pick(target.offsetPx) ?: return false
+      neededPx = screenPxTo(target.offsetPx, target, snapLine())
+    }
+    // An end can keep a list at rest from its point.
+    if (neededPx == 0 || (velocityPxPerMs == 0f && (stepsOnto(neededPx) || !canScroll(neededPx)))) return false
     snapping = target
     snapSteers = 0
+    snapAimed = false
+    snapFrom = offsetReader.firstInView()?.position ?: -1
+    snapFromPx = model.contentStartPx(snapFrom, axisLengthPx())
     glideToSnap(neededPx, velocityPxPerMs, SnapTiming.durationMs(neededPx, velocityPxPerMs, flingMs, config.oneStep))
     return true
   }
@@ -1317,8 +1377,18 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // A worklet row binds for its length, a React row has one once it rendered.
   private val wayLength = RowMeasure { position ->
     val known = !isReactRow(position) || (recycler.findViewHolderForAdapterPosition(position) as? FlumeAdapter.Holder)?.slot?.ready == true
-    if (known) rowLengthPx(position).takeIf { it > 0 } ?: -1 else -1
+    if (known) exactRowLengthPx(position).takeIf { it > 0 } ?: -1f else -1f
   }
+
+  // The last pixel of a snap takes no glide, and without it a line of the next card shows. View says it cannot scroll with one left.
+  private fun stepsOnto(neededPx: Int): Boolean {
+    if (abs(neededPx) > 1) return false
+    recycler.scrollBy(if (geometry.horizontal) neededPx else 0, if (geometry.horizontal) 0 else neededPx)
+    return true
+  }
+
+  private fun canScroll(px: Int): Boolean =
+    if (geometry.horizontal) recycler.canScrollHorizontally(px) else recycler.canScrollVertically(px)
 
   private fun glideToSnap(neededPx: Int, velocityPxPerMs: Float, ms: Int) {
     snapGlide.aim(neededPx, velocityPxPerMs, ms, AnimationUtils.currentAnimationTimeMillis())
@@ -1327,19 +1397,53 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // React rows that render on the way move the row it goes to, and the glide turns onto it at the speed it has.
   private fun steerSnap() {
-    val target = snapping?.takeIf { it.position >= 0 } ?: return
+    val target = snapping?.takeIf { it.position >= 0 || !it.offsetPx.isNaN() } ?: return
     if (recycler.scrollState != RecyclerView.SCROLL_STATE_SETTLING || snapSteers >= MAX_REALIGNS) return
     val nowMs = AnimationUtils.currentAnimationTimeMillis()
-    val needed = ScrollTargets.steeredTail(snapNeededPx(target), snapGlide.remainingPx(nowMs)) ?: return
+    val movedPx = model.contentStartPx(snapFrom, axisLengthPx()) - snapFromPx
+    val neededPx = if (target.position >= 0) snapNeededPx(target) else screenPxTo(target.offsetPx + movedPx, align = snapLine())
+    val needed = ScrollTargets.steeredTail(neededPx, snapGlide.remainingPx(nowMs)) ?: return
     if (needed == 0) return
     snapSteers++
     val speed = snapGlide.velocityPxPerMs(nowMs)
     glideToSnap(needed, speed, SnapTiming.durationMs(needed, speed, snapGlide.remainingMs(nowMs), oneStep = false))
   }
 
+  // Once, with the rows up to its card laid out, so the glide ends on it and needs no other one.
+  private fun aimSnap() {
+    if (snapping == null || snapAimed) return
+    if (abs(snapGlide.remainingPx(AnimationUtils.currentAnimationTimeMillis())) > axisLengthPx() / 2) return
+    snapAimed = true
+    steerSnap()
+  }
+
+  // The line the cards rest on, as a share of the viewport.
+  private fun snapLine(): Double = (snapProps.align ?: SnapAlign.Start).ordinal / 2.0
+
   private fun snapNeededPx(row: SnapTarget): Int {
-    val distancePx = model.snapDistancePx(row.position, row.align, contentOffsetPx().toDouble(), axisLengthPx()).roundToInt()
-    return if (inverted) -distancePx else distancePx
+    val offsetPx = contentOffsetPx()
+    return screenPxTo(offsetPx + model.snapDistancePx(row.position, row.align, offsetPx, axisLengthPx()), row)
+  }
+
+  // The scroll to a content offset in RecyclerView's direction. Over many rows the whole px of the views are not the model's length, so
+  // it counts the views up to the card that rests there, or to the row that is on the line of an alignment then.
+  private fun screenPxTo(targetPx: Double, card: SnapTarget? = null, align: Double = 0.0): Int {
+    val viewportPx = axisLengthPx()
+    val first = if (shape?.masonry == true) null else offsetReader.firstInView()
+    // Half a px on, as a sum that ends on a row can fall a hair before it.
+    val linePx = if (targetPx <= 0) 0.0 else align * viewportPx
+    val at = model.landing(targetPx + linePx + 0.5, viewportPx)
+    if (first == null || at.position < 0) return ScrollTargets.neededPx(targetPx, contentOffsetPx(), inverted)
+    val content = when {
+      ScrollTargets.landsAtEnd(targetPx, model.contentLengthPx(viewportPx), viewportPx) -> offsetReader.leftToEndPx(first)
+      card == null || card.position < 0 || targetPx <= 0 -> first.startPx + model.screenPx(first.position, at.position) + (at.remainderPx - 0.5 - linePx).roundToInt()
+      else -> {
+        // From the viewport's start to the card's, which its own whole px move for an end or a center alignment.
+        val beforePx = model.contentStartPx(card.position, viewportPx) - targetPx - card.align.ordinal / 2.0 * model.viewErrorPx(card.position)
+        first.startPx + model.screenPx(first.position, card.position) - beforePx.roundToInt()
+      }
+    }
+    return if (inverted) -content else content
   }
 
   // At rest: a finger can lift without a fling between two points, and a snap can end short of a row that measured late.
@@ -1353,7 +1457,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   private fun correctSnap(row: SnapTarget): Boolean {
     val needed = snapNeededPx(row)
-    if (abs(needed) <= 1) return false
+    if (needed == 0 || stepsOnto(needed) || !canScroll(needed)) return false
     glideToSnap(needed, 0f, SnapTiming.durationMs(needed, 0f, 0, oneStep = false))
     return true
   }
@@ -1388,7 +1492,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // Its row can be another one now, so a snap on its way ends on the nearest point instead.
   private fun forgetSnapRow() {
-    snapping = snapping?.copy(position = -1)
+    snapping = snapping?.copy(position = -1, offsetPx = Double.NaN)
   }
 
   // A snap still on its way as the list leaves the window lands with the next layout, so the list comes back on its point.
@@ -1398,7 +1502,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     if (target == null) return
     val metrics = scrollMetrics()
     val point = if (target.position < 0) nearestSnapPx() else null
-    val needed = point?.let { ScrollTargets.neededPx(it, contentOffsetPx(), inverted) } ?: snapNeededPx(target)
+    val needed = point?.let(::screenPxTo) ?: snapNeededPx(target)
     val jump = point?.let(JumpTarget::Offset) ?: SnapTargets.jump(target, rows)
     momentum.hold(scrollState == RecyclerView.SCROLL_STATE_SETTLING)
     runJump(Jump(jump, animated = false, target.align.ordinal / 2f, 0.0, adapter.allocateHolderId(), command = false, belowListHeader = false))
@@ -1409,13 +1513,17 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // The point nearest to where the glide was going.
   private fun nearestSnapPx(): Double {
     val leftPx = snapGlide.remainingPx(AnimationUtils.currentAnimationTimeMillis())
-    val at = contentOffsetPx() + (if (inverted) -leftPx else leftPx).toDouble()
+    val at = contentOffsetPx() + if (inverted) -leftPx else leftPx
     return model.snap(snapProps.config(density, rows), at, at, 0.0, axisLengthPx(), wayLength)?.offsetPx ?: at
   }
 
-  private fun contentOffsetPx(): Int {
+  // As the model's rows count it, and its last offset where the screen cannot scroll further.
+  private fun contentOffsetPx(): Double {
+    val read = offsetReader.read()
+    if (read != null && read.exactPx < 0.5) return read.exactPx
+    if (read != null && read.leftPx != 0) return offsetReader.exactPx(snapLine()) ?: read.exactPx
     val metrics = scrollMetrics()
-    return ScrollMetrics.fromContentStart(metrics.offsetPx, metrics.rangePx, metrics.extentPx, inverted)
+    return ScrollMetrics.fromContentStart(metrics.offsetPx, metrics.rangePx, metrics.extentPx, inverted).toDouble()
   }
 
   // A new scroll replaces the landing of the one before it.
@@ -1641,18 +1749,20 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   // A worklet row binds into a scratch holder so it lands exactly; a React row has its measured length, else the estimate.
-  private fun rowLengthPx(position: Int): Int {
-    if (storeId == 0 || !geometry.ready) return 0
+  private fun rowLengthPx(position: Int): Int = exactRowLengthPx(position).roundToInt()
+
+  private fun exactRowLengthPx(position: Int): Float {
+    if (storeId == 0 || !geometry.ready) return 0f
     val viewType = adapter.getItemViewType(position)
     if (ViewTypes.isReact(viewType)) {
       val holder = (recycler.findViewHolderForAdapterPosition(position) as? FlumeAdapter.Holder)?.slot
       val view = holder?.view
-      if (holder != null && view != null && holder.ready) return view.lengthPx(geometry.horizontal)
-      return model.itemLengthPx(position)
+      if (holder != null && view != null && holder.ready) return view.exactLengthPx(geometry.horizontal)
+      return model.itemLengthPx(position).toFloat()
     }
-    val index = rows.dataIndex(position).takeIf { it >= 0 } ?: return 0
-    val batch = FlumeJni.bind(storeId, measureHolderId, index, geometry.cellWidthDp(adapter.spans.of(position, geometry.numColumns)), geometry.cellHeightDp()) ?: return 0
-    return ((if (geometry.horizontal) batch.rootWidth else batch.rootHeight) * density).roundToInt()
+    val index = rows.dataIndex(position).takeIf { it >= 0 } ?: return 0f
+    val batch = FlumeJni.bind(storeId, measureHolderId, index, geometry.cellWidthDp(adapter.spans.of(position, geometry.numColumns)), geometry.cellHeightDp()) ?: return 0f
+    return (if (geometry.horizontal) batch.rawWidth else batch.rawHeight) * density
   }
 
 
@@ -1941,9 +2051,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // Kinds are 0 main, 1 grid row, 2 column, 3 lane inset start and 4 lane inset end, in dp.
   fun setGap(kind: Int, dp: Double) {
-    val px = (dp.coerceAtLeast(0.0) * density).roundToInt()
-    if (gapsPx[kind] == px) return
-    gapsPx[kind] = px
+    val exact = (dp.coerceAtLeast(0.0) * density).toFloat()
+    if (exactGapsPx[kind] == exact) return
+    exactGapsPx[kind] = exact
+    gapsPx[kind] = exact.roundToInt()
     if (kind >= 2) adapter.configure(horizontal, numColumns, inverted, resolvedPaddingPx(), lanes())
     applyGaps()
     recycler.invalidateItemDecorations()

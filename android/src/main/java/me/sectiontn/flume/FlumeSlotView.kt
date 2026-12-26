@@ -21,12 +21,24 @@ class FlumeSlotView(context: Context) : ReactViewGroup(context) {
     private set
   var onMeasured: ((FlumeSlotView) -> Unit)? = null
   var stateWrapper: StateWrapper? = null
+  private var exactWidthDp = 0f
+  private var exactHeightDp = 0f
   var writtenX = Long.MIN_VALUE
   var writtenY = Long.MIN_VALUE
   private var lastWidth = -1
   private var lastHeight = -1
 
   fun lengthPx(horizontal: Boolean): Int = if (horizontal) measuredWidth else measuredHeight
+
+  fun exactLengthPx(horizontal: Boolean): Float =
+    LengthFeed.exactPx(if (horizontal) exactWidthDp else exactHeightDp, resources.displayMetrics.density, lengthPx(horizontal))
+
+  fun takeState(wrapper: StateWrapper) {
+    stateWrapper = wrapper
+    val data = wrapper.stateData ?: return
+    exactWidthDp = data.getDouble("width").toFloat()
+    exactHeightDp = data.getDouble("height").toFloat()
+  }
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -52,7 +64,7 @@ class FlumeSlotViewManager : ViewGroupManager<FlumeSlotView>(), FlumeSlotViewMan
 
   // Mounting destroys the previous wrapper after each update, so only the latest one can write.
   override fun updateState(view: FlumeSlotView, props: ReactStylesDiffMap, stateWrapper: StateWrapper): Any? {
-    view.stateWrapper = stateWrapper
+    view.takeState(stateWrapper)
     return null
   }
 

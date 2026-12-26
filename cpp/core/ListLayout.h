@@ -101,7 +101,8 @@ class ListLayout {
   LengthChange setLengths(std::span<const std::pair<int, float>> lengths, int anchor, float viewportLength, bool ahead = false);
   // Position and length pairs, with no anchor. Skips a position out of range and an unchanged measured length, returns how many changed.
   // The estimates up to laidOut stay, as the rows on screen were laid out at them.
-  int setLengths(const int* pairs, int pairCount, int laidOut = -1);
+  // Views holds the whole px each row takes on screen, where that is not its length.
+  int setLengths(const int* indices, const float* lengths, int size, int laidOut = -1, const int* views = nullptr);
   // An item that measured its estimate, give or take slop. It counts as measured and nothing moves.
   void confirm(int index, float length, float slop);
   // The items on screen of a masonry list, which keep their columns from now on. place tells it too.
@@ -129,6 +130,10 @@ class ListLayout {
   int rowCount() const { return static_cast<int>(rows_.size()); }
   int rowOf(int index) const { return rowOf_[index]; }
   float rowLength(int row) const { return rows_[row].length; }
+  // From one item's row to another's, or to the end for count(), as the views take it: each row, line and gap in whole px.
+  int wholeBetween(int from, int to) const;
+  // How much longer an item's row is on screen than here.
+  double viewError(int index) const;
   float rowStride(int row) const;  // the row's length with the separator and the gaps after it, or an item's share of masonry
   float itemLength(int index) const { return items_[index].length; }  // its own, measured or estimated
   IndexRange itemsOfRows(int firstRow, int lastRow) const;
@@ -180,6 +185,7 @@ class ListLayout {
     bool guessed;  // never measured, so the length is its type's estimate
     bool given = false;  // never measured, so the length is the app's
     float told = 0;  // the last length the app gave it, 0 for none
+    int view = -1;  // the whole px of its view, -1 for none
     bool aged = false;  // no one measured it since its event
     int event = 0;  // the last resize or change of its content
     float before = 0;  // the length it had before that event, 0 when no one had measured it
@@ -227,6 +233,7 @@ class ListLayout {
   void rebuildRows();
   void updateRow(int row);
   bool gapAfter(int row) const;
+  double viewLength(int row) const;
   bool isData(int index) const;  // not the header, the footer or the empty row
   float lineAfter(int row) const;  // the separator after the row, 0 when it has none
   double rowStart(int row) const;  // from the start of item 0, inside the padding
@@ -262,6 +269,7 @@ class ListLayout {
   std::vector<Row> rows_;
   std::vector<int> rowOf_;
   mutable std::vector<double> starts_;  // rows_.size() + 1 prefix sums, valid up to dirtyFrom_
+  float viewError_ = 0;  // the last view's whole px less its length
   mutable int dirtyFrom_ = 0;
 };
 

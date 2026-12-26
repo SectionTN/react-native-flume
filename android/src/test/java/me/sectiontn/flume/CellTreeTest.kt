@@ -41,7 +41,7 @@ class FakeViews : CellViews<FakeView> {
 }
 
 private fun batch(ints: IntArray, floats: FloatArray = FloatArray(0), first: Boolean = false, strings: Array<String> = emptyArray()) =
-  FlumeBatch(ints, floats, strings, 0f, 0f, first, null)
+  FlumeBatch(ints, floats, strings, 0f, 0f, 0f, 0f, first, null)
 
 class CellTreeTest {
   private val views = FakeViews()

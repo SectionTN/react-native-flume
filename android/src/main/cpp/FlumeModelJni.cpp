@@ -64,8 +64,8 @@ struct JRowMeasure : jni::JavaClass<JRowMeasure> {
   static constexpr auto kJavaDescriptor = "Lme/sectiontn/flume/RowMeasure;";
 
   float lengthPx(int position) const {
-    static const auto method = javaClassStatic()->getMethod<jint(jint)>("lengthPx");
-    return static_cast<float>(method(self(), position));
+    static const auto method = javaClassStatic()->getMethod<jfloat(jint)>("lengthPx");
+    return method(self(), position);
   }
 };
 
@@ -144,16 +144,26 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     modelOf(handle).layout.access().keeps(Engine::instance().dataVersion(storeId));
   }
 
-  static jint modelShowWindow(jni::alias_ref<jclass>, jlong handle, jint startPx, jint lengthPx, jint crossPx, jfloat density) {
-    const auto layout = modelOf(handle).layout.access();
-    layout.show({static_cast<double>(startPx), static_cast<float>(lengthPx), static_cast<float>(crossPx), density});
+  static jint modelShowWindow(jni::alias_ref<jclass>, jlong handle, jdouble exactPx, jint offsetPx, jint leftPx, jint lengthPx,
+                              jint crossPx, jfloat density, jint first, jint last) {
+    const ViewModel& model = modelOf(handle);
+    const auto layout = model.layout.access();
+    LayoutWindow window;
+    window.length = static_cast<float>(lengthPx);
+    window.cross = static_cast<float>(crossPx);
+    window.scale = density;
+    window.start = model.config.inverted ? layout->contentLength(window.length) - window.length - exactPx : exactPx;
+    window.ahead = offsetPx - exactPx;
+    window.left = leftPx;
+    window.rows = {first, last};
+    layout.show(window);
     return layout.shown() ? layout.shown()->reading.first : -1;
   }
 
-  // The lengths the app gave the store's rows, from dp to whole px as Android lays them out.
+  // The lengths the app gave the store's rows, from dp to px.
   static void modelSetKnown(jni::alias_ref<jclass>, jlong handle, jint storeId, jfloat density) {
     std::vector<float> lengths = Engine::instance().rowLengths(storeId);
-    for (float& length : lengths) length = std::round(length * density);
+    for (float& length : lengths) length *= density;
     modelOf(handle).layout->setKnown(std::move(lengths));
   }
 
@@ -209,11 +219,14 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     layout->apply(before.componentOps(model.rows), model.rows.itemCount(), typeOf(storeId, model.rows), model.spans());
   }
 
-  static jint modelPush(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> pairs, jint count,
+  static jint modelPush(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> positions,
+                        jni::alias_ref<jni::JArrayFloat> lengths, jni::alias_ref<jni::JArrayInt> views, jint count,
                         jint laidOut) {
-    const std::vector<int> values = intsOf(pairs);
-    const int pairCount = std::min(static_cast<int>(count), static_cast<int>(values.size() / 2));
-    return modelOf(handle).layout->setLengths(values.data(), pairCount, laidOut);
+    const std::vector<int> at = intsOf(positions);
+    const std::vector<float> values = floatsOf(lengths);
+    const std::vector<int> whole = intsOf(views);
+    const size_t size = std::min({static_cast<size_t>(std::max(0, count)), at.size(), values.size(), whole.size()});
+    return modelOf(handle).layout->setLengths(at.data(), values.data(), static_cast<int>(size), laidOut, whole.data());
   }
 
   static void modelInvalidate(jni::alias_ref<jclass>, jlong handle, jboolean resized) {
@@ -336,6 +349,18 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     return out;
   }
 
+  static jdouble modelContentStart(jni::alias_ref<jclass>, jlong handle, jint position, jint viewportPx) {
+    return modelOf(handle).layout->contentStartOf(position, static_cast<float>(viewportPx));
+  }
+
+  static jint modelScreenPx(jni::alias_ref<jclass>, jlong handle, jint from, jint to) {
+    return modelOf(handle).layout->wholeBetween(from, to);
+  }
+
+  static jdouble modelViewError(jni::alias_ref<jclass>, jlong handle, jint position) {
+    return modelOf(handle).layout->viewError(position);
+  }
+
   static jdouble modelSnapDistance(jni::alias_ref<jclass>, jlong handle, jint position, jint align, jdouble offsetPx,
                                    jint viewportPx) {
     return snapDistance(position, static_cast<SnapAlign>(align), offsetPx, *modelOf(handle).layout.access(),
@@ -452,6 +477,9 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelMeasuredWithin", JFlumeModel::modelMeasuredWithin),
         makeNativeMethod("modelLanding", JFlumeModel::modelLanding),
         makeNativeMethod("modelSnap", JFlumeModel::modelSnap),
+        makeNativeMethod("modelContentStart", JFlumeModel::modelContentStart),
+        makeNativeMethod("modelScreenPx", JFlumeModel::modelScreenPx),
+        makeNativeMethod("modelViewError", JFlumeModel::modelViewError),
         makeNativeMethod("modelSnapDistance", JFlumeModel::modelSnapDistance),
         makeNativeMethod("modelSnapPoint", JFlumeModel::modelSnapPoint),
         makeNativeMethod("modelSnapPointOffset", JFlumeModel::modelSnapPointOffset),

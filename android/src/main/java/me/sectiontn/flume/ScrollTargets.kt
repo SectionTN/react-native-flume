@@ -46,11 +46,12 @@ object ScrollTargets {
   // An offset at or past the end of a list that scrolls lands as the end, which keeps the end while the last rows measure.
   fun landsAtEnd(requestedPx: Double, contentLengthPx: Double, viewportPx: Int): Boolean {
     val lastPx = contentLengthPx - viewportPx
-    return lastPx > 0 && requestedPx >= lastPx
+    // The app's sum and the model's can differ in the last digits.
+    return lastPx > 0 && requestedPx >= lastPx - 0.5
   }
 
   // The scroll an offset glide still needs, in RecyclerView's direction. An inverted list counts its offset from the visual end.
-  fun neededPx(targetPx: Double, contentOffsetPx: Int, inverted: Boolean): Int {
+  fun neededPx(targetPx: Double, contentOffsetPx: Double, inverted: Boolean): Int {
     val needed = (targetPx - contentOffsetPx).roundToInt()
     return if (inverted) -needed else needed
   }

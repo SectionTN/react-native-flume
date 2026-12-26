@@ -2,7 +2,8 @@ package me.sectiontn.flume
 
 import kotlin.math.abs
 
-// A laid-out child: its undecorated start and natural length along the axis, and the length it was laid out at (its grid row's).
+// A laid-out child: its undecorated start and natural length along the axis, the length it was laid out at (its grid row's), and
+// its natural length before the rounding to whole px, which is what the model adds up.
 data class ChildSample(
   val position: Int,
   val startPx: Int,
@@ -10,20 +11,26 @@ data class ChildSample(
   val measured: Boolean,
   val leaving: Boolean,
   val extentPx: Int = lengthPx,
+  val exactPx: Float = lengthPx.toFloat(),
 )
 
 object LengthFeed {
-  // Position and length pairs of the children the model can take, written into out. Returns the pair count.
-  fun pairs(samples: List<ChildSample>, out: IntArray): Int {
+  // The children the model can take, written into the arrays. Returns how many.
+  fun fill(samples: List<ChildSample>, positions: IntArray, lengthsPx: FloatArray, viewsPx: IntArray): Int {
     var count = 0
     for (sample in samples) {
-      if (!sample.measured || sample.leaving || sample.position < 0 || 2 * count + 1 >= out.size) continue
-      out[2 * count] = sample.position
-      out[2 * count + 1] = sample.lengthPx
+      if (!sample.measured || sample.leaving || sample.position < 0 || count >= positions.size) continue
+      positions[count] = sample.position
+      lengthsPx[count] = sample.exactPx
+      viewsPx[count] = sample.lengthPx
       count++
     }
     return count
   }
+
+  // Another layout can have changed the whole px since the exact length was read.
+  fun exactPx(rawDp: Float, density: Float, wholePx: Int): Float =
+    (rawDp * density).takeIf { abs(it - wholePx) <= 1f } ?: wholePx.toFloat()
 
   fun lastPosition(samples: List<ChildSample>): Int = samples.maxOfOrNull { if (it.leaving) -1 else it.position } ?: -1
 }
@@ -41,13 +48,15 @@ data class Mismatch(val position: Int, val modelPx: Double, val actualPx: Int)
 
 // Debug builds compare where RecyclerView placed the rows with where the model puts them, after each layout pass.
 object ModelAgreement {
-  // Each start relative to the first child's, so the scroll offset cancels out.
-  fun firstMismatch(samples: List<ChildSample>, startPx: (Int) -> Double, tolerancePx: Double = 1.0): Mismatch? {
-    val first = samples.firstOrNull { !it.leaving && it.position >= 0 } ?: return null
-    val firstModel = startPx(first.position)
+  // Each start relative to the child's before it, so the scroll offset and what whole px add up to cancel out.
+  fun firstMismatch(samples: List<ChildSample>, startPx: (Int) -> Double, tolerancePx: Double = 2.0): Mismatch? {
+    var before: ChildSample? = null
     for (sample in samples) {
       if (sample.leaving || sample.position < 0) continue
-      val model = startPx(sample.position) - firstModel + first.startPx
+      val last = before
+      before = sample
+      if (last == null) continue
+      val model = startPx(sample.position) - startPx(last.position) + last.startPx
       if (abs(model - sample.startPx) > tolerancePx) return Mismatch(sample.position, model, sample.startPx)
     }
     return null

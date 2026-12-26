@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <utility>
 
 #include "core/ListLayout.h"
 
@@ -14,6 +15,11 @@ struct LayoutWindow {
   float scale = 1;   // the layout's units in a point
   float before = 0;  // the view's insets on both sides of it, iOS only
   float after = 0;
+  // Android's views are whole px and the lengths here are not. How far the reported offset is ahead, what the screen can still scroll
+  // and the first and last data row in view, for the ones the view tells.
+  double ahead = 0;
+  double left = -1;
+  std::optional<std::pair<int, int>> rows;
 };
 
 // What JS is told about a list, in points and from the content's start, which is the visual bottom of an inverted list.

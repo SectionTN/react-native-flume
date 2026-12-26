@@ -1,5 +1,7 @@
 package me.sectiontn.flume
 
+import kotlin.math.roundToInt
+
 // Append adds rows at the visual bottom only and keeps every other row in order, see followTriggerOf in ContentAnchor.h.
 object FollowTriggers {
   // removed, inserted and moved hold pairs, an index and a count or two positions.
@@ -35,15 +37,16 @@ class ScrollInFlight {
 // Content that grew below the viewport since the finger lifted does not count against a fling, as LegendList credits it.
 class LiftCredit {
   private var lift: ScrollRange? = null
-  private var scrolledPx = 0
+  private var scrolledPx = 0.0
 
   fun lifted(range: ScrollRange) {
     lift = range
-    scrolledPx = 0
+    scrolledPx = 0.0
   }
 
-  fun scrolled(px: Int) {
-    scrolledPx += px
+  // The offsets are the model's px, and a long fling over whole px views is some px off them.
+  fun scrolled(px: Int, modelPerScreenPx: () -> Double) {
+    if (lift != null) scrolledPx += px * modelPerScreenPx()
   }
 
   fun forget() {
@@ -54,7 +57,7 @@ class LiftCredit {
   fun distancePx(now: ScrollRange): Int {
     val from = lift ?: return EndDistance.px(now)
     lift = null
-    val grownAbove = now.offsetPx - from.offsetPx - scrolledPx
+    val grownAbove = now.offsetPx - from.offsetPx - scrolledPx.roundToInt()
     val grownBelow = now.rangePx - from.rangePx - grownAbove
     return maxOf(0, EndDistance.px(now) - maxOf(0, grownBelow))
   }
@@ -102,8 +105,8 @@ class EndFollowDriver(private val model: EndFollowModel) {
   fun lifted(range: ScrollRange) = lift.lifted(range)
 
   // A finger that moves the list again takes over from the fling before it, whose growth no longer counts.
-  fun scrolled(px: Int, underFinger: Boolean) {
-    if (underFinger) lift.forget() else lift.scrolled(px)
+  fun scrolled(px: Int, underFinger: Boolean, modelPerScreenPx: () -> Double) {
+    if (underFinger) lift.forget() else lift.scrolled(px, modelPerScreenPx)
   }
 
   // The user's scroll settled, after any momentum.
