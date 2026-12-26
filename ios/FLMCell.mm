@@ -37,6 +37,19 @@
   return self;
 }
 
+- (void)setNativeSource:(FLMNativeSource *)nativeSource
+{
+  _nativeSource = nativeSource;
+  _views->nativeSource = nativeSource;
+}
+
+- (void)prepareForReuse
+{
+  _views->withoutNativeViews(^{
+    [super prepareForReuse];
+  });
+}
+
 - (void)applyLayoutAttributes:(UICollectionViewLayoutAttributes *)layoutAttributes
 {
   [super applyLayoutAttributes:layoutAttributes];

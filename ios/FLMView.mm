@@ -14,6 +14,7 @@
 #import "FLMGlideLink.h"
 #import "FLMKeyboardInset.h"
 #import "FLMKeyboardTaps.h"
+#import "FLMNativeSource.h"
 #import "FLMPressableView.h"
 #import "FLMRefresh.h"
 #import "FLMScrollEvents.h"
@@ -239,6 +240,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   std::vector<std::pair<int, int>> _wideRows;  // data indices and the lanes each takes
   BOOL _componentsMoved;  // a list component came or went while detached, so the next attach resets the rows
   FlumeViewShadowNode::ConcreteState::Shared _state;
+  FLMNativeSource *_nativeSource;
   CGPoint _writtenOffset;
   BOOL _offsetWritten;
   std::unique_ptr<FLMStoreListener> _listener;
@@ -992,6 +994,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const BOOL sameWidth = layoutMetrics.frame.size.width == oldLayoutMetrics.frame.size.width;
   _offsetBeforeLayout = sameWidth ? _collectionView.contentOffset.y : NAN;
   [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
+  _nativeSource.layoutDirection = layoutMetrics.layoutDirection;
 }
 
 // Pre-rendered slots arrive with the data change they render ahead for, so the deferred data applies once they mount.
@@ -1382,6 +1385,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)bindCell:(FLMCell *)cell position:(int)position
 {
   const CGFloat cross = [_layout bindCrossLengthForItem:position];
+  cell.nativeSource = _nativeSource;
   cell.stretches = !_horizontal && _layoutConfig.lanes > 1 && !_layoutConfig.masonry;
   if ([cell bindStore:_storeId
                 index:_rows.dataIndex(position)
@@ -1843,6 +1847,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)updateState:(const State::Shared &)state oldState:(const State::Shared &)oldState
 {
   _state = std::static_pointer_cast<const FlumeViewShadowNode::ConcreteState>(state);
+  if (_nativeSource == nil && _state != nullptr) {
+    _nativeSource = [[FLMNativeSource alloc] initWithContainer:_state->getData().container];
+  }
   if (oldState == nullptr) {
     _offsetWritten = NO;
     [self writeShadowOrigins];
