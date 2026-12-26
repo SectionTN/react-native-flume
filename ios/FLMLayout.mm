@@ -1201,6 +1201,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 // The anchor's move, or the move onto the new content end while the list follows it, as LegendList pins it.
 - (CGFloat)offsetMoveAfter:(const flume::LengthChange &)change atItem:(int)index
 {
+  if (const auto edge = _edgeToHold != nil ? _edgeToHold() : std::nullopt) {
+    const CGPoint offset = self.collectionView.contentOffset;
+    return [self clampedOffset:*edge == flume::VisualEdge::Top ? -INFINITY : INFINITY] - (_config.horizontal ? offset.x : offset.y);
+  }
   if (_followsLengthAt == nil || !_followsLengthAt(index)) {
     _keptShift += change.anchorMoved;
     return change.anchorMoved;

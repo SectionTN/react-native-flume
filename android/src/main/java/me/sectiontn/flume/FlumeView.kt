@@ -286,6 +286,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private val focusHold = FocusHold(::focusSpan)
 
   private val endPin = EndPin { overflow ->
+    // An opening or a jump that rests at the end stays there while its React rows render.
+    if (pendingAlign?.toEnd == true && !inverted && scrollState == RecyclerView.SCROLL_STATE_IDLE) return@EndPin overflow
     if (!model.following()) return@EndPin 0
     if (overflow == 0) focusHold.release()
     val pass = EndPass(
@@ -1155,12 +1157,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
     is JumpTarget.Offset -> model.landing(landingOffsetPx(target), axisLengthPx()).takeIf { it.position >= 0 }?.let {
       JumpLanding(it.position, ScrollTargets.landingViewOffsetPx(it, contentStartPaddingPx()), it.remainderPx.roundToInt().coerceAtLeast(0))
     }
-    is JumpTarget.Index, is JumpTarget.Position, JumpTarget.End -> target.position(rows)?.let {
+    is JumpTarget.Index, is JumpTarget.Position, JumpTarget.End -> target.position(rows)?.let { row ->
+      val it = if (target == JumpTarget.End) endPosition() else row
       val padded = ScrollTargets.padded(target)
       val paddingPx = contentStartPaddingPx()
       val beforePx = (viewOffsetDp * density).roundToInt()
       val offsetPx = ScrollTargets.targetViewOffsetPx(beforePx, padded, paddingPx)
-      JumpLanding(it, offsetPx, 0, padded, ScrollTargets.overPadding(target, offsetPx, paddingPx), beforePx)
+      JumpLanding(it, offsetPx, 0, padded, ScrollTargets.overPadding(target, offsetPx, paddingPx), beforePx, toEnd = target == JumpTarget.End)
     }
   }
 
@@ -1407,6 +1410,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
     )
   }
 
+  // The item the content ends with, the tallest one of a grid's last row.
+  private fun endPosition(): Int {
+    val last = rows.itemCount - 1
+    var first = last
+    while (!startsGridRow(first)) first--
+    return (last downTo first).maxByOrNull(model::itemLengthPx) ?: last
+  }
+
   private fun startsGridRow(position: Int): Boolean {
     val spanCount = (layoutManager as? GridLayoutManager)?.spanCount ?: 1
     val spans = adapter.spans
@@ -1481,7 +1492,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
     val viewportPx = boxLengthPx(padded)
     val itemPx = if (ScrollTargets.needsLength(viewPosition)) rowLengthPx(target) else 0
-    if (realigns) pendingAlign = PendingAlign(target, viewPosition, viewOffsetPx, itemPx, anchoredAtEnd = anchoredAtEnd, padded = padded, overPadding = overPadding, headers = at.headers, headerPx = at.headerPx)
+    if (realigns) pendingAlign = PendingAlign(target, viewPosition, viewOffsetPx, itemPx, anchoredAtEnd = anchoredAtEnd, padded = padded, overPadding = overPadding, headers = at.headers, headerPx = at.headerPx, toEnd = at.toEnd)
     layoutManager.scrollToPositionWithOffset(target, ScrollTargets.offsetPx(viewPosition, viewOffsetPx, viewportPx, itemPx))
     positionPending = true
     if (command) landOnLayout = true
@@ -1514,7 +1525,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // While the list rests, a React target is put back where its alignment says until it and the rows in view have measured.
   private fun realign() {
-    val asked = pendingAlign ?: return
+    // React rows that rendered since can end the content with another item.
+    val asked = pendingAlign?.let { if (it.toEnd && rows.itemCount > 0) it.copy(position = endPosition()) else it } ?: return
     if (scrollState != RecyclerView.SCROLL_STATE_IDLE) return
     val pending = AlignCorrection.underHeader(asked, headersLengthPx(asked.headers), inverted)
     val headerReady = headersRendered(asked.headers)

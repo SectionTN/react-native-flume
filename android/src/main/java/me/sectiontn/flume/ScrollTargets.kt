@@ -26,6 +26,7 @@ data class JumpLanding(
   // The headers it lands under, and the sum of their lengths when this was computed.
   val headers: List<Int> = emptyList(),
   val headerPx: Int = 0,
+  val toEnd: Boolean = false,
 )
 
 // viewPosition is in content order: 0 puts the item's start edge at the list's start edge, 1 its end at the end.
@@ -216,6 +217,7 @@ data class PendingAlign(
   // The headers the target rests under and the length they were given, which can still be an estimate.
   val headers: List<Int> = emptyList(),
   val headerPx: Int = 0,
+  val toEnd: Boolean = false,
 )
 
 object AlignCorrection {
