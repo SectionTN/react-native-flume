@@ -56,6 +56,7 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
   override fun onDropViewInstance(view: FlumeView) {
     view.endScrollCommand()
     view.dropModel()
+    view.dropNativeViews()
     // A view dropped while detached registered its mount listener after its own detach cleanup.
     view.dropMountListener()
     view.setStateWrapper(null)

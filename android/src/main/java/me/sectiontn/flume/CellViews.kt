@@ -1,5 +1,7 @@
 package me.sectiontn.flume
 
+import com.facebook.react.bridge.ReadableMap
+
 // What a cell tree needs from its platform views; the JVM tests drive it with fakes.
 interface CellViews<V : Any> {
   val root: V
@@ -23,6 +25,9 @@ interface CellViews<V : Any> {
   fun imageInsets(view: V, leftPx: Float, topPx: Float, rightPx: Float, bottomPx: Float)
 
   fun pressable(view: V, id: String, pressedOpacity: Float)
+
+  // The props that changed, null for one that is gone.
+  fun native(view: V, name: String, props: ReadableMap)
 
   fun accessibility(view: V, label: String?, testId: String?, role: Int, accessible: Int)
 }
