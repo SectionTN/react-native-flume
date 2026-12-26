@@ -3,7 +3,9 @@ const {
   forwardRef,
   Fragment,
   isValidElement,
+  useEffect,
   useImperativeHandle,
+  useRef,
   useState,
 } = require('react');
 const { Image, Pressable, RefreshControl, ScrollView, Text, View } = require('react-native');
@@ -113,6 +115,12 @@ const Flume = forwardRef(function Flume(props, ref) {
   useImperativeHandle(ref, () => methods, [methods]);
   useImperativeHandle(props.scrollViewRef, () => responder, [responder]);
   useImperativeHandle(props.refScrollView, () => responder, [responder]);
+  const loaded = useRef(false);
+  useEffect(() => {
+    // StrictMode runs it twice, and the native list calls once.
+    if (!loaded.current) props.onLoad?.({ elapsedTimeInMs: 0 });
+    loaded.current = true;
+  }, []);
   const {
     data: items,
     extraData,
@@ -141,6 +149,7 @@ const Flume = forwardRef(function Flume(props, ref) {
     maintainVisibleContentPosition: _anchoring,
     scrollViewRef: _scrollViewRef,
     refScrollView: _refScrollView,
+    onLoad: _onLoad,
     ...list
   } = props;
   const data = Array.from(items || []);

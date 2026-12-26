@@ -227,6 +227,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
   private var sentFitLengthDp = -1.0
 
+  var loadCount = -1
+    set(value) {
+      if (field == value) return
+      field = value
+      if (!loaded) recycler.requestLayout()
+    }
+  private var loaded = false
+
   var keyboardDismissOnDrag = false
 
   var rowsPressable = false
@@ -741,6 +749,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     evaluateEdges()
     evaluateFit()
     evaluateContentSize()
+    evaluateLoad()
     requestOrigins()
   }
 
@@ -908,6 +917,20 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val (widthPx, heightPx) = ScrollMetrics.contentSizePx(geometry.horizontal, contentBoxPx(), recycler.width, recycler.height)
     val (sentWidth, sentHeight) = contentSizeWatch.report(widthPx, heightPx) ?: return
     dispatch(FlumeContentSizeEvent(UIManagerHelper.getSurfaceId(this), id, sentWidth / density.toDouble(), sentHeight / density.toDouble()))
+  }
+
+  // Rows still on their way from JS, or waiting for their React content, hold the event back.
+  private fun evaluateLoad() {
+    if (loaded || storeId == 0 || !geometry.ready || loadCount != rows.dataCount) return
+    val shown = layoutManager.childCount
+    if (sticky.rendering || (shown == 0 && rows.itemCount > 0)) return
+    for (i in 0 until shown) {
+      val row = layoutManager.getChildAt(i) as? FlumeSlotHolder ?: continue
+      val inView = if (geometry.horizontal) row.right > 0 && row.left < recycler.width else row.bottom > 0 && row.top < recycler.height
+      if (inView && !row.ready) return
+    }
+    loaded = true
+    dispatch(FlumeLoadEvent(UIManagerHelper.getSurfaceId(this), id, System.currentTimeMillis().toDouble()))
   }
 
   private fun evaluateEdges() {
@@ -1443,6 +1466,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // The pinned copy renders outside the list, so no layout pass of the list tells its length.
   fun pinnedHeaderRendered() {
+    if (!loaded && loadCount >= 0) recycler.requestLayout()
     if (pendingAlign?.headers.isNullOrEmpty()) return
     removeCallbacks(realignAfterLayout)
     post(realignAfterLayout)

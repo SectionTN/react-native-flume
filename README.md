@@ -157,6 +157,7 @@ Scrolling:
 | `onScrollEndDrag` | `(event) => void` | | Called when the user lifts their finger. |
 | `onMomentumScrollBegin` | `(event) => void` | | Called when the list starts gliding after a fling. |
 | `onMomentumScrollEnd` | `(event) => void` | | Called when the list stops gliding. |
+| `onLoad` | `({ elapsedTimeInMs }) => void` | | Called once, when every row in view has its content. A list without data calls it when it first shows, so keep your skeleton until the data is there too. `elapsedTimeInMs` is the time since the list first rendered. |
 | `onScrollToTop` | `(event) => void` | | Called on iOS when the list reaches its top after the user taps the status bar. |
 | `scrollsToTop` | `boolean` | `true` when vertical | Scrolls the list to its top on iOS when the user taps the status bar. |
 | `scrollEnabled` | `boolean` | `true` | Lets the user scroll the list. |
@@ -394,6 +395,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
   - [ ] Later 0.2 releases
     - [x] Paging and snapping
     - [x] `onContentSizeChange`
+    - [x] `onLoad`
     - [x] Lists that stay at the end as their content grows
     - [x] `viewabilityConfigCallbackPairs`
     - [x] A pinned `ListHeaderComponent`

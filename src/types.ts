@@ -423,6 +423,8 @@ export type FlumeOwnProps<T> = {
   onMomentumScrollEnd?: ScrollHandler | null;
   // iOS: after the status bar tap scrolled the list to its top.
   onScrollToTop?: ScrollHandler | null;
+  // Once, when every row in view has its content, and at once without data. The time counts from the first render.
+  onLoad?: ((info: { elapsedTimeInMs: number }) => void) | null;
   // The content container's width and height, as ScrollView reports them, on the first layout and on every change.
   onContentSizeChange?: ((width: number, height: number) => void) | null;
   scrollEventThrottle?: number;

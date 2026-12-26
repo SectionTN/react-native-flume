@@ -155,6 +155,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     onMomentumScrollBegin,
     onMomentumScrollEnd,
     onScrollToTop,
+    onLoad,
     onContentSizeChange,
     onEndReached,
     onStartReached,
@@ -174,6 +175,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     return firstStore.current;
   });
   const released = useRef(false);
+  // Null for a list that mounts without onLoad, which never calls one that comes later.
+  const [mountedAt] = useState(() => (onLoad ? Date.now() : null));
   const prev = useRef<{ storeId: number; signature?: string; state?: DataState<T> }>({ storeId });
   const warned = useRef({ duplicates: false, messages: new Set<string>() });
   const nativeRef = useRef<NativeView>(null);
@@ -952,6 +955,12 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       onMomentumScrollBegin={onMomentumScrollBegin as NativeProps['onMomentumScrollBegin']}
       onMomentumScrollEnd={onMomentumScrollEnd as NativeProps['onMomentumScrollEnd']}
       onScrollToTop={onScrollToTop as NativeProps['onScrollToTop']}
+      loadCount={mountedAt === null ? -1 : data.length}
+      onListLoad={
+        onLoad && mountedAt !== null
+          ? (event) => onLoad({ elapsedTimeInMs: Math.max(0, event.nativeEvent.time - mountedAt) })
+          : undefined
+      }
       onContentSizeChange={
         onContentSizeChange
           ? (event) => onContentSizeChange(event.nativeEvent.width, event.nativeEvent.height)

@@ -272,6 +272,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   flume::ViewabilityTrackers _viewability;
   flume::EdgeTracker _edges;
   CGFloat _sentFitLength;  // what JS is already told, until it asks for another length
+  BOOL _loaded;  // onLoad went out, once per list
   flume::ContentSizeWatch _contentSizeWatch;  // the content box JS was last told
   FLMRefresh *_refresh;
   FLMKeyboardTaps *_keyboardTaps;
@@ -979,6 +980,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     flume::Engine::instance().refresh(_storeId);
   }
   [self requestSlotsFlush];
+  // A row that mounts at its estimated length asks for no layout pass of its own.
+  if (!_loaded && static_cast<const FlumeViewProps &>(*_props).loadCount >= 0) {
+    [_collectionView setNeedsLayout];
+  }
 }
 
 // One slot table per main run loop turn, and only when it, the grid cell width or the list width changed.
@@ -1652,6 +1657,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [self evaluateEdges];
   [self evaluateFit];
   [self evaluateContentSize];
+  [self evaluateLoad];
   if (_realign) {
     __weak FLMView *weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1798,6 +1804,27 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   _sentFitLength = content;
   emitter->onFitLength({content});
+}
+
+// Rows still on their way from JS, or waiting for their React content, hold the event back.
+- (void)evaluateLoad
+{
+  auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter);
+  const auto &props = static_cast<const FlumeViewProps &>(*_props);
+  if (_loaded || !_attached || emitter == nullptr || props.loadCount != _rows.dataCount) {
+    return;
+  }
+  NSArray<UICollectionViewCell *> *shown = _collectionView.visibleCells;
+  if (shown.count == 0 && _rows.itemCount() > 0) {
+    return;
+  }
+  for (UICollectionViewCell *cell in shown) {
+    if ([cell isKindOfClass:FLMSlotCell.class] && ((FLMSlotCell *)cell).view == nil) {
+      return;
+    }
+  }
+  _loaded = YES;
+  emitter->onListLoad({NSDate.date.timeIntervalSince1970 * 1000});
 }
 
 - (void)evaluateContentSize
