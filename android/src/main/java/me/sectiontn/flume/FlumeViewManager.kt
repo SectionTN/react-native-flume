@@ -439,6 +439,8 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
 
   override fun setAutomaticallyAdjustsScrollIndicatorInsets(view: FlumeView, value: Boolean) = Unit
 
+  override fun setAutomaticallyAdjustKeyboardInsets(view: FlumeView, value: Boolean) = Unit
+
   override fun setPersistentScrollbar(view: FlumeView, value: Boolean) {
     view.recycler.isScrollbarFadingEnabled = !value
   }

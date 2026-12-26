@@ -7,6 +7,11 @@ NS_ASSUME_NONNULL_BEGIN
 // Whether a touch's view is a text input or inside one, up to the container. React Native's inputs subclass UIKit's.
 BOOL FLMIsTextInput(UIView *_Nullable view, UIView *_Nullable container);
 
+// The keyboard's last end frame in screen coordinates, empty while it is down.
+CGRect FLMLastKeyboardFrame(void);
+// An end frame in the window's coordinates, null while it covers nothing of the window.
+CGRect FLMKeyboardFrameIn(UIWindow *window, CGRect end);
+
 // keyboardShouldPersistTaps on a scroll view: a swallowing tap for never, a pass-through tap for handled.
 @interface FLMKeyboardTaps : NSObject
 

@@ -1055,6 +1055,7 @@ describe('nativeProps wrapper props', () => {
       canCancelContentTouches: true,
       scrollToOverflowEnabled: false,
       automaticallyAdjustsScrollIndicatorInsets: true,
+      automaticallyAdjustKeyboardInsets: false,
       persistentScrollbar: false,
     });
     expect(nativeProps({ data: [], horizontal: true }, vi.fn()).alwaysBounceHorizontal).toBe(true);

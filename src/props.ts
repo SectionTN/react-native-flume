@@ -93,6 +93,7 @@ export type FlatProps = Pick<
   | 'canCancelContentTouches'
   | 'scrollToOverflowEnabled'
   | 'automaticallyAdjustsScrollIndicatorInsets'
+  | 'automaticallyAdjustKeyboardInsets'
   | 'persistentScrollbar'
   | 'fadingEdgeStart'
   | 'fadingEdgeEnd'
@@ -820,6 +821,7 @@ export function nativeProps<T>(
     scrollToOverflowEnabled: props.scrollToOverflowEnabled === true,
     automaticallyAdjustsScrollIndicatorInsets:
       props.automaticallyAdjustsScrollIndicatorInsets !== false,
+    automaticallyAdjustKeyboardInsets: props.automaticallyAdjustKeyboardInsets === true,
     persistentScrollbar: props.persistentScrollbar === true,
     ...fadingEdges(props.fadingEdgeLength),
     endFillColor: props.endFillColor,

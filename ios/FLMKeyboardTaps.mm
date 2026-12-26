@@ -13,6 +13,21 @@ BOOL FLMIsTextInput(UIView *view, UIView *container)
   return NO;
 }
 
+CGRect FLMLastKeyboardFrame(void)
+{
+  return FLMKeyboardEnd;
+}
+
+CGRect FLMKeyboardFrameIn(UIWindow *window, CGRect end)
+{
+  UIScreen *screen = window.windowScene.screen;
+  if (screen == nil || CGRectIsEmpty(end)) {
+    return CGRectNull;
+  }
+  const CGRect frame = [window convertRect:end fromCoordinateSpace:screen.coordinateSpace];
+  return CGRectIntersection(window.bounds, frame).size.height > 0 ? frame : CGRectNull;
+}
+
 @interface FLMKeyboardTaps () <UIGestureRecognizerDelegate>
 @end
 
@@ -63,12 +78,7 @@ BOOL FLMIsTextInput(UIView *view, UIView *container)
 - (BOOL)keyboardUp
 {
   UIWindow *window = _scrollView.window;
-  UIScreen *screen = window.windowScene.screen;
-  if (screen == nil || CGRectIsEmpty(FLMKeyboardEnd)) {
-    return NO;
-  }
-  const CGRect frame = [window convertRect:FLMKeyboardEnd fromCoordinateSpace:screen.coordinateSpace];
-  return CGRectIntersection(window.bounds, frame).size.height > 0;
+  return window != nil && !CGRectIsNull(FLMKeyboardFrameIn(window, FLMKeyboardEnd));
 }
 
 - (void)tapped

@@ -208,6 +208,7 @@ export const OWN_KEYS = [
   'canCancelContentTouches',
   'scrollToOverflowEnabled',
   'automaticallyAdjustsScrollIndicatorInsets',
+  'automaticallyAdjustKeyboardInsets',
   'persistentScrollbar',
   'fadingEdgeLength',
   'endFillColor',
@@ -247,7 +248,6 @@ void everyIgnoredKey;
 
 // What another list does with these, Flume does not do yet.
 const MISSING = [
-  'automaticallyAdjustKeyboardInsets',
   'stickyHeaderHiddenOnScroll',
   'masonry',
   'overrideItemLayout',

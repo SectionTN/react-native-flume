@@ -12,6 +12,7 @@
 #import "FLMLayout.h"
 #import "FLMCollectionView.h"
 #import "FLMGlideLink.h"
+#import "FLMKeyboardInset.h"
 #import "FLMKeyboardTaps.h"
 #import "FLMPressableView.h"
 #import "FLMRefresh.h"
@@ -274,6 +275,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   flume::ContentSizeWatch _contentSizeWatch;  // the content box JS was last told
   FLMRefresh *_refresh;
   FLMKeyboardTaps *_keyboardTaps;
+  FLMKeyboardInset *_keyboardInset;
+  CGFloat _offsetBeforeLayout;  // from before the list's new frame in this mount, NAN without one or with a new width
   int _measureHolder;  // binds rows no cell shows, for their lengths; 0 until the first measure
   flume::OpBatch _measureBatch;
   std::optional<FLMPendingTarget> _pendingTarget;
@@ -325,6 +328,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _props = defaultProps;
     _initialScrollIndex = -1;
     _visibleEnd = NAN;
+    _offsetBeforeLayout = NAN;
     _itemAnimations = YES;
     _registered = [NSMutableSet set];
     _layout = [FLMLayout new];
@@ -357,6 +361,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                                                     pressableAt:^BOOL(UITouch *touch) {
                                                       return [weakSelf pressableAt:touch];
                                                     }];
+    _keyboardInset = [[FLMKeyboardInset alloc] initWithScrollView:_collectionView];
     _layout.measureItem = ^CGFloat(NSInteger index) {
       FLMView *view = weakSelf;
       return view != nil ? [view measureItem:index] : -1;
@@ -622,6 +627,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (!UIEdgeInsetsEqualToEdgeInsets(indicator, FLMEdgeInsets(old.scrollIndicatorInsets))) {
     view.verticalScrollIndicatorInsets = indicator;
     view.horizontalScrollIndicatorInsets = indicator;
+  }
+  const BOOL keyboard = next.automaticallyAdjustKeyboardInsets && !next.horizontal;
+  if (keyboard || _keyboardInset.enabled) {
+    _keyboardInset.enabled = keyboard;
+    _keyboardInset.ownBottom = inset.bottom;
+    _keyboardInset.ownIndicatorBottom = indicator.bottom;
+    [_keyboardInset update];
   }
 }
 
@@ -903,6 +915,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [super didMoveToWindow];
   if (self.window != nil) {
     [self attach];
+    [_keyboardInset update];
   } else {
     [self landSnap];
     [self landScrollInFlight];
@@ -947,10 +960,20 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [_slots removeChild:childComponentView atIndex:index];
 }
 
+- (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics oldLayoutMetrics:(const LayoutMetrics &)oldLayoutMetrics
+{
+  const BOOL sameWidth = layoutMetrics.frame.size.width == oldLayoutMetrics.frame.size.width;
+  _offsetBeforeLayout = sameWidth ? _collectionView.contentOffset.y : NAN;
+  [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
+}
+
 // Pre-rendered slots arrive with the data change they render ahead for, so the deferred data applies once they mount.
 - (void)mountingTransactionDidMount:(const MountingTransaction &)transaction
                withSurfaceTelemetry:(const SurfaceTelemetry &)surfaceTelemetry
 {
+  // Whatever moved in this mount, the list or a view around it, can bring another part of it behind the keyboard.
+  [_keyboardInset updateAfterLayoutFrom:_offsetBeforeLayout];
+  _offsetBeforeLayout = NAN;
   [_slots pool].endBatch();
   if ([_slots takeRegisteredPrerendered] && _storeId != 0) {
     flume::Engine::instance().refresh(_storeId);
@@ -2059,7 +2082,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // UIRefreshControl adds its height to the top inset while it refreshes, and the list rests without it.
 - (UIEdgeInsets)restingInsets
 {
-  const UIEdgeInsets own = FLMEdgeInsets(static_cast<const FlumeViewProps &>(*_props).contentInset);
+  UIEdgeInsets own = FLMEdgeInsets(static_cast<const FlumeViewProps &>(*_props).contentInset);
+  own.bottom += _keyboardInset.added;
   const UIEdgeInsets now = _collectionView.contentInset;
   const UIEdgeInsets adjusted = _collectionView.adjustedContentInset;
   return UIEdgeInsetsMake(adjusted.top - now.top + own.top, adjusted.left - now.left + own.left,
