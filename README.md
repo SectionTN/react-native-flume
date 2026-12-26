@@ -108,7 +108,7 @@ Layout:
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `horizontal` | `boolean` | `false` | Scrolls the list sideways. |
+| `horizontal` | `boolean` | `false` | Scrolls the list sideways. The first item is on the right in a right-to-left app, as on FlatList. |
 | `numColumns` | `number` | `1` | Lays the rows out in a grid with this many columns. It works on vertical lists only. |
 | `masonry` | `boolean` | `false` | Lets the items of a grid keep their own height and puts each one under the shortest column. An item stays in its column while it is on screen. It needs `numColumns` above 1, and it draws no separators. If the items come from `renderItem` and you know their heights, pass `getFixedItemSize`, so the columns stay in line after a jump. |
 | `optimizeItemArrangement` | `boolean` | `true` | Set it to `false` to give the items of a `masonry` list to the columns in turn, from left to right. |
@@ -137,7 +137,7 @@ Layout:
 | `initialScrollIndexParams` | `{ viewOffset? }` | | Moves the item that `initialScrollIndex` opens on up by `viewOffset` dp, as on FlashList. |
 | `initialScrollAtEnd` | `boolean` | `false` | Opens the list at the end of its content, with the footer and the end padding shown, as on LegendList. It wins over `contentOffset` and `initialScrollIndex`. |
 | `initialScrollOffset` | `number` | | Moves the item that a number `initialScrollIndex` opens on down by this many dp, as on LegendList. Without `initialScrollIndex`, it opens the list at this offset in dp. |
-| `contentOffset` | `{ x, y }` | | Opens the list at this offset in dp, `x` for a horizontal list and `y` otherwise, before any `initialScrollIndex`, as FlatList does. An offset past the content opens the list at its end. When the value changes after the list opened, the list moves there at once, as a ScrollView does. Rows the list has not measured yet count at the length `getItemLayout` or `getFixedItemSize` gives them, or at `estimatedItemSize`. |
+| `contentOffset` | `{ x, y }` | | Opens the list at this offset in dp from its start, `x` for a horizontal list and `y` otherwise, before any `initialScrollIndex`, as FlatList does. An offset past the content opens the list at its end. When the value changes after the list opened, the list moves there at once, as a ScrollView does. Rows the list has not measured yet count at the length `getItemLayout` or `getFixedItemSize` gives them, or at `estimatedItemSize`. |
 | `maintainVisibleContentPosition` | `boolean \| MaintainVisibleContentPosition` | On | Keeps the visible rows in place when items are added above them. Pass `false` to turn it off. |
 | `maintainScrollAtEnd` | `boolean \| { animated?, on? }` | `false` | Keeps the list at its bottom when items arrive or grow, a footer appears or the keyboard opens, as on LegendList. It stops when the user scrolls away and starts again when they come back. `animated` animates the scroll to new items. `on` follows only the changes you set to `true`: `dataChange`, `dataAppend`, `footerLayout`, `itemLayout` and `layout`. A new item also counts as `itemLayout`. |
 | `maintainScrollAtEndThreshold` | `number` | `0.1` | Sets how close to the bottom, in screens, a list counts as resting there for `maintainScrollAtEnd`. |
@@ -156,7 +156,7 @@ Scrolling:
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `onScroll` | `(event) => void` | | Called while the list scrolls, with the ScrollView event. |
+| `onScroll` | `(event) => void` | | Called while the list scrolls, with the ScrollView event. In a horizontal list that starts on the right, `contentOffset.x` counts from the left, as on FlatList. |
 | `onContentSizeChange` | `(width, height) => void` | | Called with the width and height of the list's content when they change, and once when the list first lays out. `onScroll` reports the same size in `contentSize`. |
 | `scrollEventThrottle` | `number` | `16` | Sets the minimum time in ms between two `onScroll` calls. |
 | `onScrollBeginDrag` | `(event) => void` | | Called when the user starts dragging the list. |
@@ -298,7 +298,7 @@ The scroll methods animate unless `animated` is `false`. Each returns a Promise 
 | `cancelScroll()` | Stops a scroll or a fling where the list is, and resolves the Promise of the scroll method that started it. |
 | `getLayout(index)` | Returns the row's `x`, `y`, `width` and `height` in dp, counted from where the first row starts. It returns `undefined` before the first layout and for an index out of range. A row that hasn't rendered yet has the length the list expects, here and in `getState()`. |
 | `getFirstVisibleIndex()`, `computeVisibleIndices()` | Returns the first row in view, or the first and the last one as `{ startIndex, endIndex }`. The index is -1 when no row is in view. |
-| `getAbsoluteLastScrollOffset()`, `getFirstItemOffset()` | Returns how far the list has scrolled in dp, as `onScroll` reports it, or where its first row starts after the padding and the header. |
+| `getAbsoluteLastScrollOffset()`, `getFirstItemOffset()` | Returns how far the list has scrolled from its start in dp, or where its first row starts after the padding and the header. |
 | `getWindowSize()`, `getChildContainerDimensions()` | Returns the `width` and `height` of the list, or of all its rows together, without the padding. |
 | `getState()` | Returns what the list shows at this moment, as on LegendList. New data shows a moment after you set it, and until then `data` is the one on screen, so `data[start]` is always the first row in view. The fields are `data`, `start`, `end`, `scroll`, `scrollLength`, `contentLength`, `distanceFromEnd`, `isAtStart` and `isAtEnd`, with the functions `indexByKey`, `positionAtIndex`, `positionByKey` and `sizeAtIndex`. |
 | `recordInteraction()` | Starts reporting viewable items when `viewabilityConfig` sets `waitForInteraction`, as if the user had scrolled. |
@@ -495,7 +495,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
 - [x] 0.3: Native views in worklet rows
   - [x] Lottie and other libraries' views
   - [x] Views from Expo modules, such as gradients, blurs and images
-  - [x] Rows and grids that follow right-to-left apps
+  - [x] Rows, grids and horizontal lists that follow right-to-left apps
 - [ ] 0.4: A compiler that runs your `renderItem` on the UI thread
 - [ ] 0.5: Faster rows and no flash when the list changes
 - [ ] 0.6: Web
