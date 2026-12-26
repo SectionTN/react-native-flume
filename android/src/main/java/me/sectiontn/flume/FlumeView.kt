@@ -1044,7 +1044,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   fun isReactRow(position: Int): Boolean = ViewTypes.isReact(viewTypeAt(position))
 
   // The laid-out rows along the scroll axis, in px from the padded leading edge, translation included.
-  fun childFrames(): List<ChildFrame> {
+  // Without the gaps, a row is its own box, as viewability counts it.
+  fun childFrames(gaps: Boolean = true): List<ChildFrame> {
     val lm = manager.views
     val horizontal = manager.horizontal
     return (0 until lm.childCount).mapNotNull { i ->
@@ -1053,10 +1054,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
       if (position == RecyclerView.NO_POSITION) return@mapNotNull null
       if (horizontal) {
         val tx = child.translationX.toInt()
-        ChildFrame(position, lm.getDecoratedLeft(child) - recycler.paddingLeft + tx, lm.getDecoratedRight(child) - recycler.paddingLeft + tx)
+        val left = if (gaps) lm.getDecoratedLeft(child) else child.left
+        val right = if (gaps) lm.getDecoratedRight(child) else child.right
+        ChildFrame(position, left - recycler.paddingLeft + tx, right - recycler.paddingLeft + tx)
       } else {
         val ty = child.translationY.toInt()
-        ChildFrame(position, lm.getDecoratedTop(child) - recycler.paddingTop + ty, lm.getDecoratedBottom(child) - recycler.paddingTop + ty)
+        val top = if (gaps) lm.getDecoratedTop(child) else child.top
+        val bottom = if (gaps) lm.getDecoratedBottom(child) else child.bottom
+        ChildFrame(position, top - recycler.paddingTop + ty, bottom - recycler.paddingTop + ty)
       }
     }
   }
@@ -1843,7 +1848,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     if (viewability.isEmpty || storeId == 0) return
     // As FlatList, the whole list counts, padding included. The frames count from the padded start.
     val paddingPx = if (geometry.horizontal) recycler.paddingLeft else recycler.paddingTop
-    val frames = childFrames().mapNotNull { frame -> rows.dataIndex(frame.position).takeIf { it >= 0 }?.let { frame.copy(position = it) } }
+    val frames = childFrames(gaps = false).mapNotNull { frame -> rows.dataIndex(frame.position).takeIf { it >= 0 }?.let { frame.copy(position = it) } }
     viewability.forEach { callback, tracker ->
       val tokens = tracker.keyed(tracker.compute(axisLengthPx(), frames, -paddingPx)) { FlumeJni.keyAt(storeId, it) } ?: return@forEach
       val delay = tracker.config.minimumViewTime
