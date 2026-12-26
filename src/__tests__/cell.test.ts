@@ -46,6 +46,16 @@ describe('cell builders', () => {
     });
   });
 
+  it('native keeps the props apart from the style', () => {
+    expect(cell.native('LottieAnimationView', { width: 1, loop: true }, { width: 40 })).toEqual({
+      type: 'native',
+      name: 'LottieAnimationView',
+      props: { width: 1, loop: true },
+      style: { width: 40 },
+    });
+    expect(cell.native('Spinner')).toEqual({ type: 'native', name: 'Spinner' });
+  });
+
   it('spacer is a flex view or a fixed view', () => {
     expect(cell.spacer()).toEqual({ type: 'view', style: { flex: 1 } });
     expect(cell.spacer(8)).toEqual({ type: 'view', style: { flexBasis: 8 } });

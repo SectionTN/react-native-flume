@@ -241,7 +241,41 @@ You can write `renderCell` inline. The rows are built again only when its code o
 | `cell.text(text, style?, { allowFontScaling? }?)` | Returns a text that follows the system font size unless `allowFontScaling` is `false`. |
 | `cell.image({ source, resizeMode?, tintColor?, ...style })` | Returns an image loaded from `source`, a URL or `{ uri, headers }`. |
 | `cell.pressable({ id, pressedOpacity?, ...style }, children?)` | Returns a box that calls `onPress` and `onLongPress` with its `id` and fades to `pressedOpacity` (0.7) while pressed. |
+| `cell.native(name, props?, style?)` | Returns a native view that another library registered with React Native, such as a Lottie animation. See [Native views](#native-views). |
 | `cell.spacer(size?)` | Returns an empty box `size` dp long, or one that fills the free space when `size` is left out. |
+
+### Native views
+
+`cell.native` shows another library's native view in a worklet row, without React.
+
+```tsx
+import { cell, type CellNode } from 'react-native-flume';
+import heart from './heart.json';
+
+const animation = JSON.stringify(heart);
+
+function postCell(post: { title: string }): CellNode {
+  'worklet';
+  return cell.view({ flexDirection: 'row', gap: 12, padding: 16 }, [
+    cell.native(
+      'LottieAnimationView',
+      { sourceJson: animation, autoPlay: true, loop: true },
+      { width: 40, height: 40 },
+    ),
+    cell.text(post.title),
+  ]);
+}
+```
+
+- The name is the one the library passes to `codegenNativeComponent` or `requireNativeComponent`.
+- The props are the ones the native side receives, and they can differ from the React component's. `LottieView` turns its `source` into `sourceJson`, for example. The library's `NativeComponent` file lists them.
+- Colors are numbers. Call React Native's `processColor('red')` outside the worklet and use the result in it.
+- The view doesn't size itself, so give it a width and a height in `style`.
+- The view is for display. It doesn't send events, and tapping it presses the row. For a view people interact with, use a React row through `reactCells`.
+- When rows show different native views, return a different type for each from `getItemType`. The list then reuses each view instead of making a new one.
+- On iOS, the library's view has to support the New Architecture. Views made with the Expo Modules API don't work there yet.
+
+If no library registered the name, the row shows an empty box and you get a warning.
 
 ### Methods
 

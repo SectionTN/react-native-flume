@@ -42,6 +42,18 @@ function pressable(props: CellPressableProps, children?: CellChild[]): CellNode 
   return node;
 }
 
+function native<P extends object = Record<string, unknown>>(
+  name: string,
+  props?: P,
+  style?: CellStyle,
+): CellNode {
+  'worklet';
+  const node: CellNode = { type: 'native', name };
+  if (props !== undefined) node.props = props;
+  if (style !== undefined) node.style = style;
+  return node;
+}
+
 function spacer(size?: number): CellNode {
   'worklet';
   return size === undefined
@@ -49,4 +61,4 @@ function spacer(size?: number): CellNode {
     : { type: 'view', style: { flexBasis: size } };
 }
 
-export const cell = Object.freeze({ view, text, image, pressable, spacer });
+export const cell = Object.freeze({ view, text, image, pressable, native, spacer });
