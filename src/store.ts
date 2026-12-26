@@ -13,6 +13,7 @@ export type FlumeHost = {
   setScheduler(holder: object): void;
   createStore(): number;
   releaseStore(storeId: number): void;
+  // Returns the versions of the data that readLayout and readRow can still answer for, this one's first.
   setData(
     storeId: number,
     keys: string[],
@@ -31,7 +32,7 @@ export type FlumeHost = {
     wide: number[],
     // A length for each row in dp, -1 for one to measure, or empty.
     lengths: readonly number[],
-  ): void;
+  ): readonly number[];
   setCell(
     storeId: number,
     renderCell: SerializableRef<(item: never, index: number) => CellNode>,
@@ -58,6 +59,12 @@ export type FlumeHost = {
     deferred: boolean,
     lengths: readonly number[],
   ): void;
+  // Where the list is, in LayoutReading's order, then the version of the data that is about. Null before the first layout,
+  // and -1 for no row in view.
+  readLayout(storeId: number): readonly number[] | null;
+  // The version of the data the rows are from, then the row's x, y, width and height from where the first one starts, which
+  // are left out for no such row. Null before the first layout.
+  readRow(storeId: number, index: number): readonly number[] | null;
   setReporter(reporter: (level: number, message: string) => void): void;
   // The width and height of each tree in turn, NaN for one that is no cell. Null when native cannot measure.
   measureRows(
@@ -110,6 +117,8 @@ export function getHost(): FlumeHost {
     setStickyHeaderIndices: host.setStickyHeaderIndices,
     setReporter: host.setReporter,
     measureRows: host.measureRows,
+    readLayout: host.readLayout,
+    readRow: host.readRow,
   };
   return state.host;
 }

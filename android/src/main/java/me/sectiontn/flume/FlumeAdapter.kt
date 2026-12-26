@@ -120,13 +120,17 @@ class FlumeAdapter(
         model.reset(storeId, rows)
         onRowsMoved?.invoke { null }
       } else {
+        model.keepRows(storeId)
         model.invalidateLengths(resized = false)
         model.takeKnown()
       }
+      model.share(storeId)
       notifyDataSetChanged()
       onDataChanged?.invoke(true, FollowTrigger.Data)
       if (first) onFirstData?.invoke()
     } else {
+      model.keepRows(storeId)
+      model.share(storeId)
       if (marksChanged) {
         onStickyIndicesChanged?.invoke()
         refreshDecorations()
@@ -165,6 +169,7 @@ class FlumeAdapter(
     // Other sticky rows or breaks alone move no row: only the pinned and full-span rows and the lines change.
     if (!reset && removed.isEmpty() && inserted.isEmpty() && moved.isEmpty() && changed.isEmpty() && count == rows.dataCount) {
       takeMarks(breaks, wide)
+      model.keepRows(storeId)
       onStickyIndicesChanged?.invoke()
       refreshDecorations()
       if (model.takeKnown()) onLengthsTaken?.invoke()
@@ -182,8 +187,10 @@ class FlumeAdapter(
     val trigger = if (first) FollowTrigger.Data else FollowTriggers.of(reload, removed, inserted, moved, count, geometry.inverted)
     // Only what draws the rows changed, so each one keeps its length and its column until it measures again.
     val same = reload && sameRows && previous == rows
-    if (same) model.invalidateLengths(resized = false)
-    else if (reload) model.reset(storeId, rows)
+    if (same) {
+      model.keepRows(storeId)
+      model.invalidateLengths(resized = false)
+    } else if (reload) model.reset(storeId, rows)
     else model.apply(storeId, rows, false, removed, inserted, moved, changed, rows.fullSpanPositions(sticky))
     ListOpsApplier.apply(reload, removed, inserted, moved, changed, this)
     if (reload || removed.isNotEmpty() || inserted.isNotEmpty() || moved.isNotEmpty()) {

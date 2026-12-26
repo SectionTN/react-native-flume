@@ -251,6 +251,25 @@ export type ListRef<T> = {
   getScrollableNode(): unknown;
 };
 
+export type ItemLayout = { x: number; y: number; width: number; height: number };
+
+// Lengths and positions are in dp along the scroll axis, and the first and last row in view are -1 for none.
+export type ListState<T = unknown> = {
+  data: readonly T[];
+  start: number;
+  end: number;
+  scroll: number;
+  scrollLength: number;
+  contentLength: number;
+  distanceFromEnd: number;
+  isAtStart: boolean;
+  isAtEnd: boolean;
+  indexByKey: (key: string) => number | undefined;
+  positionAtIndex: (index: number) => number | undefined;
+  positionByKey: (key: string) => number | undefined;
+  sizeAtIndex: (index: number) => number | undefined;
+};
+
 export type FlumeRef<T = unknown> = {
   scrollToIndex(params: {
     index: number;
@@ -284,6 +303,16 @@ export type FlumeRef<T = unknown> = {
     viewOffset?: number;
   }): Promise<void>;
   scrollItemIntoView(params: { item: T; animated?: boolean; viewOffset?: number }): Promise<void>;
+  // FlashList's: where a row is, from where the first one starts. Undefined before the first layout and out of range.
+  getLayout(index: number): ItemLayout | undefined;
+  getFirstVisibleIndex(): number;
+  computeVisibleIndices(): { startIndex: number; endIndex: number };
+  getAbsoluteLastScrollOffset(): number;
+  getFirstItemOffset(): number;
+  getWindowSize(): { width: number; height: number };
+  getChildContainerDimensions(): { width: number; height: number };
+  // LegendList's: where the list is at this moment, with functions that look a row up.
+  getState(): ListState<T>;
   // Reaches the list's own native props, such as scrollEnabled.
   setNativeProps(props: object): void;
   // FlatList's: starts viewability under waitForInteraction, as a drag does.

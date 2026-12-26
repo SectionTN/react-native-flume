@@ -82,6 +82,7 @@ function installHost() {
   // The rows that take more than one column, each time they reached native.
   const wide: number[][] = [];
   const lengths: (readonly number[])[] = [];
+  const place: { now: number[] | null; rows?: number } = { now: null };
   const log: string[] = [];
   let reporter: ((level: number, message: string) => void) | undefined;
   let next = 1;
@@ -124,6 +125,8 @@ function installHost() {
         sticky: [...sticky],
       });
       log.push(`data [${changedIndices.join(',')}]`);
+      // Native still shows the data before this one.
+      return [data.length, data.length - 1];
     },
     setCell: (storeId) => {
       cells.push({ storeId, alive: alive.has(storeId) });
@@ -148,6 +151,9 @@ function installHost() {
       stickies.push({ storeId, sticky: [...sticky] });
       log.push(`sticky [${sticky.join(',')}]`);
     },
+    readLayout: () => place.now,
+    readRow: (_storeId, index) =>
+      place.now && [place.rows ?? 1, ...(index === 1 ? [0, 60, 200, 40] : [])],
     setReporter: (fn) => {
       reporter = fn;
     },
@@ -166,6 +172,7 @@ function installHost() {
     measures,
     wide,
     lengths,
+    place,
     log,
     report: (level: number, message: string) => reporter?.(level, message),
     hasReporter: () => reporter !== undefined,
@@ -1923,6 +1930,63 @@ describe('Flume ref', () => {
       tree.update(list(rows.slice(0, 2)));
     });
     expect(sent().at(-1)).toBe(3);
+  });
+
+  it('tells where the list is under the names of FlashList and LegendList', async () => {
+    const { place } = installHost();
+    const { Flume } = await import('../Flume');
+    const ref = createRef<FlumeRef>();
+    const data = ['a', 'b', 'c'].map((id) => ({ id }));
+    await mount(createElement(Flume, { ref, data, renderCell }));
+    const list = ref.current as FlumeRef;
+    // Before the first layout.
+    expect(list.getFirstVisibleIndex()).toBe(-1);
+    expect(list.getWindowSize()).toEqual({ width: 0, height: 0 });
+    expect(list.getState()).toMatchObject({ data, start: -1, isAtStart: false, isAtEnd: false });
+    // Scrolled by 90 in 1,000, in a view of 300 by 200, with the rows from 50 to 950, 180 wide, and rows 1 and 2 in view.
+    place.now = [90, 300, 200, 1000, 90, 610, 50, 900, 180, 1, 2, 1];
+    expect(list.getLayout(1)).toEqual({ x: 0, y: 60, width: 200, height: 40 });
+    expect(list.getLayout(7)).toBeUndefined();
+    expect(list.computeVisibleIndices()).toEqual({ startIndex: 1, endIndex: 2 });
+    expect(list.getAbsoluteLastScrollOffset()).toBe(90);
+    expect(list.getFirstItemOffset()).toBe(50);
+    expect(list.getWindowSize()).toEqual({ width: 200, height: 300 });
+    expect(list.getChildContainerDimensions()).toEqual({ width: 180, height: 900 });
+    expect(list.getLayout(Number.NaN)).toBeUndefined();
+    const state = list.getState();
+    expect(state).toMatchObject({ data, start: 1, end: 2, scroll: 90, distanceFromEnd: 610 });
+    expect(state).toMatchObject({ isAtStart: false, isAtEnd: false });
+    expect([state.indexByKey('b'), state.positionByKey('b'), state.sizeAtIndex(1)]).toEqual([
+      1, 60, 40,
+    ]);
+    expect(state.positionByKey('z')).toBeUndefined();
+  });
+
+  it('pairs what the list shows with the data it is from while new data is on its way', async () => {
+    const { place } = installHost();
+    const { Flume } = await import('../Flume');
+    const ref = createRef<FlumeRef>();
+    const old = ['a', 'b', 'c'].map((id) => ({ id }));
+    const tree = await mount(createElement(Flume, { ref, data: old, renderCell }));
+    const next = [{ id: 'new' }, ...old];
+    await act(async () => {
+      tree.update(createElement(Flume, { ref, data: next, renderCell }));
+    });
+    const list = ref.current as FlumeRef;
+    // Sent, and the list still shows the first data.
+    place.now = [0, 300, 200, 300, 0, 0, 0, 300, 200, 0, 2, 1];
+    place.rows = 1;
+    const before = list.getState();
+    expect(before.data).toBe(old);
+    expect([before.indexByKey('b'), before.indexByKey('new')]).toEqual([1, undefined]);
+    // 'b' is row 1 of what native has, and row 2 of the new data.
+    expect(before.positionByKey('b')).toBe(60);
+    place.now = [0, 300, 200, 300, 0, 0, 0, 300, 200, 0, 2, 2];
+    place.rows = 2;
+    const after = list.getState();
+    expect(after.data).toBe(next);
+    expect(after.indexByKey('b')).toBe(2);
+    expect(after.positionByKey('a')).toBe(60);
   });
 
   it('cancelScroll settles the Promise under way and stops native', async () => {

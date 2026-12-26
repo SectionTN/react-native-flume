@@ -39,7 +39,10 @@ beforeEach(() => {
   const host: Record<string, unknown> = {
     createStore: () => 1,
     measureRows: () => [],
-    setData: (...args: unknown[]) => stable.push(args[6] as boolean),
+    setData: (...args: unknown[]) => {
+      stable.push(args[6] as boolean);
+      return [stable.length];
+    },
   };
   (globalThis as { __flume?: unknown }).__flume = new Proxy(host, {
     get: (known, name: string) => known[name] ?? (() => undefined),

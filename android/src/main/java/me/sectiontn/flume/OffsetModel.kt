@@ -108,6 +108,14 @@ interface OffsetModel {
   // The data rows that take more than one column, each index followed by its columns, before that change too.
   fun setWideRows(wide: IntArray) = Unit
 
+  // JS asks for the places of the store's rows from here on, and for what the list shows of them.
+  fun share(storeId: Int) = Unit
+
+  // The store's data changed and no row moved.
+  fun keepRows(storeId: Int) = Unit
+
+  fun showWindow(startPx: Int, lengthPx: Int, crossPx: Int, density: Float) = Unit
+
   // The lengths the app gave the rows of the store's data, before that change too. When only they changed, takeKnown gives them to
   // the rows and says whether one has another length.
   fun setKnown(storeId: Int, density: Float) = Unit
@@ -214,6 +222,18 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
 
   override fun setBreaks(breaks: IntArray) {
     if (handle != 0L) FlumeJni.modelSetBreaks(handle, breaks)
+  }
+
+  override fun share(storeId: Int) {
+    if (handle != 0L) FlumeJni.modelShare(handle, storeId)
+  }
+
+  override fun keepRows(storeId: Int) {
+    if (handle != 0L) FlumeJni.modelKeepRows(handle, storeId)
+  }
+
+  override fun showWindow(startPx: Int, lengthPx: Int, crossPx: Int, density: Float) {
+    if (handle != 0L) FlumeJni.modelShowWindow(handle, startPx, lengthPx, crossPx, density)
   }
 
   override fun setKnown(storeId: Int, density: Float) {

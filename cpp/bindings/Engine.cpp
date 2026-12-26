@@ -106,15 +106,20 @@ std::shared_ptr<const FlumeRuntime> Engine::flumeOf(int session) {
   return it == sessions_.end() ? nullptr : it->second.flume;
 }
 
-void Engine::setData(int storeId, std::vector<std::string> keys, std::vector<std::string> types,
-                     std::vector<int> changedIndices, std::vector<Value> changedItems, bool stableKeys,
+std::vector<uint64_t> Engine::setData(int storeId, std::vector<std::string> keys, std::vector<std::string> types,
+                                      std::vector<int> changedIndices, std::vector<Value> changedItems, bool stableKeys,
                      bool deferred, std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide,
                      std::vector<float> lengths) {
   auto store = find(storeId);
-  if (store == nullptr) return;
+  if (store == nullptr) return {};
   store->list.setPending(std::move(keys), std::move(types), std::move(changedIndices), std::move(changedItems),
                          stableKeys, std::move(sticky), std::move(breaks), std::move(wide), std::move(lengths));
+  std::vector<uint64_t> versions{store->list.sentVersion(), store->list.dataVersion()};
+  if (const auto places = store->places()) {
+    for (const uint64_t version : places->versions()) versions.push_back(version);
+  }
   if (!deferred) scheduleRefresh(store, false);
+  return versions;
 }
 
 void Engine::setStickyHeaderIndices(int storeId, std::vector<int> sticky, std::vector<int> breaks,
@@ -494,6 +499,20 @@ std::vector<std::pair<int, int>> Engine::wideRows(int storeId) {
 std::vector<float> Engine::rowLengths(int storeId) {
   auto store = find(storeId);
   return store == nullptr ? std::vector<float>{} : store->list.lengths();
+}
+
+uint64_t Engine::dataVersion(int storeId) {
+  auto store = find(storeId);
+  return store == nullptr ? 0 : store->list.dataVersion();
+}
+
+void Engine::shareLayout(int storeId, SharedLayout places) {
+  if (auto store = find(storeId)) store->setPlaces(std::move(places));
+}
+
+std::optional<SharedLayout> Engine::sharedLayout(int storeId) {
+  auto store = find(storeId);
+  return store == nullptr ? std::nullopt : store->places();
 }
 
 void Engine::setReporter(int session, jsi::Function reporter) {

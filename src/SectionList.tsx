@@ -213,6 +213,10 @@ const REF_METHODS = [
   'getNativeScrollRef',
   'getScrollableNode',
   'getAnimatableRef',
+  'getAbsoluteLastScrollOffset',
+  'getFirstItemOffset',
+  'getWindowSize',
+  'getChildContainerDimensions',
 ] as const satisfies readonly (keyof FlumeRef)[];
 
 // Item 0 of a section is its header and the one after its last item its footer, as in React Native.

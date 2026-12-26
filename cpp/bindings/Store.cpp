@@ -23,6 +23,16 @@ std::shared_ptr<worklets::Serializable> Store::renderCell() const {
   return renderCell_;
 }
 
+void Store::setPlaces(SharedLayout places) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  places_ = std::move(places);
+}
+
+std::optional<SharedLayout> Store::places() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return places_;
+}
+
 uint64_t Store::renderCellVersion() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return renderCellVersion_;

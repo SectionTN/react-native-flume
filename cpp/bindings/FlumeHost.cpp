@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "bindings/Engine.h"
+#include "core/LockedLayout.h"
 #include "bindings/JsiConverter.h"
 #include "core/SeparatorRule.h"
 #include "core/TreeParser.h"
@@ -22,7 +23,7 @@ namespace {
 
 const char* const kNames[] = {"install", "setScheduler", "createStore", "releaseStore", "setData",
                               "setCell", "setSeparatorCell", "setCellKinds", "setStickyHeaderIndices",
-                              "setReporter", "measureRows"};
+                              "setReporter", "measureRows", "readLayout", "readRow"};
 
 std::vector<std::string> stringsOf(jsi::Runtime& rt, const jsi::Value& value) {
   std::vector<std::string> out;
@@ -49,6 +50,13 @@ std::vector<float> floatsOf(jsi::Runtime& rt, const jsi::Value& value) {
   out.reserve(size);
   for (size_t i = 0; i < size; i++) out.push_back(static_cast<float>(array.getValueAtIndex(rt, i).asNumber()));
   return out;
+}
+
+jsi::Value numbers(jsi::Runtime& rt, const std::vector<double>& values) {
+  jsi::Array array(rt, values.size());
+  size_t i = 0;
+  for (double value : values) array.setValueAtIndex(rt, i++, value);
+  return jsi::Value(std::move(array));
 }
 
 std::vector<Value> valuesOf(jsi::Runtime& rt, const jsi::Value& value, Engine& engine) {
@@ -178,7 +186,7 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
     return hostFunction(rt, "setData", 12,
                         [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
                           if (count < 7) throw jsi::JSError(rt, "setData needs seven arguments");
-                          engine.setData(static_cast<int>(args[0].asNumber()), stringsOf(rt, args[1]),
+                          const std::vector<uint64_t> versions = engine.setData(static_cast<int>(args[0].asNumber()), stringsOf(rt, args[1]),
                                          typesOf(rt, args[2], args[3]), intsOf(rt, args[4]),
                                          valuesOf(rt, args[5], engine), args[6].getBool(),
                                          count > 7 && args[7].getBool(),
@@ -186,7 +194,7 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
                                          count > 9 ? intsOf(rt, args[9]) : std::vector<int>{},
                                          count > 10 ? intsOf(rt, args[10]) : std::vector<int>{},
                                          count > 11 ? floatsOf(rt, args[11]) : std::vector<float>{});
-                          return jsi::Value::undefined();
+                          return numbers(rt, std::vector<double>(versions.begin(), versions.end()));
                         });
   }
   if (name == "setStickyHeaderIndices") {
@@ -240,6 +248,32 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
                           if (count < 7) throw jsi::JSError(rt, "measureRows needs seven arguments");
                           auto measurer = engine.rowMeasurer(static_cast<float>(args[6].asNumber()));
                           return measurer == nullptr ? jsi::Value::null() : measureRows(rt, *measurer, args);
+                        });
+  }
+  // Both answer at once, null before the list's first layout, and end or start with the version of the data they are about.
+  if (name == "readLayout") {
+    return hostFunction(rt, "readLayout", 1,
+                        [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
+                          if (count < 1) return jsi::Value::null();
+                          const auto places = engine.sharedLayout(static_cast<int>(args[0].asNumber()));
+                          const auto shown = places ? places->access().shown() : std::nullopt;
+                          if (!shown) return jsi::Value::null();
+                          const LayoutReading& r = shown->reading;
+                          return numbers(rt, {r.offset, r.length, r.cross, r.content, r.fromStart, r.fromEnd, r.firstItem,
+                                              r.items, r.itemsCross, static_cast<double>(r.first),
+                                              static_cast<double>(r.last), static_cast<double>(shown->data)});
+                        });
+  }
+  if (name == "readRow") {
+    return hostFunction(rt, "readRow", 2,
+                        [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
+                          if (count < 2) return jsi::Value::null();
+                          const auto places = engine.sharedLayout(static_cast<int>(args[0].asNumber()));
+                          const auto row = places ? places->access().row(static_cast<int>(args[1].asNumber())) : std::nullopt;
+                          if (!row) return jsi::Value::null();
+                          const double data = static_cast<double>(row->data);
+                          if (!row->rect) return numbers(rt, {data});
+                          return numbers(rt, {data, row->rect->x, row->rect->y, row->rect->width, row->rect->height});
                         });
   }
   if (name == "setReporter") {

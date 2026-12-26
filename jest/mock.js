@@ -65,6 +65,39 @@ function draw(node, press) {
 const done = () => Promise.resolve();
 const nothing = () => {};
 
+const keyOf = (item, index, keyExtractor) =>
+  String(keyExtractor?.(item, index) ?? item?.key ?? item?.id ?? index);
+
+// Tests have no layout, so a list answers as before its first one.
+const unread = () => undefined;
+const layout = {
+  getLayout: unread,
+  getFirstVisibleIndex: () => -1,
+  computeVisibleIndices: () => ({ startIndex: -1, endIndex: -1 }),
+  getAbsoluteLastScrollOffset: () => 0,
+  getFirstItemOffset: () => 0,
+  getWindowSize: () => ({ width: 0, height: 0 }),
+  getChildContainerDimensions: () => ({ width: 0, height: 0 }),
+};
+const stateOf = ({ data, keyExtractor }) => {
+  const keys = (data ?? []).map((item, index) => keyOf(item, index, keyExtractor));
+  return {
+    data: data ?? [],
+    start: -1,
+    end: -1,
+    scroll: 0,
+    scrollLength: 0,
+    contentLength: 0,
+    distanceFromEnd: 0,
+    isAtStart: false,
+    isAtEnd: false,
+    indexByKey: (key) => (keys.includes(key) ? keys.indexOf(key) : undefined),
+    positionAtIndex: unread,
+    positionByKey: unread,
+    sizeAtIndex: unread,
+  };
+};
+
 // One for each list, so a spy on one list's ref does not see the calls of another.
 function handle() {
   const methods = {
@@ -112,7 +145,13 @@ const separators = { highlight: nothing, unhighlight: nothing, updateProps: noth
 
 // Renders every row in a ScrollView, so a test finds them all.
 const Flume = forwardRef(function Flume(props, ref) {
-  const [methods] = useState(handle);
+  const latest = useRef(props);
+  latest.current = props;
+  const [methods] = useState(() => ({
+    ...handle(),
+    ...layout,
+    getState: () => stateOf(latest.current),
+  }));
   const responder = methods.getScrollResponder();
   useImperativeHandle(ref, () => methods, [methods]);
   useImperativeHandle(props.scrollViewRef, () => responder, [responder]);
@@ -158,7 +197,7 @@ const Flume = forwardRef(function Flume(props, ref) {
   const row = (item, index) => {
     const type = String(getItemType?.(item, index) ?? 'default');
     const react = reactCells?.[type];
-    const key = String(keyExtractor?.(item, index) ?? item?.key ?? item?.id ?? index);
+    const key = keyOf(item, index, keyExtractor);
     const trailingItem = data[index + 1];
     const last = index === data.length - 1;
     const info = { item, index, data, type, target: 'Cell', extraData, separators };
@@ -306,9 +345,12 @@ const SectionList = forwardRef(function SectionList(props, ref) {
     ...list
   } = props;
   const [methods] = useState(() => {
-    const { scrollToIndex, scrollToItem, scrollIndexIntoView, scrollItemIntoView, ...rest } =
-      handle();
-    return { ...rest, scrollToLocation: done };
+    const { scrollToIndex, scrollToItem, scrollToKey, ...others } = handle();
+    const { scrollIndexIntoView, scrollItemIntoView, ...rest } = others;
+    const { getAbsoluteLastScrollOffset, getFirstItemOffset, getWindowSize } = layout;
+    const { getChildContainerDimensions } = layout;
+    const read = { getAbsoluteLastScrollOffset, getFirstItemOffset, getWindowSize };
+    return { ...rest, ...read, getChildContainerDimensions, scrollToLocation: done };
   });
   useImperativeHandle(ref, () => methods, [methods]);
   const Cell = CellRendererComponent;

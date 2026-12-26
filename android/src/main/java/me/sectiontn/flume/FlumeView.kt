@@ -613,6 +613,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     manager.onLaidOut = { onLaidOut() }
     manager.onScrolledBy = {
       pushLengths()
+      showWindow()
       retargetGlide()
       evaluateContentSize()
     }
@@ -791,8 +792,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
     pushModelConfig()
   }
 
+  // What JS is told is in view.
+  private fun showWindow() {
+    val crossPx = if (geometry.horizontal) recycler.height else recycler.width
+    model.showWindow(offsetReader.offsetPx(), axisLengthPx(), crossPx, density)
+  }
+
   private fun onLaidOut() {
     checkModel(pushLengths())
+    showWindow()
     retargetGlide()
     steerSnap()
     // A reload stopped the snap where it was.

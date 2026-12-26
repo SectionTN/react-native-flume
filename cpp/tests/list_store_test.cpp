@@ -18,6 +18,24 @@ TEST_CASE("a first snapshot inserts everything") {
   CHECK(store.keyAt(2) == "c");
 }
 
+TEST_CASE("data is counted from 1, and the applied one is the newest that was sent") {
+  flume::ListStore store;
+  CHECK(store.dataVersion() == 0);
+  store.setPending({"a"}, {"t"}, {0}, {V(1)}, true);
+  CHECK(store.sentVersion() == 1);
+  CHECK(store.dataVersion() == 0);
+  store.applyPending();
+  CHECK(store.dataVersion() == 1);
+  // The second one replaces the first before its turn. Sticky rows alone are no new data.
+  store.setPending({"a", "b"}, {"t", "t"}, {1}, {V(2)}, true);
+  store.setPending({"a", "b", "c"}, {"t", "t", "t"}, {2}, {V(3)}, true);
+  store.applyPending();
+  CHECK(store.dataVersion() == 3);
+  store.setSticky({0});
+  store.applyPending();
+  CHECK(store.dataVersion() == 3);
+}
+
 TEST_CASE("sticky indices apply sorted, so the last full span is found by a search") {
   flume::ListStore store;
   store.setPending({"a", "b", "c", "d"}, {"t", "t", "t", "t"}, {0, 1, 2, 3}, {V(1), V(2), V(3), V(4)}, true, {3, 0, 2});

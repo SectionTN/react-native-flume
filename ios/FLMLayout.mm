@@ -95,6 +95,25 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
 }
 
+- (flume::SharedLayout)places
+{
+  return _model;
+}
+
+- (void)showWindow
+{
+  const CGRect bounds = self.collectionView.bounds;
+  const FLMViewport viewport = [self viewportFor:bounds];
+  const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
+  flume::LayoutWindow window;
+  window.start = viewport.start;
+  window.length = static_cast<float>(viewport.length);
+  window.cross = static_cast<float>([self crossLength:bounds.size]);
+  window.before = static_cast<float>(_config.horizontal ? insets.left : insets.top);
+  window.after = static_cast<float>(_config.horizontal ? insets.right : insets.bottom);
+  _model.access().show(window);
+}
+
 - (void)takeKnownLengths
 {
   const std::optional<FLMPendingOffset> kept = _pendingOffset ? std::nullopt : [self keptOffset];
@@ -117,7 +136,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const std::optional<FLMPendingOffset> kept = _pendingOffset ? _pendingOffset : [self anchorOffset];
   _hiding.show();
   _model->setKnown(self.knownLengths);
-  _model->reset(static_cast<int>(count), typeOf);
+  {
+    const auto model = _model.access();
+    model->reset(static_cast<int>(count), typeOf);
+    model.holds(self.dataVersion);
+  }
   _wallMeasured = 0;
   if (kept && count > 0) {
     [self scheduleOffset:*kept];
@@ -169,7 +192,16 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   _sticky = std::move(sticky);
   _model->setBreaks(std::move(breaks));
   _model->setKnown(self.knownLengths);
-  std::vector<int> retyped = _model->apply(ops, static_cast<int>(count), typeOf, std::move(spans));
+  std::vector<int> retyped;
+  {
+    const auto model = _model.access();
+    retyped = model->apply(ops, static_cast<int>(count), typeOf, std::move(spans));
+    if (ops.reset || !ops.removed.empty() || !ops.inserted.empty() || !ops.moved.empty()) {
+      model.holds(self.dataVersion);
+    } else {
+      model.keeps(self.dataVersion);
+    }
+  }
   _wallMeasured = 0;
   if (!ops.inserted.empty()) {
     [self measureNewBatchRows];
@@ -182,6 +214,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   _model->invalidateLengths();
   _wallMeasured = 0;
   [self invalidateLayout];
+}
+
+- (void)keepRows
+{
+  _model.access().keeps(self.dataVersion);
 }
 
 - (void)measureAgain

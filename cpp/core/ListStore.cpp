@@ -9,6 +9,7 @@ void ListStore::setPending(std::vector<std::string> keys, std::vector<std::strin
                            std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide,
                            std::vector<float> lengths) {
   std::lock_guard<std::mutex> lock(mutex_);
+  sentVersion_++;
   // The snapshot carries the indices of its own data, newer than any sticky-only change.
   pendingMarks_.reset();
   // A second snapshot before the UI thread applied the first replaces it: items it carries are stale.
@@ -98,6 +99,16 @@ void ListStore::resolveKinds() {
   }
 }
 
+uint64_t ListStore::sentVersion() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return sentVersion_;
+}
+
+uint64_t ListStore::dataVersion() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return dataVersion_;
+}
+
 bool ListStore::hasPending() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return pending_ || pendingKinds_ || pendingMarks_;
@@ -117,6 +128,7 @@ std::optional<ListOps> ListStore::applyPending() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     pending.swap(pending_);
+    if (pending) dataVersion_ = sentVersion_;
     kinds.swap(pendingKinds_);
     marks.swap(pendingMarks_);
     separators = separators_;
