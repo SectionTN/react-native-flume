@@ -9,11 +9,12 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
+import com.facebook.react.bridge.ReadableMap
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 // One holder's view tree, kept across binds and updated from the engine's op batches through CellTree.
-class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) : FlumeGroup(context), CellViews<View> {
+class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer, private val natives: NativeViews) : FlumeGroup(context), CellViews<View> {
   private val density = context.resources.displayMetrics.density
   private val tree = CellTree(this, density)
   var cellId = 0
@@ -99,6 +100,7 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
         true
       }
     }
+    4 -> natives.create(context)
     else -> FlumeGroup(context)
   }
 
@@ -109,6 +111,7 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
 
   override fun remove(parent: View, child: View) {
     (parent as? ViewGroup)?.removeView(child)
+    (child as? FlumeNativeView)?.let { natives.drop(it) }
   }
 
   override fun move(parent: View, child: View, index: Int) {
@@ -117,7 +120,19 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
     group.addView(child, min(index, group.childCount))
   }
 
-  override fun removeAll() = removeAllViews()
+  override fun removeAll() {
+    dropNativeViews()
+    removeAllViews()
+  }
+
+  fun dropNativeViews() = dropIn(this)
+
+  private fun dropIn(group: ViewGroup) {
+    for (i in 0 until group.childCount) {
+      val child = group.getChildAt(i)
+      if (child is FlumeNativeView) natives.drop(child) else if (child is FlumeGroup) dropIn(child)
+    }
+  }
 
   override fun viewStyle(view: View, backgroundColor: Int, borderColor: Int, opacity: Float, radiiPx: FloatArray, borderWidthPx: Float, elevationPx: Float) {
     val drawn = backgroundColor != 0 || borderWidthPx > 0f || radiiPx.any { it > 0f }
@@ -132,6 +147,8 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
       invalidate()
     } else {
       view.background = paint
+      // The native view inside does not know the style's radii.
+      if (view is FlumeNativeView) view.clipToOutline = radiiPx.any { it > 0f }
     }
     view.elevation = elevationPx
     view.alpha = opacity
@@ -159,6 +176,10 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
       it.pressId = id
       it.pressedOpacity = pressedOpacity
     }
+  }
+
+  override fun native(view: View, name: String, props: ReadableMap) {
+    (view as? FlumeNativeView)?.show(name, props)
   }
 
   override fun accessibility(view: View, label: String?, testId: String?, role: Int, accessible: Int) {
@@ -206,6 +227,7 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
     tree.frames { view, left, top, width, height ->
       view.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
       view.layout(left, top, left + width, top + height)
+      (view as? FlumeNativeView)?.placeIfDue()
     }
     placeRootPaint()
   }

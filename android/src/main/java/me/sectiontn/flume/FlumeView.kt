@@ -50,7 +50,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   val slots = FlumeSlots(this)
   // Mirrors what RecyclerView lays out, in px, so offsets come from row lengths instead of its average.
   private val model = NativeOffsetModel()
-  private val adapter = FlumeAdapter(context, measurer, recycler, slots, model)
+  private val natives = NativeViews()
+  private val adapter = FlumeAdapter(context, measurer, natives, recycler, slots, model)
   private var estimatedPx = -1f
   private var lengthPositions = IntArray(32)
   private var lengthsPx = FloatArray(32)
@@ -80,7 +81,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var gaps: GapDecoration? = null
   private val sticky = StickyHeaderHost(
     this,
-    FlumeCellView(context, measurer),
+    FlumeCellView(context, measurer, natives),
     adapter.allocateHolderId(),
     FlumeSlotHolder(context, slots.parking).apply { owner = adapter.allocateHolderId() },
     FlumeSlotHolder(context, slots.parking).apply { owner = adapter.allocateHolderId() },
@@ -480,6 +481,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
     adapter.onRebindAll = { animator.still = true }
     recycler.layoutManager = manager.views
+    recycler.setRecycledViewPool(CellPool())
     recycler.adapter = adapter
     recycler.itemAnimator = animator
     recycler.clipToPadding = false
@@ -2415,4 +2417,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   fun dropModel() = model.drop()
+
+  fun dropNativeViews() = natives.dropAll()
 }
