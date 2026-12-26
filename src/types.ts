@@ -267,6 +267,15 @@ export type FlumeRef<T = unknown> = {
     viewOffset?: number;
     viewPosition?: number;
   }): Promise<void>;
+  // LegendList's: finds the row by its key, and follows it when new data moves it on the way. Without it, resolves at once.
+  scrollToKey(params: {
+    key: string;
+    animated?: boolean;
+    viewOffset?: number;
+    viewPosition?: number;
+  }): Promise<void>;
+  // LegendList's: stops a scroll or a fling where the list is, and its Promise resolves.
+  cancelScroll(): void;
   scrollToTop(params?: { animated?: boolean }): Promise<void>;
   // LegendList's: scrolls only when the row is not fully in view, to the edge it is past.
   scrollIndexIntoView(params: {

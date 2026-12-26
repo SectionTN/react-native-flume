@@ -909,7 +909,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         (row) => `${method}: index ${row}`,
       );
     };
-    const toRow = (params: RowScroll) => {
+    const toRow = (params: RowScroll, method = 'scrollToLocation') => {
       const { at, belowHeader, place, animated = true, viewPosition = 0, viewOffset = 0 } = params;
       let sent = -1;
       const fresh = () => recent.current?.fresh !== false;
@@ -919,9 +919,19 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
           Commands.scrollToIndex(native, id, sent, animated, viewPosition, viewOffset, belowHeader);
         },
         () => sent,
-        () => `scrollToLocation: ${place}`,
+        () => `${method}: ${place}`,
         () => at(false) !== sent,
       );
+    };
+    const toKey = ({ key, ...params }: Parameters<FlumeRef['scrollToKey']>[0]) => {
+      const rowOf = () => prev.current.state?.index.get(key);
+      let last = rowOf();
+      if (last === undefined) return Promise.resolve();
+      const at = () => {
+        last = rowOf() ?? last ?? 0;
+        return last;
+      };
+      return toRow({ ...params, at, belowHeader: false, place: `key ${key}` }, 'scrollToKey');
     };
     const intoView = (index: number, animated: boolean, viewOffset: number, method: string) =>
       sendCommand(
@@ -944,6 +954,12 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       scrollToEnd: responder.scrollToEnd,
       scrollToItem: ({ item, ...params }) =>
         found(item, (index) => toIndex({ ...params, index }, 'scrollToItem')),
+      scrollToKey: toKey,
+      cancelScroll: () => {
+        recent.current = null;
+        commands.endAll();
+        if (nativeRef.current !== null) Commands.cancelScroll(nativeRef.current);
+      },
       scrollToTop: (params) =>
         sendCommand((native, id) =>
           Commands.scrollToOffset(native, id, 0, params?.animated ?? true),
@@ -962,7 +978,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       getScrollableNode: () => nativeRef.current,
       getAnimatableRef: () => nativeRef.current,
     };
-  }, [sendCommand, responder]);
+  }, [sendCommand, commands, responder]);
 
   const press = (handler: ((info: PressInfo<T>) => void) | undefined) =>
     handler === undefined

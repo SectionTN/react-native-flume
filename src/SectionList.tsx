@@ -207,6 +207,7 @@ const REF_METHODS = [
   'scrollToTop',
   'setNativeProps',
   'recordInteraction',
+  'cancelScroll',
   'flashScrollIndicators',
   'getScrollResponder',
   'getNativeScrollRef',

@@ -72,6 +72,8 @@ function handle() {
     scrollToOffset: done,
     scrollToEnd: done,
     scrollToItem: done,
+    scrollToKey: done,
+    cancelScroll: nothing,
     scrollToTop: done,
     scrollIndexIntoView: done,
     scrollItemIntoView: done,
