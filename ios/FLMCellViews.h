@@ -2,6 +2,8 @@
 
 #include "adapter/CellTree.h"
 
+@class FLMNativeSource;
+
 // The cell tree's views on UIKit, built under a root view that fills the container.
 class FLMCellViews final : public flume::CellViews {
  public:
@@ -19,12 +21,17 @@ class FLMCellViews final : public flume::CellViews {
   void image(flume::ViewHandle view, const flume::ImageSpec &image) override;
   void imageInsets(flume::ViewHandle view, float left, float top, float right, float bottom) override;
   void pressable(flume::ViewHandle view, const std::string &pressId, float pressedOpacity) override;
+  void native(flume::ViewHandle view, const std::string &name, const flume::Value &props) override;
   void accessibility(flume::ViewHandle view, const std::optional<std::string> &label,
                      const std::optional<std::string> &testID, int role, int accessible) override;
 
+  void withoutNativeViews(void (^block)(void));  // runs the block with the native views out of the cell
+
+  FLMNativeSource *nativeSource = nil;  // the list's, before its first native view
   void (^onPress)(NSString *pressId, BOOL longPress) = nil;  // given to every pressable the tree creates
 
  private:
   __weak UIView *root_;
+  NSHashTable *natives_;  // the FLMNativeViews in the tree, weak
   NSMutableSet<UIView *> *pending_;  // created views not yet in the tree, kept alive until added
 };

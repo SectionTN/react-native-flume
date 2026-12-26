@@ -5,6 +5,7 @@
 #import "FLMBoxView.h"
 #import "FLMColor.h"
 #import "FLMImageView.h"
+#import "FLMNativeView.h"
 #import "FLMPressableView.h"
 #import "FLMText.h"
 #import "FLMTextView.h"
@@ -25,7 +26,8 @@ static void FLMShow(UIView *view, void (^change)(void))
   }
 }
 
-FLMCellViews::FLMCellViews(UIView *container) : pending_([NSMutableSet set])
+FLMCellViews::FLMCellViews(UIView *container)
+    : natives_([NSHashTable weakObjectsHashTable]), pending_([NSMutableSet set])
 {
   FLMBoxView *root = [[FLMBoxView alloc] initWithFrame:container.bounds];
   [container addSubview:root];
@@ -53,6 +55,10 @@ flume::ViewHandle FLMCellViews::create(flume::ViewKind kind)
       view = pressable;
       break;
     }
+    case flume::ViewKind::Native:
+      view = [FLMNativeView new];
+      [natives_ addObject:view];
+      break;
     default:
       view = [FLMBoxView new];
   }
@@ -84,6 +90,18 @@ void FLMCellViews::removeAll()
   }
   [pending_ removeAllObjects];
   viewStyle(root(), flume::ViewStyleSpec{});
+}
+
+void FLMCellViews::withoutNativeViews(void (^block)(void))
+{
+  NSArray<FLMNativeView *> *natives = natives_.allObjects;
+  for (FLMNativeView *native in natives) {
+    [native takeOut];
+  }
+  block();
+  for (FLMNativeView *native in natives) {
+    [native putBack];
+  }
 }
 
 void FLMCellViews::frame(flume::ViewHandle handle, float x, float y, float width, float height)
@@ -160,6 +178,14 @@ void FLMCellViews::pressable(flume::ViewHandle handle, const std::string &pressI
     FLMPressableView *pressable = (FLMPressableView *)view;
     pressable.pressId = @(pressId.c_str());
     pressable.pressedOpacity = pressedOpacity;
+  }
+}
+
+void FLMCellViews::native(flume::ViewHandle handle, const std::string &name, const flume::Value &props)
+{
+  UIView *view = FLMUIView(handle);
+  if ([view isKindOfClass:FLMNativeView.class]) {
+    [(FLMNativeView *)view showName:name props:props source:nativeSource];
   }
 }
 
