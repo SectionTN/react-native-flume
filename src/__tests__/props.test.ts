@@ -1041,6 +1041,19 @@ describe('nativeProps wrapper props', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('hides the pinned headers on the way down, but not in an inverted list', () => {
+    const warn = vi.fn();
+    const hides = (props: Partial<FlumeProps<object>>) =>
+      nativeProps({ data: [], ...props }, warn).hidesPinnedOnScroll;
+    expect(hides({})).toBe(false);
+    expect(hides({ stickyHeaderHiddenOnScroll: true })).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    expect(hides({ stickyHeaderHiddenOnScroll: true, inverted: true })).toBe(false);
+    expect(warn).toHaveBeenCalledWith(
+      'stickyHeaderHiddenOnScroll does nothing in an inverted list',
+    );
+  });
+
   it('fades both edges by one length, or each by its own', () => {
     const edges = (fadingEdgeLength?: FlumeProps<object>['fadingEdgeLength']) => {
       const { fadingEdgeStart, fadingEdgeEnd } = nativeProps(

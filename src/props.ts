@@ -44,6 +44,7 @@ export type FlatProps = Pick<
   | 'estimatedItemSize'
   | 'listHeader'
   | 'pinsListHeader'
+  | 'hidesPinnedOnScroll'
   | 'listFooter'
   | 'listEmpty'
   | 'drawDistance'
@@ -755,6 +756,9 @@ export function nativeProps<T>(
   if (pinned && props.inverted === true) {
     warn('stickyListHeader does nothing in an inverted list, whose header is at the bottom');
   }
+  if (props.stickyHeaderHiddenOnScroll === true && props.inverted === true) {
+    warn('stickyHeaderHiddenOnScroll does nothing in an inverted list');
+  }
   const padding = listPadding(props);
   if (padding.unsupported.length > 0) {
     warn(
@@ -779,6 +783,7 @@ export function nativeProps<T>(
     estimatedItemSize: props.estimatedItemSize ?? -1,
     listHeader: props.ListHeaderComponent != null,
     pinsListHeader: pinned && props.inverted !== true,
+    hidesPinnedOnScroll: props.stickyHeaderHiddenOnScroll === true && props.inverted !== true,
     listFooter: props.ListFooterComponent != null,
     listEmpty: props.ListEmptyComponent != null,
     drawDistance: props.drawDistance ?? -1,

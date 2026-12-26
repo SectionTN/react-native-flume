@@ -44,6 +44,12 @@ CGRect FLMTypedRect(UIView *input)
 
 } // namespace
 
+UIView *FLMFirstResponderIn(UIView *view)
+{
+  UIResponder *found = FLMFirstResponder();
+  return [found isKindOfClass:UIView.class] && [(UIView *)found isDescendantOfView:view] ? (UIView *)found : nil;
+}
+
 @implementation FLMKeyboardInset {
   __weak UIScrollView *_scrollView;
 }

@@ -138,6 +138,7 @@ export default function SectionsScreen() {
   const [status, setStatus] = useState('Drag along the letters');
   const [search, setSearch] = useState('');
   const [current, setCurrent] = useState('A');
+  const [slides, setSlides] = useState(false);
   const shown = useMemo(() => matching(letters, search), [letters, search]);
 
   const jump = (sectionIndex: number, itemIndex = 0, animated = false) => {
@@ -155,6 +156,7 @@ export default function SectionsScreen() {
   const shared = {
     sections: shown,
     stickySectionHeadersEnabled: true,
+    stickyHeaderHiddenOnScroll: slides,
     keyboardShouldPersistTaps: 'handled',
     style: { flex: 1 },
     ListHeaderComponent: (
@@ -190,6 +192,7 @@ export default function SectionsScreen() {
         <Chip title="Empty C" onPress={() => change(() => [])} />
         <Chip title="Drop A" onPress={() => setLetters((now) => now.slice(1))} />
         <Chip title="Reset" onPress={() => setLetters(makeContacts())} />
+        <Chip title={slides ? 'Slides away' : 'Stays'} onPress={() => setSlides(!slides)} />
         <Chip
           title="Fourth of T"
           onPress={() =>

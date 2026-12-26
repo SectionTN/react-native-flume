@@ -218,6 +218,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.pinsListHeader = value
   }
 
+  @ReactProp(name = "hidesPinnedOnScroll")
+  override fun setHidesPinnedOnScroll(view: FlumeView, value: Boolean) {
+    view.hidesPinnedOnScroll = value
+  }
+
   @ReactProp(name = "listFooter")
   override fun setListFooter(view: FlumeView, value: Boolean) {
     view.listFooter = value

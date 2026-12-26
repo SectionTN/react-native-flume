@@ -2,6 +2,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+UIView *_Nullable FLMFirstResponderIn(UIView *view);  // the view with the focus inside this one
+
 // automaticallyAdjustKeyboardInsets: the list ends above the keyboard, and the line being typed on stays in view.
 @interface FLMKeyboardInset : NSObject
 

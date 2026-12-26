@@ -160,6 +160,7 @@ export const OWN_KEYS = [
   'CellRendererComponent',
   'stickyHeaderIndices',
   'stickyListHeader',
+  'stickyHeaderHiddenOnScroll',
   'ListHeaderComponent',
   'ListFooterComponent',
   'ListEmptyComponent',
@@ -255,7 +256,6 @@ void everyIgnoredKey;
 
 // What another list does with these, Flume does not do yet.
 const MISSING = [
-  'stickyHeaderHiddenOnScroll',
   'invertStickyHeaders',
   'experimental_endDraggingSensitivityMultiplier',
   'masonry',

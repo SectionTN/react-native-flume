@@ -452,6 +452,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const BOOL atStart = headerArrives && !next.inverted && next.storeId == _storeId &&
       [self currentOffset] <= 0.5 - (_horizontal ? insets.left : insets.top);
   _pinsListHeader = next.pinsListHeader && !headerArrives;
+  _layout.hidesPinnedOnScroll = next.hidesPinnedOnScroll;
   const flume::ListRows rowsBefore = _rows;
   if (components) {
     [self layoutOwedRows];
@@ -1598,6 +1599,23 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   return _rows.header || _rows.footer || flume::Engine::instance().hasReactKinds(_storeId);
 }
 
+// A field that is typed in stays in view, with the header it is in.
+- (BOOL)pinnedHeaderHasFocus
+{
+  UIView *input = _layout.hidesPinnedOnScroll ? FLMFirstResponderIn(_collectionView) : nil;
+  if (input == nil) {
+    return NO;
+  }
+  for (const int position : {_layout.pinsListHeader ? 0 : -1, _layout.pinnedIndex}) {
+    UICollectionViewCell *cell =
+        position < 0 ? nil : [_collectionView cellForItemAtIndexPath:[NSIndexPath indexPathForItem:position inSection:0]];
+    if (cell != nil && [input isDescendantOfView:cell]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView
 {
   // The finger takes the list from any scroll in flight, so that scroll reports no end of its own.
@@ -1609,6 +1627,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [self stopGlide];
   _snapPoint.reset();
   [_layout scrollBegan];
+  _layout.keepsPinned = [self pinnedHeaderHasFocus];
   [self dropJump];
   [self endCommand];
   _topTap.cancel();
@@ -1729,6 +1748,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     if (viewType % 2 != 0) {
       rows.push_back([self slotRequestAt:pinned viewType:viewType]);
     }
+  }
+  // The list's own header can be out of view while it pins, and an input in it has to keep its text.
+  if (_layout.pinsListHeader && (window.empty() || *bounds.first > 0)) {
+    rows.push_back([self slotRequestAt:0 viewType:FLMViewType(_storeId, _rows, 0)]);
   }
   [_slots pool].keepAhead(rows);
   if ([_slots pool].dirty()) {
