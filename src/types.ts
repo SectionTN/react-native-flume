@@ -145,7 +145,7 @@ export type CellImageSource = string | { uri: string; headers?: Record<string, s
 export type CellChild = CellNode | null | undefined | false;
 
 export type CellNode = {
-  type: 'view' | 'text' | 'image' | 'pressable';
+  type: 'view' | 'text' | 'image' | 'pressable' | 'native';
   style?: CellStyle;
   children?: CellChild[];
   text?: string;
@@ -155,6 +155,9 @@ export type CellNode = {
   tintColor?: string;
   id?: string;
   pressedOpacity?: number;
+  // Of a native view: the name its library registered, and the props its native side takes.
+  name?: string;
+  props?: object;
   key?: string;
   testID?: string;
   accessibilityLabel?: string;
