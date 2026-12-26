@@ -1848,7 +1848,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   _state = std::static_pointer_cast<const FlumeViewShadowNode::ConcreteState>(state);
   if (_nativeSource == nil && _state != nullptr) {
-    _nativeSource = [[FLMNativeSource alloc] initWithContainer:_state->getData().container];
+    _nativeSource = [[FLMNativeSource alloc] initWithContainer:_state->getData().container
+                                                       expoApp:static_cast<const FlumeViewProps &>(*_props).expoApp];
   }
   if (oldState == nullptr) {
     _offsetWritten = NO;

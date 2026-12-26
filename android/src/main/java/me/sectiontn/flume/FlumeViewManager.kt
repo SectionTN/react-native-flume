@@ -495,6 +495,10 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.recycler.endFillColor = value ?: 0
   }
 
+  // For iOS. Expo Modules adds no number to its view names on Android.
+  @ReactProp(name = "expoApp")
+  override fun setExpoApp(view: FlumeView, value: String?) = Unit
+
   @ReactProp(name = "scrollsChildToFocus", defaultBoolean = true)
   override fun setScrollsChildToFocus(view: FlumeView, value: Boolean) {
     view.recycler.scrollsChildToFocus = value
