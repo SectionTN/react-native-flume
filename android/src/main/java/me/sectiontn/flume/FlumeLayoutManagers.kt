@@ -93,9 +93,54 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
     if (!state.isPreLayout) focusPin?.passBegan()
+    holdFirstInView(state)
     super.onLayoutChildren(recycler, state)
     settle(recycler, state)
   }
+
+  // A scroll waits for the next pass, which places its row.
+  private var scrollAsked = false
+
+  override fun scrollToPosition(position: Int) {
+    scrollAsked = true
+    super.scrollToPosition(position)
+  }
+
+  override fun scrollToPositionWithOffset(position: Int, offset: Int) {
+    scrollAsked = true
+    super.scrollToPositionWithOffset(position, offset)
+  }
+
+  // The first row in view and its start, kept from a pre-layout pass, which can lay the row above it out past the top.
+  private var heldRow: Pair<View, Int>? = null
+
+  // GridLayoutManager takes a row that only touches the top for the first one in view and moves it there, a whole row away.
+  private fun holdFirstInView(state: RecyclerView.State) {
+    val kept = heldRow
+    heldRow = null
+    if (scrollAsked || reverseLayout || focusedChild != null) return
+    if (horizontal && layoutDirection == View.LAYOUT_DIRECTION_RTL) return
+    val held = kept?.takeIf { !state.isPreLayout && it.first.parent != null && !isRemoved(it.first) } ?: firstUnderTouchingRow() ?: return
+    if (state.isPreLayout) heldRow = held else super.scrollToPositionWithOffset(getPosition(held.first), held.second - topPx)
+  }
+
+  private fun firstUnderTouchingRow(): Pair<View, Int>? {
+    val rowStarts = (0 until childCount).mapNotNull(::getChildAt).filter {
+      !isRemoved(it) && laneLookup.getSpanIndex(getPosition(it), spanCount) == 0
+    }
+    if (rowStarts.none { endOf(it) == topPx && startOf(it) < topPx }) return null
+    // An empty header at the top is in view, and grows down from there.
+    return rowStarts.firstOrNull { endOf(it) > topPx || startOf(it) >= topPx }?.let { it to startOf(it) }
+  }
+
+  private val topPx get() = if (horizontal) paddingLeft else paddingTop
+
+  private fun startOf(child: View) = if (horizontal) getDecoratedLeft(child) else getDecoratedTop(child)
+
+  private fun endOf(child: View) = if (horizontal) getDecoratedRight(child) else getDecoratedBottom(child)
+
+  private fun isRemoved(child: View) = (child.layoutParams as RecyclerView.LayoutParams).isItemRemoved
+
   val laneLookup = FlumeSpanSizeLookup { this.spanCount }
 
   init {
@@ -109,6 +154,7 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
 
   override fun onLayoutCompleted(state: RecyclerView.State?) {
     super.onLayoutCompleted(state)
+    scrollAsked = false
     onLaidOut?.invoke()
   }
 
