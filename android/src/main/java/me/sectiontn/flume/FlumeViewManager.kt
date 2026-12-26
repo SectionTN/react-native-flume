@@ -158,6 +158,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.spansToken = value
   }
 
+  @ReactProp(name = "emitStickyChange")
+  override fun setEmitStickyChange(view: FlumeView, value: Boolean) {
+    view.emitStickyChange = value
+  }
+
   @ReactProp(name = "loadCount", defaultInt = -1)
   override fun setLoadCount(view: FlumeView, value: Int) {
     view.loadCount = value

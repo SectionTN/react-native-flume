@@ -227,6 +227,17 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
   private var sentFitLengthDp = -1.0
 
+  var emitStickyChange = false
+    set(value) {
+      if (field == value) return
+      field = value
+      sentSticky = -1
+      sentStickyKey = ""
+      recycler.requestLayout()
+    }
+  private var sentSticky = -1
+  private var sentStickyKey = ""
+
   var loadCount = -1
     set(value) {
       if (field == value) return
@@ -457,6 +468,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         }
         if (pressCanStart) requestOrigins()
         sticky.refresh()
+        evaluateSticky()
         if (emitScrollEvents) {
           // ScrollView samples its velocity on every change, before the throttle.
           val now = SystemClock.uptimeMillis()
@@ -749,6 +761,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     evaluateEdges()
     evaluateFit()
     evaluateContentSize()
+    evaluateSticky()
     evaluateLoad()
     requestOrigins()
   }
@@ -917,6 +930,18 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val (widthPx, heightPx) = ScrollMetrics.contentSizePx(geometry.horizontal, contentBoxPx(), recycler.width, recycler.height)
     val (sentWidth, sentHeight) = contentSizeWatch.report(widthPx, heightPx) ?: return
     dispatch(FlumeContentSizeEvent(UIManagerHelper.getSurfaceId(this), id, sentWidth / density.toDouble(), sentHeight / density.toDouble()))
+  }
+
+  // Once the rows are laid out, since new sticky rows before that meet the old places.
+  private fun evaluateSticky() {
+    if (!emitStickyChange || storeId == 0) return
+    val index = rows.dataIndex(sticky.resolvedPosition)
+    val key = if (index < 0) "" else FlumeJni.keyAt(storeId, index)
+    // Another header can take the index of the one before it.
+    if (index == sentSticky && key == sentStickyKey) return
+    sentSticky = index
+    sentStickyKey = key
+    dispatch(FlumeStickyEvent(UIManagerHelper.getSurfaceId(this), id, index, key))
   }
 
   // Rows still on their way from JS, or waiting for their React content, hold the event back.

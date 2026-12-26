@@ -46,6 +46,7 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
 - (BOOL)measuredWithin:(CGFloat)length;  // no row in the content's first length is an estimate
 - (CGFloat)emptyMinLength;  // the viewport the padding, the header and the footer leave
 - (CGFloat)growMinLength;  // a growing footer's share of the viewport, 0 without one
+@property (nonatomic, readonly) int pinnedIndex;  // the sticky row pinned by the last layout pass, -1 for none
 - (int)pinnedIndexAt:(CGFloat)viewportStart;  // the sticky row pinned with the viewport there, -1 for none
 @property (nonatomic, readonly) BOOL pinsListHeader;  // the list's header is there and pins
 @property (nonatomic, readonly) CGFloat pinnedListHeaderLength;  // 0 while it moves with the rows

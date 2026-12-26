@@ -170,6 +170,8 @@ export const OWN_KEYS = [
   'onMomentumScrollEnd',
   'onScrollToTop',
   'onLoad',
+  'onChangeStickyIndex',
+  'onStickyHeaderChange',
   'onContentSizeChange',
   'scrollEventThrottle',
   'onViewableItemsChanged',

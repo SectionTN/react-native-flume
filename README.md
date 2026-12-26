@@ -158,6 +158,8 @@ Scrolling:
 | `onScrollEndDrag` | `(event) => void` | | Called when the user lifts their finger. |
 | `onMomentumScrollBegin` | `(event) => void` | | Called when the list starts gliding after a fling. |
 | `onMomentumScrollEnd` | `(event) => void` | | Called when the list stops gliding. |
+| `onChangeStickyIndex` | `(current, previous) => void` | | Called when another item pins to the top, with its index and the index before it, as on FlashList. An index is `-1` when nothing is pinned. |
+| `onStickyHeaderChange` | `({ index, item }) => void` | | Called with the item that pins to the top when it changes, as on LegendList. |
 | `onLoad` | `({ elapsedTimeInMs }) => void` | | Called once, when every row in view has its content. A list without data calls it when it first shows, so keep your skeleton until the data is there too. `elapsedTimeInMs` is the time since the list first rendered. |
 | `onScrollToTop` | `(event) => void` | | Called on iOS when the list reaches its top after the user taps the status bar. |
 | `scrollsToTop` | `boolean` | `true` when vertical | Scrolls the list to its top on iOS when the user taps the status bar. |
@@ -309,6 +311,7 @@ It takes the [props](#props) of `Flume`, except the ones that count or name the 
 | `renderSectionFooterCell` | `(section) => CellNode` | | Builds each footer from a worklet, which gets the same as `renderSectionHeaderCell`. |
 | `onPress` | `({ item, index, section, id }) => void` | | Called when an item built by `renderCell` or a `cell.pressable` in it is tapped. |
 | `onLongPress` | `({ item, index, section, id }) => void` | | Called when an item built by `renderCell` or a `cell.pressable` in it is touched and held. |
+| `onStickyHeaderChange` | `({ section, index }) => void` | | Called with the section whose header pins to the top when it changes, and its index in `sections`. |
 | `onSectionPress` | `({ section, part, id }) => void` | | Called when a header or a footer built by a worklet is tapped. `part` is `'header'` or `'footer'`. |
 | `ItemSeparatorComponent` | `ComponentType \| ReactElement` | | Renders a component between the React items of a section. `separator` draws in the same places, and so does `renderSeparatorCell` for worklet items. |
 | `SectionSeparatorComponent` | `ComponentType \| ReactElement` | | Renders a component before the first React item of a section and after the last one. |
@@ -383,7 +386,7 @@ Then rename `<FlashList>` to `<Flume>`. A few things change:
 - A row belongs to one item and keeps its state for that item only. Replace `useRecyclingState` with `useState` and remove `useMappingHelper`. A row far out of view unmounts, as on FlatList.
 - Flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
 - `autoscrollToBottomThreshold` also keeps the list at its bottom when an item grows, a footer appears or the keyboard opens. Only the scroll to new items animates.
-- `masonry`, `stickyHeaderConfig` and `onChangeStickyIndex` don't work yet.
+- `masonry` and `stickyHeaderConfig` don't work yet.
 - The ref has no methods that read the layout, such as `getLayout` and `computeVisibleIndices`. Use `onViewableItemsChanged` to know which rows are in view.
 
 ## Migrating from `LegendList`
@@ -399,7 +402,7 @@ Then rename `<LegendList>` to `<Flume>`. A few things change:
 
 - A row belongs to one item, as without `recycleItems`. Replace `useRecyclingState` with `useState` and `useRecyclingEffect` with `useEffect`.
 - Pass a new `data` array when an item changes. `dataVersion`, `dataKey` and `itemsAreEqual` don't exist in Flume.
-- `stickyHeaderConfig`, `onStickyHeaderChange` and `anchoredEndSpace` don't work yet.
+- `stickyHeaderConfig` and `anchoredEndSpace` don't work yet.
 - The ref has no `getState()` or `scrollToKey()`. Use `onViewableItemsChanged` to know which rows are in view and `scrollToItem` to reach an item.
 
 ## Testing
