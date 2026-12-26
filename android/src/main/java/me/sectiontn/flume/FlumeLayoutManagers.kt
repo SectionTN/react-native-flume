@@ -1,6 +1,7 @@
 package me.sectiontn.flume
 
 import android.content.Context
+import android.graphics.Rect
 import android.view.View
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -69,6 +70,11 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
   // True says the focus was handled, so the list stays where it is.
   override fun onRequestChildFocus(parent: RecyclerView, state: RecyclerView.State, child: View, focused: View?): Boolean =
     (parent as? FlumeRecyclerView)?.scrollsChildToFocus == false || super.onRequestChildFocus(parent, state, child, focused)
+
+  override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: Rect, immediate: Boolean, focusedChildVisible: Boolean): Boolean {
+    val place = (parent as FlumeRecyclerView).placeInRow(child, rect) ?: return false
+    return super.requestChildRectangleOnScreen(parent, child, place, immediate, focusedChildVisible)
+  }
 
   // Each scroll step lays out the rows it brings in, whose lengths the offset model then takes.
   override fun scrollVerticallyBy(dy: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
@@ -147,6 +153,11 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   override fun onRequestChildFocus(parent: RecyclerView, state: RecyclerView.State, child: View, focused: View?): Boolean =
     (parent as? FlumeRecyclerView)?.scrollsChildToFocus == false || super.onRequestChildFocus(parent, state, child, focused)
 
+  override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: Rect, immediate: Boolean, focusedChildVisible: Boolean): Boolean {
+    val place = (parent as FlumeRecyclerView).placeInRow(child, rect) ?: return false
+    return super.requestChildRectangleOnScreen(parent, child, place, immediate, focusedChildVisible)
+  }
+
   // Each scroll step lays out the rows it brings in, whose lengths the offset model then takes.
   override fun scrollVerticallyBy(dy: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
     super.scrollVerticallyBy(dy, recycler, state).also { onScrolledBy?.invoke() }
@@ -224,7 +235,6 @@ private fun ListManager.scrollAlong(px: Int, recycler: RecyclerView.Recycler, st
 internal fun ListManager.endOverflowPx(count: Int): Int? {
   val lm = views
   if (count == 0 || lm.childCount == 0) return null
-  if (horizontal && lm.layoutDirection == View.LAYOUT_DIRECTION_RTL) return null
   if (lm.findViewByPosition(if (reversed) 0 else count - 1) == null) return null
   var end = Int.MIN_VALUE
   for (i in 0 until lm.childCount) {

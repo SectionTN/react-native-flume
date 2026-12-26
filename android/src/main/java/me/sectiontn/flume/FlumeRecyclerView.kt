@@ -6,10 +6,14 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Build
+import android.os.Bundle
+import android.view.FocusFinder
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import androidx.recyclerview.widget.RecyclerView
@@ -173,9 +177,118 @@ class FlumeRecyclerView(context: Context) :
   }
 
   private val horizontal: Boolean get() = listManager?.horizontal == true
-  // Whether the first row is at the right or at the bottom.
-  private val reversed: Boolean
-    get() = (listManager?.reversed == true) != (horizontal && layoutDirection == LAYOUT_DIRECTION_RTL)
+  // Whether the first row is at the far end.
+  private val reversed: Boolean get() = listManager?.reversed == true
+
+  // A horizontal list that reads from right to left. It is drawn mirrored and each row is mirrored back, so all of it counts from the
+  // list's start, on either side.
+  var mirrored = false
+    set(value) {
+      if (field == value) return
+      field = value
+      scaleX = if (value) -1f else 1f
+      layoutDirection = if (value) LAYOUT_DIRECTION_LTR else LAYOUT_DIRECTION_INHERIT
+      for (i in 0 until childCount) mirrorBack(getChildAt(i))
+    }
+
+  override fun onChildAttachedToWindow(child: View) {
+    super.onChildAttachedToWindow(child)
+    mirrorBack(child)
+  }
+
+  private fun mirrorBack(row: View) {
+    row.scaleX = if (mirrored) -1f else 1f
+    row.layoutDirection = if (mirrored) LAYOUT_DIRECTION_RTL else LAYOUT_DIRECTION_INHERIT
+  }
+
+  // The views around the list ask about the sides of the screen, and RecyclerView asks itself about its start and its end.
+  private var asksItself = false
+
+  override fun canScrollHorizontally(direction: Int): Boolean =
+    super.canScrollHorizontally(if (mirrored && !asksItself) -direction else direction)
+
+  fun canScrollAlong(px: Int): Boolean = askingItself { canScrollHorizontally(px) }
+
+  private inline fun <T> askingItself(run: () -> T): T {
+    val before = asksItself
+    asksItself = true
+    try {
+      return run()
+    } finally {
+      asksItself = before
+    }
+  }
+
+  override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) = askingItself { super.onInitializeAccessibilityNodeInfo(info) }
+
+  override fun onInitializeAccessibilityEvent(event: AccessibilityEvent) = askingItself { super.onInitializeAccessibilityEvent(event) }
+
+  override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean =
+    askingItself { super.performAccessibilityAction(action, arguments) }
+
+  // Where a row wants to show a place inside it, whose scale Android passes over. Null outside the row: an input with right to left text
+  // asks for one a million px aside until its text is laid out, then for the right one.
+  fun placeInRow(row: View, place: Rect): Rect? = when {
+    !horizontal -> place
+    place.right < 0 || place.left > row.width -> null
+    // The whole row, with its gap.
+    place.left <= 0 && place.right >= row.width -> place
+    mirrored -> Rect(row.width - place.right, place.top, row.width - place.left, place.bottom)
+    else -> place
+  }
+
+  // Left and right are the screen's: first inside the row, then to the next row, then out of the list.
+  override fun focusSearch(focused: View?, direction: Int): View? {
+    if (!mirrored || focused == null || (direction != FOCUS_LEFT && direction != FOCUS_RIGHT)) return super.focusSearch(focused, direction)
+    if ((if (direction == FOCUS_LEFT) focused.nextFocusLeftId else focused.nextFocusRightId) != View.NO_ID) return super.focusSearch(focused, direction)
+    val row = findContainingItemView(focused) ?: return super.focusSearch(focused, direction)
+    (row as? ViewGroup)?.let { FocusFinder.getInstance().findNextFocus(it, focused, direction) }?.let { return it }
+    val next = super.focusSearch(row, if (direction == FOCUS_LEFT) FOCUS_RIGHT else FOCUS_LEFT)
+    val nextRow = next?.let(::findContainingItemView)
+    return when {
+      next === row -> focused
+      nextRow == null -> leave(direction)
+      nextRow === next -> next
+      else -> enter(nextRow, focused, direction) ?: next
+    }
+  }
+
+  // The rows are at mirrored places for the views around the list, so none of them is offered as the way out.
+  private fun leave(direction: Int): View? {
+    leaving = true
+    return parent?.focusSearch(this, direction).also { leaving = false }
+  }
+
+  private var leaving = false
+
+  override fun addFocusables(views: ArrayList<View>, direction: Int, focusableMode: Int) {
+    if (!leaving) super.addFocusables(views, direction, focusableMode)
+  }
+
+  // The place in a row next to the side the focus comes from, null when the row takes the focus itself.
+  private fun enter(row: View, focused: View, direction: Int): View? {
+    if (row !is ViewGroup) return null
+    val from = Rect()
+    focused.getDrawingRect(from)
+    offsetDescendantRectToMyCoords(focused, from)
+    val side = if (direction == FOCUS_LEFT) row.width else 0
+    from.set(side, from.top - row.top, side, from.bottom - row.top)
+    return FocusFinder.getInstance().findNextFocusFromRect(row, from, direction)
+  }
+
+  // A wheel's sideways turn is the screen's too, and no scale of the view changes it.
+  override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+    val sideways = if (mirrored && event.actionMasked == MotionEvent.ACTION_SCROLL) event.getAxisValue(MotionEvent.AXIS_HSCROLL) else 0f
+    if (sideways == 0f) return super.onGenericMotionEvent(event)
+    val coords = MotionEvent.PointerCoords().also { event.getPointerCoords(0, it) }
+    coords.setAxisValue(MotionEvent.AXIS_HSCROLL, -sideways)
+    val pointer = MotionEvent.PointerProperties().also { event.getPointerProperties(0, it) }
+    val turned = MotionEvent.obtain(
+      event.downTime, event.eventTime, event.action, 1, arrayOf(pointer), arrayOf(coords), event.metaState, event.buttonState,
+      event.xPrecision, event.yPrecision, event.deviceId, event.edgeFlags, event.source, event.flags,
+    )
+    return super.onGenericMotionEvent(turned).also { turned.recycle() }
+  }
 
   override fun getTopFadingEdgeStrength(): Float = if (horizontal) 0f else fades.share(atStart = !reversed)
   override fun getBottomFadingEdgeStrength(): Float = if (horizontal) 0f else fades.share(atStart = reversed)
@@ -278,12 +391,12 @@ class FlumeRecyclerView(context: Context) :
   // A swallowed gesture never reaches a row but still scrolls the list; a disabled list leaves taps to its rows and takes no drag.
   override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
     if (!scrollEnabled) return keyboardGesture.swallowing
-    return super.onInterceptTouchEvent(e) || keyboardGesture.swallowing
+    return askingItself { super.onInterceptTouchEvent(e) } || keyboardGesture.swallowing
   }
 
   override fun onTouchEvent(e: MotionEvent): Boolean {
     if (!scrollEnabled) return keyboardGesture.swallowing
-    return super.onTouchEvent(e) || keyboardGesture.swallowing
+    return askingItself { super.onTouchEvent(e) } || keyboardGesture.swallowing
   }
 
   override fun onScrollStateChanged(state: Int) {
@@ -327,7 +440,12 @@ class FlumeRecyclerView(context: Context) :
   // Worklet cells hold no inputs, so only a React row can.
   private fun textInputAt(x: Float, y: Float): Boolean {
     val child = findChildViewUnder(x, y) as? FlumeSlotHolder ?: return false
-    return TextInputHit.at(child, x - child.left - child.translationX, y - child.top - child.translationY)
+    return TextInputHit.at(child, inRow(child, x), y - child.top - child.translationY)
+  }
+
+  private fun inRow(row: View, x: Float): Float {
+    val from = x - row.left - row.translationX
+    return if (mirrored) row.width - from else from
   }
 
   // A React row decides for itself: its slot view takes a tap no child claims and closes the keyboard (FlumeSlot).
@@ -335,7 +453,7 @@ class FlumeRecyclerView(context: Context) :
     val child = findChildViewUnder(x, y) ?: return false
     if (child is FlumeSlotHolder) return true
     val cell = child as? FlumeCellView ?: return false
-    return cell.isClickable || cell.hasPressableAt((x - cell.left - cell.translationX).toInt(), (y - cell.top - cell.translationY).toInt())
+    return cell.isClickable || cell.hasPressableAt(inRow(cell, x).toInt(), (y - cell.top - cell.translationY).toInt())
   }
 }
 
