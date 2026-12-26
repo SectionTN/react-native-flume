@@ -17,6 +17,15 @@
   return self;
 }
 
+- (void)setMirrored:(BOOL)mirrored
+{
+  if (_mirrored == mirrored) {
+    return;
+  }
+  _mirrored = mirrored;
+  self.contentView.transform = mirrored ? CGAffineTransformMakeScale(-1, 1) : CGAffineTransformIdentity;
+}
+
 - (void)applyLayoutAttributes:(UICollectionViewLayoutAttributes *)layoutAttributes
 {
   [super applyLayoutAttributes:layoutAttributes];

@@ -34,8 +34,8 @@ jsi::Object FLMPair(jsi::Runtime &runtime, const char *first, double a, const ch
 }  // namespace
 
 void FLMEmitScrollEvent(const react::FlumeViewEventEmitter &emitter, flume::ScrollEventKind kind,
-                        UIScrollView *scrollView, BOOL horizontal, BOOL inverted, CGPoint velocity, CGSize content,
-                        CGFloat boxLength)
+                        UIScrollView *scrollView, BOOL horizontal, BOOL inverted, BOOL mirrored, CGPoint velocity,
+                        CGSize content, CGFloat boxLength)
 {
   const CGSize bounds = scrollView.bounds.size;
   const UIEdgeInsets inset = scrollView.contentInset;
@@ -43,6 +43,8 @@ void FLMEmitScrollEvent(const react::FlumeViewEventEmitter &emitter, flume::Scro
   if (horizontal) {
     offset.x = flume::contentStartOffset(offset.x, content.width, bounds.width, inverted);
     velocity.x = inverted ? -velocity.x : velocity.x;
+    // As in ScrollView, x counts from the left in a list that starts at the right, and the velocity from its start.
+    offset.x = mirrored ? boxLength - bounds.width - offset.x : offset.x;
   } else {
     offset.y = flume::contentStartOffset(offset.y, content.height, bounds.height, inverted);
     velocity.y = inverted ? -velocity.y : velocity.y;

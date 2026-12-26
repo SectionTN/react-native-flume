@@ -243,6 +243,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   FlumeViewShadowNode::ConcreteState::Shared _state;
   FLMNativeSource *_nativeSource;
   BOOL _rightToLeft;  // worklet rows turn with the list, as React's rows do
+  BOOL _mirrored;  // a horizontal list that starts at the right, mirrored whole as React Native's ScrollView is
   CGPoint _writtenOffset;
   BOOL _offsetWritten;
   std::unique_ptr<FLMStoreListener> _listener;
@@ -723,7 +724,23 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _horizontal = props.horizontal;
   _inverted = props.inverted;
   _stackFromEnd = config.stackFromEnd;
+  [self mirror];
   [self requestSlotsFlush];
+}
+
+// Everything inside counts from the list's start on either side, and the rows are mirrored back.
+- (void)mirror
+{
+  const BOOL mirrored = _horizontal && _rightToLeft;
+  if (mirrored == _mirrored) {
+    return;
+  }
+  _mirrored = mirrored;
+  _offsetWritten = NO;
+  _collectionView.transform = mirrored ? CGAffineTransformMakeScale(-1, 1) : CGAffineTransformIdentity;
+  for (UICollectionViewCell *cell in _collectionView.visibleCells) {
+    ((FLMRowCell *)cell).mirrored = mirrored;
+  }
 }
 
 // The engine composes worklet separators with the shape the rows are laid out with.
@@ -739,7 +756,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       {config.horizontal,
        config.inverted,
        config.horizontal ? 1 : config.lanes,
-       {.rightToLeft = _rightToLeft == YES, .swapsSides = app.isRTL && app.doLeftAndRightSwapInRTL}});
+       {.rightToLeft = _rightToLeft == YES,
+        .swapsSides = app.isRTL && app.doLeftAndRightSwapInRTL,
+        .mirrorsHorizontal = true}});
 }
 
 // The header, the footer and the empty row move the data's positions, its separators and the rows that span a grid.
@@ -1008,6 +1027,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (rightToLeft != _rightToLeft) {
     _rightToLeft = rightToLeft;
     _layoutConfig.rightToLeft = rightToLeft;
+    [self mirror];
     [self sendRowShape];
     [self configureLayoutRows];
     [self rebind];
@@ -1376,6 +1396,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
         [weakSelf releaseSlotCell:reused];
       };
     }
+    cell.mirrored = _mirrored;
     [self bindSlotCell:cell position:position viewType:viewType];
     return cell;
   }
@@ -1395,6 +1416,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       }
     };
   }
+  cell.mirrored = _mirrored;
   [self bindCell:cell position:position];
   return cell;
 }
@@ -1541,6 +1563,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
        willDisplayCell:(UICollectionViewCell *)cell
     forItemAtIndexPath:(NSIndexPath *)indexPath
 {
+  ((FLMRowCell *)cell).mirrored = _mirrored;
   if ([cell isKindOfClass:FLMSlotCell.class]) {
     const int position = static_cast<int>(indexPath.item);
     [self bindSlotCell:(FLMSlotCell *)cell position:position viewType:FLMViewType(_storeId, _rows, position)];
@@ -1606,7 +1629,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     }
     const CGPoint released = kind == flume::ScrollEventKind::EndDrag ? velocity : CGPointZero;
     // UIKit's content size can lag the layout's by a batch, so an inverted offset written in between counts from the old end.
-    FLMEmitScrollEvent(*emitter, kind, _collectionView, _horizontal, _inverted, released,
+    FLMEmitScrollEvent(*emitter, kind, _collectionView, _horizontal, _inverted, _mirrored, released,
                        [_layout collectionViewContentSize], [_layout contentBox]);
   }
 }
@@ -1881,7 +1904,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (_state == nullptr || cells.count == 0) {
     return;
   }
-  const CGPoint offset = _collectionView.contentOffset;
+  // React measures on screen, where a mirrored list counts from its right edge.
+  CGPoint offset = _collectionView.contentOffset;
+  offset.x = _mirrored ? -offset.x : offset.x;
   if (!_offsetWritten || !CGPointEqualToPoint(offset, _writtenOffset)) {
     _offsetWritten = YES;
     _writtenOffset = offset;
@@ -1899,7 +1924,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   for (FLMSlotCell *cell in cells) {
     FLMSlotView *view = cell.view;
     if (view != nil && view.superview == cell.contentView) {
-      [view writeOrigin:CGPointMake(list.x + cell.frame.origin.x, list.y + cell.frame.origin.y)];
+      const CGRect frame = cell.frame;
+      const CGFloat x = _mirrored ? _collectionView.bounds.size.width - CGRectGetMaxX(frame) : frame.origin.x;
+      [view writeOrigin:CGPointMake(list.x + x, list.y + frame.origin.y)];
     }
   }
 }
@@ -3190,7 +3217,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)scrollTo:(double)x y:(double)y animated:(BOOL)animated
 {
   [self endCommand];
-  [self scrollToOffset:0 offset:(_horizontal ? x : y) animated:animated];
+  // As the events do, x counts from the left in a list that starts at the right.
+  const double along = _mirrored ? [_layout contentBox] - _collectionView.bounds.size.width - x : x;
+  [self scrollToOffset:0 offset:(_horizontal ? along : y) animated:animated];
 }
 
 - (void)flashScrollIndicators
