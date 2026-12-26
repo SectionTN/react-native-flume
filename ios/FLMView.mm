@@ -4,6 +4,7 @@
 #import <react/renderer/components/FlumeSpec/Props.h>
 #import <react/renderer/components/FlumeSpec/RCTComponentViewHelpers.h>
 #import <React/RCTConversions.h>
+#import <React/RCTI18nUtil.h>
 #import <React/RCTMountingTransactionObserving.h>
 #import <React/RCTUtils.h>
 
@@ -241,6 +242,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _componentsMoved;  // a list component came or went while detached, so the next attach resets the rows
   FlumeViewShadowNode::ConcreteState::Shared _state;
   FLMNativeSource *_nativeSource;
+  BOOL _rightToLeft;  // worklet rows turn with the list, as React's rows do
   CGPoint _writtenOffset;
   BOOL _offsetWritten;
   std::unique_ptr<FLMStoreListener> _listener;
@@ -730,7 +732,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     return;
   }
   const flume::ListLayoutConfig &config = _layoutConfig;
-  flume::Engine::instance().setRowShape(_storeId, {config.horizontal, config.inverted, config.horizontal ? 1 : config.lanes});
+  flume::Engine::instance().setRowShape(
+      _storeId,
+      {config.horizontal,
+       config.inverted,
+       config.horizontal ? 1 : config.lanes,
+       {.rightToLeft = _rightToLeft == YES, .swapsSides = [RCTI18nUtil.sharedInstance doLeftAndRightSwapInRTL] == YES}});
 }
 
 // The header, the footer and the empty row move the data's positions, its separators and the rows that span a grid.
@@ -995,6 +1002,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _offsetBeforeLayout = sameWidth ? _collectionView.contentOffset.y : NAN;
   [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
   _nativeSource.layoutDirection = layoutMetrics.layoutDirection;
+  const BOOL rightToLeft = layoutMetrics.layoutDirection == LayoutDirection::RightToLeft;
+  if (rightToLeft != _rightToLeft) {
+    _rightToLeft = rightToLeft;
+    [self sendRowShape];
+    [self rebind];
+  }
 }
 
 // Pre-rendered slots arrive with the data change they render ahead for, so the deferred data applies once they mount.

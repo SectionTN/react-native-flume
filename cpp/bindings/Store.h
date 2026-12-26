@@ -18,6 +18,7 @@
 #include "core/Layout.h"
 #include "core/ListStore.h"
 #include "core/LockedLayout.h"
+#include "core/ReadingDirection.h"
 #include "core/Reconciler.h"
 #include "core/TextMeasurer.h"
 #include "core/Value.h"
@@ -41,11 +42,12 @@ struct FlumeRuntime {
   const facebook::jsi::Function release;
 };
 
-// How the platform lays rows out, which decides where a separator goes and which rows draw one.
+// How the platform lays rows out, which decides where a separator goes, which rows draw one and which way they read.
 struct RowShape {
   bool horizontal = false;
   bool inverted = false;
   int lanes = 1;
+  ReadingDirection direction = {};
   bool operator==(const RowShape&) const = default;
 };
 
