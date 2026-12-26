@@ -87,6 +87,10 @@ class ListLayout {
   // The data rows that draw no separator after them, ascending. Set before the apply of the data they belong to.
   void setBreaks(std::vector<int> breaks);
   const std::vector<int>& breaks() const { return breaks_; }
+  // The lengths the app gave its data rows, by data index and negative for one to measure. The next reset or apply takes them
+  // with the rows they belong to. When only they changed, takeKnown does, and says whether a row has another length.
+  void setKnown(std::vector<float> lengths) { known_ = std::move(lengths); }
+  bool takeKnown();
   void reset(int count, const TypeOf& typeOf);
   // Returns the changed items whose type changed (they need a reload). The spans are the new data's.
   std::vector<int> apply(const ListOps& ops, int count, const TypeOf& typeOf, LaneSpans spans);
@@ -128,6 +132,7 @@ class ListLayout {
   float rowStride(int row) const;  // the row's length with the separator and the gaps after it, or an item's share of masonry
   float itemLength(int index) const { return items_[index].length; }  // its own, measured or estimated
   IndexRange itemsOfRows(int firstRow, int lastRow) const;
+  bool given(int index) const { return items_[index].given; }  // its length is the app's
   bool measured(int index) const;
   bool fresh(int index) const;  // measured since the last resize and with the content it has
   float pixel() const { return config_.pixel > 0 ? config_.pixel : 1; }  // the grid lengths land on, whole ones without one
@@ -136,6 +141,7 @@ class ListLayout {
   float estimate(int type) const;
   // Whether an unmeasured row takes a new estimate now. A placed one is held back.
   bool takesEstimate(int index);
+  bool readKnown();
   void forgetPlaced();
   double contentLength(float viewportLength) const;
   // FlatList's content container: its own length, or the viewport's when the content grows.
@@ -171,6 +177,8 @@ class ListLayout {
     float length;
     bool measured;
     bool guessed;  // never measured, so the length is its type's estimate
+    bool given = false;  // never measured, so the length is the app's
+    float told = 0;  // the last length the app gave it, 0 for none
     bool aged = false;  // no one measured it since its event
     int event = 0;  // the last resize or change of its content
     float before = 0;  // the length it had before that event, 0 when no one had measured it
@@ -234,6 +242,8 @@ class ListLayout {
   LaneSpans spans_;
   mutable Masonry masonry_;  // each item is a row of its own then
   std::vector<int> breaks_;  // data indices
+  std::vector<float> known_;  // by data index, empty without any
+  bool knows_ = false;  // a row was told a length
   std::vector<Item> items_;
   std::unordered_map<int, Mean> means_;
   std::unordered_map<int, float> settled_;  // the mean each type's rows last took

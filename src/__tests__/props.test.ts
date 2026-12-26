@@ -809,6 +809,25 @@ describe('nativeProps estimates', () => {
       expect(sizeOf({ data: [1, 2, 3], getItemLayout })).toBe(-1);
     });
 
+    it('does not take rows that differ for equal ones', () => {
+      const listOf = (heights: number[], props = {}) =>
+        sizeOf({
+          data: heights,
+          getItemLayout: (_: unknown, index: number) => ({
+            length: heights[index] ?? 0,
+            offset: heights.slice(0, index).reduce((sum, height) => sum + height, 0),
+            index,
+          }),
+          ...props,
+        });
+      expect(listOf([50, 50, 50, 50])).toBe(50);
+      expect(listOf([50, 80])).toBe(-1);
+      expect(listOf([50, 50, 400])).toBe(-1);
+      // The last one starts where rows of 60 would put it.
+      expect(listOf([60, 40, 80, 60, 40, 80, 60])).toBe(-1);
+      expect(listOf([50, 50, 50, 50], { masonry: true, numColumns: 2 })).toBe(-1);
+    });
+
     it('stays the same when rows are added', () => {
       const sizes = [2, 10, 333].map((length) =>
         sizeOf({ data: Array.from({ length }, (_, i) => i), getItemLayout: every(44.3) }),

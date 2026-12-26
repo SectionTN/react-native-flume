@@ -20,11 +20,13 @@ class ListStore {
   // JS thread; a second snapshot before the first is applied merges into it.
   void setPending(std::vector<std::string> keys, std::vector<std::string> types, std::vector<int> changedIndices,
                   std::vector<Value> changedItems, bool stableKeys, std::vector<int> sticky = {},
-                  std::vector<int> breaks = {}, std::vector<int> wide = {});
+                  std::vector<int> breaks = {}, std::vector<int> wide = {}, std::vector<float> lengths = {});
 
   // JS thread. Joins pending data or applies alone: true when nothing was pending, so the caller schedules the apply.
-  // Breaks are the rows with no separator after them. Wide holds a row and its lanes, one after the other.
-  bool setSticky(std::vector<int> sticky, std::vector<int> breaks = {}, std::vector<int> wide = {});
+  // Breaks are the rows with no separator after them. Wide holds a row and its lanes, one after the other. Lengths has one for
+  // each row, negative where the app gave none, or none at all.
+  bool setSticky(std::vector<int> sticky, std::vector<int> breaks = {}, std::vector<int> wide = {},
+                 std::vector<float> lengths = {});
 
   // JS thread; the next applyPending applies it, also when no data is pending.
   // A type that starts with the prefix is native whatever the default. An empty prefix names none.
@@ -58,6 +60,7 @@ class ListStore {
   const std::vector<int>& sticky() const { return sticky_; }    // UI thread, the applied data's sticky indices
   const std::vector<int>& breaks() const { return breaks_; }    // UI thread, the applied data's breaks
   const std::vector<std::pair<int, int>>& wide() const { return spans_.wide; }  // UI thread, the applied data's
+  const std::vector<float>& lengths() const { return lengths_; }  // UI thread, the applied data's
   // UI thread. Whether a separator follows the row: not the last grid row, and not a break.
   bool separatorAfter(int index, int lanes) const;
 
@@ -71,11 +74,13 @@ class ListStore {
     std::vector<int> sticky;
     std::vector<int> breaks;
     std::vector<int> wide;
+    std::vector<float> lengths;
   };
   struct Marks {
     std::vector<int> sticky;
     std::vector<int> breaks;
     std::vector<int> wide;
+    std::vector<float> lengths;
   };
   struct Kinds {
     bool reactByDefault = false;
@@ -96,6 +101,7 @@ class ListStore {
   std::vector<int> sticky_;
   std::vector<int> breaks_;
   LaneSpans spans_;  // the sticky rows and the wide ones
+  std::vector<float> lengths_;
   mutable std::pair<int, int> lastRow_{0, 0};  // the lanes and the start of the last grid row, for no lanes when it is stale
   std::vector<bool> reactByTypeId_;
 

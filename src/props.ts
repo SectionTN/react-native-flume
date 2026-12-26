@@ -655,6 +655,8 @@ const OPENING_KEYS = [
 function lengthFromLayout<T>(props: FlumeProps<T>, data: readonly T[]): number | undefined {
   const { getItemLayout } = props;
   const horizontal = props.horizontal === true;
+  // The offsets of a masonry list do not follow each other.
+  if (isMasonry(props)) return undefined;
   const columns = horizontal ? 1 : Math.max(1, props.numColumns ?? 1);
   const last = Math.ceil(data.length / columns) - 1;
   if (typeof getItemLayout !== 'function' || last < 0) return undefined;
@@ -662,8 +664,12 @@ function lengthFromLayout<T>(props: FlumeProps<T>, data: readonly T[]): number |
   let length = first.length;
   if (last > 0) {
     const distance = getItemLayout(data, 1).offset - first.offset;
-    const total = getItemLayout(data, last).offset - first.offset;
-    if (Math.abs(total - distance * last) > 0.5) return undefined;
+    // A few rows on the way too, since rows that differ can still end where equal ones would.
+    for (const row of new Set([1, last >> 2, last >> 1, last])) {
+      const layout = getItemLayout(data, row);
+      const strays = Math.abs(layout.offset - first.offset - distance * row) > 0.5;
+      if (strays || Math.abs(layout.length - first.length) > 0.5) return undefined;
+    }
     const between = gapsOf(props, horizontal, columns).mainGap + (props.separator?.size ?? 0);
     length = distance - between;
   }

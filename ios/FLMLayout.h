@@ -78,6 +78,9 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
 - (CGFloat)distanceToVisualBottom;  // in points, 0 at the end and for content shorter than the viewport
 - (CGFloat)gridCellWidth;  // a column of a vertical grid, -1 for any other list
 
+// The lengths the app gave the data rows. A reset or an apply takes them with their rows, takeKnownLengths when only they changed.
+@property (nonatomic) std::vector<float> knownLengths;
+- (void)takeKnownLengths;
 @property (nonatomic, copy, nullable) CGFloat (^measureItem)(NSInteger index);  // a worklet row's length, negative for a React row
 // The edge an opening or a jump rests on until its React rows render, whose lengths then never move the list off it.
 @property (nonatomic, copy, nullable) std::optional<flume::VisualEdge> (^edgeToHold)();

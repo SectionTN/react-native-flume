@@ -70,6 +70,16 @@ TEST_CASE("masonry: one column, or a horizontal list, is a plain list") {
   CHECK(measured({30, 40}, config).rectOf(1, 200, 500) == ItemRect{30, 0, 40, 200});
 }
 
+TEST_CASE("masonry: known lengths place the items before any of them measured") {
+  ListLayout layout;
+  layout.configure(wall(), {});
+  layout.setKnown({100, 40, 50, 30});
+  layout.reset(4, kOneType);
+  CHECK(layout.rectOf(2, 200, 500) == ItemRect{100, 40, 100, 50});
+  CHECK(layout.rectOf(3, 200, 500) == ItemRect{100, 90, 100, 30});
+  CHECK(layout.unmeasuredBefore(4).empty());
+}
+
 TEST_CASE("masonry: a moved item that was on screen keeps its column") {
   ListLayout layout = measured({100, 40, 50, 80});
   layout.place(0, 1);

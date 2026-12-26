@@ -110,7 +110,7 @@ Layout:
 | --- | --- | --- | --- |
 | `horizontal` | `boolean` | `false` | Scrolls the list sideways. |
 | `numColumns` | `number` | `1` | Lays the rows out in a grid with this many columns. It works on vertical lists only. |
-| `masonry` | `boolean` | `false` | Lets the items of a grid keep their own height and puts each one under the shortest column. An item stays in its column while it is on screen. It needs `numColumns` above 1, and it draws no separators. |
+| `masonry` | `boolean` | `false` | Lets the items of a grid keep their own height and puts each one under the shortest column. An item stays in its column while it is on screen. It needs `numColumns` above 1, and it draws no separators. If the items come from `renderItem` and you know their heights, pass `getFixedItemSize`, so the columns stay in line after a jump. |
 | `optimizeItemArrangement` | `boolean` | `true` | Set it to `false` to give the items of a `masonry` list to the columns in turn, from left to right. |
 | `overrideItemLayout` | `(layout, item, index, maxColumns, extraData) => void` | | Makes an item of a grid wider when it sets `layout.span` to a number of columns. It runs once for each item when `data`, `extraData`, `numColumns` or the function changes, so define the function outside your component or wrap it in `useCallback`. |
 | `columnWrapperStyle` | `StyleProp<ViewStyle>` | | Sets the gaps between a grid's columns and rows and its horizontal padding. `gap` spaces the columns, and in a `masonry` list the items of a column too. Other style keys are ignored. |
@@ -129,13 +129,14 @@ Layout:
 | `ListFooterComponentStyle` | `StyleProp<ViewStyle>` | | Styles the view that wraps the footer. |
 | `ListEmptyComponentStyle` | `StyleProp<ViewStyle>` | | Styles the view that wraps the empty component. |
 | `estimatedItemSize` | `number` | The mean of the measured rows, 50 before the first | Sets the length in dp that a row takes until it's measured. |
-| `getItemLayout` | `(data, index) => { length, offset, index }` | | Tells the list the length of your rows when they all share one, as on FlatList, so `scrollToOffset` lands on the same row. `estimatedItemSize` wins over it. |
+| `getItemLayout` | `(data, index) => { length, offset, index }` | | Tells the list how long your rows are, as on FlatList, so the scroll bar and `scrollToOffset` count with the real lengths before the rows render. The rows can differ. A row that renders at another length keeps its own. `estimatedItemSize` and `getFixedItemSize` win over it. |
+| `getFixedItemSize` | `(item, index, type) => number \| undefined` | | Tells the list how long one row is in dp, as on LegendList, for the same reasons. Return `undefined` for a row the list should measure. It runs once for each item when `data`, `getItemType` or the function changes. |
 | `drawDistance` | `number` | One screen | Sets how far past the screen edges, in dp, rows are prepared ahead of scrolling. |
 | `initialScrollIndex` | `number \| { index, viewPosition?, viewOffset? }` | | Opens the list at this item. The object form places it as FlatList's `scrollToIndex` does: `viewPosition` 0 puts the item at the top, 0.5 in the middle and 1 at the bottom, and `viewOffset` moves it down by that many dp. An index of 0 with no `viewPosition` or `viewOffset` leaves the list at the start, with the padding before the first item in view, as on FlatList. |
 | `initialScrollIndexParams` | `{ viewOffset? }` | | Moves the item that `initialScrollIndex` opens on up by `viewOffset` dp, as on FlashList. |
 | `initialScrollAtEnd` | `boolean` | `false` | Opens the list at the end of its content, with the footer and the end padding shown, as on LegendList. It wins over `contentOffset` and `initialScrollIndex`. |
 | `initialScrollOffset` | `number` | | Moves the item that a number `initialScrollIndex` opens on down by this many dp, as on LegendList. Without `initialScrollIndex`, it opens the list at this offset in dp. |
-| `contentOffset` | `{ x, y }` | | Opens the list at this offset in dp, `x` for a horizontal list and `y` otherwise, before any `initialScrollIndex`, as FlatList does. An offset past the content opens the list at its end. When the value changes after the list opened, the list moves there at once, as a ScrollView does. Rows the list has not measured yet count at `estimatedItemSize`, so set it or `getItemLayout` when your rows share one length. |
+| `contentOffset` | `{ x, y }` | | Opens the list at this offset in dp, `x` for a horizontal list and `y` otherwise, before any `initialScrollIndex`, as FlatList does. An offset past the content opens the list at its end. When the value changes after the list opened, the list moves there at once, as a ScrollView does. Rows the list has not measured yet count at the length `getItemLayout` or `getFixedItemSize` gives them, or at `estimatedItemSize`. |
 | `maintainVisibleContentPosition` | `boolean \| MaintainVisibleContentPosition` | On | Keeps the visible rows in place when items are added above them. Pass `false` to turn it off. |
 | `maintainScrollAtEnd` | `boolean \| { animated?, on? }` | `false` | Keeps the list at its bottom when items arrive or grow, a footer appears or the keyboard opens, as on LegendList. It stops when the user scrolls away and starts again when they come back. `animated` animates the scroll to new items. `on` follows only the changes you set to `true`: `dataChange`, `dataAppend`, `footerLayout`, `itemLayout` and `layout`. A new item also counts as `itemLayout`. |
 | `maintainScrollAtEndThreshold` | `number` | `0.1` | Sets how close to the bottom, in screens, a list counts as resting there for `maintainScrollAtEnd`. |
@@ -443,6 +444,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] `SectionList`
     - [x] Items that span columns
     - [x] Masonry layouts
+    - [x] Row lengths your data already knows
     - [x] Migration notes for FlashList and LegendList
 - [ ] 0.3: Native views in worklet rows, starting with Lottie, blur and gradients
 - [ ] 0.4: A compiler that runs your `renderItem` on the UI thread

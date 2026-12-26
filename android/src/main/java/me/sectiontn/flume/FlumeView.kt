@@ -511,6 +511,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       if (model.following()) animator.holdsMoves = true
     }
     adapter.onStickyIndicesChanged = { applySpans() }
+    adapter.onLengthsTaken = { recycler.requestLayout() }
     adapter.onRowsMoved = { after ->
       restingCard.forget()
       pendingAlign = pendingAlign?.let { AlignCorrection.follow(it, after) }

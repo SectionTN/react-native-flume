@@ -29,6 +29,8 @@ export type FlumeHost = {
     separatorBreaks: number[],
     // Its rows that take more than one column, each index followed by its columns.
     wide: number[],
+    // A length for each row in dp, -1 for one to measure, or empty.
+    lengths: readonly number[],
   ): void;
   setCell(
     storeId: number,
@@ -54,6 +56,7 @@ export type FlumeHost = {
     wide: number[],
     // Native applies the change with the spansToken of the same commit.
     deferred: boolean,
+    lengths: readonly number[],
   ): void;
   setReporter(reporter: (level: number, message: string) => void): void;
   // The width and height of each tree in turn, NaN for one that is no cell. Null when native cannot measure.

@@ -29,6 +29,8 @@ class FlumeAdapter(
   var onDataChanged: ((reset: Boolean, trigger: FollowTrigger) -> Unit)? = null
   // Rows came, went or changed places. The function gives a row's new position, null once it is gone.
   var onRowsMoved: ((after: (Int) -> Int?) -> Unit)? = null
+  // Only the lengths the app knows changed, which moves the items of a masonry list.
+  var onLengthsTaken: (() -> Unit)? = null
   var onStickyIndicesChanged: (() -> Unit)? = null
   // Shows the list's header above the list, whose row then only keeps its place.
   var listHeaderHolder: FlumeSlotHolder? = null
@@ -119,13 +121,17 @@ class FlumeAdapter(
         onRowsMoved?.invoke { null }
       } else {
         model.invalidateLengths(resized = false)
+        model.takeKnown()
       }
       notifyDataSetChanged()
       onDataChanged?.invoke(true, FollowTrigger.Data)
       if (first) onFirstData?.invoke()
-    } else if (marksChanged) {
-      onStickyIndicesChanged?.invoke()
-      refreshDecorations()
+    } else {
+      if (marksChanged) {
+        onStickyIndicesChanged?.invoke()
+        refreshDecorations()
+      }
+      if (model.takeKnown()) onLengthsTaken?.invoke()
     }
   }
 
@@ -134,6 +140,7 @@ class FlumeAdapter(
     model.setBreaks(breaks)
     wideRows = wide
     model.setWideRows(wide)
+    model.setKnown(storeId, geometry.density)
   }
 
   fun detach() {
@@ -160,6 +167,7 @@ class FlumeAdapter(
       takeMarks(breaks, wide)
       onStickyIndicesChanged?.invoke()
       refreshDecorations()
+      if (model.takeKnown()) onLengthsTaken?.invoke()
       return
     }
     // The empty row comes and goes with the data, which the store's operations do not know about.

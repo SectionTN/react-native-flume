@@ -95,12 +95,28 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
 }
 
+- (void)takeKnownLengths
+{
+  const std::optional<FLMPendingOffset> kept = _pendingOffset ? std::nullopt : [self keptOffset];
+  _model.setKnown(self.knownLengths);
+  if (!_model.takeKnown()) {
+    return;
+  }
+  _wallMeasured = 0;
+  if (kept) {
+    [self scheduleOffset:*kept];
+  } else {
+    [self invalidateLayout];
+  }
+}
+
 // New rows keep the position in view, as RecyclerView keeps its anchor across notifyDataSetChanged.
 - (void)resetWithCount:(NSInteger)count typeOf:(flume::ListLayout::TypeOf)typeOf
 {
   // A position still waiting for layout wins: the offset it would anchor on is the one before it lands.
   const std::optional<FLMPendingOffset> kept = _pendingOffset ? _pendingOffset : [self anchorOffset];
   _hiding.show();
+  _model.setKnown(self.knownLengths);
   _model.reset(static_cast<int>(count), typeOf);
   _wallMeasured = 0;
   if (kept && count > 0) {
@@ -152,6 +168,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 {
   _sticky = std::move(sticky);
   _model.setBreaks(std::move(breaks));
+  _model.setKnown(self.knownLengths);
   std::vector<int> retyped = _model.apply(ops, static_cast<int>(count), typeOf, std::move(spans));
   _wallMeasured = 0;
   if (!ops.inserted.empty()) {
@@ -441,11 +458,16 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 
 - (void)measureRows:(flume::IndexRange)rows
 {
-  [self measureRows:rows through:nullptr];
+  [self measureRows:rows through:nullptr skipsGiven:NO];
 }
 
 // Before a batch the store already holds the data after its ops, so each item measures the data it will show.
 - (void)measureRows:(flume::IndexRange)rows through:(const flume::ListOps *)ops
+{
+  [self measureRows:rows through:ops skipsGiven:NO];
+}
+
+- (void)measureRows:(flume::IndexRange)rows through:(const flume::ListOps *)ops skipsGiven:(BOOL)skipsGiven
 {
   if (self.measureItem == nil) {
     return;
@@ -460,6 +482,9 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
       }
       // A row that gained or lost its separator in these ops measures again, so the batch lays it out at its length.
       if (_model.measured(index) && !(ops != nullptr && flume::isNeighbor(*ops, *data))) {
+        continue;
+      }
+      if (skipsGiven && _model.given(index)) {
         continue;
       }
       const CGFloat length = self.measureItem(*data);
@@ -517,7 +542,8 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   if (!_config.masonry || _config.lanes < 2 || row <= _wallMeasured) {
     return;
   }
-  [self measureRows:flume::IndexRange{_wallMeasured, std::min(row, _model.rowCount()) - 1}];
+  // The app's lengths place them well enough.
+  [self measureRows:flume::IndexRange{_wallMeasured, std::min(row, _model.rowCount()) - 1} through:nullptr skipsGiven:YES];
   _wallMeasured = row;
 }
 

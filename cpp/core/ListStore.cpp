@@ -6,7 +6,8 @@ namespace flume {
 
 void ListStore::setPending(std::vector<std::string> keys, std::vector<std::string> types,
                            std::vector<int> changedIndices, std::vector<Value> changedItems, bool stableKeys,
-                           std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide) {
+                           std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide,
+                           std::vector<float> lengths) {
   std::lock_guard<std::mutex> lock(mutex_);
   // The snapshot carries the indices of its own data, newer than any sticky-only change.
   pendingMarks_.reset();
@@ -31,18 +32,20 @@ void ListStore::setPending(std::vector<std::string> keys, std::vector<std::strin
     stableKeys = stableKeys && old.stableKeys;
   }
   pending_ = Pending{std::move(keys), std::move(types), std::move(changedIndices), std::move(changedItems), stableKeys,
-                     std::move(sticky), std::move(breaks), std::move(wide)};
+                     std::move(sticky), std::move(breaks), std::move(wide), std::move(lengths)};
 }
 
-bool ListStore::setSticky(std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide) {
+bool ListStore::setSticky(std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide,
+                          std::vector<float> lengths) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (pending_) {
     pending_->sticky = std::move(sticky);
     pending_->breaks = std::move(breaks);
     pending_->wide = std::move(wide);
+    pending_->lengths = std::move(lengths);
     return false;
   }
-  pendingMarks_ = Marks{std::move(sticky), std::move(breaks), std::move(wide)};
+  pendingMarks_ = Marks{std::move(sticky), std::move(breaks), std::move(wide), std::move(lengths)};
   return true;
 }
 
@@ -63,6 +66,7 @@ void ListStore::setMarks(const Marks& marks, size_t count) {
   sticky_ = rowsWithin(marks.sticky, count);
   breaks_ = rowsWithin(marks.breaks, count);
   spans_ = LaneSpans(sticky_, widePairs(marks.wide, static_cast<int>(count)));
+  lengths_ = marks.lengths.size() == count ? marks.lengths : std::vector<float>{};
   lastRow_ = {0, 0};
 }
 
@@ -160,7 +164,8 @@ std::optional<ListOps> ListStore::applyPending() {
   // Each row's index in the previous data, -1 for a new key, kept only for the separator neighbors.
   std::vector<int> oldOf(separators ? size : 0, -1);
   const LaneSpans before = spans_;
-  setMarks({std::move(pending->sticky), std::move(pending->breaks), std::move(pending->wide)}, size);
+  setMarks({std::move(pending->sticky), std::move(pending->breaks), std::move(pending->wide), std::move(pending->lengths)},
+           size);
   const bool widens = !before.wide.empty() || !spans_.wide.empty();
   size_t carried = 0;
   for (size_t i = 0; i < size; i++) {
