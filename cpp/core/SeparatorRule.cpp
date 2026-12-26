@@ -38,4 +38,12 @@ std::unique_ptr<Node> composeRow(std::unique_ptr<Node> row, std::unique_ptr<Node
   return root;
 }
 
+std::unique_ptr<Node> placeOnRight(std::unique_ptr<Node> row) {
+  const auto set = [](const Dimension& d) { return d.unit == Dimension::Unit::Point || d.unit == Dimension::Unit::Percent; };
+  if (!set(row->style.width) && !set(row->style.maxWidth)) return row;
+  auto full = composeRow(std::move(row), nullptr, false, false);
+  full->style.direction = YGDirectionRTL;
+  return full;
+}
+
 }  // namespace flume

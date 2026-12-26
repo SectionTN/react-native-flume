@@ -24,7 +24,8 @@ struct Dimension {
   bool operator==(const Dimension&) const = default;
 };
 
-enum class TextAlign : uint8_t { Auto, Left, Right, Center, Justify };
+// JustifyRight only comes from applyDirection: a justified text whose last line ends on the right.
+enum class TextAlign : uint8_t { Auto, Left, Right, Center, Justify, JustifyRight };
 enum class ResizeMode : uint8_t { Cover, Contain, Stretch, Center };
 
 // Every field is the React Native style key of the same name, in dp.

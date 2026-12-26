@@ -1,4 +1,4 @@
-import { PixelRatio } from 'react-native';
+import { I18nManager, PixelRatio } from 'react-native';
 import type { FlumeHost } from './store';
 import type { CellNode } from './types';
 
@@ -72,6 +72,7 @@ function measureRows(rows: Rows, indices: number[], width: number, heights: Map<
       width,
       Number.NaN,
       PixelRatio.getFontScale(),
+      I18nManager.isRTL,
     );
     indices.forEach((index, i) => {
       const height = sizes?.[i * 2 + 1] ?? Number.NaN;

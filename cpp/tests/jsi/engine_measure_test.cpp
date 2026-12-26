@@ -22,8 +22,8 @@ struct MeasureSide {
     });
   }
   ~MeasureSide() { flume::Engine::instance().setRowMeasurers(nullptr); }
-  std::string measure(const std::string& args) {
-    return rig.stringify(rig.eval("__flume.measureRows(" + args + ")"));
+  std::string measure(const std::string& args, bool rightToLeft = false) {
+    return rig.stringify(rig.eval("__flume.measureRows(" + args + (rightToLeft ? ", true)" : ", false)")));
   }
 };
 
@@ -46,6 +46,12 @@ TEST_CASE("measureRows lays a row out with its separator") {
   MeasureSide side;
   CHECK(side.measure("[{type: 'view', style: {height: 10}}, {type: 'view', style: {height: 10}}],"
                      " [{type: 'view', style: {height: 3}}, null], false, false, 100, NaN, 1") == "[100,13,100,10]");
+}
+
+TEST_CASE("measureRows measures a row with its own width inside a full one, as a right to left list binds it") {
+  MeasureSide side;
+  CHECK(side.measure("[{type: 'view', style: {width: 40, aspectRatio: 1}}, {type: 'view', style: {height: 10}}],"
+                     " null, false, false, 100, NaN, 1", true) == "[100,40,100,10]");
 }
 
 TEST_CASE("measureRows without a measurer gives null") {

@@ -75,7 +75,7 @@ class FlumeTextMeasurer(private val context: Context) {
     val builder = StaticLayout.Builder.obtain(source, 0, source.length, paintFor(spec), widthPx)
       .setIncludePad(true)
       .setAlignment(alignmentOf(spec))
-    if (spec.textAlign == 4 && Build.VERSION.SDK_INT >= 26) builder.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD)
+    if (spec.justified && Build.VERSION.SDK_INT >= 26) builder.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD)
     if (spec.numberOfLines > 0) builder.setMaxLines(spec.numberOfLines).setEllipsize(TextUtils.TruncateAt.END)
     val layout = builder.build()
     layouts.put(spec, layout)
@@ -84,10 +84,9 @@ class FlumeTextMeasurer(private val context: Context) {
 
   // ALIGN_NORMAL is the side the script starts on, and left and right are sides of the screen.
   private fun alignmentOf(spec: TextSpec): Layout.Alignment {
-    if (spec.textAlign == 3) return Layout.Alignment.ALIGN_CENTER
-    if (spec.textAlign == 4) return Layout.Alignment.ALIGN_NORMAL
+    if (spec.side == 0.5f) return Layout.Alignment.ALIGN_CENTER
     val startsRight = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(spec.text, 0, spec.text.length)
-    return if ((spec.textAlign == 2) == startsRight) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
+    return if ((spec.side == 1f) == startsRight) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
   }
 
   // sp follows the system font scale the way <Text> does; allowFontScaling false keeps dp.

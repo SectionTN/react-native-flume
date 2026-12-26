@@ -63,7 +63,7 @@ class FlumeAdapter(
     private set
   private var nextCellId = 1
   private var rightToLeft = false
-  private var swapsSides = true
+  private var swapsSides = false
 
   // A new size or font scale drops every measured text and rebinds the visible rows at the new size.
   fun onViewportChanged(widthPx: Int, heightPx: Int, fontScale: Float): Boolean {
@@ -80,12 +80,13 @@ class FlumeAdapter(
   }
 
   // Worklet rows turn with the list, as React's rows do.
-  fun setDirection(rightToLeft: Boolean, swapsSides: Boolean) {
-    if (rightToLeft == this.rightToLeft && swapsSides == this.swapsSides) return
+  fun setDirection(rightToLeft: Boolean, swapsSides: Boolean): Boolean {
+    if (rightToLeft == this.rightToLeft && swapsSides == this.swapsSides) return false
     this.rightToLeft = rightToLeft
     this.swapsSides = swapsSides
     sendRowShape()
     rebindAll()
+    return true
   }
 
   // The engine composes worklet separators with the shape the rows are laid out with.

@@ -21,6 +21,7 @@ vi.mock('../specs/FlumeSlotViewNativeComponent', () => ({ default: 'FlumeSlotVie
 vi.mock('react-native', () => ({
   Dimensions: { get: () => ({ width: 360, height: 800 }) },
   Keyboard: { addListener: () => ({ remove() {} }) },
+  I18nManager: { isRTL: false },
   PixelRatio: { getFontScale: () => 1 },
   Platform: { OS: 'ios' },
   View: 'View',

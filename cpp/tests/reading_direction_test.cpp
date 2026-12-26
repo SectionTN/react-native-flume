@@ -20,7 +20,7 @@ flume::Value text(const char* align) {
   return obj({{"type", V("text")}, {"text", V("a")}, {"style", obj({{"textAlign", V(align)}})}});
 }
 
-const ReadingDirection kRightToLeft{.rightToLeft = true};
+const ReadingDirection kRightToLeft{.rightToLeft = true, .swapsSides = true};
 
 }  // namespace
 
@@ -60,7 +60,7 @@ TEST_CASE("left and right trade places in a row that reads right to left") {
 TEST_CASE("without the swap only start, end and the text turn") {
   auto row = turned(obj({{"type", V("view")}, {"style", obj({{"paddingLeft", V(8)}, {"borderTopLeftRadius", V(4)}})},
                          {"children", arr({text("left")})}}),
-                    {.rightToLeft = true, .swapsSides = false});
+                    {.rightToLeft = true});
   CHECK(row.root->style.direction == YGDirectionRTL);
   CHECK(row.root->style.padding[YGEdgeLeft].value == 8);
   CHECK(row.root->style.borderRadii[0] == 4);
@@ -80,4 +80,17 @@ TEST_CASE("a text without textAlign takes the side of its row where the platform
   const auto row = obj({{"type", V("view")}, {"children", arr({text("auto")})}});
   CHECK(turned(row, {.alignsText = true}).root->children[0]->style.textAlign == TextAlign::Left);
   CHECK(turned(row, {.rightToLeft = true, .alignsText = true}).root->children[0]->style.textAlign == TextAlign::Right);
+}
+
+TEST_CASE("a list that turns inside a left to right app keeps left and right, as React rows do") {
+  auto row = turned(obj({{"type", V("view")}, {"style", obj({{"paddingLeft", V(20)}, {"paddingStart", V(3)}})}}), {.rightToLeft = true});
+  CHECK(row.root->style.padding[YGEdgeLeft].value == 20);
+  CHECK(row.root->style.padding[YGEdgeStart].value == 3);
+}
+
+TEST_CASE("a justified text ends on its row's side where the platform asks for it") {
+  const auto row = obj({{"type", V("view")}, {"children", arr({text("justify")})}});
+  CHECK(turned(row, {.rightToLeft = true, .alignsText = true}).root->children[0]->style.textAlign == TextAlign::JustifyRight);
+  CHECK(turned(row, {.rightToLeft = true}).root->children[0]->style.textAlign == TextAlign::Justify);
+  CHECK(turned(row, {.alignsText = true}).root->children[0]->style.textAlign == TextAlign::Justify);
 }

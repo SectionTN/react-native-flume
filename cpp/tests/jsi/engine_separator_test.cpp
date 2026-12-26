@@ -123,10 +123,28 @@ TEST_CASE("a row and its separator turn in a list that reads right to left") {
                 "  'show source';"
                 "  return {type: 'view', style: {height: 1, marginLeft: 40}};"
                 "});");
-  flume::Engine::instance().setRowShape(id, {.direction = {.rightToLeft = true}});
+  flume::Engine::instance().setRowShape(id, {.direction = {.rightToLeft = true, .swapsSides = true}});
   const flume::OpBatch turned = bound(id, 0);
   CHECK(frameOf(turned, 2) == std::array<float, 4>{250, 0, 20, 0});
   CHECK(frameOf(turned, 3) == std::array<float, 4>{0, 10, 260, 1});
+}
+
+TEST_CASE("a row and a separator narrower than the list sit on the right in a list that reads right to left") {
+  ReactSide side;
+  NullListener listener;
+  const int id = separatedStore(side, listener, 2, "0, 0");
+  const std::string store = std::to_string(id);
+  side.rig.eval("__flume.setCell(" + store + ", function () { 'show source'; return {type: 'view', style: {height: 10, width: 200}}; });"
+                "__flume.setSeparatorCell(" + store + ", function () { 'show source'; return {type: 'view', style: {height: 1, width: 100}}; });");
+  flume::Engine::instance().setRowShape(id, {.direction = {.rightToLeft = true}});
+  const flume::OpBatch both = bound(id, 0);
+  CHECK(frameOf(both, 1) == std::array<float, 4>{100, 0, 200, 10});
+  CHECK(frameOf(both, 2) == std::array<float, 4>{200, 10, 100, 1});
+  side.rig.eval("__flume.setSeparatorCell(" + store + ", null);");
+  flume::OpBatch alone;
+  REQUIRE(flume::Engine::instance().bind(id, 7, 0, 300, NAN, alone));
+  CHECK(alone.rootWidth == 300);
+  CHECK(frameOf(alone, 1) == std::array<float, 4>{100, 0, 200, 10});
 }
 
 TEST_CASE("three lanes leave the last grid row without a separator") {
