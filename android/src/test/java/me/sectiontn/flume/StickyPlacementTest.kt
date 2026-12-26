@@ -28,6 +28,17 @@ class StickyPlacementTest {
   }
 
   @Test
+  fun anOffsetMovesTheLineWhereTheListHeaderPins() {
+    val rows = listOf(ChildFrame(0, 60, 160), ChildFrame(1, 160, 260))
+    assertEquals(60, ListHeaderPlacement.startPx(rows, offsetPx = 44))
+    assertEquals(0, ListHeaderPlacement.coverPx(startPx = 60, lengthPx = 100, offsetPx = 44))
+    val scrolled = rows.map { it.copy(start = it.start - 30, end = it.end - 30) }
+    assertEquals(44, ListHeaderPlacement.startPx(scrolled, offsetPx = 44))
+    assertEquals(144, ListHeaderPlacement.coverPx(startPx = 44, lengthPx = 100, offsetPx = 44))
+    assertEquals(44, ListHeaderPlacement.startPx(listOf(ChildFrame(80, -20, 80)), offsetPx = 44))
+  }
+
+  @Test
   fun stickyRowsPinAtTheEndOfAPinnedListHeader() {
     assertEquals(0, ListHeaderPlacement.coverPx(startPx = 16, lengthPx = 100))
     val cover = ListHeaderPlacement.coverPx(startPx = 0, lengthPx = 100)

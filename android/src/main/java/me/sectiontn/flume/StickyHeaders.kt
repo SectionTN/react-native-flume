@@ -37,16 +37,17 @@ object StickyPlacement {
     frames.map { it.copy(start = it.start + leadingPaddingPx, end = it.end + leadingPaddingPx) }
 }
 
-// Where a pinned list header is drawn: on its row until the list has passed it, then at the viewport's leading edge.
+// Where a pinned list header is drawn: on its row until the list has passed it, then at the line where headers pin, offsetPx
+// from the viewport's leading edge.
 object ListHeaderPlacement {
   // Frames count from the viewport's edge. Null while no row is laid out.
-  fun startPx(frames: List<ChildFrame>): Int? {
+  fun startPx(frames: List<ChildFrame>, offsetPx: Int = 0): Int? {
     if (frames.isEmpty()) return null
-    return maxOf(0, frames.firstOrNull { it.position == 0 }?.start ?: 0)
+    return maxOf(offsetPx, frames.firstOrNull { it.position == 0 }?.start ?: offsetPx)
   }
 
-  // How far the line that sticky rows pin at moves: not while the header still moves with its row.
-  fun coverPx(startPx: Int, lengthPx: Int): Int = if (startPx > 0) 0 else lengthPx
+  // Where sticky rows pin under it, 0 while the header still moves with its row.
+  fun coverPx(startPx: Int, lengthPx: Int, offsetPx: Int = 0): Int = if (startPx > offsetPx) 0 else offsetPx + lengthPx
 }
 
 // The sticky rows that keep a React copy: the pinned one and the laid-out ones, so the next is rendered before it pins.
@@ -88,8 +89,19 @@ class StickyHeaderHost(
   // The length of the pinned sticky row, 0 without one.
   val pinnedRowPx: Int get() = if (pinnedIndex >= 0) pinnedLength else 0
 
+  // stickyHeaderConfig's offset: how far from the list's start headers pin.
+  var offsetPx = 0
+    set(value) {
+      if (field == value) return
+      field = value
+      refresh(force = true)
+    }
+
+  // Where the next row under the list's header pins.
+  private val rowLinePx: Int get() = if (listHeaderPx > 0) listHeaderPx else offsetPx
+
   // How much of the list's start the pinned headers cover.
-  val coveredPx: Int get() = listHeaderPx + pinnedRowPx
+  val coveredPx: Int get() = if (listHeaderPx > 0 || pinnedRowPx > 0) rowLinePx + pinnedRowPx else 0
 
   // stickyHeaderHiddenOnScroll: the line where headers pin moves up by what a scroll down hides of them.
   var hidesOnScroll = false
@@ -188,7 +200,7 @@ class StickyHeaderHost(
       hide()
       return
     }
-    val linePx = listHeaderPx - hiding.hiddenPx
+    val linePx = rowLinePx - hiding.hiddenPx
     val frames = StickyPlacement.fromViewportEdge(view.childFrames(), edgePx - linePx)
     var result = StickyResolver.resolve(indices, frames, count, lm.reversed, pinnedLength)
     resolvedPosition = result?.index ?: -1
@@ -215,13 +227,13 @@ class StickyHeaderHost(
   }
 
   private fun placeListHeader(frames: List<ChildFrame>, horizontal: Boolean) {
-    val start = ListHeaderPlacement.startPx(frames) ?: return
+    val start = ListHeaderPlacement.startPx(frames, offsetPx) ?: return
     listHeader.horizontal = horizontal
     place(listHeader, horizontal, lanes = false)
     if (listHeader.isLayoutRequested) layoutCopy(listHeader, horizontal, lanes = false)
     val header = listHeader.view?.takeIf { listHeader.ready }
-    listHeaderPx = if (header == null) 0 else ListHeaderPlacement.coverPx(start, header.lengthPx(horizontal))
-    translate(listHeader, horizontal, if (listHeaderPx > 0) -hiding.hiddenPx else start)
+    listHeaderPx = if (header == null) 0 else ListHeaderPlacement.coverPx(start, header.lengthPx(horizontal), offsetPx)
+    translate(listHeader, horizontal, if (listHeaderPx > 0) offsetPx - hiding.hiddenPx else start)
   }
 
   // Each wanted sticky row keeps a STICKY slot for its key; the holder below shows the pinned one.

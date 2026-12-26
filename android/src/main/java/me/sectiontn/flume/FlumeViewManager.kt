@@ -228,6 +228,9 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.pinsListHeader = value
   }
 
+  @ReactProp(name = "pinOffset")
+  override fun setPinOffset(view: FlumeView, value: Double) = view.setPinOffset(value)
+
   @ReactProp(name = "hidesPinnedOnScroll")
   override fun setHidesPinnedOnScroll(view: FlumeView, value: Boolean) {
     view.hidesPinnedOnScroll = value

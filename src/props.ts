@@ -45,6 +45,7 @@ export type FlatProps = Pick<
   | 'listHeader'
   | 'pinsListHeader'
   | 'hidesPinnedOnScroll'
+  | 'pinOffset'
   | 'listFooter'
   | 'listEmpty'
   | 'drawDistance'
@@ -789,6 +790,9 @@ export function nativeProps<T>(
   if (pinned && props.inverted === true) {
     warn('stickyListHeader does nothing in an inverted list, whose header is at the bottom');
   }
+  if (props.stickyHeaderConfig?.backdropComponent != null) {
+    warn('stickyHeaderConfig.backdropComponent does not work in Flume yet');
+  }
   if (props.stickyHeaderHiddenOnScroll === true && props.inverted === true) {
     warn('stickyHeaderHiddenOnScroll does nothing in an inverted list');
   }
@@ -817,6 +821,7 @@ export function nativeProps<T>(
     listHeader: props.ListHeaderComponent != null,
     pinsListHeader: pinned && props.inverted !== true,
     hidesPinnedOnScroll: props.stickyHeaderHiddenOnScroll === true && props.inverted !== true,
+    pinOffset: Math.max(0, props.stickyHeaderConfig?.offset ?? 0),
     listFooter: props.ListFooterComponent != null,
     listEmpty: props.ListEmptyComponent != null,
     drawDistance: props.drawDistance ?? -1,

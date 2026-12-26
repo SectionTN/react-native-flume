@@ -15,6 +15,14 @@ import type { GetItemLayout, IgnoredProps } from './foreign';
 import type { GetFixedItemSize } from './lengths';
 import type { OverrideItemLayout } from './spans';
 
+export type StickyHeaderConfig = {
+  offset?: number;
+  // Accepted for code written for the other lists. Flume pins natively and draws a pinned header once.
+  useNativeDriver?: boolean;
+  hideRelatedCell?: boolean;
+  backdropComponent?: unknown;
+};
+
 export type CellDimension = number | `${number}%`;
 // Yoga takes auto on these keys only, as React Native does.
 export type CellAutoDimension = CellDimension | 'auto';
@@ -426,6 +434,8 @@ export type FlumeOwnProps<T> = {
   stickyListHeader?: boolean;
   // Pinned headers leave with the rows on the way down and come back on the way up.
   stickyHeaderHiddenOnScroll?: boolean;
+  // FlashList's and LegendList's. offset is how far from the start of the list headers pin, in dp.
+  stickyHeaderConfig?: StickyHeaderConfig;
   // Rows around the data; the empty one shows instead of the data while it is empty, filling the viewport.
   ListHeaderComponent?: ComponentType<object> | ReactElement | null;
   ListFooterComponent?: ComponentType<object> | ReactElement | null;

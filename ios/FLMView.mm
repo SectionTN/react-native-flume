@@ -458,6 +458,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       [self currentOffset] <= 0.5 - (_horizontal ? insets.left : insets.top);
   _pinsListHeader = next.pinsListHeader && !headerArrives;
   _layout.hidesPinnedOnScroll = next.hidesPinnedOnScroll;
+  _layout.pinOffset = next.pinOffset;
   const flume::ListRows rowsBefore = _rows;
   if (components) {
     [self layoutOwedRows];

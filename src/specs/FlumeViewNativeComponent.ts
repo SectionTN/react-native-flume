@@ -79,6 +79,8 @@ export interface NativeProps extends ViewProps {
   // Keeps the header at the list's start once the rows scroll past it.
   pinsListHeader?: CodegenTypes.WithDefault<boolean, false>;
   hidesPinnedOnScroll?: CodegenTypes.WithDefault<boolean, false>;
+  // How far from the list's start headers pin, in dp.
+  pinOffset?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
   listFooter?: CodegenTypes.WithDefault<boolean, false>;
   listEmpty?: CodegenTypes.WithDefault<boolean, false>;
   // In dp; -1 means one viewport.

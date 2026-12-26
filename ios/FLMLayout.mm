@@ -283,7 +283,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 
 - (int)pinnedIndexAt:(CGFloat)viewportStart
 {
-  const auto pinned = _model.pinned(_sticky, static_cast<float>(viewportStart), _viewportLength);
+  const auto pinned = _model.pinned(_sticky, static_cast<float>(viewportStart + _pinOffset), _viewportLength);
   return pinned ? pinned->index : -1;
 }
 
@@ -378,10 +378,18 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return _model.pinned(_sticky, [self pinLineIn:self.collectionView.bounds], _viewportLength);
 }
 
-// Where headers pin: the viewport's start, or above it by what a scroll down has hidden of them.
+// Where headers pin: the viewport's start and stickyHeaderConfig's offset, or above it by what a scroll down has hidden of them.
 - (CGFloat)pinLineIn:(CGRect)bounds
 {
-  return [self viewportFor:bounds].start - _hiding.hidden();
+  return [self viewportFor:bounds].start + _pinOffset - _hiding.hidden();
+}
+
+- (void)setPinOffset:(CGFloat)offset
+{
+  if (offset != _pinOffset) {
+    _pinOffset = offset;
+    [self invalidateLayout];
+  }
 }
 
 - (void)setHidesPinnedOnScroll:(BOOL)hides
@@ -404,9 +412,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   if (!_hidesPinnedOnScroll || _config.inverted || _keepsOffset || delta == 0) {
     return;
   }
-  const auto header = _model.pinnedListHeader(start, viewport.length);
-  const auto row = _model.pinned(_sticky, start - _hiding.hidden(), viewport.length);
-  const float length = (header ? _model.itemLength(header->index) : 0) + (row ? _model.itemLength(row->index) : 0);
+  const auto header = _model.pinnedListHeader(start + _pinOffset, viewport.length);
+  const auto row = _model.pinned(_sticky, start + _pinOffset - _hiding.hidden(), viewport.length);
+  const float pinned = (header ? _model.itemLength(header->index) : 0) + (row ? _model.itemLength(row->index) : 0);
+  // They are out of view once they left the room above them too.
+  const float length = pinned > 0 ? pinned + static_cast<float>(_pinOffset) : 0;
   UIScrollView *view = self.collectionView;
   if (!_keepsPinned && (view.isTracking || view.isDragging || view.isDecelerating)) {
     _hiding.scrolled(delta, start, length);
@@ -428,7 +438,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 - (CGFloat)pinnedListHeaderLength
 {
   const auto header = [self pinnedListHeader];
-  return header ? _model.itemLength(header->index) : 0;
+  return header ? _pinOffset + _model.itemLength(header->index) : 0;
 }
 
 // The list's header is over the sticky row that a next one pushes under it.
@@ -583,6 +593,9 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     const int row = _model.rowOf(header);
     [self measureRows:flume::IndexRange{row, row}];
     length += _model.itemLength(header);
+  }
+  if (length > 0) {
+    length += static_cast<float>(_pinOffset);
   }
   return flume::headerLead(length, static_cast<float>(viewPosition), _config.inverted);
 }
