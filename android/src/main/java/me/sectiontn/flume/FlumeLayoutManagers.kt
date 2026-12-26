@@ -11,39 +11,40 @@ object ExtraLayoutSpace {
   fun of(drawDistancePx: Int, viewportPx: Int): Int = if (drawDistancePx < 0) viewportPx else drawDistancePx
 }
 
-private fun LinearLayoutManager.viewportPx(): Int =
-  if (orientation == RecyclerView.VERTICAL) height - paddingTop - paddingBottom else width - paddingLeft - paddingRight
+private fun ListManager.viewportPx(): Int =
+  if (horizontal) views.width - views.paddingLeft - views.paddingRight else views.height - views.paddingTop - views.paddingBottom
 
 private fun OffsetSource?.live(): OffsetSource? = this?.takeIf { it.active }
 
-private fun LinearLayoutManager.fillExtraSpace(drawDistancePx: Int, extraLayoutSpace: IntArray) {
+private fun ListManager.fillExtraSpace(extraLayoutSpace: IntArray) {
   val extra = ExtraLayoutSpace.of(drawDistancePx, viewportPx())
   extraLayoutSpace[0] = extra
   extraLayoutSpace[1] = extra
 }
 
 class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Boolean) :
-  LinearLayoutManager(context, orientation, reverse) {
-  var drawDistancePx = -1
-  var onLaidOut: (() -> Unit)? = null
-  var onScrolledBy: (() -> Unit)? = null
-  var offsets: OffsetSource? = null
-  var justify = ContentJustify.Start
-  var endPin: EndPin? = null
-  var cardPin: CardPin? = null
-  var focusPin: FocusPin? = null
+  LinearLayoutManager(context, orientation, reverse), ListManager {
+  override val views: RecyclerView.LayoutManager get() = this
+  override val horizontal get() = orientation == RecyclerView.HORIZONTAL
+  override val reversed get() = reverseLayout
+  override val stacksFromEnd get() = stackFromEnd
+  override var drawDistancePx = -1
+  override var onLaidOut: (() -> Unit)? = null
+  override var onScrolledBy: (() -> Unit)? = null
+  override var offsets: OffsetSource? = null
+  override var justify = ContentJustify.Start
+  override var endPin: EndPin? = null
+  override var cardPin: CardPin? = null
+  override var focusPin: FocusPin? = null
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
     if (!state.isPreLayout) focusPin?.passBegan()
     super.onLayoutChildren(recycler, state)
-    if (justify != ContentJustify.Start) placeShortContent(this, state, justify)
-    endPin?.let { pinEnd(it, recycler, state) }
-    cardPin?.let { pinCard(it, recycler, state) }
-    focusPin?.let { pinFocus(it, recycler, state) }
+    settle(recycler, state)
   }
 
   override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) =
-    fillExtraSpace(drawDistancePx, extraLayoutSpace)
+    fillExtraSpace(extraLayoutSpace)
 
   override fun onLayoutCompleted(state: RecyclerView.State?) {
     super.onLayoutCompleted(state)
@@ -76,23 +77,24 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
 }
 
 class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int, reverse: Boolean) :
-  GridLayoutManager(context, spanCount, orientation, reverse) {
-  var drawDistancePx = -1
-  var onLaidOut: (() -> Unit)? = null
-  var onScrolledBy: (() -> Unit)? = null
-  var offsets: OffsetSource? = null
-  var justify = ContentJustify.Start
-  var endPin: EndPin? = null
-  var cardPin: CardPin? = null
-  var focusPin: FocusPin? = null
+  GridLayoutManager(context, spanCount, orientation, reverse), ListManager {
+  override val views: RecyclerView.LayoutManager get() = this
+  override val horizontal get() = orientation == RecyclerView.HORIZONTAL
+  override val reversed get() = reverseLayout
+  override val stacksFromEnd get() = stackFromEnd
+  override var drawDistancePx = -1
+  override var onLaidOut: (() -> Unit)? = null
+  override var onScrolledBy: (() -> Unit)? = null
+  override var offsets: OffsetSource? = null
+  override var justify = ContentJustify.Start
+  override var endPin: EndPin? = null
+  override var cardPin: CardPin? = null
+  override var focusPin: FocusPin? = null
 
   override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
     if (!state.isPreLayout) focusPin?.passBegan()
     super.onLayoutChildren(recycler, state)
-    if (justify != ContentJustify.Start) placeShortContent(this, state, justify)
-    endPin?.let { pinEnd(it, recycler, state) }
-    cardPin?.let { pinCard(it, recycler, state) }
-    focusPin?.let { pinFocus(it, recycler, state) }
+    settle(recycler, state)
   }
   val laneLookup = FlumeSpanSizeLookup { this.spanCount }
 
@@ -103,7 +105,7 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   }
 
   override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) =
-    fillExtraSpace(drawDistancePx, extraLayoutSpace)
+    fillExtraSpace(extraLayoutSpace)
 
   override fun onLayoutCompleted(state: RecyclerView.State?) {
     super.onLayoutCompleted(state)
@@ -135,13 +137,21 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   override fun computeHorizontalScrollExtent(state: RecyclerView.State): Int = offsets.live()?.extentPx() ?: super.computeHorizontalScrollExtent(state)
 }
 
+// What each layout pass ends with, once the rows are in place.
+internal fun ListManager.settle(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+  placeShortContent(state)
+  endPin?.let { pinEnd(it, recycler, state) }
+  cardPin?.let { pinCard(it, recycler, state) }
+  focusPin?.let { pinFocus(it, recycler, state) }
+}
+
 // How far the layout pass under way scrolls to keep the visual end in view, 0 for a list that does not follow its end.
 fun interface EndPin {
   fun neededPx(overflowPx: Int): Int
 }
 
 // Rows that grew push the visual end out of view, so the pass that grew them scrolls by as much before it ends.
-private fun LinearLayoutManager.pinEnd(pin: EndPin, recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+private fun ListManager.pinEnd(pin: EndPin, recycler: RecyclerView.Recycler, state: RecyclerView.State) {
   if (state.isPreLayout) return
   val overflow = endOverflowPx(state.itemCount) ?: return
   scrollAlong(pin.neededPx(overflow), recycler, state)
@@ -155,7 +165,7 @@ fun interface CardPin {
 private const val MAX_CARD_MOVES = 3
 
 // The pass that moved the card brings it back before it ends. The rows that come in measure too, and can move it again.
-private fun LinearLayoutManager.pinCard(pin: CardPin, recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+private fun ListManager.pinCard(pin: CardPin, recycler: RecyclerView.Recycler, state: RecyclerView.State) {
   if (state.isPreLayout) return
   repeat(MAX_CARD_MOVES) {
     if (scrollAlong(pin.neededPx(), recycler, state) == 0) return
@@ -169,28 +179,28 @@ interface FocusPin {
   fun neededPx(): Int
 }
 
-private fun LinearLayoutManager.pinFocus(pin: FocusPin, recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+private fun ListManager.pinFocus(pin: FocusPin, recycler: RecyclerView.Recycler, state: RecyclerView.State) {
   if (!state.isPreLayout) scrollAlong(pin.neededPx(), recycler, state)
 }
 
-private fun LinearLayoutManager.scrollAlong(px: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int = when {
+private fun ListManager.scrollAlong(px: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int = when {
   px == 0 -> 0
-  orientation == RecyclerView.HORIZONTAL -> scrollHorizontallyBy(px, recycler, state)
-  else -> scrollVerticallyBy(px, recycler, state)
+  horizontal -> views.scrollHorizontallyBy(px, recycler, state)
+  else -> views.scrollVerticallyBy(px, recycler, state)
 }
 
 // How far the visual end sits past the viewport, null while the row there is not laid out. RTL horizontal lists are not followed.
-internal fun LinearLayoutManager.endOverflowPx(count: Int): Int? {
-  if (count == 0 || childCount == 0) return null
-  val horizontal = orientation == RecyclerView.HORIZONTAL
-  if (horizontal && layoutDirection == View.LAYOUT_DIRECTION_RTL) return null
-  if (findViewByPosition(if (reverseLayout) 0 else count - 1) == null) return null
+internal fun ListManager.endOverflowPx(count: Int): Int? {
+  val lm = views
+  if (count == 0 || lm.childCount == 0) return null
+  if (horizontal && lm.layoutDirection == View.LAYOUT_DIRECTION_RTL) return null
+  if (lm.findViewByPosition(if (reversed) 0 else count - 1) == null) return null
   var end = Int.MIN_VALUE
-  for (i in 0 until childCount) {
-    val child = getChildAt(i) ?: continue
-    end = maxOf(end, if (horizontal) getDecoratedRight(child) else getDecoratedBottom(child))
+  for (i in 0 until lm.childCount) {
+    val child = lm.getChildAt(i) ?: continue
+    end = maxOf(end, if (horizontal) lm.getDecoratedRight(child) else lm.getDecoratedBottom(child))
   }
-  return EndDistance.overflowPx(end, if (horizontal) width - paddingRight else height - paddingBottom)
+  return EndDistance.overflowPx(end, if (horizontal) lm.width - lm.paddingRight else lm.height - lm.paddingBottom)
 }
 
 // The spans each position of a grid takes: all of them for the full ones, such as sticky headers, and its own for the wide
@@ -310,9 +320,9 @@ data class LayoutShape(val horizontal: Boolean, val numColumns: Int, val inverte
 }
 
 // FlatList's flexGrow content with justifyContent: short upright content moves to its place after every layout.
-internal fun placeShortContent(lm: LinearLayoutManager, state: RecyclerView.State, justify: ContentJustify) {
-  if (state.isPreLayout || lm.childCount == 0 || lm.reverseLayout) return
-  val horizontal = lm.orientation == RecyclerView.HORIZONTAL
+private fun ListManager.placeShortContent(state: RecyclerView.State) {
+  val lm = views
+  if (justify == ContentJustify.Start || state.isPreLayout || lm.childCount == 0 || reversed) return
   var first = Int.MAX_VALUE
   var last = Int.MIN_VALUE
   var hasFirst = false

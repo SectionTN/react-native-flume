@@ -6,7 +6,6 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.view.View
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.max
 import kotlin.math.min
@@ -71,14 +70,15 @@ object GapGeometry {
 class GapDecoration(private val gapsPx: IntArray, private val rows: () -> ListRows) : RecyclerView.ItemDecoration() {
   override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
     outRect.setEmpty()
-    val lm = parent.layoutManager as? LinearLayoutManager ?: return
+    val lm = parent.layoutManager
+    if (lm !is ListManager) return
     val position = parent.getChildAdapterPosition(view)
     val rows = rows()
     if (position == RecyclerView.NO_POSITION || rows.itemCount == 0) return
     val grid = lm as? GridLayoutManager
     val rowOf: (Int) -> Int = if (grid != null) { p -> grid.spanSizeLookup.getSpanGroupIndex(p, grid.spanCount) } else { p -> p }
-    val horizontal = lm.orientation == RecyclerView.HORIZONTAL
-    val inverted = lm.reverseLayout
+    val horizontal = lm.horizontal
+    val inverted = lm.reversed
     val dataGap = SeparatorGeometry.edgeAt(position, rows, rowOf, horizontal, inverted) != null
     val main = GapGeometry.after(rowOf(position), rowOf(rows.itemCount - 1), dataGap, gapsPx[0], gapsPx[1])
     when {
@@ -127,11 +127,12 @@ class SeparatorDecoration(
 
   // The row of a position is its span group in a grid and the position itself in a list.
   private fun edgeFor(view: View, parent: RecyclerView, state: RecyclerView.State): Edge? {
-    val lm = parent.layoutManager as? LinearLayoutManager ?: return null
+    val lm = parent.layoutManager
+    if (lm !is ListManager) return null
     val position = parent.getChildAdapterPosition(view)
     if (position == RecyclerView.NO_POSITION || state.itemCount == 0) return null
     val rowOf: (Int) -> Int = if (lm is GridLayoutManager) { p -> lm.spanSizeLookup.getSpanGroupIndex(p, lm.spanCount) } else { p -> p }
-    return SeparatorGeometry.lineEdgeAt(position, rows(), breaks(), rowOf, lm.orientation == RecyclerView.HORIZONTAL, lm.reverseLayout)
+    return SeparatorGeometry.lineEdgeAt(position, rows(), breaks(), rowOf, lm.horizontal, lm.reversed)
   }
 
   private val childBounds = IntArray(4)

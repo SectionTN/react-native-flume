@@ -4,7 +4,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.abs
 
@@ -177,9 +176,10 @@ class StickyHeaderHost(
 
   private fun update(force: Boolean) {
     val recycler = view.recycler
-    val lm = recycler.layoutManager as? LinearLayoutManager ?: return
+    val lm = recycler.layoutManager
+    if (lm !is ListManager) return
     val count = recycler.adapter?.itemCount ?: 0
-    val horizontal = lm.orientation == RecyclerView.HORIZONTAL
+    val horizontal = lm.horizontal
     val edgePx = if (horizontal) recycler.paddingLeft else recycler.paddingTop
     if (pinsListHeader) placeListHeader(StickyPlacement.fromViewportEdge(view.childFrames(), edgePx), horizontal)
     if (indices.isEmpty() || count == 0 || view.storeId == 0) {
@@ -190,7 +190,7 @@ class StickyHeaderHost(
     }
     val linePx = listHeaderPx - hiding.hiddenPx
     val frames = StickyPlacement.fromViewportEdge(view.childFrames(), edgePx - linePx)
-    var result = StickyResolver.resolve(indices, frames, count, lm.reverseLayout, pinnedLength)
+    var result = StickyResolver.resolve(indices, frames, count, lm.reversed, pinnedLength)
     resolvedPosition = result?.index ?: -1
     syncCopies(StickyCopies.wanted(indices, frames, result?.index ?: -1, view::isReactRow), force)
     if (result == null) {
@@ -200,14 +200,14 @@ class StickyHeaderHost(
     if (view.isReactRow(result.index)) {
       pinnedView.visibility = View.GONE
       if (!pinReact(result.index, horizontal)) return
-      result = StickyResolver.resolve(indices, frames, count, lm.reverseLayout, pinnedLength) ?: return hide()
+      result = StickyResolver.resolve(indices, frames, count, lm.reversed, pinnedLength) ?: return hide()
       translate(reactPinned, horizontal, linePx + result.translation)
       return
     }
     view.slots.show(reactPinned, 0)
     if (force || result.index != pinnedIndex) {
       if (!bind(result.index, horizontal)) return hide()
-      result = StickyResolver.resolve(indices, frames, count, lm.reverseLayout, pinnedLength) ?: return hide()
+      result = StickyResolver.resolve(indices, frames, count, lm.reversed, pinnedLength) ?: return hide()
     }
     place(pinnedView, horizontal)
     pinnedView.visibility = View.VISIBLE

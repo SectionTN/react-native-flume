@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
 class FlumeAdapter(
@@ -214,7 +213,7 @@ class FlumeAdapter(
     val decision = AnchorPolicy.decide(anchorConfig, before, if (inverted) atEnd else atStart, atVisualBottom, anchorLost)
     decision.restore?.let { (position, offset) ->
       // A shorter list keeps its last row in view; RecyclerView ignores a position past the count.
-      (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(minOf(position, rows.itemCount - 1), offset)
+      recycler.listManager?.scrollToPositionWithOffset(minOf(position, rows.itemCount - 1), offset)
     }
     decision.scrollTo?.takeIf { scrolls }?.let { edge ->
       val (index, viewPosition) = AnchorTargets.indexFor(edge, rows.itemCount, inverted)
@@ -224,7 +223,8 @@ class FlumeAdapter(
 
   // The visually topmost row still in view, with its offset the way the layout manager restores it.
   fun anchorState(): AnchorState? {
-    val lm = recycler.layoutManager as? LinearLayoutManager ?: return null
+    val lm = recycler.layoutManager
+    if (lm !is ListManager) return null
     val horizontal = geometry.horizontal
     val padStart = if (horizontal) recycler.paddingLeft else recycler.paddingTop
     var top: View? = null
@@ -240,7 +240,7 @@ class FlumeAdapter(
     val child = top ?: return null
     val position = lm.getPosition(child)
     if (position == RecyclerView.NO_POSITION) return null
-    val offset = if (!lm.reverseLayout) {
+    val offset = if (!lm.reversed) {
       topStart - padStart
     } else if (horizontal) {
       recycler.width - recycler.paddingRight - lm.getDecoratedRight(child)
