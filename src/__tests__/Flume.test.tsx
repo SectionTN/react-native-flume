@@ -861,6 +861,22 @@ describe('Flume props', () => {
     expect(warn.mock.calls).toEqual([['[Flume] masonry does not work in Flume yet']]);
   });
 
+  it('warns about what only the other lists have, and keeps it off the native view', async () => {
+    installHost();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { Flume } = await import('../Flume');
+    // As a spread from plain JavaScript or a wrapper gives them, since the types refuse them.
+    const spread = { stickyHeaderConfig: { offset: 40 }, dataVersion: 2, onUserScroll: () => {} };
+    const tree = await mount(createElement(Flume, { data: [item], renderCell, ...spread }));
+    expect(warn.mock.calls.flat().sort()).toEqual([
+      '[Flume] dataVersion does not work in Flume yet',
+      '[Flume] onUserScroll does not work in Flume yet',
+      '[Flume] stickyHeaderConfig does not work in Flume yet',
+    ]);
+    const { props } = tree.root.find((node) => String(node.type) === 'FlumeView');
+    for (const name of Object.keys(spread)) expect(props).not.toHaveProperty(name);
+  });
+
   it('takes the paging and snap props without a warning', async () => {
     installHost();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

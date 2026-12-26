@@ -72,6 +72,8 @@ export type IgnoredProps<T> = {
   experimental_hideItemsUntilMeasured?: boolean;
   /** @deprecated Flume lays rows out natively and does not use this. */
   recycleItems?: boolean;
+  /** @deprecated Flume draws its first rows at once and does not use this. */
+  showImmediately?: boolean;
   /** @deprecated Flume cannot use this. See the migration guide. */
   renderScrollComponent?:
     | ComponentType<ScrollViewProps>
@@ -117,6 +119,7 @@ export const IGNORED_KEYS = [
   'contentInsetEndAdjustment',
   'experimental_hideItemsUntilMeasured',
   'recycleItems',
+  'showImmediately',
   'renderScrollComponent',
   'StickyHeaderComponent',
   'overrideProps',
@@ -253,7 +256,22 @@ void everyIgnoredKey;
 // What another list does with these, Flume does not do yet.
 const MISSING = [
   'stickyHeaderHiddenOnScroll',
+  'invertStickyHeaders',
+  'experimental_endDraggingSensitivityMultiplier',
   'masonry',
+  'optimizeItemArrangement',
+  'stickyHeaderConfig',
+  'anchoredEndSpace',
+  'dataKey',
+  'dataVersion',
+  'itemsAreEqual',
+  'rtl',
+  'onReady',
+  'onItemSizeChanged',
+  'onMetricsChange',
+  'onFirstVisibleItemChanged',
+  'onUserScroll',
+  'experimental_adaptiveRender',
   'renderScrollComponent',
   'StickyHeaderComponent',
   'automaticallyAdjustContentInsets',
@@ -292,7 +310,7 @@ const INTERNAL_KEYS = [
   'nativePrefix',
   'separatorBreaks',
 ] as const satisfies readonly (keyof FlumeInternals)[];
-const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS, ...INTERNAL_KEYS]);
+const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS, ...MISSING, ...INTERNAL_KEYS]);
 
 // The plain view props a list may carry (nativeID, pointerEvents, accessibility), for the native view.
 export function hostProps<T>(props: FlumeProps<T>): ViewProps {
