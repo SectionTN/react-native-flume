@@ -65,6 +65,7 @@ export type FlatProps = Pick<
   | 'emitScrollEvents'
   | 'emitContentSize'
   | 'emitStickyChange'
+  | 'emitFirstVisible'
   | 'viewabilityConfigs'
   | 'endReachedThreshold'
   | 'startReachedThreshold'
@@ -579,6 +580,7 @@ const HANDLERS = [
   'onLoad',
   'onContentSizeChange',
   'onViewableItemsChanged',
+  'onFirstVisibleItemChanged',
   'onEndReached',
   'onStartReached',
   'onRefresh',
@@ -846,6 +848,7 @@ export function nativeProps<T>(
       props.onMomentumScrollEnd !== undefined,
     emitContentSize: props.onContentSizeChange != null,
     emitStickyChange: props.onChangeStickyIndex != null || props.onStickyHeaderChange != null,
+    emitFirstVisible: props.onFirstVisibleItemChanged != null,
     viewabilityConfigs: watchers.map(({ id, viewabilityConfig }) => ({
       ...ruleOf(viewability(viewabilityConfig ?? undefined, warn)),
       id,

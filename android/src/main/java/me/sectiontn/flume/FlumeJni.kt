@@ -71,7 +71,7 @@ object FlumeJni {
 
   @JvmStatic external fun modelKeepRows(handle: Long, storeId: Int)
 
-  @JvmStatic external fun modelShowWindow(handle: Long, startPx: Int, lengthPx: Int, crossPx: Int, density: Float)
+  @JvmStatic external fun modelShowWindow(handle: Long, startPx: Int, lengthPx: Int, crossPx: Int, density: Float): Int
 
   @JvmStatic external fun modelSetKnown(handle: Long, storeId: Int, density: Float)
 

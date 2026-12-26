@@ -1932,6 +1932,36 @@ describe('Flume ref', () => {
     expect(sent().at(-1)).toBe(3);
   });
 
+  it('tells which row is the first one in view, once for each', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const onFirstVisibleItemChanged = vi.fn();
+    const [a, b, c] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    const props = (data: { id: string }[]) => ({ data, renderCell, onFirstVisibleItemChanged });
+    const tree = await mount(createElement(Flume, props([b, c])));
+    const native = () => tree.root.findByType('FlumeView' as never).props;
+    expect(native().emitFirstVisible).toBe(true);
+    const see = (index: number, key: string) =>
+      native().onFirstVisibleChange({ nativeEvent: { index, key } });
+    see(0, 'b');
+    see(0, 'b');
+    expect(onFirstVisibleItemChanged.mock.calls).toEqual([[{ index: 0, item: b, key: 'b' }]]);
+    // A row above it is on its way to native, which still counts without it.
+    await act(async () => {
+      tree.update(createElement(Flume, props([a, b, c])));
+    });
+    see(1, 'c');
+    expect(onFirstVisibleItemChanged).toHaveBeenLastCalledWith({ index: 2, item: c, key: 'c' });
+    // The same row by its new index says nothing again, and one that left has no item to give.
+    see(2, 'c');
+    see(0, 'gone');
+    expect(onFirstVisibleItemChanged).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      tree.update(createElement(Flume, { data: [a], renderCell }));
+    });
+    expect(native().emitFirstVisible).toBe(false);
+  });
+
   it('tells where the list is under the names of FlashList and LegendList', async () => {
     const { place } = installHost();
     const { Flume } = await import('../Flume');

@@ -114,7 +114,8 @@ interface OffsetModel {
   // The store's data changed and no row moved.
   fun keepRows(storeId: Int) = Unit
 
-  fun showWindow(startPx: Int, lengthPx: Int, crossPx: Int, density: Float) = Unit
+  // The first data row in view, -1 for none.
+  fun showWindow(startPx: Int, lengthPx: Int, crossPx: Int, density: Float): Int = -1
 
   // The lengths the app gave the rows of the store's data, before that change too. When only they changed, takeKnown gives them to
   // the rows and says whether one has another length.
@@ -232,9 +233,8 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
     if (handle != 0L) FlumeJni.modelKeepRows(handle, storeId)
   }
 
-  override fun showWindow(startPx: Int, lengthPx: Int, crossPx: Int, density: Float) {
-    if (handle != 0L) FlumeJni.modelShowWindow(handle, startPx, lengthPx, crossPx, density)
-  }
+  override fun showWindow(startPx: Int, lengthPx: Int, crossPx: Int, density: Float): Int =
+    if (handle != 0L) FlumeJni.modelShowWindow(handle, startPx, lengthPx, crossPx, density) else -1
 
   override fun setKnown(storeId: Int, density: Float) {
     if (handle != 0L) FlumeJni.modelSetKnown(handle, storeId, density)

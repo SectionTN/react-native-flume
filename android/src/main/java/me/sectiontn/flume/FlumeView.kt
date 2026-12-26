@@ -302,6 +302,17 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var sentSticky = -1
   private var sentStickyKey = ""
 
+  var emitFirstVisible = false
+    set(value) {
+      if (field == value) return
+      field = value
+      sentFirst = -1
+      sentFirstKey = ""
+      recycler.requestLayout()
+    }
+  private var sentFirst = -1
+  private var sentFirstKey = ""
+
   var loadCount = -1
     set(value) {
       if (field == value) return
@@ -795,7 +806,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // What JS is told is in view.
   private fun showWindow() {
     val crossPx = if (geometry.horizontal) recycler.height else recycler.width
-    model.showWindow(offsetReader.offsetPx(), axisLengthPx(), crossPx, density)
+    val index = model.showWindow(offsetReader.offsetPx(), axisLengthPx(), crossPx, density)
+    if (!emitFirstVisible || storeId == 0 || index < 0) return
+    val key = FlumeJni.keyAt(storeId, index)
+    // New rows above give the same row another index.
+    if (index == sentFirst && key == sentFirstKey) return
+    sentFirst = index
+    sentFirstKey = key
+    dispatch(FlumeRowEvent(UIManagerHelper.getSurfaceId(this), id, FlumeRowEvent.FIRST_VISIBLE, index, key))
   }
 
   private fun onLaidOut() {
@@ -1022,7 +1040,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     if (index == sentSticky && key == sentStickyKey) return
     sentSticky = index
     sentStickyKey = key
-    dispatch(FlumeStickyEvent(UIManagerHelper.getSurfaceId(this), id, index, key))
+    dispatch(FlumeRowEvent(UIManagerHelper.getSurfaceId(this), id, FlumeRowEvent.STICKY, index, key))
   }
 
   // Rows still on their way from JS, or waiting for their React content, hold the event back.

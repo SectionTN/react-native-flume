@@ -468,6 +468,8 @@ export type FlumeOwnProps<T> = {
   onChangeStickyIndex?: ((current: number, previous: number) => void) | null;
   // LegendList's: the item that became the pinned one.
   onStickyHeaderChange?: ((info: { index: number; item: T }) => void) | null;
+  // LegendList's: the first row with a part in view, when it is another one or has another index.
+  onFirstVisibleItemChanged?: ((info: { index: number; item: T; key: string }) => void) | null;
   // Keeps the ListHeaderComponent at the list's start once the rows scroll past it. Sticky rows pin under it.
   stickyListHeader?: boolean;
   // Pinned headers leave with the rows on the way down and come back on the way up.

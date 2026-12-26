@@ -144,9 +144,10 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     modelOf(handle).layout.access().keeps(Engine::instance().dataVersion(storeId));
   }
 
-  static void modelShowWindow(jni::alias_ref<jclass>, jlong handle, jint startPx, jint lengthPx, jint crossPx, jfloat density) {
-    modelOf(handle).layout.access().show(
-        {static_cast<double>(startPx), static_cast<float>(lengthPx), static_cast<float>(crossPx), density});
+  static jint modelShowWindow(jni::alias_ref<jclass>, jlong handle, jint startPx, jint lengthPx, jint crossPx, jfloat density) {
+    const auto layout = modelOf(handle).layout.access();
+    layout.show({static_cast<double>(startPx), static_cast<float>(lengthPx), static_cast<float>(crossPx), density});
+    return layout.shown() ? layout.shown()->reading.first : -1;
   }
 
   // The lengths the app gave the store's rows, from dp to whole px as Android lays them out.
