@@ -65,15 +65,11 @@ const makeShots = (count = 300) =>
 
 const renderShot = (item: ReturnType<typeof makeShots>[number]): CellNode => {
   'worklet';
-  const photo = cell.image({
-    source: item.uri,
-    width: '100%',
-    aspectRatio: item.ratio,
-    borderRadius: 10,
-  });
-  if (item.caption === '') return cell.view({}, [photo]);
   const caption = { fontSize: 12, color: '#333333', marginTop: 4, marginLeft: 2 };
-  return cell.view({}, [photo, cell.text(item.caption, caption)]);
+  return cell.view({}, [
+    cell.image({ source: item.uri, width: '100%', aspectRatio: item.ratio, borderRadius: 10 }),
+    item.caption !== '' && cell.text(item.caption, caption),
+  ]);
 };
 
 const LINES = ['off', 'native', 'worklet'] as const;

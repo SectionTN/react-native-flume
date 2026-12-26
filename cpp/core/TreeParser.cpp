@@ -86,6 +86,8 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
     const auto& items = children->asArray();
     node->children.reserve(items.size());
     for (size_t i = 0; i < items.size(); i++) {
+      // What a condition leaves in the place of a child, which React leaves out too.
+      if (items[i].kind() == Value::Kind::Null || items[i].kind() == Value::Kind::Bool) continue;
       if (items[i].kind() != Value::Kind::Object) {
         error = "child " + std::to_string(i) + " is not an element";
         return nullptr;

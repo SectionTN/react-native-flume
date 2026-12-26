@@ -234,7 +234,7 @@ You can write `renderCell` inline. The rows are built again only when its code o
 
 | Builder | Description |
 | --- | --- |
-| `cell.view(style?, children?)` | Returns a box that lays out its children with flexbox. |
+| `cell.view(style?, children?)` | Returns a box that lays out its children with flexbox. A child can be `null` or `false`, so a condition such as `sold && cell.text('Sold')` works as in React. |
 | `cell.text(text, style?, { allowFontScaling? }?)` | Returns a text that follows the system font size unless `allowFontScaling` is `false`. |
 | `cell.image({ source, resizeMode?, tintColor?, ...style })` | Returns an image loaded from `source`, a URL or `{ uri, headers }`. |
 | `cell.pressable({ id, pressedOpacity?, ...style }, children?)` | Returns a box that calls `onPress` and `onLongPress` with its `id` and fades to `pressedOpacity` (0.7) while pressed. |
