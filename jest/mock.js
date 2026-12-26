@@ -33,6 +33,7 @@ const cell = Object.freeze({
     style,
     ...given({ pressedOpacity, children }),
   }),
+  native: (name, props, style) => ({ type: 'native', name, ...given({ props, style }) }),
   spacer: (size) => ({
     type: 'view',
     style: size === undefined ? { flex: 1 } : { flexBasis: size },
@@ -59,6 +60,8 @@ function draw(node, press) {
       children,
     );
   }
+  // As a host element of that name, so a test finds it by type and reads its props.
+  if (node.type === 'native') return createElement(node.name, { ...node.props, ...given(props) });
   return createElement(View, props, children);
 }
 
