@@ -196,6 +196,71 @@ class FlumeView(context: Context) : FrameLayout(context) {
       rebuildLayoutManager()
     }
 
+  var masonry = false
+    set(value) {
+      if (field == value) return
+      field = value
+      rebuildLayoutManager()
+    }
+
+  var masonryInTurn = false
+    set(value) {
+      if (field == value) return
+      field = value
+      pushModelConfig()
+      recycler.requestLayout()
+    }
+
+  private val wall = object : Wall {
+    override fun tiles(fromPx: Int, toPx: Int) = model.tiles(fromPx, toPx, recycler.width, recycler.height).map(::turned)
+
+    override fun tile(position: Int) = turned(model.tile(position, recycler.width, recycler.height))
+
+    override fun contentPx() = model.contentLengthPx(recycler.height).roundToInt()
+
+    override fun measured() {
+      pushLengths()
+    }
+
+    override fun measureBefore(position: Int) = measureRowsBefore(position)
+
+    override fun shown(first: Int, last: Int) = model.show(first, last)
+
+    private fun turned(tile: Tile) =
+      if (recycler.layoutDirection != View.LAYOUT_DIRECTION_RTL) tile
+      else WallPlace.mirrored(tile, recycler.width, recycler.paddingLeft, recycler.paddingRight)
+  }
+
+  private fun measureRowsBefore(position: Int) {
+    val pairs = model.unmeasuredBefore(position).filterNot(::isReactRow).flatMap { listOf(it, rowLengthPx(it)) }
+    if (pairs.isNotEmpty()) model.push(pairs.toIntArray(), pairs.size / 2, -1)
+  }
+
+  // Which item holds an offset depends on the lengths before it, so a masonry list measures them and looks again.
+  private fun landingAt(target: JumpTarget.Offset): OffsetLanding {
+    var at = model.landing(landingOffsetPx(target), axisLengthPx())
+    var before = -1
+    while (shape?.masonry == true && at.position > before) {
+      before = at.position
+      measureRowsBefore(before)
+      at = model.landing(landingOffsetPx(target), axisLengthPx())
+    }
+    return at
+  }
+
+  // The item the content ends with: the tallest one of a grid's last row, and in a masonry list the one that reaches furthest.
+  private fun endPosition(): Int {
+    val last = rows.itemCount - 1
+    if (shape?.masonry == true) {
+      measureRowsBefore(rows.itemCount)
+      val edge = if (inverted) recycler.paddingTop else model.contentLengthPx(recycler.height).roundToInt() - recycler.paddingBottom
+      return WallPlace.lastOf(model.tiles(edge - 1, edge + 1, recycler.width, recycler.height), inverted) ?: last
+    }
+    var first = last
+    while (!startsGridRow(first)) first--
+    return (last downTo first).maxByOrNull(model::itemLengthPx) ?: last
+  }
+
   var inverted = false
     set(value) {
       field = value
@@ -827,6 +892,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
         justify = contentJustify,
         growFooter = growFooter && !inverted,
         contentGrows = contentGrows,
+        masonry = shape?.masonry == true,
+        masonryInTurn = masonryInTurn,
       ),
       rows.fullSpanPositions(adapter.stickyIndices),
     )
@@ -1137,7 +1204,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun landingOf(target: JumpTarget, viewOffsetDp: Double): JumpLanding? = when (target) {
-    is JumpTarget.Offset -> model.landing(landingOffsetPx(target), axisLengthPx()).takeIf { it.position >= 0 }?.let {
+    is JumpTarget.Offset -> landingAt(target).takeIf { it.position >= 0 }?.let {
       JumpLanding(it.position, ScrollTargets.landingViewOffsetPx(it, contentStartPaddingPx()), it.remainderPx.roundToInt().coerceAtLeast(0))
     }
     is JumpTarget.Index, is JumpTarget.Position, JumpTarget.End -> target.position(rows)?.let { row ->
@@ -1393,14 +1460,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
     )
   }
 
-  // The item the content ends with, the tallest one of a grid's last row.
-  private fun endPosition(): Int {
-    val last = rows.itemCount - 1
-    var first = last
-    while (!startsGridRow(first)) first--
-    return (last downTo first).maxByOrNull(model::itemLengthPx) ?: last
-  }
-
   private fun startsGridRow(position: Int): Boolean {
     val spanCount = (manager as? GridLayoutManager)?.spanCount ?: 1
     val spans = adapter.spans
@@ -1410,8 +1469,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // A laid-out row's length, else its group's estimate; 0 for a grid position that does not start its row.
   private fun windowLengthPx(position: Int): Int {
     if (!startsGridRow(position)) return 0
-    manager.views.findViewByPosition(position)?.let { return if (geometry.horizontal) it.width else it.height }
-    return model.itemLengthPx(position)
+    val lengthPx = manager.views.findViewByPosition(position)?.let { if (geometry.horizontal) it.width else it.height } ?: model.itemLengthPx(position)
+    // Its share of the width, so that the items across a stretch of a masonry list add up to its length.
+    return if (shape?.masonry == true) lengthPx * adapter.spans.of(position, numColumns) / numColumns else lengthPx
   }
 
   private fun startScroll(at: JumpLanding, animated: Boolean, viewPosition: Float, command: Boolean = true, steers: Boolean = command) {
@@ -1794,16 +1854,20 @@ class FlumeView(context: Context) : FrameLayout(context) {
     if (color != null) separatorColor = color
     if (insetStartDp != null) separatorInsetStartDp = insetStartDp
     if (insetEndDp != null) separatorInsetEndDp = insetEndDp
+    applySeparator()
+    pushModelConfig()
+  }
+
+  private fun applySeparator() {
     separator?.let { recycler.removeItemDecoration(it) }
     val sizePx = (separatorSizeDp * density).roundToInt()
-    separator = if (sizePx > 0) {
+    separator = if (sizePx > 0 && shape?.masonry != true) {
       SeparatorDecoration(sizePx, separatorColor, (separatorInsetStartDp * density).roundToInt(), (separatorInsetEndDp * density).roundToInt(), adapter::separatorBreaks) { rows }
     } else {
       null
     }
     separator?.let { recycler.addItemDecoration(it) }
     recycler.invalidateItemDecorations()
-    pushModelConfig()
   }
 
   // Edges are 0 left, 1 top, 2 right, 3 bottom, in dp.
@@ -1835,19 +1899,23 @@ class FlumeView(context: Context) : FrameLayout(context) {
     if (gapsPx[kind] == px) return
     gapsPx[kind] = px
     if (kind >= 2) adapter.configure(horizontal, numColumns, inverted, resolvedPaddingPx(), lanes())
-    val on = gapsPx.any { it > 0 }
-    gaps?.takeIf { !on }?.let { recycler.removeItemDecoration(it) }
-    gaps = if (on) gaps ?: GapDecoration(gapsPx) { rows }.also { recycler.addItemDecoration(it) } else null
+    applyGaps()
     recycler.invalidateItemDecorations()
     sticky.refresh(force = true)
     pushModelConfig()
+  }
+
+  private fun applyGaps() {
+    val on = shape?.masonry != true && gapsPx.any { it > 0 }
+    gaps?.takeIf { !on }?.let { recycler.removeItemDecoration(it) }
+    gaps = if (on) gaps ?: GapDecoration(gapsPx) { rows }.also { recycler.addItemDecoration(it) } else null
   }
 
   private fun lanes() = Lanes(insetStartPx = gapsPx[3], insetEndPx = gapsPx[4], gapPx = gapsPx[2])
 
   // A grid only reverses; stackFromEnd is unsupported there, so an inverted grid with little content starts at the top.
   private fun rebuildLayoutManager() {
-    val next = LayoutShape.of(horizontal, numColumns, inverted, anchorConfig.startRenderingFromBottom)
+    val next = LayoutShape.of(horizontal, numColumns, inverted, anchorConfig.startRenderingFromBottom, masonry)
     if (next == shape) return
     forgetSnap()
     leaveCard()
@@ -1856,11 +1924,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val reopens = shape != null && rows.dataCount > 0 && !LayoutShape.keepsPosition(shape, next)
     shape = next
     val orientation = if (horizontal) RecyclerView.HORIZONTAL else RecyclerView.VERTICAL
-    manager = if (numColumns > 1) {
-      FlumeGridLayoutManager(context, numColumns, orientation, inverted)
-    } else {
-      FlumeLinearLayoutManager(context, orientation, inverted).apply { stackFromEnd = next.stackFromEnd }
+    manager = when {
+      next.masonry -> FlumeMasonryLayoutManager(inverted, wall)
+      numColumns > 1 -> FlumeGridLayoutManager(context, numColumns, orientation, inverted)
+      else -> FlumeLinearLayoutManager(context, orientation, inverted).apply { stackFromEnd = next.stackFromEnd }
     }
+    // The items of a masonry list have their gaps in their places.
+    applyGaps()
+    applySeparator()
     applyDrawDistance()
     hookLayoutManager()
     recycler.layoutManager = manager.views

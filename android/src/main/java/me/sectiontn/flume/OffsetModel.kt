@@ -21,6 +21,8 @@ data class OffsetModelConfig(
   val justify: ContentJustify = ContentJustify.Start,
   val growFooter: Boolean = false,
   val contentGrows: Boolean = false,
+  val masonry: Boolean = false,
+  val masonryInTurn: Boolean = false,
 ) {
   // Padding start, end, cross start, cross end, estimate, floor, separator, main gap, grid row gap, column gap, lane insets.
   fun floats(): FloatArray = floatArrayOf(
@@ -29,10 +31,11 @@ data class OffsetModelConfig(
     crossGapPx.toFloat(), laneInsetStartPx.toFloat(), laneInsetEndPx.toFloat(),
   )
 
-  // Horizontal, inverted, lanes, stack from end, justify as 0 start, 1 center or 2 end, growing footer, growing content.
+  // Horizontal, inverted, lanes, stack from end, justify as 0 start, 1 center or 2 end, growing footer, growing content, masonry,
+  // its items in turn.
   fun ints(): IntArray = intArrayOf(
     if (horizontal) 1 else 0, if (inverted) 1 else 0, lanes, if (stackFromEnd) 1 else 0, justify.ordinal, if (growFooter) 1 else 0,
-    if (contentGrows) 1 else 0,
+    if (contentGrows) 1 else 0, if (masonry) 1 else 0, if (masonryInTurn) 1 else 0,
   )
 
   companion object {
@@ -138,6 +141,17 @@ interface OffsetModel {
   // The rows no one measured since a resize or their new content change by as much as the ones that were, first the ones shown.
   fun catchUp(firstShown: Int, lastShown: Int): Boolean
 
+  // Where the items of a masonry list between two offsets of the content are.
+  fun tiles(fromPx: Int, toPx: Int, widthPx: Int, viewportPx: Int): List<Tile> = emptyList()
+
+  fun tile(position: Int, widthPx: Int, viewportPx: Int): Tile = Tile(position, 0, 0, 0, 0)
+
+  // The items on screen of a masonry list, which keep their columns from now on.
+  fun show(first: Int, last: Int) = Unit
+
+  // The positions before one whose length is a guess or an old one, each of them once until the rows change.
+  fun unmeasuredBefore(position: Int): IntArray = IntArray(0)
+
   // The position's start along the axis in the model's visual frame.
   fun startPx(position: Int, viewportPx: Int): Double
 
@@ -188,6 +202,7 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
   override fun follows(trigger: FollowTrigger): Boolean = handle != 0L && FlumeJni.modelFollows(handle, trigger.ordinal)
 
   override fun configure(config: OffsetModelConfig, fullSpanPositions: IntArray) {
+    askedBefore = 0
     if (handle != 0L) FlumeJni.modelConfigure(handle, config.floats(), config.ints(), fullSpanPositions)
   }
 
@@ -200,6 +215,7 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
   }
 
   override fun reset(storeId: Int, rows: ListRows) {
+    askedBefore = 0
     if (handle != 0L) FlumeJni.modelReset(handle, storeId, rows.header, rows.dataCount, rows.emptyComponent, rows.footer)
   }
 
@@ -213,6 +229,7 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
     changed: IntArray,
     fullSpanPositions: IntArray,
   ) {
+    askedBefore = 0
     if (handle == 0L) return
     FlumeJni.modelApply(
       handle, storeId, rows.header, rows.dataCount, rows.emptyComponent, rows.footer, reset, removed, inserted, moved, changed,
@@ -221,6 +238,7 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
   }
 
   override fun components(storeId: Int, rows: ListRows, fullSpanPositions: IntArray) {
+    askedBefore = 0
     if (handle == 0L) return
     FlumeJni.modelComponents(handle, storeId, rows.header, rows.dataCount, rows.emptyComponent, rows.footer, fullSpanPositions)
   }
@@ -229,6 +247,7 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
     if (handle == 0L) 0 else FlumeJni.modelPush(handle, pairs, count, laidOut)
 
   override fun invalidateLengths(resized: Boolean) {
+    askedBefore = 0
     if (handle != 0L) FlumeJni.modelInvalidate(handle, resized)
   }
 
@@ -246,6 +265,27 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
 
   override fun catchUp(firstShown: Int, lastShown: Int): Boolean =
     handle != 0L && FlumeJni.modelCatchUp(handle, firstShown, lastShown)
+
+  override fun tiles(fromPx: Int, toPx: Int, widthPx: Int, viewportPx: Int): List<Tile> =
+    if (handle == 0L) emptyList() else Tile.listOf(FlumeJni.modelTiles(handle, -1, fromPx.toDouble(), toPx.toDouble(), widthPx, viewportPx))
+
+  override fun tile(position: Int, widthPx: Int, viewportPx: Int): Tile =
+    if (handle == 0L) super.tile(position, widthPx, viewportPx)
+    else Tile.listOf(FlumeJni.modelTiles(handle, position, 0.0, 0.0, widthPx, viewportPx)).first()
+
+  override fun show(first: Int, last: Int) {
+    if (handle != 0L) FlumeJni.modelShow(handle, first, last)
+  }
+
+  // Asked for with every layout pass, and a React row cannot answer.
+  private var askedBefore = 0
+
+  override fun unmeasuredBefore(position: Int): IntArray {
+    if (handle == 0L || position <= askedBefore) return IntArray(0)
+    val from = askedBefore
+    askedBefore = position
+    return FlumeJni.modelUnmeasuredBefore(handle, position).filter { it >= from }.toIntArray()
+  }
 
   override fun startPx(position: Int, viewportPx: Int): Double =
     if (handle == 0L) 0.0 else FlumeJni.modelStart(handle, position, viewportPx)
