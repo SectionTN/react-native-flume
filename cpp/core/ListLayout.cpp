@@ -541,8 +541,9 @@ ItemRect ListLayout::rectOf(int index, float listCrossLength, float viewportLeng
   const double main = startOf(row, viewportLength);
   const float cross = crossLength(index, listCrossLength);
   const int lane = laneOf(index);
-  const float crossAt = config_.paddingCrossStart + (isData(index) ? config_.laneInsetStart : 0) +
-                        (lane == 0 ? 0 : (laneLength(listCrossLength) + config_.crossGap) * static_cast<float>(lane));
+  float crossAt = config_.paddingCrossStart + (isData(index) ? config_.laneInsetStart : 0) +
+                  (lane == 0 ? 0 : (laneLength(listCrossLength) + config_.crossGap) * static_cast<float>(lane));
+  if (mirrored()) crossAt = listCrossLength - crossAt - cross;
   const float length = rows_[row].length;  // a grid row's cells all take its longest
   if (config_.horizontal) return ItemRect{main, crossAt, length, cross};
   return ItemRect{crossAt, main, cross, length};
@@ -643,18 +644,19 @@ std::optional<ItemRect> ListLayout::separatorRect(int index, float listCrossLeng
   if (lineAfter(row) == 0) return std::nullopt;
   const ItemRect item = rectOf(index, listCrossLength, 0);
   const float crossAt = static_cast<float>(config_.horizontal ? item.y : item.x);
+  const float turnedAt = mirrored() ? listCrossLength - crossAt - static_cast<float>(item.width) : crossAt;
   // Each cell draws its share of the padded width, so the row's line runs across the column gaps and lane insets.
   const float padded = std::max(0.f, listCrossLength - config_.paddingCrossStart - config_.paddingCrossEnd);
   const float share = padded / config_.lanes;
   const float slot = share * static_cast<float>(spanOf(index));
   const float slotAt = config_.paddingCrossStart + share * static_cast<float>(laneOf(index));
-  const float from = std::max(slotAt, config_.paddingCrossStart + config_.separatorInsetStart) - crossAt;
+  const float from = std::max(slotAt, config_.paddingCrossStart + config_.separatorInsetStart) - turnedAt;
   const float to =
-      std::min(slotAt + slot, listCrossLength - config_.paddingCrossEnd - config_.separatorInsetEnd) - crossAt;
+      std::min(slotAt + slot, listCrossLength - config_.paddingCrossEnd - config_.separatorInsetEnd) - turnedAt;
   if (to <= from) return std::nullopt;
   const float main = config_.inverted ? -config_.separator : rows_[row].length;
   if (config_.horizontal) return ItemRect{main, from, config_.separator, to - from};
-  return ItemRect{from, main, to - from, config_.separator};
+  return ItemRect{mirrored() ? item.width - to : from, main, to - from, config_.separator};
 }
 
 double ListLayout::emptyMinLength(float viewportLength) const {

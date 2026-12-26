@@ -35,10 +35,6 @@ object WallPlace {
 
   // The item the content ends with, which is not the last one when that is in a shorter column.
   fun lastOf(tiles: List<Tile>, reversed: Boolean): Int? = (if (reversed) tiles.minByOrNull { it.top } else tiles.maxByOrNull { it.bottom })?.position
-
-  // Right to left, the first column is at the right padding.
-  fun mirrored(tile: Tile, widthPx: Int, paddingLeftPx: Int, paddingRightPx: Int): Tile =
-    tile.copy(left = paddingLeftPx + widthPx - paddingRightPx - tile.left - tile.width)
 }
 
 // Where the shared model puts the items of a masonry list.

@@ -96,7 +96,9 @@ std::optional<ItemRect> readRow(const ListLayout& layout, const LayoutWindow& wi
   const int position = config.dataStart + index;
   const ItemRect rect = layout.rectOf(position, window.cross, window.length);
   const double main = (spanOf(layout, window, position).start - firstRowStart(layout, window)) / window.scale;
-  const double cross = ((config.horizontal ? rect.y : rect.x) - config.paddingCrossStart) / window.scale;
+  const bool turned = config.rightToLeft && !config.horizontal;
+  const float before = turned ? config.paddingCrossEnd : config.paddingCrossStart;
+  const double cross = ((config.horizontal ? rect.y : rect.x) - before) / window.scale;
   return ItemRect{config.horizontal ? main : cross, config.horizontal ? cross : main, rect.width / window.scale,
                   rect.height / window.scale};
 }

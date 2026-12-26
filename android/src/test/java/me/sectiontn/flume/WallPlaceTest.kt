@@ -28,13 +28,6 @@ class WallPlaceTest {
   }
 
   @Test
-  fun `right to left starts at the right padding`() {
-    // 300 wide with 40 at the left and 10 at the right.
-    assertEquals(190, WallPlace.mirrored(tile(0, 0, 50, left = 40), 300, 40, 10).left)
-    assertEquals(40, WallPlace.mirrored(tile(1, 0, 50, left = 190), 300, 40, 10).left)
-  }
-
-  @Test
   fun `the sides of a tile round on their own`() {
     val tiles = Tile.listOf(doubleArrayOf(3.0, 10.4, 20.0, 33.3, 50.0, 4.0, 43.7, 20.0, 33.3, 40.0))
     assertEquals(listOf(Tile(3, 10, 20, 34, 50), Tile(4, 44, 20, 33, 40)), tiles)

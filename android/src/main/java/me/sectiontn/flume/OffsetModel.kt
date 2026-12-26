@@ -24,6 +24,7 @@ data class OffsetModelConfig(
   val contentGrows: Boolean = false,
   val masonry: Boolean = false,
   val masonryInTurn: Boolean = false,
+  val rightToLeft: Boolean = false,
 ) {
   // Padding start, end, cross start, cross end, estimate, floor, separator, main gap, grid row gap, column gap, lane insets.
   fun floats(): FloatArray = floatArrayOf(
@@ -33,10 +34,10 @@ data class OffsetModelConfig(
   )
 
   // Horizontal, inverted, lanes, stack from end, justify as 0 start, 1 center or 2 end, growing footer, growing content, masonry,
-  // its items in turn.
+  // its items in turn, right to left.
   fun ints(): IntArray = intArrayOf(
     if (horizontal) 1 else 0, if (inverted) 1 else 0, lanes, if (stackFromEnd) 1 else 0, justify.ordinal, if (growFooter) 1 else 0,
-    if (contentGrows) 1 else 0, if (masonry) 1 else 0, if (masonryInTurn) 1 else 0,
+    if (contentGrows) 1 else 0, if (masonry) 1 else 0, if (masonryInTurn) 1 else 0, if (rightToLeft) 1 else 0,
   )
 
   companion object {
