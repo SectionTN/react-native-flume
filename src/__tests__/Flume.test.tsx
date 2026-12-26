@@ -2233,6 +2233,26 @@ describe('Flume native calls', () => {
     expect(data).toHaveLength(1);
   });
 
+  it('keeps the rows when a new render brings the same cell in a new function', async () => {
+    const { cells, data } = installHost();
+    const { Flume } = await import('../Flume');
+    const rows = [item];
+    const inline = (selected: string) =>
+      Object.assign(() => ({ type: 'view' }) as never, {
+        __workletHash: 7,
+        __closure: { selected, style: { height: 40 } },
+      });
+    const list = (selected: string) =>
+      createElement(Flume, { data: rows, renderCell: inline(selected) });
+    const tree = await mount(list('a'));
+    const update = (selected: string) => act(async () => tree.update(list(selected)));
+    await update('a');
+    expect(cells).toHaveLength(1);
+    expect(data).toHaveLength(1);
+    await update('b');
+    expect(cells).toHaveLength(2);
+  });
+
   it('setData carries the normalized sticky indices', async () => {
     const { data } = installHost();
     const { Flume } = await import('../Flume');

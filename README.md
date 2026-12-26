@@ -228,7 +228,7 @@ The list view:
 
 `renderCell` is a worklet that returns a tree of cell nodes. Styles take React Native's names and meanings, and `CellStyle` lists every key.
 
-Define `renderCell` and `renderSeparatorCell` outside your component, or wrap them in `useCallback`, because a new function rebuilds every row. The root node ignores `margin`, so put the spacing on a child or in the list's gaps.
+You can write `renderCell` inline. The rows are built again only when its code or a value it captures changes. The root node ignores `margin`, so put the spacing on a child or in the list's gaps.
 
 | Builder | Description |
 | --- | --- |
