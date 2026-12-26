@@ -156,6 +156,10 @@ class FlumeSlots(private val host: FlumeView) {
     (children.bySlot(slot) as? FlumeSlotView)?.takeIf { it.measured }?.lengthPx(horizontal)
   }
 
+  fun renderedExactPx(request: SlotRequest, horizontal: Boolean): Float? = slotsOf(request).firstNotNullOfOrNull { slot ->
+    (children.bySlot(slot) as? FlumeSlotView)?.takeIf { it.measured }?.exactLengthPx(horizontal)
+  }
+
   private fun isRendered(slot: Int): Boolean = (children.bySlot(slot) as? FlumeSlotView)?.measured == true
 
   // A slot its owner keeps with no holder bound to it, such as a sticky row's copy waiting to pin.
