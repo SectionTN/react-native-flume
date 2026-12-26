@@ -432,6 +432,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       }
       if (reset) {
         pendingAlign = null
+        sticky.showHidden()
         replacing { recycler.stopScroll() }
       }
       applySpans()
@@ -467,6 +468,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
           }
         }
         if (pressCanStart) requestOrigins()
+        if (hidesPinnedOnScroll) {
+          val fromStart = if (geometry.horizontal) recycler.computeHorizontalScrollOffset() else recycler.computeVerticalScrollOffset()
+          sticky.scrolled(if (geometry.horizontal) dx else dy, fromStart, userScrolls)
+        }
         sticky.refresh()
         evaluateSticky()
         if (emitScrollEvents) {
@@ -501,7 +506,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
             if (dragged) follow.lifted(scrollMetrics()) else if (scroller?.isRunning != true) follow.scrollStarted(toEnd = false, underFinger = false)
           else -> follow.dragSettled(scrollMetrics(), axisLengthPx())
         }
+        if (newState == RecyclerView.SCROLL_STATE_IDLE) userScrolls = false
         if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+          userScrolls = !sticky.hasFocusInPinned()
           pendingAlign = null
           opening.dropped()
           forgetSnap()
@@ -590,6 +597,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
       field = value
       applyListHeaderPin()
     }
+
+  var hidesPinnedOnScroll = false
+    set(value) {
+      field = value
+      sticky.hidesOnScroll = value
+    }
+  // From a drag to the end of its fling. A scroll of the app's own is none.
+  private var userScrolls = false
 
   private fun applyListHeaderPin() {
     val pins = pinsListHeader && listHeader && !inverted

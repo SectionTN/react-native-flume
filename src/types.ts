@@ -414,6 +414,8 @@ export type FlumeOwnProps<T> = {
   onStickyHeaderChange?: ((info: { index: number; item: T }) => void) | null;
   // Keeps the ListHeaderComponent at the list's start once the rows scroll past it. Sticky rows pin under it.
   stickyListHeader?: boolean;
+  // Pinned headers leave with the rows on the way down and come back on the way up.
+  stickyHeaderHiddenOnScroll?: boolean;
   // Rows around the data; the empty one shows instead of the data while it is empty, filling the viewport.
   ListHeaderComponent?: ComponentType<object> | ReactElement | null;
   ListFooterComponent?: ComponentType<object> | ReactElement | null;

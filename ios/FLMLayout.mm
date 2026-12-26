@@ -41,6 +41,8 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   CGSize _bounds;
   CGFloat _viewportLength;  // inside the adjusted insets, as of the last prepareLayout
   BOOL _listHeaderPinned;  // by the last layout pass
+  flume::HiddenHeader _hiding;
+  CGFloat _hidingFrom;  // the viewport's start inside the scroll range, as of the last bounds change
   BOOL _resizes;  // inside an animated change of the list's size, as when the phone turns
   BOOL _preparing;  // inside prepareLayout, where measuring leaves the offset to the caller
   float _measureViewport;  // the measuring session's viewport length
@@ -95,6 +97,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 {
   // A position still waiting for layout wins: the offset it would anchor on is the one before it lands.
   const std::optional<FLMPendingOffset> kept = _pendingOffset ? _pendingOffset : [self anchorOffset];
+  _hiding.show();
   _model.reset(static_cast<int>(count), typeOf);
   if (kept && count > 0) {
     [self scheduleOffset:*kept];
@@ -348,7 +351,44 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   if (_sticky.empty()) {
     return std::nullopt;
   }
-  return _model.pinned(_sticky, [self viewportFor:self.collectionView.bounds].start, _viewportLength);
+  return _model.pinned(_sticky, [self pinLineIn:self.collectionView.bounds], _viewportLength);
+}
+
+// Where headers pin: the viewport's start, or above it by what a scroll down has hidden of them.
+- (CGFloat)pinLineIn:(CGRect)bounds
+{
+  return [self viewportFor:bounds].start - _hiding.hidden();
+}
+
+- (void)setHidesPinnedOnScroll:(BOOL)hides
+{
+  if (hides != _hidesPinnedOnScroll) {
+    _hidesPinnedOnScroll = hides;
+    _hiding.show();
+    [self invalidateLayout];
+  }
+}
+
+// A bounce past either end is no scroll, and neither is an offset the layout moves to keep the rows in place.
+- (void)hidePinnedFor:(CGRect)newBounds
+{
+  const FLMViewport viewport = [self viewportFor:newBounds];
+  const CGFloat last = std::max<CGFloat>(0, _model.contentLength(static_cast<float>(viewport.length)) - viewport.length);
+  const CGFloat start = std::clamp<CGFloat>(viewport.start, 0, last);
+  const CGFloat delta = start - _hidingFrom;
+  _hidingFrom = start;
+  if (!_hidesPinnedOnScroll || _config.inverted || _keepsOffset || delta == 0) {
+    return;
+  }
+  const auto header = _model.pinnedListHeader(start, viewport.length);
+  const auto row = _model.pinned(_sticky, start - _hiding.hidden(), viewport.length);
+  const float length = (header ? _model.itemLength(header->index) : 0) + (row ? _model.itemLength(row->index) : 0);
+  UIScrollView *view = self.collectionView;
+  if (!_keepsPinned && (view.isTracking || view.isDragging || view.isDecelerating)) {
+    _hiding.scrolled(delta, start, length);
+  } else {
+    _hiding.moved(delta, start, length);
+  }
 }
 
 - (BOOL)pinsListHeader
@@ -358,7 +398,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 
 - (std::optional<flume::Pinned>)pinnedListHeader
 {
-  return _model.pinnedListHeader([self viewportFor:self.collectionView.bounds].start, _viewportLength);
+  return _model.pinnedListHeader([self pinLineIn:self.collectionView.bounds], _viewportLength);
 }
 
 - (CGFloat)pinnedListHeaderLength
@@ -1027,12 +1067,14 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   if (_pinnedIndex >= 0 && _pinnedIndex < _model.count()) {
     [paths addObject:[NSIndexPath indexPathForItem:_pinnedIndex inSection:0]];
   }
+  [self hidePinnedFor:newBounds];
   const FLMViewport viewport = [self viewportFor:newBounds];
-  auto after = _model.pinned(_sticky, viewport.start, viewport.length);
+  const CGFloat line = [self pinLineIn:newBounds];
+  auto after = _model.pinned(_sticky, line, viewport.length);
   if (after && after->index != _pinnedIndex) {
     [paths addObject:[NSIndexPath indexPathForItem:after->index inSection:0]];
   }
-  const BOOL listHeaderPins = _model.pinnedListHeader(viewport.start, viewport.length).has_value();
+  const BOOL listHeaderPins = _model.pinnedListHeader(line, viewport.length).has_value();
   if (_listHeaderPinned || listHeaderPins) {
     [paths addObject:[NSIndexPath indexPathForItem:0 inSection:0]];
   }

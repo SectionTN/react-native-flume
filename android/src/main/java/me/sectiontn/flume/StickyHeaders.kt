@@ -92,6 +92,26 @@ class StickyHeaderHost(
   // How much of the list's start the pinned headers cover.
   val coveredPx: Int get() = listHeaderPx + pinnedRowPx
 
+  // stickyHeaderHiddenOnScroll: the line where headers pin moves up by what a scroll down hides of them.
+  var hidesOnScroll = false
+    set(value) {
+      if (field == value) return
+      field = value
+      hiding.show()
+      refresh(force = true)
+    }
+  private val hiding = HiddenHeader()
+
+  // While an input in a pinned header has the focus, they stay.
+  fun hasFocusInPinned(): Boolean = listHeader.hasFocus() || reactPinned.hasFocus()
+
+  fun scrolled(deltaPx: Int, fromStartPx: Int, byUser: Boolean) {
+    if (!hidesOnScroll) return
+    if (byUser) hiding.scrolled(deltaPx, fromStartPx, coveredPx) else hiding.moved(deltaPx, fromStartPx, coveredPx)
+  }
+
+  fun showHidden() = hiding.show()
+
   // A pinned React header whose content is still on its way.
   val rendering: Boolean get() = listOf(listHeader, reactPinned).any { it.slot != 0 && !it.ready }
 
@@ -168,7 +188,8 @@ class StickyHeaderHost(
       hide()
       return
     }
-    val frames = StickyPlacement.fromViewportEdge(view.childFrames(), edgePx - listHeaderPx)
+    val linePx = listHeaderPx - hiding.hiddenPx
+    val frames = StickyPlacement.fromViewportEdge(view.childFrames(), edgePx - linePx)
     var result = StickyResolver.resolve(indices, frames, count, lm.reverseLayout, pinnedLength)
     resolvedPosition = result?.index ?: -1
     syncCopies(StickyCopies.wanted(indices, frames, result?.index ?: -1, view::isReactRow), force)
@@ -180,7 +201,7 @@ class StickyHeaderHost(
       pinnedView.visibility = View.GONE
       if (!pinReact(result.index, horizontal)) return
       result = StickyResolver.resolve(indices, frames, count, lm.reverseLayout, pinnedLength) ?: return hide()
-      translate(reactPinned, horizontal, listHeaderPx + result.translation)
+      translate(reactPinned, horizontal, linePx + result.translation)
       return
     }
     view.slots.show(reactPinned, 0)
@@ -190,7 +211,7 @@ class StickyHeaderHost(
     }
     place(pinnedView, horizontal)
     pinnedView.visibility = View.VISIBLE
-    translate(pinnedView, horizontal, listHeaderPx + result.translation)
+    translate(pinnedView, horizontal, linePx + result.translation)
   }
 
   private fun placeListHeader(frames: List<ChildFrame>, horizontal: Boolean) {
@@ -200,7 +221,7 @@ class StickyHeaderHost(
     if (listHeader.isLayoutRequested) layoutCopy(listHeader, horizontal, lanes = false)
     val header = listHeader.view?.takeIf { listHeader.ready }
     listHeaderPx = if (header == null) 0 else ListHeaderPlacement.coverPx(start, header.lengthPx(horizontal))
-    translate(listHeader, horizontal, start)
+    translate(listHeader, horizontal, if (listHeaderPx > 0) -hiding.hiddenPx else start)
   }
 
   // Each wanted sticky row keeps a STICKY slot for its key; the holder below shows the pinned one.

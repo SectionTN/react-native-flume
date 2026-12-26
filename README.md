@@ -119,6 +119,7 @@ Layout:
 | `separator` | `{ size, color?, insetStart?, insetEnd? }` | | Adds a line `size` dp thick between rows, inset from the start and end edges. |
 | `stickyHeaderIndices` | `readonly number[]` | | Pins the items at these indices to the top while their section scrolls. |
 | `stickyListHeader` | `boolean` | `false` | Keeps `ListHeaderComponent` at the top once the rows scroll past it. Rows pinned by `stickyHeaderIndices` stop under it. It does nothing in an inverted list. |
+| `stickyHeaderHiddenOnScroll` | `boolean` | `false` | Slides the pinned headers away as the user scrolls down and brings them back on the way up. They stay while an input in them has the focus. It does nothing in an inverted list. |
 | `ListHeaderComponent` | `ComponentType \| ReactElement` | | Renders a row before the first item. |
 | `ListFooterComponent` | `ComponentType \| ReactElement` | | Renders a row after the last item. |
 | `ListEmptyComponent` | `ComponentType \| ReactElement` | | Renders in place of the rows while `data` is empty, filling the list. |
@@ -434,6 +435,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] Lists that stay at the end as their content grows
     - [x] `viewabilityConfigCallbackPairs`
     - [x] A pinned `ListHeaderComponent`
+    - [x] Pinned headers that slide away on the way down
     - [x] `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
     - [x] `automaticallyAdjustKeyboardInsets`
     - [x] `SectionList`
