@@ -153,6 +153,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.contentGrows = value
   }
 
+  @ReactProp(name = "loadCount", defaultInt = -1)
+  override fun setLoadCount(view: FlumeView, value: Int) {
+    view.loadCount = value
+  }
+
   @ReactProp(name = "emitContentSize")
   override fun setEmitContentSize(view: FlumeView, value: Boolean) {
     view.emitContentSize = value

@@ -88,6 +88,9 @@ class StickyHeaderHost(
   // How much of the list's start the pinned headers cover.
   val coveredPx: Int get() = listHeaderPx + pinnedRowPx
 
+  // A pinned React header whose content is still on its way.
+  val rendering: Boolean get() = listOf(listHeader, reactPinned).any { it.slot != 0 && !it.ready }
+
   // The header has one view, in this host from the start, so an input inside keeps its focus while the list scrolls.
   var pinsListHeader = false
     set(value) {

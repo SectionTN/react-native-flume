@@ -553,6 +553,7 @@ const HANDLERS = [
   'onMomentumScrollBegin',
   'onMomentumScrollEnd',
   'onScrollToTop',
+  'onLoad',
   'onContentSizeChange',
   'onViewableItemsChanged',
   'onEndReached',

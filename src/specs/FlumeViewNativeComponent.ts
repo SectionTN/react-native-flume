@@ -103,6 +103,8 @@ export interface NativeProps extends ViewProps {
   // Scroll events reach JS only when a handler is set; drag and momentum events are per gesture.
   emitScrollEvents?: CodegenTypes.WithDefault<boolean, false>;
   emitContentSize?: CodegenTypes.WithDefault<boolean, false>;
+  // The data's row count while onLoad waits for those rows to show, or -1.
+  loadCount?: CodegenTypes.WithDefault<CodegenTypes.Int32, -1>;
   // In viewports, as FlatList counts them.
   endReachedThreshold?: CodegenTypes.WithDefault<CodegenTypes.Double, 2>;
   startReachedThreshold?: CodegenTypes.WithDefault<CodegenTypes.Double, 2>;
@@ -217,6 +219,8 @@ export interface NativeProps extends ViewProps {
   onContentSizeChange?: CodegenTypes.DirectEventHandler<
     Readonly<{ width: CodegenTypes.Double; height: CodegenTypes.Double }>
   >;
+  // Once, when every row on screen has its content. The time is in ms since the epoch.
+  onListLoad?: CodegenTypes.DirectEventHandler<Readonly<{ time: CodegenTypes.Double }>>;
   // Every scroll command up to id has ended.
   onScrollCommandEnd?: CodegenTypes.DirectEventHandler<Readonly<{ id: CodegenTypes.Int32 }>>;
 }

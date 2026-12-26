@@ -291,6 +291,39 @@ describe('Flume props', () => {
     expect(onContentSizeChange).toHaveBeenCalledWith(390, 1200);
   });
 
+  it('calls onLoad with the time from its mount to the rows on screen', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const onLoad = vi.fn();
+    const list = (data: readonly unknown[]) => createElement(Flume, { data, renderCell, onLoad });
+    const tree = await mount(list([]));
+    const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
+    expect(native().props.loadCount).toBe(0);
+    await act(async () => {
+      tree.update(list([item]));
+    });
+    expect(native().props.loadCount).toBe(1);
+    // JavaScript was busy when the event came, which the native time leaves out.
+    clock.mockReturnValue(5000);
+    native().props.onListLoad({ nativeEvent: { time: 1042 } });
+    expect(onLoad.mock.calls).toEqual([[{ elapsedTimeInMs: 42 }]]);
+  });
+
+  it('asks native for no load event without onLoad, or when it comes after the mount', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const list = (onLoad?: () => void) =>
+      createElement(Flume, { data: [item], renderCell, onLoad });
+    const tree = await mount(list());
+    const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
+    expect(native().props.loadCount).toBe(-1);
+    await act(async () => {
+      tree.update(list(() => {}));
+    });
+    expect(native().props.loadCount).toBe(-1);
+  });
+
   it('maps a press event to the item by key', async () => {
     installHost();
     const { Flume } = await import('../Flume');
