@@ -487,7 +487,8 @@ export type FlumeOwnProps<T> = {
   ListHeaderComponentStyle?: StyleProp<ViewStyle> | null;
   ListFooterComponentStyle?: StyleProp<ViewStyle> | null;
   ListEmptyComponentStyle?: StyleProp<ViewStyle> | null;
-  // The ScrollView events with the ScrollView payload; contentOffset counts from the content start.
+  // The ScrollView events with the ScrollView payload; contentOffset counts from the content start, and from the left in a horizontal
+  // list that starts on the right, as in FlatList.
   onScroll?: ScrollHandler | null;
   onScrollBeginDrag?: ScrollHandler | null;
   onScrollEndDrag?: ScrollHandler | null;
