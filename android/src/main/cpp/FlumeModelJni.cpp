@@ -130,6 +130,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     config.contentGrows = i.size() > 6 && i[6] != 0;
     config.masonry = i.size() > 7 && i[7] != 0;
     config.masonryInTurn = i.size() > 8 && i[8] != 0;
+    config.rightToLeft = i.size() > 9 && i[9] != 0;
     model.fullSpan = intsOf(fullSpan);
     model.layout->configure(config, model.spans());
   }

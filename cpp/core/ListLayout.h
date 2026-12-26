@@ -33,6 +33,7 @@ struct ListLayoutConfig {
   float gridRowGap = 0;  // after the separator of every data row but the last
   float crossGap = 0;  // between the lanes of a grid row
   float laneInsetStart = 0, laneInsetEnd = 0;  // a data row's cross insets, inside the cross padding
+  bool rightToLeft = false;  // a vertical list whose starts are on the right, its first column and its insets too
   int dataStart = 0, afterData = 0;  // the items before and after the data rows: the header and the footer
   int emptyIndex = -1;  // the empty row, -1 for none
   bool pinsListHeader = false;  // the header stays at the viewport's start once the list passes it
@@ -157,6 +158,7 @@ class ListLayout {
   float crossLength(int index, float listCrossLength) const;  // the size a cell binds at across the scroll axis
   // The same with the spans of data the layout does not have yet.
   float crossLength(int index, float listCrossLength, const LaneSpans& spans) const;
+  bool mirrored() const { return config_.rightToLeft && !config_.horizontal; }
   float laneLength(float listCrossLength) const;  // one column of a grid, the whole width with one lane
   ItemRect rectOf(int index, float listCrossLength, float viewportLength) const;
   int indexAt(double offset, float viewportLength) const;

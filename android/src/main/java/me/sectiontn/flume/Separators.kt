@@ -90,17 +90,23 @@ class GapDecoration(private val gapsPx: IntArray, private val rows: () -> ListRo
     if (grid == null || horizontal || rows.kind(position) != RowKind.DATA) return
     val taken = grid.spanSizeLookup.getSpanSize(position)
     if (taken >= grid.spanCount) {
-      outRect.left = gapsPx[3]
-      outRect.right = gapsPx[4]
+      outRect.sides(gapsPx[3], gapsPx[4], parent)
       return
     }
     val lane = grid.spanSizeLookup.getSpanIndex(position, grid.spanCount)
     val inner = parent.width - parent.paddingLeft - parent.paddingRight
     val offsets = GapGeometry.laneOffsets(lane, grid.spanCount, inner, gapsPx[3], gapsPx[4], gapsPx[2], taken)
-    outRect.left = offsets[0]
-    outRect.right = offsets[1]
+    outRect.sides(offsets[0], offsets[1], parent)
+  }
+
+  // The first column is on the right in a list that reads right to left.
+  private fun Rect.sides(start: Int, end: Int, parent: RecyclerView) {
+    left = if (parent.turned) end else start
+    right = if (parent.turned) start else end
   }
 }
+
+private val RecyclerView.turned: Boolean get() = layoutDirection == View.LAYOUT_DIRECTION_RTL
 
 // Reserves the gap through item offsets and paints it, inset along the cross axis from the padded edges.
 class SeparatorDecoration(
@@ -155,8 +161,9 @@ class SeparatorDecoration(
       decoratedBounds[2] = lm.getDecoratedRight(child)
       decoratedBounds[3] = lm.getDecoratedBottom(child)
       val across = edge == Edge.BOTTOM || edge == Edge.TOP
-      val clipStart = (if (across) parent.paddingLeft else parent.paddingTop) + insetStartPx
-      val clipEnd = (if (across) parent.width - parent.paddingRight else parent.height - parent.paddingBottom) - insetEndPx
+      val turned = across && parent.turned
+      val clipStart = (if (across) parent.paddingLeft else parent.paddingTop) + (if (turned) insetEndPx else insetStartPx)
+      val clipEnd = (if (across) parent.width - parent.paddingRight else parent.height - parent.paddingBottom) - (if (turned) insetStartPx else insetEndPx)
       val line = SeparatorGeometry.line(edge, childBounds, decoratedBounds, sizePx, clipStart, clipEnd, lineBounds)
       val tx = child.translationX
       val ty = child.translationY

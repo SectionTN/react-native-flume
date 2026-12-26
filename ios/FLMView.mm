@@ -689,6 +689,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)configureLayout:(const FlumeViewProps &)props
 {
   flume::ListLayoutConfig config;
+  config.rightToLeft = _rightToLeft;
   config.horizontal = props.horizontal;
   config.inverted = props.inverted;
   config.lanes = std::max(1, props.numColumns);
@@ -1006,7 +1007,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const BOOL rightToLeft = layoutMetrics.layoutDirection == LayoutDirection::RightToLeft;
   if (rightToLeft != _rightToLeft) {
     _rightToLeft = rightToLeft;
+    _layoutConfig.rightToLeft = rightToLeft;
     [self sendRowShape];
+    [self configureLayoutRows];
     [self rebind];
   }
 }

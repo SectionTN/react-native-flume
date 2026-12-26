@@ -224,9 +224,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
 
   private val wall = object : Wall {
-    override fun tiles(fromPx: Int, toPx: Int) = model.tiles(fromPx, toPx, recycler.width, recycler.height).map(::turned)
+    override fun tiles(fromPx: Int, toPx: Int) = model.tiles(fromPx, toPx, recycler.width, recycler.height)
 
-    override fun tile(position: Int) = turned(model.tile(position, recycler.width, recycler.height))
+    override fun tile(position: Int) = model.tile(position, recycler.width, recycler.height)
 
     override fun contentPx() = model.contentLengthPx(recycler.height).roundToInt()
 
@@ -237,10 +237,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
     override fun measureBefore(position: Int) = measureRowsBefore(position)
 
     override fun shown(first: Int, last: Int) = model.show(first, last)
-
-    private fun turned(tile: Tile) =
-      if (recycler.layoutDirection != View.LAYOUT_DIRECTION_RTL) tile
-      else WallPlace.mirrored(tile, recycler.width, recycler.paddingLeft, recycler.paddingRight)
   }
 
   private fun measureRowsBefore(position: Int) {
@@ -941,8 +937,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
         lanes = if (h) 1 else numColumns,
         paddingStartPx = if (h) padding[0] else padding[1],
         paddingEndPx = if (h) padding[2] else padding[3],
-        paddingCrossStartPx = if (h) padding[1] else padding[0],
-        paddingCrossEndPx = if (h) padding[3] else padding[2],
+        paddingCrossStartPx = if (h) padding[1] else if (turned) padding[2] else padding[0],
+        paddingCrossEndPx = if (h) padding[3] else if (turned) padding[0] else padding[2],
         estimatedPx = estimatedPx,
         floorPx = OffsetModelConfig.estimatePx(FlumeSlots.ESTIMATE_FLOOR_DP.toDouble(), density),
         separatorPx = (separatorSizeDp * density).toFloat().coerceAtLeast(0f),
@@ -957,6 +953,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         contentGrows = contentGrows,
         masonry = shape?.masonry == true,
         masonryInTurn = masonryInTurn,
+        rightToLeft = turned,
       ),
       rows.fullSpanPositions(adapter.stickyIndices),
     )
@@ -2042,7 +2039,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
     applyPadding()
   }
 
-  private fun resolvedPaddingPx() = ListGeometry.paddingPx(paddingPx, paddingPercent, rowsWidthPx)
+  private var turned = false  // the list reads right to left
+
+  // Left, top, right and bottom. JS sends the start as left, which is on the right in a list that reads right to left.
+  private fun resolvedPaddingPx(): IntArray {
+    val padding = ListGeometry.paddingPx(paddingPx, paddingPercent, rowsWidthPx)
+    return if (turned && !horizontal) intArrayOf(padding[2], padding[1], padding[0], padding[3]) else padding
+  }
 
   private fun applyPadding() {
     val resolved = resolvedPaddingPx()
@@ -2340,7 +2343,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
     super.onRtlPropertiesChanged(layoutDirection)
     val app = I18nUtil.instance
     val swapsSides = app.isRTL(context) && app.doLeftAndRightSwapInRTL(context)
-    if (adapter.setDirection(layoutDirection == LAYOUT_DIRECTION_RTL, swapsSides)) sticky.refresh(force = true)
+    turned = layoutDirection == LAYOUT_DIRECTION_RTL
+    if (!adapter.setDirection(turned, swapsSides)) return
+    applyPadding()
+    recycler.invalidateItemDecorations()
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

@@ -932,6 +932,35 @@ TEST_CASE("the line runs across the column gaps and the lane insets") {
   CHECK(*layout.separatorRect(2, 300) == ItemRect{0, 50, 100, 1});
 }
 
+TEST_CASE("a list that reads right to left starts its columns, its padding and its lines on the right") {
+  ListLayoutConfig config = gapped();
+  config.paddingCrossStart = 20;
+  config.paddingCrossEnd = 4;
+  config.separator = 1;
+  config.separatorInsetStart = 30;
+  const ListLayout plain = measured(6, 50, config);
+  config.rightToLeft = true;
+  const ListLayout turned = measured(6, 50, config);
+  for (int i = 0; i < 6; i++) {
+    const ItemRect left = plain.rectOf(i, 324, 1000);
+    const ItemRect right = turned.rectOf(i, 324, 1000);
+    CHECK(right.x == 324 - left.x - left.width);
+    CHECK(right.y == left.y);
+    CHECK(right.width == left.width);
+  }
+  // Its line lies over the same part of the cell, seen in a mirror.
+  for (int i = 0; i < 3; i++) {
+    const ItemRect left = *plain.separatorRect(i, 324);
+    const ItemRect right = *turned.separatorRect(i, 324);
+    CHECK(right.x == plain.rectOf(i, 324, 1000).width - left.x - left.width);
+    CHECK(right.width == left.width);
+  }
+  config.horizontal = true;
+  config.lanes = 1;
+  const ListLayout across = measured(6, 50, config);
+  CHECK(across.rectOf(0, 324, 1000).y == 20 + config.laneInsetStart);
+}
+
 TEST_CASE("a pushed sticky header ends with its line at the pusher, over the gap") {
   ListLayout layout = measured(10, 100, separated(2));
   CHECK(layout.pinned({0, 5}, 450, 1000)->start == 408);
