@@ -50,6 +50,7 @@ ListLayout::Item ListLayout::make(int index, const TypeOf& typeOf) const {
 void ListLayout::reset(int count, const TypeOf& typeOf) {
   awaitsMeans_ = told_ = false;
   forgetPlaced();
+  if (walls()) masonry_.reset(std::max(0, count));
   items_.clear();
   settled_.clear();
   items_.reserve(std::max(0, count));
@@ -64,21 +65,25 @@ std::vector<int> ListLayout::apply(const ListOps& ops, int count, const TypeOf& 
   }
   forgetPlaced();
   spans_ = std::move(spans);
+  letGo(ops);
   for (const auto& range : ops.removed) {
     if (range.index < 0 || range.index + range.count > this->count()) continue;
     items_.erase(items_.begin() + range.index, items_.begin() + range.index + range.count);
+    if (walls()) masonry_.erase(range.index, range.count);
   }
   for (const auto& range : ops.inserted) {
     if (range.index < 0 || range.index > this->count()) continue;
     std::vector<Item> fresh;
     for (int i = 0; i < range.count; i++) fresh.push_back(make(range.index + i, typeOf));
     items_.insert(items_.begin() + range.index, fresh.begin(), fresh.end());
+    if (walls()) masonry_.insert(range.index, range.count);
   }
   for (const auto& [from, to] : ops.moved) {
     if (from < 0 || from >= this->count() || to < 0 || to >= this->count()) continue;
     Item item = items_[from];
     items_.erase(items_.begin() + from);
     items_.insert(items_.begin() + to, item);
+    if (walls()) masonry_.move(from, to);
   }
   if (this->count() != count) {
     reset(count, typeOf);
@@ -116,16 +121,28 @@ std::vector<int> ListLayout::apply(const ListOps& ops, int count, const TypeOf& 
 }
 
 LengthChange ListLayout::setLength(int index, float length, int anchor, float viewportLength, bool ahead) {
-  if (index < 0 || index >= count()) return LengthChange{0, 0};
+  const std::pair<int, float> one[] = {{index, length}};
+  return setLengths(one, anchor, viewportLength, ahead);
+}
+
+LengthChange ListLayout::setLengths(std::span<const std::pair<int, float>> lengths, int anchor, float viewportLength,
+                                    bool ahead) {
   const bool hasAnchor = anchor >= 0 && anchor < count();
   // Justified short content moves with its slack, which the offset must not chase. Stacking from the end wins.
   const bool recenters = justified() && !config_.stackFromEnd;
   const auto edge = [&] { return anchorEdge(rowOf_[anchor], viewportLength) - (recenters ? slack(viewportLength) : 0); };
   const double before = hasAnchor ? edge() : 0;
   const double contentBefore = contentLength(viewportLength);
-  if (record(index, length, ahead)) {
+  bool changed = false;
+  bool data = false;
+  for (const auto& [index, length] : lengths) {
+    if (index < 0 || index >= count() || !record(index, length, ahead)) continue;
+    changed = true;
+    data = data || isData(index);
+  }
+  if (changed) {
     settleEstimates();
-    if (awaitsMeans_ && isData(index)) spreadMeans();
+    if (awaitsMeans_ && data) spreadMeans();
   }
   const double moved = hasAnchor ? edge() - before : 0;
   return LengthChange{moved, contentLength(viewportLength) - contentBefore};
@@ -179,9 +196,47 @@ void ListLayout::confirm(int index, float length, float slop) {
   record(index, items_[index].length);
 }
 
+void ListLayout::show(int first, int last) {
+  if (!walls() || first > last) return;
+  shownFirst_ = first;
+  shownLast_ = last;
+  masonry();
+  // One that has not measured is where a guess put it, and can still go under another column.
+  for (int i = std::max(0, first); i <= std::min(last, count() - 1); i++) {
+    if (items_[i].measured) masonry_.show(i);
+  }
+}
+
 void ListLayout::place(int first, int last) {
+  show(first, last);
   placedFirst_ = first;
   placedLast_ = last;
+}
+
+// An item that went off screen can go under another column once the data before it changes, or a filter would leave a column
+// empty. The ones on screen stay in theirs.
+void ListLayout::letGo(const ListOps& ops) {
+  int from = count();
+  for (const auto& range : ops.removed) from = std::min(from, range.index);
+  for (const auto& range : ops.inserted) from = std::min(from, range.index);
+  for (const auto& [old, next] : ops.moved) from = std::min({from, old, next});
+  letGo(from);
+}
+
+void ListLayout::letGo(int from) {
+  if (!walls() || from >= count() || shownFirst_ > shownLast_) return;
+  masonry_.letGo(from, shownFirst_, shownLast_);
+  // Until the next frame says which ones are, as the positions are new.
+  shownFirst_ = 0;
+  shownLast_ = -1;
+}
+
+std::vector<int> ListLayout::unmeasuredBefore(int index) const {
+  std::vector<int> out;
+  for (int i = 0; i < std::min(index, count()); i++) {
+    if (!items_[i].measured && (items_[i].guessed || items_[i].aged)) out.push_back(i);
+  }
+  return out;
 }
 
 void ListLayout::forgetPlaced() {
@@ -241,6 +296,12 @@ double ListLayout::contentStartOf(int index, float viewportLength) const {
 
 OffsetLanding ListLayout::landingAt(double contentOffset, float viewportLength) const {
   if (rows_.empty()) return OffsetLanding{-1, 0};
+  if (walls()) {
+    const double inside = contentOffset - (config_.inverted ? config_.paddingEnd : config_.paddingStart + slack(viewportLength));
+    int index = masonry().firstPast(inside);
+    if (index > 0 && masonry_.start(index) > inside) index--;
+    return OffsetLanding{index, inside - masonry_.start(index)};
+  }
   const int rows = static_cast<int>(rows_.size());
   rowStart(rows);
   // Inverted content starts at the visual bottom, after the bottom padding, with no slack.
@@ -364,7 +425,10 @@ bool ListLayout::catchUp(int firstShown, int lastShown) {
 
 void ListLayout::invalidateLengths(bool resized) {
   const Growths growths = resized ? this->growths() : Growths();
-  if (resized) event_++;
+  if (resized) {
+    event_++;
+    letGo(0);
+  }
   for (Item& item : items_) {
     if (resized) {
       age(item, growths);
@@ -385,6 +449,12 @@ void ListLayout::scrollEnded() {
 }
 
 bool ListLayout::measuredWithin(float length) const {
+  if (walls()) {
+    for (int index = 0; index < count(); index++) {
+      if (!items_[index].measured && config_.paddingStart + masonry().start(index) < length) return false;
+    }
+    return true;
+  }
   for (int index = 0; index < count(); index++) {
     if (config_.paddingStart + rowStart(rowOf_[index]) >= length) return true;
     if (!items_[index].measured) return false;
@@ -475,6 +545,20 @@ int ListLayout::indexAt(double offset, float viewportLength) const {
 // The first row that starts in the viewport, or the last that ends in it when bottom-anchored; a cut row grows unseen.
 int ListLayout::anchorAt(double viewportStart, float viewportLength) const {
   if (rows_.empty()) return -1;
+  if (walls()) {
+    // By place, since the items in view are not in the order of their edges. One cut by the edge comes last.
+    const double edge = bottomAnchored() ? viewportStart + viewportLength : viewportStart;
+    const std::vector<int> items = itemsIn(viewportStart, viewportStart + viewportLength, viewportLength);
+    int best = -1;
+    double least = 0;
+    for (int index : items) {
+      const double inside = (bottomAnchored() ? -1 : 1) * (anchorEdge(index, viewportLength) - edge);
+      if (inside < -kEdgeSlop || (best >= 0 && inside >= least)) continue;
+      best = index;
+      least = inside;
+    }
+    return best >= 0 ? best : items.empty() ? rowAt(viewportStart, viewportLength) : items.front();
+  }
   const int last = static_cast<int>(rows_.size()) - 1;
   if (bottomAnchored()) {
     const double end = viewportStart + viewportLength;
@@ -496,6 +580,10 @@ double ListLayout::anchorEdgeOf(int index, float viewportLength) const {
 std::vector<int> ListLayout::itemsIn(double start, double end, float viewportLength) const {
   std::vector<int> out;
   if (rows_.empty()) return out;
+  if (walls()) {
+    const double from = insideOf(config_.inverted ? end : start, viewportLength);
+    return masonry().between(from, from + (end - start));
+  }
   const int a = rowAt(start, viewportLength);
   const int b = rowAt(end, viewportLength);
   for (int row = std::min(a, b); row <= std::max(a, b); row++) {
@@ -582,6 +670,7 @@ double ListLayout::growShare(float viewportLength) const {
 }
 
 int ListLayout::laneOf(int index) const {
+  if (walls()) return masonry().lane(index);
   const int first = rows_[rowOf_[index]].first;
   if (spans_.wide.empty()) return index - first;
   int lane = 0;
@@ -589,9 +678,34 @@ int ListLayout::laneOf(int index) const {
   return lane;
 }
 
+const Masonry& ListLayout::masonry() const {
+  masonry_.place();
+  return masonry_;
+}
+
+void ListLayout::tellMasonry(int index) {
+  masonry_.set(index, {items_[index].length, spanOf(index), isData(index)});
+}
+
+double ListLayout::insideOf(double offset, float viewportLength) const {
+  if (config_.inverted) return contentLength(viewportLength) - config_.paddingEnd - offset;
+  return offset - config_.paddingStart - slack(viewportLength);
+}
+
 void ListLayout::rebuildRows() {
   rows_.clear();
   rowOf_.assign(items_.size(), 0);
+  if (walls()) {
+    if (masonry_.count() != count()) masonry_.reset(count());
+    masonry_.configure({config_.lanes, config_.masonryInTurn, config_.mainGap, config_.gridRowGap});
+    for (int i = 0; i < count(); i++) {
+      rows_.push_back(Row{i, 1, items_[i].length});
+      rowOf_[i] = i;
+      tellMasonry(i);
+    }
+    return;
+  }
+  masonry_.reset(0);
   int used = 0;
   for (int i = 0; i < count(); i++) {
     const int span = spanOf(i);
@@ -613,6 +727,11 @@ void ListLayout::rebuildRows() {
 }
 
 void ListLayout::updateRow(int row) {
+  if (walls()) {
+    rows_[row].length = items_[row].length;
+    tellMasonry(row);
+    return;
+  }
   float length = 0;
   for (int i = 0; i < rows_[row].count; i++) length = std::max(length, items_[rows_[row].first + i].length);
   if (length == rows_[row].length) return;
@@ -630,19 +749,22 @@ bool ListLayout::isData(int index) const {
 }
 
 float ListLayout::lineAfter(int row) const {
-  if (!gapAfter(row)) return 0;
+  if (walls() || !gapAfter(row)) return 0;
   const int last = rows_[row].first + rows_[row].count - 1 - config_.dataStart;
   return std::binary_search(breaks_.begin(), breaks_.end(), last) ? 0 : config_.separator;
 }
 
 // Along the scroll axis: the row, its line, the grid row gap, then the main gap before the next row.
 float ListLayout::rowStride(int row) const {
+  // Its share of the width, so that the items across a stretch of the list add up to its length.
+  if (walls()) return rows_[row].length * static_cast<float>(spanOf(row)) / static_cast<float>(config_.lanes);
   const float data = gapAfter(row) ? lineAfter(row) + config_.gridRowGap : 0;
   const float main = row + 1 < static_cast<int>(rows_.size()) ? config_.mainGap : 0;
   return rows_[row].length + data + main;
 }
 
 double ListLayout::rowStart(int row) const {
+  if (walls()) return row >= count() ? masonry().length() : masonry().start(row);
   for (; dirtyFrom_ < row; dirtyFrom_++) starts_[dirtyFrom_ + 1] = starts_[dirtyFrom_] + rowStride(dirtyFrom_);
   return starts_[row];
 }
@@ -666,6 +788,12 @@ double ListLayout::anchorEdge(int row, float viewportLength) const {
 
 int ListLayout::rowAt(double offset, float viewportLength) const {
   const int rows = static_cast<int>(rows_.size());
+  if (walls()) {
+    const double inside = insideOf(offset, viewportLength);
+    // Inverted, an offset is an item's visual top, which is its end.
+    const int index = masonry().firstPast(inside, config_.inverted);
+    return index > 0 && masonry_.start(index) > inside ? index - 1 : index;
+  }
   rowStart(rows);
   if (!config_.inverted) {
     auto it = std::upper_bound(starts_.begin(), starts_.begin() + rows,
