@@ -132,10 +132,13 @@ export type CellStyle = {
 
 export type CellImageSource = string | { uri: string; headers?: Record<string, string> };
 
+// A condition can leave its place empty, as in React: `sold && cell.text('Sold')`.
+export type CellChild = CellNode | null | undefined | false;
+
 export type CellNode = {
   type: 'view' | 'text' | 'image' | 'pressable';
   style?: CellStyle;
-  children?: CellNode[];
+  children?: CellChild[];
   text?: string;
   allowFontScaling?: boolean;
   source?: CellImageSource;

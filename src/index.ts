@@ -17,6 +17,7 @@ export {
 } from './SectionList';
 export { unstable_logFlumeStats, unstable_setFlumeStats } from './stats';
 export type {
+  CellChild,
   CellImageProps,
   CellInfo,
   CellNode,

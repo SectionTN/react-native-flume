@@ -50,6 +50,14 @@ TEST_CASE("errors") {
         "unknown element type: nope");
 }
 
+TEST_CASE("a child that a condition left out is skipped") {
+  const auto r = flume::parseTree(obj(
+      {{"type", V("view")}, {"children", arr({V(false), obj({{"type", V("text")}, {"text", V("a")}}), flume::Value(), V(true)})}}));
+  REQUIRE(r.root);
+  REQUIRE(r.root->children.size() == 1);
+  CHECK(r.root->children[0]->text == "a");
+}
+
 TEST_CASE("text and image elements drop their children") {
   auto text = flume::parseTree(
       obj({{"type", V("text")}, {"text", V("a")}, {"children", arr({obj({{"type", V("view")}})})}}));

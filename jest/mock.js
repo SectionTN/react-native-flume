@@ -44,7 +44,7 @@ function draw(node, press) {
   const { testID, accessibilityLabel, accessible, style } = node;
   const props = { testID, accessibilityLabel, accessible, style };
   const children = (node.children ?? []).map((child, index) =>
-    createElement(Fragment, { key: index }, draw(child, press)),
+    createElement(Fragment, { key: index }, child ? draw(child, press) : null),
   );
   if (node.type === 'text') return createElement(Text, props, node.text);
   if (node.type === 'image') {

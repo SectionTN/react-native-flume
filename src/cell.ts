@@ -1,4 +1,5 @@
 import type {
+  CellChild,
   CellImageProps,
   CellNode,
   CellPressableProps,
@@ -7,7 +8,7 @@ import type {
 } from './types';
 
 // Each builder is a worklet so a renderCell closure can capture `cell`.
-function view(style?: CellStyle, children?: CellNode[]): CellNode {
+function view(style?: CellStyle, children?: CellChild[]): CellNode {
   'worklet';
   const node: CellNode = { type: 'view' };
   if (style !== undefined) node.style = style;
@@ -32,7 +33,7 @@ function image(props: CellImageProps): CellNode {
   return node;
 }
 
-function pressable(props: CellPressableProps, children?: CellNode[]): CellNode {
+function pressable(props: CellPressableProps, children?: CellChild[]): CellNode {
   'worklet';
   const { id, pressedOpacity, ...style } = props;
   const node: CellNode = { type: 'pressable', id, style };
