@@ -350,8 +350,6 @@ Then rename `<FlatList>` to `<Flume>`. `renderItem`, `keyExtractor`, the list co
 - `disableIntervalMomentum` works with `snapToOffsets` and `snapToIndices` too. On iOS, FlatList applies it to `snapToInterval` only.
 - A list with paging or `snapTo` props keeps the same card in place when the phone turns or the list changes size. FlatList keeps the old offset, which can show another card.
 - The scroll methods return a Promise. A ref typed as `FlatList<Item>`, `FlashListRef<Item>` or `LegendListRef` still fits the `ref` prop.
-- Coming from FlashList, `autoscrollToBottomThreshold` also keeps the list at its bottom when an item grows, a footer appears or the keyboard opens. Only the scroll to new items animates.
-- Coming from FlashList, flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
 - `scrollsToTop` is on by default for vertical lists only, and a value you pass applies to any list. FlatList turns it on for horizontal lists too.
 - `getScrollResponder()` returns an object with ScrollView's scroll methods, not the ScrollView itself.
 - In development, Flume warns about each prop it doesn't support yet. It also logs the ones it doesn't need, such as `windowSize`, so you can remove them.
@@ -369,6 +367,39 @@ The changes listed for [FlatList](#migrating-from-flatlist) apply here too, and 
 
 - `scrollToLocation` reaches items that haven't rendered yet, so you can remove `getItemLayout` and `onScrollToIndexFailed`.
 - A `gap` in `contentContainerStyle` counts once between two sections without headers. React Native counts it again for each header and footer you don't render.
+
+## Migrating from `FlashList`
+
+Change the import:
+
+```diff
+-import { FlashList } from '@shopify/flash-list';
++import { Flume } from 'react-native-flume';
+```
+
+Then rename `<FlashList>` to `<Flume>`. A few things change:
+
+- A row belongs to one item and keeps its state for that item only. Replace `useRecyclingState` with `useState` and remove `useMappingHelper`. A row far out of view unmounts, as on FlatList.
+- Flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
+- `autoscrollToBottomThreshold` also keeps the list at its bottom when an item grows, a footer appears or the keyboard opens. Only the scroll to new items animates.
+- `masonry`, `overrideItemLayout`, `stickyHeaderConfig` and `onChangeStickyIndex` don't work yet.
+- The ref has no methods that read the layout, such as `getLayout` and `computeVisibleIndices`. Use `onViewableItemsChanged` to know which rows are in view.
+
+## Migrating from `LegendList`
+
+Change the import:
+
+```diff
+-import { LegendList } from '@legendapp/list/react-native';
++import { Flume } from 'react-native-flume';
+```
+
+Then rename `<LegendList>` to `<Flume>`. A few things change:
+
+- A row belongs to one item, as without `recycleItems`. Replace `useRecyclingState` with `useState` and `useRecyclingEffect` with `useEffect`.
+- Pass a new `data` array when an item changes. `dataVersion`, `dataKey` and `itemsAreEqual` don't exist in Flume.
+- `overrideItemLayout`, `stickyHeaderConfig`, `onStickyHeaderChange` and `anchoredEndSpace` don't work yet.
+- The ref has no `getState()` or `scrollToKey()`. Use `onViewableItemsChanged` to know which rows are in view and `scrollToItem` to reach an item.
 
 ## Testing
 
@@ -403,7 +434,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] `automaticallyAdjustKeyboardInsets`
     - [x] `SectionList`
     - [ ] Masonry layouts and items that span columns
-    - [ ] Migration notes for FlashList and LegendList
+    - [x] Migration notes for FlashList and LegendList
 - [ ] 0.3: Native views in worklet rows, starting with Lottie, blur and gradients
 - [ ] 0.4: A compiler that runs your `renderItem` on the UI thread
 - [ ] 0.5: Faster rows and no flash when the list changes
