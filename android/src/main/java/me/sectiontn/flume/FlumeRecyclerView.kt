@@ -12,7 +12,6 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.uimanager.TouchTargetHelper
@@ -164,10 +163,10 @@ class FlumeRecyclerView(context: Context) :
     invalidate()
   }
 
-  private val horizontal: Boolean get() = (layoutManager as? LinearLayoutManager)?.orientation == HORIZONTAL
+  private val horizontal: Boolean get() = listManager?.horizontal == true
   // Whether the first row is at the right or at the bottom.
   private val reversed: Boolean
-    get() = ((layoutManager as? LinearLayoutManager)?.reverseLayout == true) != (horizontal && layoutDirection == LAYOUT_DIRECTION_RTL)
+    get() = (listManager?.reversed == true) != (horizontal && layoutDirection == LAYOUT_DIRECTION_RTL)
 
   override fun getTopFadingEdgeStrength(): Float = if (horizontal) 0f else fades.share(atStart = !reversed)
   override fun getBottomFadingEdgeStrength(): Float = if (horizontal) 0f else fades.share(atStart = reversed)
@@ -224,11 +223,12 @@ class FlumeRecyclerView(context: Context) :
 
   // Where the rows and their padding are along the scroll axis, null without any.
   private fun contentSpan(): IntArray? {
-    val lm = layoutManager as? LinearLayoutManager ?: return null
+    val lm = layoutManager
+    if (lm !is ListManager) return null
     val count = adapter?.itemCount ?: 0
     if (childCount == 0 || count == 0) return null
-    val firstPosition = if (lm.reverseLayout) count - 1 else 0
-    val lastPosition = if (lm.reverseLayout) 0 else count - 1
+    val firstPosition = if (lm.reversed) count - 1 else 0
+    val lastPosition = if (lm.reversed) 0 else count - 1
     var firstStart = Int.MAX_VALUE
     var lastEnd = Int.MIN_VALUE
     var hasFirst = false

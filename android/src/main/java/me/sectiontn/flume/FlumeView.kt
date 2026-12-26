@@ -16,7 +16,6 @@ import android.util.Log
 import android.os.SystemClock
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -65,7 +64,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       override fun samples() = childSamples()
     },
   )
-  private var layoutManager: LinearLayoutManager = FlumeLinearLayoutManager(context, RecyclerView.VERTICAL, false)
+  private var manager: ListManager = FlumeLinearLayoutManager(context, RecyclerView.VERTICAL, false)
   // Null until the first build replaces the unhooked layout manager above.
   private var shape: LayoutShape? = null
   private val paddingPx = IntArray(4)
@@ -391,7 +390,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       }
     }
     adapter.onRebindAll = { animator.still = true }
-    recycler.layoutManager = layoutManager
+    recycler.layoutManager = manager.views
     recycler.adapter = adapter
     recycler.itemAnimator = animator
     recycler.clipToPadding = false
@@ -545,32 +544,16 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // Layout completion drives the pinned header and, later, the scroll targets; a grid also needs the span lookup.
   private fun hookLayoutManager() {
-    when (val lm = layoutManager) {
-      is FlumeLinearLayoutManager -> {
-        lm.onLaidOut = { onLaidOut() }
-        lm.onScrolledBy = {
-          pushLengths()
-          retargetGlide()
-          evaluateContentSize()
-        }
-        lm.offsets = offsetReader
-        lm.endPin = endPin
-        lm.cardPin = cardPin
-        lm.focusPin = focusPin
-      }
-      is FlumeGridLayoutManager -> {
-        lm.onLaidOut = { onLaidOut() }
-        lm.onScrolledBy = {
-          pushLengths()
-          retargetGlide()
-          evaluateContentSize()
-        }
-        lm.offsets = offsetReader
-        lm.endPin = endPin
-        lm.cardPin = cardPin
-        lm.focusPin = focusPin
-      }
+    manager.onLaidOut = { onLaidOut() }
+    manager.onScrolledBy = {
+      pushLengths()
+      retargetGlide()
+      evaluateContentSize()
     }
+    manager.offsets = offsetReader
+    manager.endPin = endPin
+    manager.cardPin = cardPin
+    manager.focusPin = focusPin
     applyFullSpan()
   }
 
@@ -638,7 +621,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val opensHeader = pinsListHeader && listHeader && !rows.header && !inverted && scrollMetrics().offsetPx <= 0
     adapter.setListComponents(listHeader, listFooter, listEmpty)
     applyListHeaderPin()
-    if (opensHeader) layoutManager.scrollToPositionWithOffset(0, 0)
+    if (opensHeader) manager.scrollToPositionWithOffset(0, 0)
     applySpans()
     // The component at the visual bottom, a footer or an inverted list's header, keeps the end while the list follows.
     if (model.follows(FollowTrigger.ComponentLayout)) followToEnd(false)
@@ -649,7 +632,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val count = rows.itemCount
     for (position in intArrayOf(0, rows.headerCount, count - 1).distinct()) {
       if (position !in 0 until count || rows.dataIndex(position) >= 0) continue
-      layoutManager.findViewByPosition(position)?.let { visit(rows.kind(position), it) }
+      manager.views.findViewByPosition(position)?.let { visit(rows.kind(position), it) }
     }
   }
 
@@ -715,7 +698,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun noteEndGap() {
-    if (followConfig.enabled) endGapPx = layoutManager.endOverflowPx(rows.itemCount)
+    if (followConfig.enabled) endGapPx = manager.endOverflowPx(rows.itemCount)
   }
 
   private inline fun replacing(stop: () -> Unit) {
@@ -899,7 +882,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun childSamples(): List<ChildSample> {
     val horizontal = geometry.horizontal
     // The layout manager's children leave out the views RecyclerView keeps only for an item animation.
-    val lm = layoutManager
+    val lm = manager.views
     val out = ArrayList<ChildSample>(lm.childCount)
     for (i in 0 until lm.childCount) {
       val child = lm.getChildAt(i) ?: continue
@@ -964,10 +947,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // Rows still on their way from JS, or waiting for their React content, hold the event back.
   private fun evaluateLoad() {
     if (loaded || storeId == 0 || !geometry.ready || loadCount != rows.dataCount) return
-    val shown = layoutManager.childCount
+    val shown = manager.views.childCount
     if (sticky.rendering || (shown == 0 && rows.itemCount > 0)) return
     for (i in 0 until shown) {
-      val row = layoutManager.getChildAt(i) as? FlumeSlotHolder ?: continue
+      val row = manager.views.getChildAt(i) as? FlumeSlotHolder ?: continue
       val inView = if (geometry.horizontal) row.right > 0 && row.left < recycler.width else row.bottom > 0 && row.top < recycler.height
       if (inView && !row.ready) return
     }
@@ -989,8 +972,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // The laid-out rows along the scroll axis, in px from the padded leading edge, translation included.
   fun childFrames(): List<ChildFrame> {
-    val lm = recycler.layoutManager as? LinearLayoutManager ?: return emptyList()
-    val horizontal = lm.orientation == RecyclerView.HORIZONTAL
+    val lm = manager.views
+    val horizontal = manager.horizontal
     return (0 until lm.childCount).mapNotNull { i ->
       val child = lm.getChildAt(i) ?: return@mapNotNull null
       val position = lm.getPosition(child)
@@ -1280,7 +1263,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // The offsets of a horizontal list laid out from the right count from its left, so it has no card to go back to.
   private fun restsForSnapping(): Boolean = snapProps.active && storeId != 0 && scrollState == RecyclerView.SCROLL_STATE_IDLE &&
     !gliding && jumps.pending == null && pendingAlign == null && !landingPending && snapping == null && !model.following() &&
-    !(geometry.horizontal && layoutManager.layoutDirection == View.LAYOUT_DIRECTION_RTL)
+    !(geometry.horizontal && manager.views.layoutDirection == View.LAYOUT_DIRECTION_RTL)
 
   // The rows no one measured since a resize change with the ones laid out, so the points of the props fit the rows.
   private fun catchUpLengths() {
@@ -1389,9 +1372,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val count = rows.itemCount
     val landed = landedRows(at.position, viewPosition, at.padded, at.deeperPx, at.beforePx)
     val window = ScrollTargets.withMargin(landed, count)
-    val first = layoutManager.findFirstVisibleItemPosition()
+    val first = manager.findFirstVisibleItemPosition()
     if (!animated || first == RecyclerView.NO_POSITION) return JumpRows(window, listOf(landed))
-    val last = layoutManager.findLastVisibleItemPosition()
+    val last = manager.findLastVisibleItemPosition()
     val near = ScrollTargets.preJump(first, at.position, last - first + 1, count)
       ?: return JumpRows(ScrollTargets.glideWindow(first..last, window), listOf(landed, first..last))
     val start = landedRows(near, 0f, padded = true)
@@ -1419,7 +1402,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun startsGridRow(position: Int): Boolean {
-    val spanCount = (layoutManager as? GridLayoutManager)?.spanCount ?: 1
+    val spanCount = (manager as? GridLayoutManager)?.spanCount ?: 1
     val spans = adapter.spans
     return spanCount <= 1 || position <= 0 || spans.groupIndex(position, spanCount) != spans.groupIndex(position - 1, spanCount)
   }
@@ -1427,7 +1410,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // A laid-out row's length, else its group's estimate; 0 for a grid position that does not start its row.
   private fun windowLengthPx(position: Int): Int {
     if (!startsGridRow(position)) return 0
-    layoutManager.findViewByPosition(position)?.let { return if (geometry.horizontal) it.width else it.height }
+    manager.views.findViewByPosition(position)?.let { return if (geometry.horizontal) it.width else it.height }
     return model.itemLengthPx(position)
   }
 
@@ -1441,15 +1424,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
     // Before stopScroll, whose idle state would correct the scroll this one replaces.
     pendingAlign = null
     replacing { recycler.stopScroll() }
-    val anchoredAtEnd = layoutManager.stackFromEnd
+    val anchoredAtEnd = manager.stacksFromEnd
     // A header that has not rendered is still an estimate, whatever the target is.
     val lateHeader = !headersRendered(at.headers)
     val realigns = ScrollTargets.realigns(isReactRow(target) || lateHeader, viewPosition, anchoredAtEnd, overPadding)
     if (animated) {
-      val visible = layoutManager.findFirstVisibleItemPosition()
-      val perScreen = if (visible == RecyclerView.NO_POSITION) 0 else layoutManager.findLastVisibleItemPosition() - visible + 1
+      val visible = manager.findFirstVisibleItemPosition()
+      val perScreen = if (visible == RecyclerView.NO_POSITION) 0 else manager.findLastVisibleItemPosition() - visible + 1
       val near = ScrollTargets.preJump(visible, target, perScreen, rows.itemCount)
-      if (near != null) layoutManager.scrollToPositionWithOffset(near, 0)
+      if (near != null) manager.scrollToPositionWithOffset(near, 0)
       lateinit var scroller: FlumeSmoothScroller
       scroller = FlumeSmoothScroller(context, viewPosition, viewOffsetPx, inverted, padded) { glideMsPerPx(scroller) }
       scroller.targetPosition = target
@@ -1487,13 +1470,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
           settleCommand()
         }
       }
-      layoutManager.startSmoothScroll(scroller)
+      manager.views.startSmoothScroll(scroller)
       return
     }
     val viewportPx = boxLengthPx(padded)
     val itemPx = if (ScrollTargets.needsLength(viewPosition)) rowLengthPx(target) else 0
     if (realigns) pendingAlign = PendingAlign(target, viewPosition, viewOffsetPx, itemPx, anchoredAtEnd = anchoredAtEnd, padded = padded, overPadding = overPadding, headers = at.headers, headerPx = at.headerPx, toEnd = at.toEnd)
-    layoutManager.scrollToPositionWithOffset(target, ScrollTargets.offsetPx(viewPosition, viewOffsetPx, viewportPx, itemPx))
+    manager.scrollToPositionWithOffset(target, ScrollTargets.offsetPx(viewPosition, viewOffsetPx, viewportPx, itemPx))
     positionPending = true
     if (command) landOnLayout = true
   }
@@ -1538,7 +1521,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val offset = AlignCorrection.offsetPx(pending, target != null, target?.lengthPx(horizontal) ?: 0, startPx, viewportPx)
     if (offset != null && pending.corrections < MAX_REALIGNS) {
       pendingAlign = pending.copy(corrections = pending.corrections + 1)
-      layoutManager.scrollToPositionWithOffset(pending.position, offset)
+      manager.scrollToPositionWithOffset(pending.position, offset)
     } else if (offset != null || ((target != null || !isReactRow(pending.position)) && headerReady && reactRowsReady())) {
       pendingAlign = null
     }
@@ -1547,11 +1530,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // The start as scrollToPositionWithOffset counts it: from the padded start edge, or from the end under a reversed layout.
   private fun alignedStartPx(child: View): Int {
-    val lm = layoutManager
+    val lm = manager.views
     return if (geometry.horizontal) {
-      if (lm.reverseLayout) recycler.width - recycler.paddingRight - lm.getDecoratedRight(child) else lm.getDecoratedLeft(child) - recycler.paddingLeft
+      if (manager.reversed) recycler.width - recycler.paddingRight - lm.getDecoratedRight(child) else lm.getDecoratedLeft(child) - recycler.paddingLeft
     } else {
-      if (lm.reverseLayout) recycler.height - recycler.paddingBottom - lm.getDecoratedBottom(child) else lm.getDecoratedTop(child) - recycler.paddingTop
+      if (manager.reversed) recycler.height - recycler.paddingBottom - lm.getDecoratedBottom(child) else lm.getDecoratedTop(child) - recycler.paddingTop
     }
   }
 
@@ -1623,7 +1606,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       rows.hasEmptyRow -> emptyListGrowSharePx()
       else -> {
         val first = recycler.findViewHolderForAdapterPosition(0)?.itemView
-        val lm = layoutManager
+        val lm = manager.views
         val horizontal = geometry.horizontal
         if (first == null) {
           0
@@ -1680,7 +1663,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // In an input longer than the list, the line with the cursor counts.
   private fun focusSpan(): FocusSpan? {
     // RecyclerView keeps a removed row as its focused child until the pass ends.
-    val row = layoutManager.focusedChild?.takeIf { it.parent === recycler } ?: return null
+    val row = manager.views.focusedChild?.takeIf { it.parent === recycler } ?: return null
     // Selectable text takes the focus too.
     val view = row.findFocus()?.takeIf { it.onCheckIsTextEditor() } ?: return null
     if (axisPx(view) > axisLengthPx()) view.getFocusedRect(focusRect) else view.getDrawingRect(focusRect)
@@ -1803,7 +1786,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun applyFullSpan() {
-    (layoutManager as? FlumeGridLayoutManager)?.laneLookup?.spans = adapter.spans
+    (manager as? FlumeGridLayoutManager)?.laneLookup?.spans = adapter.spans
   }
 
   fun setSeparator(sizeDp: Double? = null, color: Int? = null, insetStartDp: Double? = null, insetEndDp: Double? = null) {
@@ -1873,15 +1856,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val reopens = shape != null && rows.dataCount > 0 && !LayoutShape.keepsPosition(shape, next)
     shape = next
     val orientation = if (horizontal) RecyclerView.HORIZONTAL else RecyclerView.VERTICAL
-    layoutManager = if (numColumns > 1) {
+    manager = if (numColumns > 1) {
       FlumeGridLayoutManager(context, numColumns, orientation, inverted)
     } else {
       FlumeLinearLayoutManager(context, orientation, inverted).apply { stackFromEnd = next.stackFromEnd }
     }
     applyDrawDistance()
     hookLayoutManager()
-    recycler.layoutManager = layoutManager
-    kept?.let { layoutManager.scrollToPositionWithOffset(it.firstVisiblePosition, it.firstVisibleOffsetPx) }
+    recycler.layoutManager = manager.views
+    kept?.let { manager.scrollToPositionWithOffset(it.firstVisiblePosition, it.firstVisibleOffsetPx) }
     adapter.configure(horizontal, numColumns, inverted, resolvedPaddingPx(), lanes())
     sticky.refresh(force = true)
     pushModelConfig()
@@ -1912,17 +1895,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private val drawDistancePx get() = if (drawDistanceDp < 0) -1 else (drawDistanceDp * density).roundToInt()
 
   private fun applyDrawDistance() {
-    val px = drawDistancePx
-    when (val lm = layoutManager) {
-      is FlumeLinearLayoutManager -> {
-        lm.drawDistancePx = px
-        lm.justify = contentJustify
-      }
-      is FlumeGridLayoutManager -> {
-        lm.drawDistancePx = px
-        lm.justify = contentJustify
-      }
-    }
+    manager.drawDistancePx = drawDistancePx
+    manager.justify = contentJustify
   }
 
   // Placed at once for the first frame, then again once its React rows render.
@@ -2125,7 +2099,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     if (geometry.ready) opening.viewportReady(horizontal)?.let { open(it) }
     focusHold.passBegan(laidOutAxisPx)
     // The layout pass keeps the end as far as an input the user types in allows.
-    if (!focusHold.shown || layoutManager.endOverflowPx(rows.itemCount) == null) {
+    if (!focusHold.shown || manager.endOverflowPx(rows.itemCount) == null) {
       focusHold.release()
       if (model.follows(FollowTrigger.Viewport)) followToEnd(false)
     }
