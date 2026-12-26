@@ -108,6 +108,12 @@ interface OffsetModel {
   // The data rows that take more than one column, each index followed by its columns, before that change too.
   fun setWideRows(wide: IntArray) = Unit
 
+  // The lengths the app gave the rows of the store's data, before that change too. When only they changed, takeKnown gives them to
+  // the rows and says whether one has another length.
+  fun setKnown(storeId: Int, density: Float) = Unit
+
+  fun takeKnown(): Boolean = false
+
   fun reset(storeId: Int, rows: ListRows)
 
   fun apply(
@@ -208,6 +214,15 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
 
   override fun setBreaks(breaks: IntArray) {
     if (handle != 0L) FlumeJni.modelSetBreaks(handle, breaks)
+  }
+
+  override fun setKnown(storeId: Int, density: Float) {
+    if (handle != 0L) FlumeJni.modelSetKnown(handle, storeId, density)
+  }
+
+  override fun takeKnown(): Boolean {
+    askedBefore = 0
+    return handle != 0L && FlumeJni.modelTakeKnown(handle)
   }
 
   override fun setWideRows(wide: IntArray) {

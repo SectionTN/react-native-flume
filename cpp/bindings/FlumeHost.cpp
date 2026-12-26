@@ -42,6 +42,15 @@ std::vector<int> intsOf(jsi::Runtime& rt, const jsi::Value& value) {
   return out;
 }
 
+std::vector<float> floatsOf(jsi::Runtime& rt, const jsi::Value& value) {
+  std::vector<float> out;
+  jsi::Array array = value.asObject(rt).asArray(rt);
+  size_t size = array.size(rt);
+  out.reserve(size);
+  for (size_t i = 0; i < size; i++) out.push_back(static_cast<float>(array.getValueAtIndex(rt, i).asNumber()));
+  return out;
+}
+
 std::vector<Value> valuesOf(jsi::Runtime& rt, const jsi::Value& value, Engine& engine) {
   std::vector<Value> out;
   jsi::Array array = value.asObject(rt).asArray(rt);
@@ -166,7 +175,7 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
                         });
   }
   if (name == "setData") {
-    return hostFunction(rt, "setData", 11,
+    return hostFunction(rt, "setData", 12,
                         [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
                           if (count < 7) throw jsi::JSError(rt, "setData needs seven arguments");
                           engine.setData(static_cast<int>(args[0].asNumber()), stringsOf(rt, args[1]),
@@ -175,18 +184,20 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
                                          count > 7 && args[7].getBool(),
                                          count > 8 ? intsOf(rt, args[8]) : std::vector<int>{},
                                          count > 9 ? intsOf(rt, args[9]) : std::vector<int>{},
-                                         count > 10 ? intsOf(rt, args[10]) : std::vector<int>{});
+                                         count > 10 ? intsOf(rt, args[10]) : std::vector<int>{},
+                                         count > 11 ? floatsOf(rt, args[11]) : std::vector<float>{});
                           return jsi::Value::undefined();
                         });
   }
   if (name == "setStickyHeaderIndices") {
-    return hostFunction(rt, "setStickyHeaderIndices", 5,
+    return hostFunction(rt, "setStickyHeaderIndices", 6,
                         [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
                           if (count < 2) throw jsi::JSError(rt, "setStickyHeaderIndices needs a store id and indices");
                           engine.setStickyHeaderIndices(static_cast<int>(args[0].asNumber()), intsOf(rt, args[1]),
                                                         count > 2 ? intsOf(rt, args[2]) : std::vector<int>{},
                                                         count > 3 ? intsOf(rt, args[3]) : std::vector<int>{},
-                                                        count > 4 && args[4].getBool());
+                                                        count > 4 && args[4].getBool(),
+                                                        count > 5 ? floatsOf(rt, args[5]) : std::vector<float>{});
                           return jsi::Value::undefined();
                         });
   }

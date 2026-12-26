@@ -11,7 +11,7 @@ export type GetItemLayout<T> = {
 }['layout'];
 
 // The names other lists use to tune their JS rendering, accepted so their code type-checks.
-export type IgnoredProps<T> = {
+export type IgnoredProps = {
   /** @deprecated Flume lays rows out natively and does not use this. */
   initialNumToRender?: number | null;
   /** @deprecated Flume lays rows out natively and does not use this. */
@@ -65,8 +65,6 @@ export type IgnoredProps<T> = {
   /** @deprecated Flume lays rows out natively and does not use this. */
   estimatedHeaderSize?: number;
   /** @deprecated Flume lays rows out natively and does not use this. */
-  getFixedItemSize?: (item: T, index: number, type: string | undefined) => number | undefined;
-  /** @deprecated Flume lays rows out natively and does not use this. */
   contentInsetEndAdjustment?: number;
   /** @deprecated Flume lays rows out natively and does not use this. */
   experimental_hideItemsUntilMeasured?: boolean;
@@ -115,7 +113,6 @@ export const IGNORED_KEYS = [
   'alwaysRender',
   'estimatedListSize',
   'estimatedHeaderSize',
-  'getFixedItemSize',
   'contentInsetEndAdjustment',
   'experimental_hideItemsUntilMeasured',
   'recycleItems',
@@ -126,7 +123,7 @@ export const IGNORED_KEYS = [
   'innerViewRef',
   'useWindowScroll',
   'children',
-] as const satisfies readonly (keyof IgnoredProps<unknown>)[];
+] as const satisfies readonly (keyof IgnoredProps)[];
 
 export const OWN_KEYS = [
   'data',
@@ -148,6 +145,7 @@ export const OWN_KEYS = [
   'columnWrapperStyle',
   'estimatedItemSize',
   'getItemLayout',
+  'getFixedItemSize',
   'drawDistance',
   'initialScrollIndex',
   'initialScrollIndexParams',
@@ -249,9 +247,7 @@ const everyOwnKey: [Exclude<keyof FlumeOwnProps<unknown>, (typeof OWN_KEYS)[numb
 void everyOwnKey;
 
 // Fails to compile when an ignored prop is missing from IGNORED_KEYS, so it cannot leak to the native view either.
-const everyIgnoredKey: [
-  Exclude<keyof IgnoredProps<unknown>, (typeof IGNORED_KEYS)[number]>,
-] extends [never]
+const everyIgnoredKey: [Exclude<keyof IgnoredProps, (typeof IGNORED_KEYS)[number]>] extends [never]
   ? true
   : never = true;
 void everyIgnoredKey;

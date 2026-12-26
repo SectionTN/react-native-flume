@@ -80,6 +80,7 @@ function installHost() {
   const measures: MeasureCall[] = [];
   // The rows that take more than one column, each time they reached native.
   const wide: number[][] = [];
+  const lengths: (readonly number[])[] = [];
   const log: string[] = [];
   let reporter: ((level: number, message: string) => void) | undefined;
   let next = 1;
@@ -106,8 +107,10 @@ function installHost() {
       sticky,
       _separatorBreaks,
       wideRows,
+      rowLengths,
     ) => {
       wide.push(wideRows);
+      lengths.push(rowLengths);
       data.push({
         storeId,
         keys,
@@ -131,8 +134,16 @@ function installHost() {
       kinds.push({ storeId, reactByDefault, reactTypes });
       log.push(`kinds ${reactByDefault} [${reactTypes.join(',')}]`);
     },
-    setStickyHeaderIndices: (storeId, sticky, _separatorBreaks, wideRows) => {
+    setStickyHeaderIndices: (
+      storeId,
+      sticky,
+      _separatorBreaks,
+      wideRows,
+      _deferred,
+      rowLengths,
+    ) => {
       wide.push(wideRows);
+      lengths.push(rowLengths);
       stickies.push({ storeId, sticky: [...sticky] });
       log.push(`sticky [${sticky.join(',')}]`);
     },
@@ -153,6 +164,7 @@ function installHost() {
     stickies,
     measures,
     wide,
+    lengths,
     log,
     report: (level: number, message: string) => reporter?.(level, message),
     hasReporter: () => reporter !== undefined,
@@ -940,23 +952,26 @@ describe('Flume props', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('tells that it does not need a getItemLayout whose rows differ, once it has rows', async () => {
-    installHost();
+  it('sends the lengths of a getItemLayout whose rows differ, unless another prop gives them', async () => {
+    const { lengths } = installHost();
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const { Flume } = await import('../Flume');
+    const heights = [30, 60, 20];
     const getItemLayout = (_: unknown, index: number) => ({
-      length: index === 0 ? 30 : 60,
-      offset: index === 0 ? 0 : 30 + 60 * (index - 1),
+      length: heights[index] ?? 0,
+      offset: heights.slice(0, index).reduce((sum, height) => sum + height, 0),
       index,
     });
-    const tree = await mount(createElement(Flume, { data: [], renderCell, getItemLayout }));
+    const data = heights.map((_, index) => ({ ...item, id: `r${index}` }));
+    const list = (props: object) =>
+      createElement(Flume, { data, renderItem: () => null, getItemLayout, ...props });
+    await mount(list({}));
+    expect(lengths.pop()).toEqual(heights);
     expect(info).not.toHaveBeenCalled();
-    const data = [item, { id: 'b' }, { id: 'c' }];
-    await act(async () => {
-      tree.update(createElement(Flume, { data, renderCell, getItemLayout }));
-    });
-    expect(info.mock.calls).toEqual([
-      ['[Flume] You can remove these props, Flume does not need them: getItemLayout'],
+    await mount(list({ estimatedItemSize: 40 }));
+    expect(lengths.pop()).toEqual([]);
+    expect(info.mock.calls.flat()).toEqual([
+      '[Flume] You can remove these props, Flume does not need them: getItemLayout',
     ]);
   });
 
@@ -2251,6 +2266,66 @@ describe('Flume native calls', () => {
     expect(data).toHaveLength(1);
     await update('b');
     expect(cells).toHaveLength(2);
+  });
+
+  it('sends the lengths the app knows with the data, and again only when they change', async () => {
+    const { lengths, data } = installHost();
+    const { Flume } = await import('../Flume');
+    const rows = [item, { ...item, id: 'second' }];
+    const list = (tall: number) =>
+      createElement(Flume, {
+        data: rows,
+        renderItem: () => null,
+        // Inline, so it is another function in every render.
+        getFixedItemSize: (_: unknown, index: number) => (index === 0 ? tall : undefined),
+      });
+    const tree = await mount(list(40));
+    expect(lengths).toEqual([[40, -1]]);
+    const update = (tall: number) => act(async () => tree.update(list(tall)));
+    await update(40);
+    expect(lengths).toHaveLength(1);
+    await update(60);
+    expect(lengths).toEqual([
+      [40, -1],
+      [60, -1],
+    ]);
+    expect(data).toHaveLength(1);
+  });
+
+  it('asks an inline getItemLayout for a few rows only while the data stays', async () => {
+    const { lengths } = installHost();
+    const { Flume } = await import('../Flume');
+    const data = Array.from({ length: 100 }, (_, index) => ({ ...item, id: `r${index}` }));
+    let asked = 0;
+    const list = (tall: number) =>
+      createElement(Flume, {
+        data,
+        renderItem: () => null,
+        getItemLayout: (_: unknown, index: number) => {
+          asked++;
+          return {
+            length: index === 0 ? tall : 40,
+            offset: index && tall + (index - 1) * 40,
+            index,
+          };
+        },
+      });
+    const tree = await mount(list(90));
+    expect(lengths.at(-1)?.slice(0, 3)).toEqual([90, 40, 40]);
+    asked = 0;
+    await act(async () => tree.update(list(90)));
+    expect(asked).toBeLessThan(20);
+    expect(lengths).toHaveLength(1);
+    await act(async () => tree.update(list(120)));
+    expect(lengths.at(-1)?.slice(0, 3)).toEqual([120, 40, 40]);
+  });
+
+  it('takes false for no function, as FlatList does', async () => {
+    const { lengths } = installHost();
+    const { Flume } = await import('../Flume');
+    const props = { getItemLayout: false, getFixedItemSize: false } as object;
+    await mount(createElement(Flume, { data: [item], renderItem: () => null, ...props }));
+    expect(lengths).toEqual([[]]);
   });
 
   it('setData carries the normalized sticky indices', async () => {

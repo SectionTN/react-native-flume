@@ -12,6 +12,7 @@ import type {
   ViewStyle,
 } from 'react-native';
 import type { GetItemLayout, IgnoredProps } from './foreign';
+import type { GetFixedItemSize } from './lengths';
 import type { OverrideItemLayout } from './spans';
 
 export type CellDimension = number | `${number}%`;
@@ -388,8 +389,10 @@ export type FlumeOwnProps<T> = {
   columnWrapperStyle?: StyleProp<ViewStyle>;
   // The length in dp a row takes until it measures; else the mean of its type's measured rows, or 50 before any.
   estimatedItemSize?: number;
-  // FlatList's, read as an estimatedItemSize when every row has one length.
+  // FlatList's. The list knows where the rows are before they render, and a row that measures another length keeps its own.
   getItemLayout?: GetItemLayout<T> | null;
+  // LegendList's, for the same: a row's length in dp, undefined for one to measure. It wins over getItemLayout.
+  getFixedItemSize?: GetFixedItemSize<T> | null;
   // How far past the viewport, in dp, cells are bound ahead; the default is one viewport.
   drawDistance?: number;
   // Opens with this row at the top. The object form also places it by FlatList's viewPosition and viewOffset.
@@ -539,8 +542,8 @@ export type FlumeOwnProps<T> = {
 };
 
 export type FlumeProps<T> = FlumeOwnProps<T> &
-  IgnoredProps<T> &
-  Omit<ViewProps, keyof FlumeOwnProps<T> | keyof IgnoredProps<T> | 'children'>;
+  IgnoredProps &
+  Omit<ViewProps, keyof FlumeOwnProps<T> | keyof IgnoredProps | 'children'>;
 
 // How SectionList scrolls to a row, whose index it looks up again each time the scroll is sent.
 export type RowScroll = Omit<Parameters<FlumeRef['scrollToIndex']>[0], 'index'> & {

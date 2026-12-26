@@ -108,19 +108,20 @@ std::shared_ptr<const FlumeRuntime> Engine::flumeOf(int session) {
 
 void Engine::setData(int storeId, std::vector<std::string> keys, std::vector<std::string> types,
                      std::vector<int> changedIndices, std::vector<Value> changedItems, bool stableKeys,
-                     bool deferred, std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide) {
+                     bool deferred, std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide,
+                     std::vector<float> lengths) {
   auto store = find(storeId);
   if (store == nullptr) return;
   store->list.setPending(std::move(keys), std::move(types), std::move(changedIndices), std::move(changedItems),
-                         stableKeys, std::move(sticky), std::move(breaks), std::move(wide));
+                         stableKeys, std::move(sticky), std::move(breaks), std::move(wide), std::move(lengths));
   if (!deferred) scheduleRefresh(store, false);
 }
 
 void Engine::setStickyHeaderIndices(int storeId, std::vector<int> sticky, std::vector<int> breaks,
-                                    std::vector<int> wide, bool deferred) {
+                                    std::vector<int> wide, bool deferred, std::vector<float> lengths) {
   auto store = find(storeId);
   if (store == nullptr) return;
-  const bool alone = store->list.setSticky(std::move(sticky), std::move(breaks), std::move(wide));
+  const bool alone = store->list.setSticky(std::move(sticky), std::move(breaks), std::move(wide), std::move(lengths));
   if (alone && !deferred) scheduleRefresh(store, false);
 }
 
@@ -486,6 +487,11 @@ std::vector<int> Engine::separatorBreaks(int storeId) {
 std::vector<std::pair<int, int>> Engine::wideRows(int storeId) {
   auto store = find(storeId);
   return store == nullptr ? std::vector<std::pair<int, int>>{} : store->list.wide();
+}
+
+std::vector<float> Engine::rowLengths(int storeId) {
+  auto store = find(storeId);
+  return store == nullptr ? std::vector<float>{} : store->list.lengths();
 }
 
 void Engine::setReporter(int session, jsi::Function reporter) {

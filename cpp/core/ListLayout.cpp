@@ -28,7 +28,7 @@ void ListLayout::configure(const ListLayoutConfig& config, LaneSpans spans) {
   // An item that never measured takes the new estimate, as one made now would.
   if (newEstimate) {
     for (auto& item : items_) {
-      if (item.measured) continue;
+      if (item.measured || item.given) continue;
       item.length = estimate(item.type);
       item.aged = false;
     }
@@ -55,6 +55,7 @@ void ListLayout::reset(int count, const TypeOf& typeOf) {
   settled_.clear();
   items_.reserve(std::max(0, count));
   for (int i = 0; i < count; i++) items_.push_back(make(i, typeOf));
+  readKnown();
   rebuildRows();
 }
 
@@ -116,6 +117,7 @@ std::vector<int> ListLayout::apply(const ListOps& ops, int count, const TypeOf& 
     item.before = 0;
     retyped.push_back(index);
   }
+  readKnown();
   rebuildRows();
   return retyped;
 }
@@ -174,6 +176,7 @@ bool ListLayout::record(int index, float length, bool ahead) {
   item.length = length;
   item.measured = true;
   item.guessed = false;
+  item.given = false;
   updateRow(rowOf_[index]);
   return true;
 }
@@ -331,6 +334,11 @@ void ListLayout::spreadMeans() {
 }
 
 void ListLayout::age(Item& item, const Growths& growths) {
+  // The app's length is not one that a change could have moved.
+  if (item.given) {
+    item.event = event_;
+    return;
+  }
   const auto growth = item.aged ? growths.find({item.event, item.type}) : growths.end();
   if (growth != growths.end()) {
     item.before *= static_cast<float>(growth->second.share);
@@ -690,6 +698,41 @@ void ListLayout::tellMasonry(int index) {
 double ListLayout::insideOf(double offset, float viewportLength) const {
   if (config_.inverted) return contentLength(viewportLength) - config_.paddingEnd - offset;
   return offset - config_.paddingStart - slack(viewportLength);
+}
+
+bool ListLayout::takeKnown() {
+  if (!readKnown()) return false;
+  rebuildRows();
+  return true;
+}
+
+// A row that measured once keeps its length until the app gives another one than before.
+bool ListLayout::readKnown() {
+  if (known_.empty() && !knows_) return false;
+  knows_ = !known_.empty();
+  bool changed = false;
+  for (int i = config_.dataStart; i < count() - config_.afterData; i++) {
+    const size_t row = static_cast<size_t>(i - config_.dataStart);
+    Item& item = items_[i];
+    const float told = isData(i) && row < known_.size() && known_[row] > 0 ? onGrid(known_[row]) : 0;
+    const bool news = told != item.told;
+    item.told = told;
+    if (!news || (item.measured && !item.aged) || (told == 0 && !item.given)) continue;
+    if (item.measured) {
+      // With other content since, which no one measured.
+      Mean& mean = means_[item.type];
+      mean.sum -= item.length;
+      mean.count--;
+      item.measured = false;
+    }
+    item.given = told > 0;
+    item.guessed = !item.given;
+    item.length = item.given ? told : estimate(item.type);
+    item.aged = false;
+    item.before = 0;
+    changed = true;
+  }
+  return changed;
 }
 
 void ListLayout::rebuildRows() {

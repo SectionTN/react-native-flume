@@ -56,6 +56,90 @@ TEST_CASE("a new estimatedItemSize re-estimates the unmeasured items and keeps t
   CHECK(y(layout, 2) == 320);
 }
 
+TEST_CASE("a length the app knows holds until the row measures, and no estimate replaces it") {
+  ListLayoutConfig config;
+  config.dataStart = 1;
+  ListLayout layout;
+  layout.configure(config, {});
+  // The first one is the header, which the app says nothing about. The third row has to measure.
+  layout.setKnown({30, 70, -1, 20});
+  layout.reset(5, kOneType);
+  CHECK(y(layout, 1) == 50);
+  CHECK(y(layout, 3) == 150);
+  CHECK(y(layout, 4) == 200);
+  CHECK(layout.contentLength(100) == 220);
+  layout.setLength(1, 100, -1);
+  config.estimatedItemLength = 10;
+  layout.configure(config, {});
+  CHECK(layout.itemLength(1) == 100);
+  CHECK(layout.itemLength(2) == 70);
+  CHECK(layout.itemLength(3) == 10);
+}
+
+TEST_CASE("a row that measured keeps its length until the app gives another one") {
+  ListLayout layout;
+  layout.setKnown({70, 70, 70});
+  layout.reset(3, kOneType);
+  layout.setLength(0, 100, -1);
+  // Back from another tab, then a new width.
+  for (const bool resized : {false, true}) {
+    layout.invalidateLengths(resized);
+    layout.setKnown({70, 70, 70});
+    CHECK_FALSE(layout.takeKnown());
+    layout.configure({}, {});
+    CHECK(layout.itemLength(0) == 100);
+    CHECK(layout.itemLength(1) == 70);
+  }
+  layout.setKnown({40, 40, -1});
+  CHECK(layout.takeKnown());
+  CHECK(layout.itemLength(0) == 40);
+  CHECK(layout.itemLength(1) == 40);
+  // Without a length from the app it is back at its estimate.
+  CHECK(layout.itemLength(2) == 50);
+}
+
+TEST_CASE("lengths of new data wait for the rows they belong to") {
+  // The app knows A and C, and X comes before them all.
+  ListLayout layout;
+  layout.setKnown({200, -1, 200, -1});
+  layout.reset(4, kOneType);
+  layout.setKnown({200, 200, -1, 200, -1});
+  layout.configure({}, {});
+  CHECK(layout.itemLength(1) == 50);
+  ListOps ops;
+  ops.inserted = {{0, 1}};
+  layout.apply(ops, 5, kOneType, {});
+  const float lengths[] = {200, 200, 50, 200, 50};
+  for (int i = 0; i < 5; i++) CHECK(layout.itemLength(i) == lengths[i]);
+  // The rows it knows nothing about still take the mean of the ones that measured, and a jump measures them.
+  CHECK(layout.unmeasuredBefore(5) == std::vector<int>{2, 4});
+}
+
+TEST_CASE("the growth of other rows leaves a length of the app alone") {
+  ListLayout layout;
+  layout.setKnown(std::vector<float>(8, 100));
+  layout.reset(8, kOneType);
+  layout.invalidateLengths();
+  layout.setLength(0, 130, -1);
+  layout.setLength(1, 130, -1);
+  layout.catchUp(0, 1);
+  CHECK(layout.itemLength(5) == 100);
+}
+
+TEST_CASE("known lengths move with the data they belong to") {
+  ListLayout layout;
+  layout.setKnown({30, 70, 20});
+  layout.reset(3, kOneType);
+  layout.setLength(0, 35, -1);
+  ListOps ops;
+  ops.inserted = {{0, 1}};
+  ops.moved = {{3, 1}};
+  layout.setKnown({90, 20, 30, 70});
+  layout.apply(ops, 4, kOneType, {});
+  const float lengths[] = {90, 20, 35, 70};
+  for (int i = 0; i < 4; i++) CHECK(layout.itemLength(i) == lengths[i]);
+}
+
 TEST_CASE("a type's estimate is the mean of its measured items") {
   ListLayout layout = list(4);
   CHECK(layout.estimate(0) == 50);

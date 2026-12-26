@@ -82,6 +82,8 @@ export function openingWindow(
   estimatedItemSize = -1,
   numColumns = 1,
   rows = INITIAL_SLOTS,
+  // The item at an offset, for a list that knows the lengths of its rows.
+  itemAt?: (offset: number) => number,
 ): { start: number; count: number } {
   const last = { start: Math.max(0, dataLength - rows), count: rows };
   if (opening.kind === 'end') return last;
@@ -93,10 +95,8 @@ export function openingWindow(
     const estimate = estimatedItemSize > 0 ? estimatedItemSize : ESTIMATE_FLOOR;
     const columns = Math.max(1, numColumns);
     // The row before the landing row and the landing row itself, however wide a row is.
-    return fits(
-      (Math.floor(opening.offset / estimate) - 1) * columns,
-      Math.max(rows + 2, 2 * columns),
-    );
+    const landing = itemAt?.(opening.offset) ?? Math.floor(opening.offset / estimate) * columns;
+    return fits(landing - columns, Math.max(rows + 2, 2 * columns));
   }
   if (opening.kind !== 'index') return fromBottom ? last : { start: 0, count: rows };
   const before = Math.round(opening.viewPosition * (rows - 1)) + 1;

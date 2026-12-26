@@ -6,7 +6,7 @@ import kotlin.math.roundToInt
 data class Lanes(val insetStartPx: Int = 0, val insetEndPx: Int = 0, val gapPx: Int = 0)
 
 // Orientation, columns, padding, viewport and font scale of one list; cells bind at the size computed here.
-class ListGeometry(private val density: Float) {
+class ListGeometry(val density: Float) {
   var horizontal = false
     private set
   var numColumns = 1

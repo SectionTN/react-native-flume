@@ -67,6 +67,10 @@ object FlumeJni {
 
   @JvmStatic external fun modelSetBreaks(handle: Long, breaks: IntArray)
 
+  @JvmStatic external fun modelSetKnown(handle: Long, storeId: Int, density: Float)
+
+  @JvmStatic external fun modelTakeKnown(handle: Long): Boolean
+
   @JvmStatic external fun modelSetWideRows(handle: Long, wide: IntArray)
 
   @JvmStatic

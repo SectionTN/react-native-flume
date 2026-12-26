@@ -1063,9 +1063,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _stickyIndices = flume::Engine::instance().stickyIndices(_storeId);
   _separatorBreaks = flume::Engine::instance().separatorBreaks(_storeId);
   _wideRows = flume::Engine::instance().wideRows(_storeId);
+  _layout.knownLengths = flume::Engine::instance().rowLengths(_storeId);
   [self configureLayoutRows];
   if (sameRows) {
     [_layout measureAgain];
+    [_layout takeKnownLengths];
   } else {
     [_layout resetWithCount:_itemCount typeOf:[self typeOf]];
     _snapPoint.reset();
@@ -1174,8 +1176,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _stickyIndices = ops.sticky;
   _separatorBreaks = ops.breaks;
   _wideRows = ops.wide;
+  _layout.knownLengths = flume::Engine::instance().rowLengths(_storeId);
   if (FLMMovesNoRow(ops) && count == _rows.dataCount) {
     [self configureLayoutRows];
+    [_layout takeKnownLengths];
     return;
   }
   // Keys moved between indices, so the next viewable set counts as changed, as FlatList resets its cache.

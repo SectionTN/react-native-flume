@@ -31,6 +31,7 @@ import { FlumeSlot } from './FlumeSlot';
 import { contentLength, type Fit, fitLengthOf } from './fit';
 import { hostProps, missingProps, unneededProps } from './foreign';
 import { useKeyboardEvent } from './keyboard';
+import { itemAtOffset, type Lengths, meanLength, type RowShape, useLengths } from './lengths';
 import { MAX_ROWS, measureFirst, sizeOf } from './measure';
 import { openingOf, openingWindow, screenRows, stacksFromBottom } from './opening';
 import {
@@ -134,6 +135,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     reactCells,
     keyExtractor,
     getItemType,
+    getFixedItemSize,
     extraData,
     horizontal = false,
     numColumns = 1,
@@ -279,9 +281,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   if (isDev) {
     for (const name of missingProps(given)) warn(`${name} does not work in Flume yet`);
     if ('sections' in given) warn('sections goes to SectionList, Flume draws data');
-    // An estimatedItemSize or rows that differ leave getItemLayout unused, which an empty list cannot tell yet.
-    const layoutUnused =
-      data.length > 0 && (given.estimatedItemSize != null || props.estimatedItemSize == null);
+    const layoutUnused = given.estimatedItemSize != null || typeof getFixedItemSize === 'function';
     const unneeded = unneededProps(given, layoutUnused ? ['getItemLayout'] : []).join(', ');
     // Not a warning, so LogBox does not show it over the app.
     if (unneeded !== '')
@@ -362,16 +362,36 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     () => spansOf(data, overrideItemLayout, horizontal ? 1 : numColumns, extraData),
     [data, overrideItemLayout, horizontal, numColumns, extraData],
   );
-  // The rows with no separator after them and the wide ones travel with the sticky ones, since they belong to the data.
+  // Rows of one length are an estimatedItemSize already, and one the app set wins over the layout.
+  const rowLayout = props.estimatedItemSize == null ? given.getItemLayout : null;
+  const rowShape: RowShape = {
+    columns: horizontal ? 1 : numColumns,
+    masonry: walls,
+    full: stickyIndices,
+    spans,
+    between: gapsOf(props, horizontal, numColumns).mainGap + (props.separator?.size ?? 0),
+  };
+  const lengths = useLengths(
+    data,
+    { getFixedItemSize, getItemLayout: rowLayout, getItemType, extraData },
+    rowShape,
+  );
+  // The rows with no separator after them, the wide ones and the known lengths travel with the sticky ones, since they belong
+  // to the data.
   const marks = useMemo(() => {
     const breaks = [...(separatorBreaks ?? [])];
     const wide = [...spans].flat();
     const key = [stickyIndices, breaks, wide].join('|');
-    return { stickyIndices, breaks, wide, wideKey: wide.join(), key };
-  }, [stickyIndices, separatorBreaks, spans]);
+    return { stickyIndices, breaks, wide, wideKey: wide.join(), key, lengths };
+  }, [stickyIndices, separatorBreaks, spans, lengths]);
   const latestMarks = useRef(marks);
   latestMarks.current = marks;
-  const sentMarks = useRef<{ storeId: number; key: string; wideKey: string } | null>(null);
+  const sentMarks = useRef<{
+    storeId: number;
+    key: string;
+    wideKey: string;
+    lengths: Lengths;
+  } | null>(null);
   const spanned = overrideItemLayout != null;
   // Changes with the spans, so native applies them once the columns and the React widths of the same commit are in. A list
   // without spans has none.
@@ -406,9 +426,10 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       latestMarks.current.stickyIndices,
       latestMarks.current.breaks,
       latestMarks.current.wide,
+      latestMarks.current.lengths,
     );
-    const { key, wideKey } = latestMarks.current;
-    sentMarks.current = { storeId, key, wideKey };
+    const { key, wideKey, lengths: sentLengths } = latestMarks.current;
+    sentMarks.current = { storeId, key, wideKey, lengths: sentLengths };
     if (timed && commit.diffMs !== null)
       logSetData(
         diff.keys.length,
@@ -422,10 +443,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
 
   useLayoutEffect(() => {
     const sent = sentMarks.current;
-    if (sent !== null && sent.storeId === storeId && sent.key === marks.key) return;
-    const { stickyIndices: pins, breaks, wide, wideKey, key } = marks;
-    host.setStickyHeaderIndices(storeId, pins, breaks, wide, sent?.wideKey !== wideKey);
-    sentMarks.current = { storeId, key, wideKey };
+    const same = sent?.key === marks.key && sent.lengths === marks.lengths;
+    if (same && sent.storeId === storeId) return;
+    const { stickyIndices: pins, breaks, wide, wideKey, key, lengths: next } = marks;
+    host.setStickyHeaderIndices(storeId, pins, breaks, wide, sent?.wideKey !== wideKey, next);
+    sentMarks.current = { storeId, key, wideKey, lengths: next };
     // Only a scroll to a row under its header depends on which rows pin.
     sendAgain((command) => command.fresh && command.moved !== undefined);
   }, [host, storeId, marks, sendAgain]);
@@ -526,18 +548,20 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   }, [data.length]);
   // The first rows fill a screen at the estimate, so short rows do not show bare past them.
   const screen = Dimensions.get('window');
+  const estimate = props.estimatedItemSize ?? meanLength(lengths) ?? -1;
   const firstRows = screenRows(
     horizontal ? screen.width : screen.height,
-    props.estimatedItemSize ?? -1,
+    estimate,
     horizontal ? 1 : numColumns,
   );
   const opening = openingWindow(
     filled.current ? { kind: 'none' } : openingOf(given, data.length),
     data.length,
     fromBottom,
-    props.estimatedItemSize ?? -1,
+    estimate,
     horizontal ? 1 : numColumns,
     firstRows,
+    lengths.length > 0 ? (offset) => itemAtOffset(offset, lengths, estimate, rowShape) : undefined,
   );
   // Without a height the rows size the list, as FlatList's content does: a strip by its tallest one, a column by all.
   const sized = hasHeight(style);

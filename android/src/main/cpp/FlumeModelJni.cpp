@@ -134,6 +134,18 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     model.layout.configure(config, model.spans());
   }
 
+  // The lengths the app gave the store's rows, from dp to whole px as Android lays them out.
+  static void modelSetKnown(jni::alias_ref<jclass>, jlong handle, jint storeId, jfloat density) {
+    std::vector<float> lengths = Engine::instance().rowLengths(storeId);
+    for (float& length : lengths) length = std::round(length * density);
+    modelOf(handle).layout.setKnown(std::move(lengths));
+  }
+
+  // When only the lengths changed. Whether a row has another one.
+  static jboolean modelTakeKnown(jni::alias_ref<jclass>, jlong handle) {
+    return modelOf(handle).layout.takeKnown() ? JNI_TRUE : JNI_FALSE;
+  }
+
   static void modelSetBreaks(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> breaks) {
     modelOf(handle).layout.setBreaks(intsOf(breaks));
   }
@@ -389,6 +401,8 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelDrop", JFlumeModel::modelDrop),
         makeNativeMethod("modelConfigure", JFlumeModel::modelConfigure),
         makeNativeMethod("modelSetBreaks", JFlumeModel::modelSetBreaks),
+        makeNativeMethod("modelSetKnown", JFlumeModel::modelSetKnown),
+        makeNativeMethod("modelTakeKnown", JFlumeModel::modelTakeKnown),
         makeNativeMethod("modelSetWideRows", JFlumeModel::modelSetWideRows),
         makeNativeMethod("modelReset", JFlumeModel::modelReset),
         makeNativeMethod("modelApply", JFlumeModel::modelApply),
