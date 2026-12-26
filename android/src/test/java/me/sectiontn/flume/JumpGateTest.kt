@@ -1,7 +1,9 @@
 package me.sectiontn.flume
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JumpGateTest {
@@ -56,6 +58,18 @@ class JumpGateTest {
     assertEquals("a", gate.retarget("b", setOf(2)))
     assertNull(gate.due(nowMs = 999))
     assertEquals("b", gate.due(nowMs = 1000))
+  }
+
+  @Test
+  fun aReadyJumpWaitsAgainUntilItsFirstDeadline() {
+    val gate = JumpGate<String>(waitMs = 1000)
+    gate.request("a", setOf(1), nowMs = 0)
+    val ready = gate.rendered(1)!!
+    assertTrue(gate.rewait(ready, setOf(2), nowMs = 500))
+    assertNull(gate.due(nowMs = 999))
+    assertEquals("a", gate.rendered(2))
+    assertFalse(gate.rewait(ready, setOf(3), nowMs = 1000))
+    assertNull(gate.pending)
   }
 
   @Test

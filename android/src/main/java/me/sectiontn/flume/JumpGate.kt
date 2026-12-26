@@ -33,6 +33,14 @@ class JumpGate<J>(private val waitMs: Long = ScrollTargets.JUMP_WAIT_MS) {
     return take()
   }
 
+  // Holds a ready jump again for rows it shows only now, until the deadline of its first request. False past that deadline.
+  fun rewait(jump: J, slots: Set<Int>, nowMs: Long): Boolean {
+    if (nowMs >= deadlineMs) return false
+    pending = jump
+    waiting.addAll(slots)
+    return true
+  }
+
   fun cancel(): J? = take()
 
   fun due(nowMs: Long): J? = if (pending != null && nowMs >= deadlineMs) take() else null

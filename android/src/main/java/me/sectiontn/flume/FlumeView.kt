@@ -461,7 +461,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   init {
     // The super constructor's requestLayout has set it by now, and Kotlin writes no default over that.
     layoutPending = false
-    slots.onRendered = { slot -> jumps.rendered(slot)?.let { runJump(it) } }
+    slots.onRendered = { slot -> jumps.rendered(slot)?.let { settleJump(it) } }
     slots.onHeaderMeasured = { view ->
       if (sticky.pinsListHeader) {
         listHeaderRow()?.requestLayout()
@@ -1207,18 +1207,40 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // The slots of the React rows the jump shows that have not rendered yet.
   private fun reserveJump(jump: Jump): Set<Int> {
+    takeRenderedLengths(jump)
     val at = landingOf(jump) ?: return emptySet()
     val shown = jumpRows(at, jump.animated, jump.viewPosition)
-    val window = shown.window.let { window ->
-      // An offset counts the rows before it, so those the extra layout space binds there measure before it lands.
-      if (jump.target !is JumpTarget.Offset || window.isEmpty()) return@let window
-      ScrollTargets.leadFirst(window.first, ExtraLayoutSpace.of(drawDistancePx, axisLengthPx()), ::windowLengthPx)..window.last
-    }
     val pinned = ScrollTargets.pinnedOver(sticky.indices, shown.screens, inverted) + listOfNotNull(headerOver(jump))
     val listHeader = if (sticky.pinsListHeader) listOf(0) else emptyList()
-    val requests = (window + listHeader).distinct().filter { isReactRow(it) }.map { adapter.slotRequest(it, viewTypeAt(it)) } +
+    val requests = (windowOf(jump, shown) + listHeader).distinct().filter { isReactRow(it) }.map { adapter.slotRequest(it, viewTypeAt(it)) } +
       pinned.distinct().filter(::isReactRow).map { adapter.pinnedRequest(it, viewTypeAt(it)) }
     return slots.reserve(jump.owner, requests)
+  }
+
+  private fun windowOf(jump: Jump, shown: JumpRows): IntRange {
+    // An offset counts the rows before it, so those the extra layout space binds there measure before it lands.
+    if (jump.target !is JumpTarget.Offset || shown.window.isEmpty()) return shown.window
+    return ScrollTargets.leadFirst(shown.window.first, ExtraLayoutSpace.of(drawDistancePx, axisLengthPx()), ::windowLengthPx)..shown.window.last
+  }
+
+  // Rows render at other lengths than their estimates, so a jump shows other rows, which can have rendered too.
+  private fun takeRenderedLengths(jump: Jump) {
+    // A glide leaves from the rows in view, and a masonry list would move its columns under them.
+    if (jump.animated && shape?.masonry == true) return
+    for (round in 0 until MAX_REALIGNS) {
+      val at = landingOf(jump) ?: return
+      val found = windowOf(jump, jumpRows(at, jump.animated, jump.viewPosition)).filter(::isReactRow).mapNotNull { position ->
+        slots.renderedExactPx(adapter.slotRequest(position, viewTypeAt(position)), geometry.horizontal)?.let { position to it }
+      }
+      val lengths = FloatArray(found.size) { found[it].second }
+      val changed = model.push(IntArray(found.size) { found[it].first }, lengths, IntArray(found.size) { lengths[it].roundToInt() }, found.size, LengthFeed.lastPosition(childSamples()))
+      if (changed == 0) return
+    }
+  }
+
+  private fun settleJump(jump: Jump) {
+    val more = reserveJump(jump)
+    if (more.isEmpty() || !jumps.rewait(jump, more, SystemClock.uptimeMillis())) runJump(jump)
   }
 
   // New data moves a waiting jump's target, so it waits for the new rows it shows, before the same deadline.
@@ -1237,6 +1259,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
     forgetSnap()
     leaveCard()
     removeCallbacks(jumpDue)
+    // The wait can run out with some of its rows rendered.
+    takeRenderedLengths(requested)
     val jump = if (landsAtEnd(requested.target)) requested.copy(target = JumpTarget.End, viewPosition = 1f, viewOffsetDp = 0.0) else requested
     slots.lend(jump.owner)
     val at = landingOf(jump) ?: return if (jump.command) landCommand() else Unit
