@@ -279,6 +279,7 @@ interface NativeCommands {
   ) => void;
   flashScrollIndicators: (viewRef: React.ElementRef<FlumeViewType>) => void;
   recordInteraction: (viewRef: React.ElementRef<FlumeViewType>) => void;
+  cancelScroll: (viewRef: React.ElementRef<FlumeViewType>) => void;
   // A pull starts refreshing natively; the wrapper sends the controlled prop back when it did not change.
   setNativeRefreshing: (viewRef: React.ElementRef<FlumeViewType>, refreshing: boolean) => void;
 }
@@ -292,6 +293,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'scrollTo',
     'flashScrollIndicators',
     'recordInteraction',
+    'cancelScroll',
     'setNativeRefreshing',
   ],
 });

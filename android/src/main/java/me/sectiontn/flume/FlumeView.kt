@@ -1766,6 +1766,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   fun flashScrollIndicators() = recycler.flashScrollIndicators()
 
+  // Where the list is, as a finger on it does.
+  fun cancelScroll() {
+    jumps.cancel()?.let { dropJump(it) }
+    pendingAlign = null
+    recycler.stopScroll()
+    endScrollCommand()
+  }
+
   fun recordInteraction() {
     viewability.interact()
     evaluateViewability()

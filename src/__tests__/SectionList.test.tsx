@@ -426,6 +426,7 @@ describe('SectionList ref', () => {
       'scrollToTop',
       'setNativeProps',
       'recordInteraction',
+      'cancelScroll',
     ];
     names.push('flashScrollIndicators', 'getScrollResponder', 'getNativeScrollRef');
     names.push('getScrollableNode', 'getAnimatableRef');

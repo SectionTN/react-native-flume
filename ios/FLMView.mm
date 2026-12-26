@@ -3124,6 +3124,20 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [_collectionView flashScrollIndicators];
 }
 
+// Where the list is, as a finger on it does.
+- (void)cancelScroll
+{
+  _pendingTarget.reset();
+  [self stopGlide];
+  [self dropJump];
+  _topTap.cancel();
+  if (_collectionView.isDecelerating) {
+    [_collectionView setContentOffset:_collectionView.contentOffset animated:NO];
+  }
+  [self endCommand];
+  [self reclaimGlideSlots];
+}
+
 - (void)recordInteraction
 {
   _viewability.interact();

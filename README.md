@@ -254,8 +254,10 @@ The scroll methods animate unless `animated` is `false`. Each returns a Promise 
 | `scrollToTop({ animated? })` | Scrolls to the start of the list. |
 | `scrollToEnd({ animated? })` | Scrolls to the end of the list. |
 | `scrollIndexIntoView({ index, animated?, viewOffset? })` | Scrolls the item at `index` fully into view at the nearest edge, and leaves the list where it is when the item is already in view. |
+| `scrollToKey({ key, animated?, viewPosition?, viewOffset? })` | Scrolls to the row with this key, as on LegendList. When new data moves the row on the way, the list still ends on it. It resolves at once when no row has the key. |
 | `scrollItemIntoView({ item, animated?, viewOffset? })` | Scrolls `item` fully into view as `scrollIndexIntoView` does. |
 | `flashScrollIndicators()` | Shows the scroll bars for a moment. |
+| `cancelScroll()` | Stops a scroll or a fling where the list is, and resolves the Promise of the scroll method that started it. |
 | `recordInteraction()` | Starts reporting viewable items when `viewabilityConfig` sets `waitForInteraction`, as if the user had scrolled. |
 | `setNativeProps(props)` | Sets props such as `scrollEnabled` on the native list view without a render. |
 | `getScrollResponder()` | Returns an object with ScrollView's `scrollTo`, `scrollToEnd`, `flashScrollIndicators`, `getScrollableNode` and `getNativeScrollRef`. |
@@ -408,7 +410,7 @@ Then rename `<LegendList>` to `<Flume>`. A few things change:
 - A row belongs to one item, as without `recycleItems`. Replace `useRecyclingState` with `useState` and `useRecyclingEffect` with `useEffect`.
 - Pass a new `data` array when an item changes. `dataVersion`, `dataKey` and `itemsAreEqual` don't exist in Flume.
 - `stickyHeaderConfig` takes `offset`. Its `backdropComponent` and `anchoredEndSpace` don't work yet.
-- The ref has no `getState()` or `scrollToKey()`. Use `onViewableItemsChanged` to know which rows are in view and `scrollToItem` to reach an item.
+- The ref has no `getState()`. Use `onViewableItemsChanged` to know which rows are in view.
 
 ## Testing
 

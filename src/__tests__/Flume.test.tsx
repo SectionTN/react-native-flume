@@ -33,6 +33,7 @@ vi.mock('../specs/FlumeViewNativeComponent', () => ({
     scrollTo: vi.fn(),
     flashScrollIndicators: vi.fn(),
     recordInteraction: vi.fn(),
+    cancelScroll: vi.fn(),
     setNativeRefreshing: vi.fn(),
   },
 }));
@@ -1896,6 +1897,47 @@ describe('Flume ref', () => {
       0,
       false,
     );
+  });
+
+  it('scrollToKey follows its row through new data, and resolves at once without it', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { Commands } = await import('../specs/FlumeViewNativeComponent');
+    const ref = createRef<FlumeRef>();
+    const rows = ['a', 'b', 'c'].map((id) => ({ id }));
+    const list = (data: { id: string }[]) => createElement(Flume, { ref, data, renderCell });
+    const tree = await mount(list(rows));
+    const missing = track(ref.current?.scrollToKey({ key: 'z' }));
+    await flush();
+    expect(missing.resolved).toBe(true);
+    expect(Commands.scrollToIndex).not.toHaveBeenCalled();
+    const sent = () => vi.mocked(Commands.scrollToIndex).mock.calls.map((call) => call[2]);
+    await act(async () => {
+      ref.current?.scrollToKey({ key: 'b', animated: false });
+      tree.update(list([{ id: 'new' }, ...rows]));
+    });
+    expect(sent()).toEqual([1, 2]);
+    // Gone, so it goes where it was last.
+    await act(async () => {
+      ref.current?.scrollToKey({ key: 'c' });
+      tree.update(list(rows.slice(0, 2)));
+    });
+    expect(sent().at(-1)).toBe(3);
+  });
+
+  it('cancelScroll settles the Promise under way and stops native', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { Commands } = await import('../specs/FlumeViewNativeComponent');
+    const ref = createRef<FlumeRef>();
+    await mount(createElement(Flume, { ref, data: [item], renderCell }));
+    const state = track(ref.current?.scrollToOffset({ offset: 100 }));
+    await flush();
+    expect(state.resolved).toBe(false);
+    ref.current?.cancelScroll();
+    await flush();
+    expect(state.resolved).toBe(true);
+    expect(Commands.cancelScroll).toHaveBeenCalledOnce();
   });
 
   it('scrollToItem resolves at once for an item not in data', async () => {
