@@ -140,6 +140,8 @@ type FlatProps =
   | 'overrideItemLayout'
   | 'columnWrapperStyle'
   | 'stickyHeaderIndices'
+  | 'onChangeStickyIndex'
+  | 'onStickyHeaderChange'
   | 'snapToIndices'
   | 'initialScrollIndex'
   | 'initialScrollIndexParams'
@@ -164,6 +166,10 @@ export type SectionListProps<ItemT, SectionT = DefaultSectionT> = Omit<
   onLongPress?: ((info: SectionListPressInfo<ItemT, SectionT>) => void) | null;
   // A press on a worklet header or footer.
   onSectionPress?: ((info: SectionPressInfo<ItemT, SectionT>) => void) | null;
+  // The section whose header became the pinned one, and its index in sections.
+  onStickyHeaderChange?:
+    | ((info: { section: SectionListData<ItemT, SectionT>; index: number }) => void)
+    | null;
   // Between the items of a section.
   ItemSeparatorComponent?: SeparatorComponent;
   // Before the first item of a section and after its last one.
@@ -311,6 +317,7 @@ function SectionListInner<ItemT, SectionT>(
     onPress: givenPress,
     onLongPress: givenLongPress,
     onSectionPress: givenSectionPress,
+    onStickyHeaderChange,
     ItemSeparatorComponent: givenItemSeparator,
     SectionSeparatorComponent: givenSectionSeparator,
     stickySectionHeadersEnabled,
@@ -586,6 +593,10 @@ function SectionListInner<ItemT, SectionT>(
     renderCell: cell,
     onPress: pressed(present(givenPress), present(givenSectionPress)),
     onLongPress: pressed(present(givenLongPress), undefined),
+    onStickyHeaderChange: onStickyHeaderChange
+      ? ({ item: { section } }: { item: Row }) =>
+          onStickyHeaderChange({ section, index: sections.indexOf(section) })
+      : undefined,
     keyExtractor: rowKey,
     getItemType: rowType,
     stickyHeaderIndices: pins ? table.headers : undefined,

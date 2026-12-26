@@ -408,6 +408,10 @@ export type FlumeOwnProps<T> = {
   CellRendererComponent?: ComponentType<CellRendererProps<T>> | null;
   // Data indices, as FlashList counts them; FlatList counts the header too.
   stickyHeaderIndices?: readonly number[] | null;
+  // FlashList's: the pinned item's index and the one before it, -1 for none.
+  onChangeStickyIndex?: ((current: number, previous: number) => void) | null;
+  // LegendList's: the item that became the pinned one.
+  onStickyHeaderChange?: ((info: { index: number; item: T }) => void) | null;
   // Keeps the ListHeaderComponent at the list's start once the rows scroll past it. Sticky rows pin under it.
   stickyListHeader?: boolean;
   // Rows around the data; the empty one shows instead of the data while it is empty, filling the viewport.

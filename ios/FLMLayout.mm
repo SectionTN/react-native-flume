@@ -40,7 +40,6 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   std::vector<int> _sticky;
   CGSize _bounds;
   CGFloat _viewportLength;  // inside the adjusted insets, as of the last prepareLayout
-  int _pinnedIndex;  // the header pinned by the last layout pass, -1 for none
   BOOL _listHeaderPinned;  // by the last layout pass
   BOOL _resizes;  // inside an animated change of the list's size, as when the phone turns
   BOOL _preparing;  // inside prepareLayout, where measuring leaves the offset to the caller

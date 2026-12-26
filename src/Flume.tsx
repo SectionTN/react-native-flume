@@ -87,6 +87,8 @@ import { type Watcher, watchersOf } from './viewability';
 type NativeView = ComponentRef<typeof FlumeViewNativeComponent>;
 let lastSpansToken = 0;
 
+const UNPINNED = { index: -1, key: '' };
+
 type RecentCommand = {
   send: (native: NativeView, id: number) => void;
   id: number;
@@ -160,6 +162,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     onMomentumScrollEnd,
     onScrollToTop,
     onLoad,
+    onChangeStickyIndex,
+    onStickyHeaderChange,
     onContentSizeChange,
     onEndReached,
     onStartReached,
@@ -179,6 +183,12 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     return firstStore.current;
   });
   const released = useRef(false);
+  // What the app was last told. Without a handler it starts over, as native does.
+  const pinned = useRef(UNPINNED);
+  const watchesPinned = Boolean(onChangeStickyIndex || onStickyHeaderChange);
+  useEffect(() => {
+    if (!watchesPinned) pinned.current = UNPINNED;
+  }, [watchesPinned]);
   // Null for a list that mounts without onLoad, which never calls one that comes later.
   const [mountedAt] = useState(() => (onLoad ? Date.now() : null));
   const prev = useRef<{ storeId: number; signature?: string; state?: DataState<T> }>({ storeId });
@@ -356,10 +366,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // Changes with the spans, so native applies them once the columns and the React widths of the same commit are in. A list
   // without spans has none.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new number for each set of spans
-  const spansToken = useMemo(
-    () => (spanned ? ++lastSpansToken : 0),
-    [marks.wideKey, spanned],
-  );
+  const spansToken = useMemo(() => (spanned ? ++lastSpansToken : 0), [marks.wideKey, spanned]);
 
   useLayoutEffect(() => {
     const { kinds, diff, missing } = commit;
@@ -990,6 +997,20 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       onMomentumScrollEnd={onMomentumScrollEnd as NativeProps['onMomentumScrollEnd']}
       onScrollToTop={onScrollToTop as NativeProps['onScrollToTop']}
       spansToken={spansToken}
+      onStickyChange={
+        onChangeStickyIndex || onStickyHeaderChange
+          ? (event) => {
+              // Native's index is of the data it shows, so the key finds the item in the newest one.
+              const { index: at, key } = event.nativeEvent;
+              const index = at < 0 ? -1 : next.index.get(key);
+              const before = pinned.current;
+              if (index === undefined || (index === before.index && key === before.key)) return;
+              pinned.current = { index, key };
+              if (index !== before.index) onChangeStickyIndex?.(index, before.index);
+              if (index >= 0) onStickyHeaderChange?.({ index, item: data[index] as T });
+            }
+          : undefined
+      }
       loadCount={mountedAt === null ? -1 : data.length}
       onListLoad={
         onLoad && mountedAt !== null

@@ -137,6 +137,7 @@ export default function SectionsScreen() {
   const [letters, setLetters] = useState(makeContacts);
   const [status, setStatus] = useState('Drag along the letters');
   const [search, setSearch] = useState('');
+  const [current, setCurrent] = useState('A');
   const shown = useMemo(() => matching(letters, search), [letters, search]);
 
   const jump = (sectionIndex: number, itemIndex = 0, animated = false) => {
@@ -207,6 +208,7 @@ export default function SectionsScreen() {
             {...shared}
             ref={list}
             stickyListHeader
+            onStickyHeaderChange={({ section }) => setCurrent(section.title)}
             renderCell={contactCell}
             renderSectionHeaderCell={letterCell}
             separator={LINE}
@@ -222,6 +224,7 @@ export default function SectionsScreen() {
             {...shared}
             ref={list}
             stickyListHeader
+            onStickyHeaderChange={({ section }) => setCurrent(section.title)}
             renderItem={renderContact}
             renderSectionHeader={renderLetter}
             ItemSeparatorComponent={Line}
@@ -239,14 +242,27 @@ export default function SectionsScreen() {
             }
           />
         )}
-        <Rail letters={shown} onLetter={jump} />
+        <Rail
+          letters={shown}
+          current={mode === 'SectionList' ? undefined : current}
+          onLetter={jump}
+        />
       </View>
     </View>
   );
 }
 
-// The letters down the side. A finger that moves over them scrolls the list to each one.
-function Rail({ letters, onLetter }: { letters: Letter[]; onLetter: (index: number) => void }) {
+// The letters down the side, with the one at the top of the list marked. A finger that moves over them scrolls the list
+// to each one.
+function Rail({
+  letters,
+  current,
+  onLetter,
+}: {
+  letters: Letter[];
+  current: string | undefined;
+  onLetter: (index: number) => void;
+}) {
   const height = useRef(1);
   const last = useRef(-1);
   const follow = (event: GestureResponderEvent) => {
@@ -272,7 +288,10 @@ function Rail({ letters, onLetter }: { letters: Letter[]; onLetter: (index: numb
       style={styles.rail}
     >
       {letters.map((letter) => (
-        <Text key={letter.key} style={styles.railText}>
+        <Text
+          key={letter.key}
+          style={[styles.railText, letter.title === current && styles.railCurrent]}
+        >
           {letter.title}
         </Text>
       ))}
@@ -322,5 +341,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#ffffff',
   },
-  railText: { fontSize: 11, fontWeight: '600', color: '#0066ff' },
+  railText: {
+    minWidth: 16,
+    borderRadius: 8,
+    overflow: 'hidden',
+    fontSize: 11,
+    fontWeight: '600',
+    textAlign: 'center',
+    color: '#0066ff',
+  },
+  railCurrent: { color: '#ffffff', backgroundColor: '#0066ff' },
 });

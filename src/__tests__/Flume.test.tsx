@@ -331,6 +331,61 @@ describe('Flume props', () => {
     expect(native().props.loadCount).toBe(-1);
   });
 
+  it('tells which item is pinned, under the names of both lists', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const rows = (...ids: string[]) => ids.map((id) => ({ id }));
+    const [a, b] = rows('A', 'B');
+    const onChangeStickyIndex = vi.fn();
+    const onStickyHeaderChange = vi.fn();
+    const list = (data: object[], more: object) =>
+      createElement(Flume, { data, renderCell, stickyHeaderIndices: [0, 2], ...more });
+    const tree = await mount(list([], {}));
+    const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
+    const update = (data: object[], more: object) => act(async () => tree.update(list(data, more)));
+    const pin = (index: number, key: string) =>
+      native().props.onStickyChange({ nativeEvent: { index, key } });
+    expect(native().props.emitStickyChange).toBe(false);
+    const handlers = { onChangeStickyIndex, onStickyHeaderChange };
+    await update([a, ...rows('a1'), b] as object[], handlers);
+    expect(native().props.emitStickyChange).toBe(true);
+    pin(0, 'A');
+    pin(0, 'A');
+    pin(2, 'B');
+    pin(-1, '');
+    expect(onChangeStickyIndex.mock.calls).toEqual([
+      [0, -1],
+      [2, 0],
+      [-1, 2],
+    ]);
+    // Nothing is pinned at the end, which has no item to give.
+    expect(onStickyHeaderChange.mock.calls).toEqual([
+      [{ index: 0, item: a }],
+      [{ index: 2, item: b }],
+    ]);
+
+    // Another header at the index of the one before it, as after a search.
+    pin(0, 'A');
+    await update([b, ...rows('b1')] as object[], handlers);
+    onStickyHeaderChange.mockClear();
+    pin(0, 'B');
+    expect(onStickyHeaderChange.mock.calls).toEqual([[{ index: 0, item: b }]]);
+
+    // Rows came above it before JavaScript read the event, and one for a header that left says nothing.
+    await update([...rows('new'), a, b] as object[], handlers);
+    onStickyHeaderChange.mockClear();
+    pin(0, 'A');
+    pin(3, 'gone');
+    expect(onStickyHeaderChange.mock.calls).toEqual([[{ index: 1, item: a }]]);
+
+    // Without handlers for a while, the next one starts over as native does.
+    await update([a, b] as object[], {});
+    await update([a, b] as object[], handlers);
+    onChangeStickyIndex.mockClear();
+    pin(0, 'A');
+    expect(onChangeStickyIndex.mock.calls).toEqual([[0, -1]]);
+  });
+
   it('maps a press event to the item by key', async () => {
     installHost();
     const { Flume } = await import('../Flume');

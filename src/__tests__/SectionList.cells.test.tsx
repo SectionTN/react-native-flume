@@ -237,6 +237,28 @@ describe('SectionList with worklet cells', () => {
     expect(drawnByCell()[0]).toEqual({ header: { key: 'a', title: 'A' } });
   });
 
+  it('tells which section has its header pinned', async () => {
+    const b: Section = { key: 'b', title: 'B', data: [three] };
+    const onStickyHeaderChange = vi.fn();
+    const { view } = await mount({
+      sections: [a, b],
+      renderCell: itemCell,
+      renderSectionHeaderCell: headerCell,
+      stickySectionHeadersEnabled: true,
+      onStickyHeaderChange,
+    });
+    for (const [index, key] of [
+      [0, 'a:header'],
+      [3, 'b:header'],
+      [-1, ''],
+    ])
+      act(() => view().onStickyChange({ nativeEvent: { index, key } }));
+    expect(onStickyHeaderChange.mock.calls).toEqual([
+      [{ section: a, index: 0 }],
+      [{ section: b, index: 1 }],
+    ]);
+  });
+
   it('reports a press with the item and its place in the section', async () => {
     const onPress = vi.fn();
     const onLongPress = vi.fn();

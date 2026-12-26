@@ -275,6 +275,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   flume::EdgeTracker _edges;
   CGFloat _sentFitLength;  // what JS is already told, until it asks for another length
   BOOL _loaded;  // onLoad went out, once per list
+  int _sentSticky;  // the data index of the pinned row JS was last told, -1 for none
+  std::string _sentStickyKey;
   flume::ContentSizeWatch _contentSizeWatch;  // the content box JS was last told
   FLMRefresh *_refresh;
   FLMKeyboardTaps *_keyboardTaps;
@@ -332,6 +334,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _initialScrollIndex = -1;
     _visibleEnd = NAN;
     _offsetBeforeLayout = NAN;
+    _sentSticky = -1;
     _itemAnimations = YES;
     _registered = [NSMutableSet set];
     _layout = [FLMLayout new];
@@ -503,6 +506,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   if (next.spansToken != old.spansToken) {
     _spansArrive = YES;
+  }
+  if (next.emitStickyChange != old.emitStickyChange) {
+    _sentSticky = -1;
+    _sentStickyKey.clear();
+    [_collectionView setNeedsLayout];
   }
   if (next.emitContentSize != old.emitContentSize) {
     _contentSizeWatch.reset();
@@ -1661,6 +1669,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [self evaluateEdges];
   [self evaluateFit];
   [self evaluateContentSize];
+  [self evaluateSticky];
   [self evaluateLoad];
   if (_realign) {
     __weak FLMView *weakSelf = self;
@@ -1808,6 +1817,24 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   _sentFitLength = content;
   emitter->onFitLength({content});
+}
+
+- (void)evaluateSticky
+{
+  auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter);
+  const auto &props = static_cast<const FlumeViewProps &>(*_props);
+  if (!_attached || emitter == nullptr || !props.emitStickyChange) {
+    return;
+  }
+  const int position = _layout.pinnedIndex;
+  const int index = position < 0 ? -1 : _rows.dataIndex(position);
+  std::string key = index < 0 ? std::string() : flume::Engine::instance().keyAt(_storeId, index);
+  // Another header can take the index of the one before it.
+  if (index != _sentSticky || key != _sentStickyKey) {
+    _sentSticky = index;
+    _sentStickyKey = key;
+    emitter->onStickyChange({index, std::move(key)});
+  }
 }
 
 // Rows still on their way from JS, or waiting for their React content, hold the event back.

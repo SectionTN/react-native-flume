@@ -78,6 +78,10 @@ class StickyHeaderHost(
     private set
   private var pinnedLength = 0
 
+  // The sticky row whose place is at the top, -1 for none, also while its React copy is still on its way.
+  var resolvedPosition = -1
+    private set
+
   // What the pinned list header covers of the list's start, 0 while it moves with its row.
   var listHeaderPx = 0
     private set
@@ -160,11 +164,13 @@ class StickyHeaderHost(
     if (pinsListHeader) placeListHeader(StickyPlacement.fromViewportEdge(view.childFrames(), edgePx), horizontal)
     if (indices.isEmpty() || count == 0 || view.storeId == 0) {
       syncCopies(IntArray(0), force)
+      resolvedPosition = -1
       hide()
       return
     }
     val frames = StickyPlacement.fromViewportEdge(view.childFrames(), edgePx - listHeaderPx)
     var result = StickyResolver.resolve(indices, frames, count, lm.reverseLayout, pinnedLength)
+    resolvedPosition = result?.index ?: -1
     syncCopies(StickyCopies.wanted(indices, frames, result?.index ?: -1, view::isReactRow), force)
     if (result == null) {
       hide()
