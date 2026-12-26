@@ -1,7 +1,9 @@
 #import "FLMText.h"
 
-#import <React/RCTFont.h>
 #import <React/RCTUtils.h>
+#import <react/renderer/textlayoutmanager/RCTFontUtils.h>
+
+#include <algorithm>
 
 #import "FLMColor.h"
 
@@ -10,7 +12,7 @@ FLMTextStyle FLMTextStyleOf(const flume::TextMeasureRequest &request)
   FLMTextStyle style;
   style.family = std::string(request.fontFamily);
   style.size = request.fontSize;
-  style.weight = request.fontWeight ?: 400;
+  style.weight = request.fontWeight;
   style.italic = request.italic;
   style.lineHeight = request.lineHeight;
   style.letterSpacing = request.letterSpacing;
@@ -26,7 +28,7 @@ FLMTextStyle FLMTextStyleOf(const flume::TextSpec &spec)
   FLMTextStyle style;
   style.family = spec.fontFamily;
   style.size = spec.fontSize;
-  style.weight = spec.fontWeight ?: 400;
+  style.weight = spec.fontWeight;
   style.italic = spec.italic;
   style.lineHeight = spec.lineHeight;
   style.letterSpacing = spec.letterSpacing;
@@ -54,17 +56,26 @@ static NSTextAlignment FLMAlignment(int align)
   }
 }
 
+// NAN for a style without a weight, as <Text> asks for it.
+static UIFontWeight FLMFontWeight(int weight)
+{
+  static const UIFontWeight weights[] = {UIFontWeightUltraLight, UIFontWeightThin, UIFontWeightLight, UIFontWeightRegular, UIFontWeightMedium,
+                                         UIFontWeightSemibold, UIFontWeightBold, UIFontWeightHeavy, UIFontWeightBlack};
+  return weight == 0 ? NAN : weights[std::clamp((weight + 50) / 100, 1, 9) - 1];
+}
+
 NSAttributedString *FLMAttributedString(std::string_view text, const FLMTextStyle &style, CGFloat fontScale)
 {
   NSString *string = [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding] ?: @"";
   const CGFloat multiplier = style.scaling ? fontScale : 1;
-  UIFont *font = [RCTFont updateFont:nil
-                          withFamily:style.family.empty() ? nil : @(style.family.c_str())
-                                size:@(style.size)
-                              weight:[NSString stringWithFormat:@"%d", style.weight]
-                               style:style.italic ? @"italic" : @"normal"
-                             variant:nil
-                     scaleMultiplier:multiplier];
+  // The lookup <Text> uses, so a default font the app sets natively and a missing family give the same letters.
+  RCTFontProperties wanted;
+  wanted.family = style.family.empty() ? nil : @(style.family.c_str());
+  wanted.size = style.size;
+  wanted.weight = FLMFontWeight(style.weight);
+  wanted.style = style.italic ? RCTFontStyleItalic : RCTFontStyleUndefined;
+  wanted.sizeMultiplier = multiplier;
+  UIFont *font = RCTFontWithFontProperties(wanted);
   NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
   paragraph.alignment = FLMAlignment(style.align);
   NSMutableDictionary<NSAttributedStringKey, id> *attributes = [NSMutableDictionary dictionary];
