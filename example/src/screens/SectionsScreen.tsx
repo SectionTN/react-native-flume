@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   type GestureResponderEvent,
   SectionList as ReactNativeSectionList,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import {
@@ -117,12 +118,26 @@ const renderLetter = ({ section }: { section: { title: string } }) => (
 );
 const Line = () => <View style={styles.line} />;
 
+// Only the letters that still have someone to show, all of them without a search.
+function matching(letters: Letter[], search: string): Letter[] {
+  const text = search.trim().toLowerCase();
+  if (text === '') return letters;
+  return letters
+    .map((letter) => ({
+      ...letter,
+      data: letter.data.filter(({ name }) => name.toLowerCase().includes(text)),
+    }))
+    .filter((letter) => letter.data.length > 0);
+}
+
 export default function SectionsScreen() {
   const list = useRef<SectionListRef>(null);
   const reactNative = useRef<ReactNativeSectionList<Contact, Letter>>(null);
   const [mode, setMode] = useState<Mode>('worklet');
   const [letters, setLetters] = useState(makeContacts);
   const [status, setStatus] = useState('Drag along the letters');
+  const [search, setSearch] = useState('');
+  const shown = useMemo(() => matching(letters, search), [letters, search]);
 
   const jump = (sectionIndex: number, itemIndex = 0, animated = false) => {
     const to = { sectionIndex, itemIndex, animated };
@@ -136,7 +151,27 @@ export default function SectionsScreen() {
     );
   const added = useRef(100);
 
-  const shared = { sections: letters, stickySectionHeadersEnabled: true, style: { flex: 1 } };
+  const shared = {
+    sections: shown,
+    stickySectionHeadersEnabled: true,
+    keyboardShouldPersistTaps: 'handled',
+    style: { flex: 1 },
+    ListHeaderComponent: (
+      <View style={styles.search}>
+        <TextInput
+          accessibilityLabel="Search contacts"
+          placeholder="Search"
+          placeholderTextColor="#8e8e93"
+          value={search}
+          onChangeText={setSearch}
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+          style={styles.searchField}
+        />
+      </View>
+    ),
+    ListEmptyComponent: <Text style={styles.empty}>No contact with this name</Text>,
+  } as const;
   return (
     <View style={{ flex: 1, backgroundColor: '#ffffff' }}>
       <View style={styles.chips}>
@@ -158,7 +193,7 @@ export default function SectionsScreen() {
           title="Fourth of T"
           onPress={() =>
             jump(
-              letters.findIndex((letter) => letter.title === 'T'),
+              shown.findIndex((letter) => letter.title === 'T'),
               4,
               true,
             )
@@ -171,6 +206,7 @@ export default function SectionsScreen() {
           <SectionList<Contact, Letter>
             {...shared}
             ref={list}
+            stickyListHeader
             renderCell={contactCell}
             renderSectionHeaderCell={letterCell}
             separator={LINE}
@@ -185,6 +221,7 @@ export default function SectionsScreen() {
           <SectionList<Contact, Letter>
             {...shared}
             ref={list}
+            stickyListHeader
             renderItem={renderContact}
             renderSectionHeader={renderLetter}
             ItemSeparatorComponent={Line}
@@ -202,7 +239,7 @@ export default function SectionsScreen() {
             }
           />
         )}
-        <Rail letters={letters} onLetter={jump} />
+        <Rail letters={shown} onLetter={jump} />
       </View>
     </View>
   );
@@ -246,6 +283,17 @@ function Rail({ letters, onLetter }: { letters: Letter[]; onLetter: (index: numb
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, padding: 8 },
   status: { paddingHorizontal: 16, paddingBottom: 6, fontSize: 12, color: '#6b6b70' },
+  search: { paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#ffffff' },
+  searchField: {
+    height: 38,
+    paddingHorizontal: 12,
+    paddingVertical: 0,
+    borderRadius: 10,
+    fontSize: 16,
+    color: '#111111',
+    backgroundColor: '#eeeef0',
+  },
+  empty: { padding: 32, textAlign: 'center', fontSize: 15, color: '#6b6b70' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
