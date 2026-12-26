@@ -1,9 +1,11 @@
 #include "doctest.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <memory>
 
 #include "adapter/CellTree.h"
+#include "values.h"
 
 using namespace flume;
 
@@ -27,6 +29,7 @@ class FakeViews : public CellViews {
   TextSpec lastText{};
   float insetLeft = 0, insetTop = 0;
   ImageSpec lastImage{};
+  Value lastProps;
 
   ViewHandle root() override { return &root_; }
   ViewHandle create(ViewKind kind) override {
@@ -58,6 +61,10 @@ class FakeViews : public CellViews {
   void image(ViewHandle view, const ImageSpec& i) override {
     lastImage = i;
     log.push_back("image " + name(view));
+  }
+  void native(ViewHandle view, const std::string& viewName, const Value& props) override {
+    lastProps = props;
+    log.push_back("native " + name(view) + " " + viewName);
   }
   void imageInsets(ViewHandle view, float left, float top, float right, float bottom) override {
     log.push_back("insets " + name(view) + " " + number(left) + " " + number(top) + " " + number(right) + " " +
@@ -239,6 +246,20 @@ TEST_CASE("pressables and accessibility reach their views") {
   tree.apply(batch);
   CHECK(views.log[views.log.size() - 2] == "pressable v1 like 0.5");
   CHECK(views.log.back() == "access v1 Like - 1 -1");
+}
+
+TEST_CASE("a native view gets its name and props, and the op after it still applies") {
+  OpBatch batch;
+  batch.create(1, ViewKind::Native, 0, 0);
+  batch.native(1, "Lottie", obj({{"loop", V(true)}}));
+  batch.create(2, ViewKind::Pressable, 0, 1);
+  batch.pressable(2, "like", 0.5f);
+  FakeViews views;
+  CellTree tree(views);
+  tree.apply(batch);
+  CHECK(std::find(views.log.begin(), views.log.end(), "native v1 Lottie") != views.log.end());
+  CHECK(views.lastProps == obj({{"loop", V(true)}}));
+  CHECK(views.log.back() == "pressable v2 like 0.5");
 }
 
 TEST_CASE("move reorders a child within its parent") {

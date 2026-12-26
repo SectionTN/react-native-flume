@@ -2,6 +2,8 @@
 
 #ifdef RN_SERIALIZABLE_STATE
 #include <react/renderer/core/LayoutContext.h>
+#else
+#include <react/renderer/core/ComponentDescriptor.h>
 #endif
 
 namespace facebook::react {
@@ -18,6 +20,17 @@ Point transformed(const Transform &transform, Float x, Float y) {
 }
 
 } // namespace
+
+#ifndef RN_SERIALIZABLE_STATE
+FlumeViewState FlumeViewShadowNode::initialStateData(
+    const Props::Shared & /*props*/,
+    const ShadowNodeFamily::Shared & /*family*/,
+    const ComponentDescriptor &componentDescriptor) {
+  FlumeViewState state;
+  state.container = componentDescriptor.getContextContainer();
+  return state;
+}
+#endif
 
 Point FlumeViewShadowNode::getContentOriginOffset(bool includeTransform) const {
   const auto offset = getStateData().contentOffset;

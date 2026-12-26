@@ -4,7 +4,10 @@
 #include <react/renderer/components/FlumeSpec/Props.h>
 #include <react/renderer/components/view/ConcreteViewShadowNode.h>
 #include <react/renderer/graphics/Point.h>
+#include <react/utils/ContextContainer.h>
 #include <jsi/jsi.h>
+
+#include <memory>
 #ifdef RN_SERIALIZABLE_STATE
 #include <folly/dynamic.h>
 #endif
@@ -17,6 +20,11 @@ class FlumeViewState final {
   FlumeViewState() = default;
 
   Point contentOffset{};
+
+#ifndef RN_SERIALIZABLE_STATE
+  // What React Native made this list with. iOS parses the props of the native views in its worklet rows with it.
+  std::weak_ptr<const ContextContainer> container{};
+#endif
 
 #ifdef RN_SERIALIZABLE_STATE
   FlumeViewState(const FlumeViewState & /*previous*/, folly::dynamic data)
@@ -59,6 +67,13 @@ class JSI_EXPORT FlumeViewShadowNode final
     : public ConcreteViewShadowNode<FlumeViewComponentName, FlumeViewProps, FlumeViewEventEmitter, FlumeViewState> {
  public:
   using ConcreteViewShadowNode::ConcreteViewShadowNode;
+
+#ifndef RN_SERIALIZABLE_STATE
+  static FlumeViewState initialStateData(
+      const Props::Shared & /*props*/,
+      const ShadowNodeFamily::Shared & /*family*/,
+      const ComponentDescriptor &componentDescriptor);
+#endif
 
   Point getContentOriginOffset(bool includeTransform) const override;
 };
