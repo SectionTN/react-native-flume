@@ -199,6 +199,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   var horizontal = false
     set(value) {
       field = value
+      recycler.mirrored = turned && value
       rebuildLayoutManager()
     }
 
@@ -546,7 +547,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
     recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
       override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = holdingSamples {
-        origins.scrolled(dx, dy)
+        origins.scrolled(if (recycler.mirrored) -dx else dx, dy)
         if (dx != 0 || dy != 0) {
           noteEndGap()
           if (scrollState == RecyclerView.SCROLL_STATE_IDLE) {
@@ -571,7 +572,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
           val now = SystemClock.uptimeMillis()
           val metrics = scrollMetrics()
           val offsetPx = ScrollMetrics.fromContentStart(metrics.offsetPx, metrics.rangePx, metrics.extentPx, inverted)
-          velocity.scrolled(offsetPx, now)
+          velocity.scrolled(reportedOffsetPx(metrics), now)
           offsetWatch.scrolled(offsetPx)
           if (throttle.shouldEmit(now)) emitScroll(ScrollKind.SCROLL, metrics = metrics)
         }
@@ -912,7 +913,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       val holder = recycler.getChildAt(i) as? FlumeSlotHolder ?: continue
       // A disappearing holder can still point at a view another holder took.
       val view = holder.view?.takeIf { it.measured && it.parent === holder } ?: continue
-      origins.writeSlot(view, left + holder.left, top + holder.top)
+      origins.writeSlot(view, left + if (recycler.mirrored) recycler.width - holder.right else holder.left, top + holder.top)
     }
     for (pinned in arrayOf(sticky.reactPinned, sticky.listHeader)) {
       val view = pinned.view?.takeIf { it.measured && pinned.visibility == VISIBLE } ?: continue
@@ -1412,7 +1413,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun canScroll(px: Int): Boolean =
-    if (geometry.horizontal) recycler.canScrollHorizontally(px) else recycler.canScrollVertically(px)
+    if (geometry.horizontal) recycler.canScrollAlong(px) else recycler.canScrollVertically(px)
 
   private fun glideToSnap(neededPx: Int, velocityPxPerMs: Float, ms: Int) {
     snapGlide.aim(neededPx, velocityPxPerMs, ms, AnimationUtils.currentAnimationTimeMillis())
@@ -1492,10 +1493,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
     snapping = null
   }
 
-  // The offsets of a horizontal list laid out from the right count from its left, so it has no card to go back to.
   private fun restsForSnapping(): Boolean = snapProps.active && storeId != 0 && scrollState == RecyclerView.SCROLL_STATE_IDLE &&
-    !gliding && jumps.pending == null && pendingAlign == null && !landingPending && snapping == null && !model.following() &&
-    !(geometry.horizontal && manager.views.layoutDirection == View.LAYOUT_DIRECTION_RTL)
+    !gliding && jumps.pending == null && pendingAlign == null && !landingPending && snapping == null && !model.following()
 
   // The rows no one measured since a resize change with the ones laid out, so the points of the props fit the rows.
   private fun catchUpLengths() {
@@ -1899,6 +1898,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val view = row.findFocus()?.takeIf { it.onCheckIsTextEditor() } ?: return null
     if (axisPx(view) > axisLengthPx()) view.getFocusedRect(focusRect) else view.getDrawingRect(focusRect)
     recycler.offsetDescendantRectToMyCoords(view, focusRect)
+    if (recycler.mirrored) focusRect.set(row.left + row.right - focusRect.right, focusRect.top, row.left + row.right - focusRect.left, focusRect.bottom)
     return if (geometry.horizontal) FocusSpan(view.id, focusRect.left, focusRect.right) else FocusSpan(view.id, focusRect.top, focusRect.bottom)
   }
 
@@ -1926,7 +1926,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // ScrollView's scrollTo carries no command id: it ends the command in flight, then moves along the list's axis.
   fun scrollToPoint(xDp: Double, yDp: Double, animated: Boolean) {
     endScrollCommand()
-    scrollToOffset(0, if (geometry.horizontal) xDp else yDp, animated)
+    val along = if (recycler.mirrored) (contentBoxPx() - recycler.width) / density - xDp else xDp
+    scrollToOffset(0, if (geometry.horizontal) along else yDp, animated)
   }
 
   fun flashScrollIndicators() = recycler.flashScrollIndicators()
@@ -2214,10 +2215,15 @@ class FlumeView(context: Context) : FrameLayout(context) {
   fun emitPress(index: Int, key: String, pressId: String?, long: Boolean) =
     dispatch(FlumePressEvent(UIManagerHelper.getSurfaceId(this), id, long, index, key, pressId))
 
+  // From the content's start, and from the left in a horizontal list that starts at the right, as ScrollView says it.
+  private fun reportedOffsetPx(metrics: ScrollRange): Int {
+    val offsetPx = ScrollMetrics.fromContentStart(metrics.offsetPx, metrics.rangePx, metrics.extentPx, inverted)
+    return if (recycler.mirrored) contentBoxPx() - recycler.width - offsetPx else offsetPx
+  }
+
   private fun emitScroll(kind: ScrollKind, afterDrag: Boolean = false, metrics: ScrollRange = scrollMetrics()) {
     val horizontal = geometry.horizontal
-    val (offsetPx, rangePx, extentPx) = metrics
-    val offsetDp = ScrollMetrics.fromContentStart(offsetPx, rangePx, extentPx, inverted) / density
+    val offsetDp = reportedOffsetPx(metrics) / density
     val (contentWidthPx, contentHeightPx) = ScrollMetrics.contentSizePx(horizontal, contentBoxPx(), recycler.width, recycler.height)
     val (velocityX, velocityY) = velocity.of(kind, horizontal, afterDrag)
     dispatch(FlumeScrollEvent(UIManagerHelper.getSurfaceId(this), id, kind, horizontal, offsetDp, contentWidthPx / density, contentHeightPx / density, recycler.width / density, recycler.height / density, velocityX / density, velocityY / density))
@@ -2368,6 +2374,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val app = I18nUtil.instance
     val swapsSides = app.isRTL(context) && app.doLeftAndRightSwapInRTL(context)
     turned = layoutDirection == LAYOUT_DIRECTION_RTL
+    recycler.mirrored = turned && horizontal
     if (!adapter.setDirection(turned, swapsSides)) return
     applyPadding()
     recycler.invalidateItemDecorations()

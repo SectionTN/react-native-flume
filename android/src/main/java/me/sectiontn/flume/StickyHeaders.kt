@@ -292,7 +292,8 @@ class StickyHeaderHost(
     val widthSpec = if (horizontal) View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED) else View.MeasureSpec.makeMeasureSpec(laneWidthPx, View.MeasureSpec.EXACTLY)
     val heightSpec = if (horizontal) View.MeasureSpec.makeMeasureSpec(geometry.innerHeightPx, View.MeasureSpec.EXACTLY) else View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
     copy.measure(widthSpec, heightSpec)
-    val (left, top) = margins(horizontal, lanes)
+    val (start, top, end) = margins(horizontal, lanes)
+    val left = if (recycler.mirrored) view.width - end - copy.measuredWidth else start
     copy.layout(left, top, left + copy.measuredWidth, top + copy.measuredHeight)
   }
 
@@ -302,9 +303,11 @@ class StickyHeaderHost(
     val insets = view.geometry.lanes
     val start = if (lanes) insets.insetStartPx else 0
     val end = if (lanes) insets.insetEndPx else 0
-    return StickyPlacement.margins(
+    val margins = StickyPlacement.margins(
       horizontal, recycler.paddingLeft + start, recycler.paddingTop, recycler.paddingRight + end, recycler.paddingBottom,
     )
+    // The copies are next to the list, which is drawn mirrored, and not in it.
+    return if (recycler.mirrored) intArrayOf(margins[2], margins[1], margins[0], margins[3]) else margins
   }
 
   // A copy sits at the viewport's leading edge, inside the content padding across the scroll axis, full width or full height.
@@ -326,7 +329,7 @@ class StickyHeaderHost(
   }
 
   private fun translate(copy: View, horizontal: Boolean, translation: Int) {
-    copy.translationX = if (horizontal) translation.toFloat() else 0f
+    copy.translationX = if (!horizontal) 0f else if (view.recycler.mirrored) -translation.toFloat() else translation.toFloat()
     copy.translationY = if (horizontal) 0f else translation.toFloat()
   }
 

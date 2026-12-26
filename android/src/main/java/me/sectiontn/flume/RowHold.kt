@@ -32,7 +32,6 @@ internal class RowHold(private val list: ListManager, private val grid: Boolean,
     val before = kept
     kept = null
     if (scrollAsked || list.stacksFromEnd || lm.focusedChild != null) return null
-    if (list.horizontal && lm.layoutDirection == View.LAYOUT_DIRECTION_RTL) return null
     val held = before?.takeIf { !state.isPreLayout && it.first.parent != null && !isRemoved(it.first) } ?: rowToHold() ?: return null
     if (!state.isPreLayout) return lm.getPosition(held.first) to held.second
     kept = held
