@@ -128,6 +128,8 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     config.justify = static_cast<ListLayoutConfig::Justify>(std::clamp(i[4], 0, 2));
     config.growFooter = i[5] != 0;
     config.contentGrows = i.size() > 6 && i[6] != 0;
+    config.masonry = i.size() > 7 && i[7] != 0;
+    config.masonryInTurn = i.size() > 8 && i[8] != 0;
     model.fullSpan = intsOf(fullSpan);
     model.layout.configure(config, model.spans());
   }
@@ -195,6 +197,32 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
 
   static jboolean modelCatchUp(jni::alias_ref<jclass>, jlong handle, jint firstShown, jint lastShown) {
     return modelOf(handle).layout.catchUp(firstShown, lastShown) ? JNI_TRUE : JNI_FALSE;
+  }
+
+  // Five numbers for each item between two offsets: its position, x, y, width and height. A single item with no offsets.
+  static jni::local_ref<jni::JArrayDouble> modelTiles(jni::alias_ref<jclass>, jlong handle, jint position, jdouble startPx,
+                                                      jdouble endPx, jint widthPx, jint viewportPx) {
+    const ListLayout& layout = modelOf(handle).layout;
+    const auto viewport = static_cast<float>(viewportPx);
+    const std::vector<int> items = position >= 0 ? std::vector<int>{position} : layout.itemsIn(startPx, endPx, viewport);
+    std::vector<jdouble> values;
+    values.reserve(items.size() * 5);
+    for (int item : items) {
+      const ItemRect rect = layout.rectOf(item, static_cast<float>(widthPx), viewport);
+      values.insert(values.end(), {static_cast<jdouble>(item), rect.x, rect.y, rect.width, rect.height});
+    }
+    auto out = jni::JArrayDouble::newArray(values.size());
+    out->setRegion(0, static_cast<jsize>(values.size()), values.data());
+    return out;
+  }
+
+  static void modelShow(jni::alias_ref<jclass>, jlong handle, jint first, jint last) { modelOf(handle).layout.show(first, last); }
+
+  static jni::local_ref<jni::JArrayInt> modelUnmeasuredBefore(jni::alias_ref<jclass>, jlong handle, jint position) {
+    const std::vector<int> items = modelOf(handle).layout.unmeasuredBefore(position);
+    auto out = jni::JArrayInt::newArray(items.size());
+    out->setRegion(0, static_cast<jsize>(items.size()), items.data());
+    return out;
   }
 
   static jdouble modelStart(jni::alias_ref<jclass>, jlong handle, jint position, jint viewportPx) {
@@ -370,6 +398,9 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelTakeMeans", JFlumeModel::modelTakeMeans),
         makeNativeMethod("modelCatchUp", JFlumeModel::modelCatchUp),
         makeNativeMethod("modelScroll", JFlumeModel::modelScroll),
+        makeNativeMethod("modelTiles", JFlumeModel::modelTiles),
+        makeNativeMethod("modelShow", JFlumeModel::modelShow),
+        makeNativeMethod("modelUnmeasuredBefore", JFlumeModel::modelUnmeasuredBefore),
         makeNativeMethod("modelStart", JFlumeModel::modelStart),
         makeNativeMethod("modelItemLength", JFlumeModel::modelItemLength),
         makeNativeMethod("modelContentLength", JFlumeModel::modelContentLength),

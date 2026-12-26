@@ -308,10 +308,19 @@ object LayoutFlags {
 
 // What the layout manager is built from. Replacing it drops every row and starts over at the first, and Fabric can deliver
 // a prop again with the value it has, so only a new shape rebuilds it; stackFromEnd applies to a single column.
-data class LayoutShape(val horizontal: Boolean, val numColumns: Int, val inverted: Boolean, val stackFromEnd: Boolean) {
+data class LayoutShape(
+  val horizontal: Boolean,
+  val numColumns: Int,
+  val inverted: Boolean,
+  val stackFromEnd: Boolean,
+  val masonry: Boolean = false,
+) {
   companion object {
-    fun of(horizontal: Boolean, numColumns: Int, inverted: Boolean, startRenderingFromBottom: Boolean) =
-      LayoutShape(horizontal, numColumns, inverted, numColumns == 1 && LayoutFlags.stackFromEnd(inverted, startRenderingFromBottom))
+    fun of(horizontal: Boolean, numColumns: Int, inverted: Boolean, startRenderingFromBottom: Boolean, masonry: Boolean = false) =
+      LayoutShape(
+        horizontal, numColumns, inverted, numColumns == 1 && LayoutFlags.stackFromEnd(inverted, startRenderingFromBottom),
+        masonry && numColumns > 1 && !horizontal,
+      )
 
     // A column or axis change keeps the first visible item; a new direction or stacking opens at its edge instead.
     fun keepsPosition(previous: LayoutShape?, next: LayoutShape): Boolean =

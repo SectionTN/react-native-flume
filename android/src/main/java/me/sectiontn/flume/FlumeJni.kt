@@ -112,6 +112,13 @@ object FlumeJni {
   // The rows no one measured since a resize or their new content change as the measured ones did.
   @JvmStatic external fun modelCatchUp(handle: Long, firstShown: Int, lastShown: Int): Boolean
 
+  // Five numbers for each item between two offsets of the content, its position, x, y, width and height, or for one position.
+  @JvmStatic external fun modelTiles(handle: Long, position: Int, startPx: Double, endPx: Double, widthPx: Int, viewportPx: Int): DoubleArray
+
+  @JvmStatic external fun modelShow(handle: Long, first: Int, last: Int)
+
+  @JvmStatic external fun modelUnmeasuredBefore(handle: Long, position: Int): IntArray
+
   @JvmStatic external fun modelStart(handle: Long, position: Int, viewportPx: Int): Double
 
   @JvmStatic external fun modelItemLength(handle: Long, position: Int): Int
