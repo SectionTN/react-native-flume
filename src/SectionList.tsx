@@ -145,6 +145,7 @@ type FlatProps =
   | 'stickyHeaderIndices'
   | 'onChangeStickyIndex'
   | 'onStickyHeaderChange'
+  | 'onFirstVisibleItemChanged'
   | 'snapToIndices'
   | 'initialScrollIndex'
   | 'initialScrollIndexParams'

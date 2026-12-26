@@ -173,6 +173,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.emitStickyChange = value
   }
 
+  @ReactProp(name = "emitFirstVisible")
+  override fun setEmitFirstVisible(view: FlumeView, value: Boolean) {
+    view.emitFirstVisible = value
+  }
+
   @ReactProp(name = "loadCount", defaultInt = -1)
   override fun setLoadCount(view: FlumeView, value: Int) {
     view.loadCount = value

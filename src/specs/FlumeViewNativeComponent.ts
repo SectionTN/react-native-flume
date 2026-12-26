@@ -111,6 +111,7 @@ export interface NativeProps extends ViewProps {
   // Another one says that the spans JS sent last belong to this commit, whose views are in by now.
   spansToken?: CodegenTypes.WithDefault<CodegenTypes.Int32, 0>;
   emitStickyChange?: CodegenTypes.WithDefault<boolean, false>;
+  emitFirstVisible?: CodegenTypes.WithDefault<boolean, false>;
   // The data's row count while onLoad waits for those rows to show, or -1.
   loadCount?: CodegenTypes.WithDefault<CodegenTypes.Int32, -1>;
   // In viewports, as FlatList counts them.
@@ -229,6 +230,10 @@ export interface NativeProps extends ViewProps {
   >;
   // The data index and the key of the pinned row, -1 and '' for none.
   onStickyChange?: CodegenTypes.DirectEventHandler<
+    Readonly<{ index: CodegenTypes.Int32; key: string }>
+  >;
+  // The data index and the key of the first row in view, when either changes.
+  onFirstVisibleChange?: CodegenTypes.DirectEventHandler<
     Readonly<{ index: CodegenTypes.Int32; key: string }>
   >;
   // Once, when every row on screen has its content. The time is in ms since the epoch.

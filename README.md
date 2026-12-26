@@ -165,6 +165,7 @@ Scrolling:
 | `onMomentumScrollEnd` | `(event) => void` | | Called when the list stops gliding. |
 | `onChangeStickyIndex` | `(current, previous) => void` | | Called when another item pins to the top, with its index and the index before it, as on FlashList. An index is `-1` when nothing is pinned. |
 | `onStickyHeaderChange` | `({ index, item }) => void` | | Called with the item that pins to the top when it changes, as on LegendList. |
+| `onFirstVisibleItemChanged` | `({ index, item, key }) => void` | | Called when another row becomes the first one in view, or gets another index, as on LegendList. It is also called once when the list first shows. A row counts as soon as a part of it is in view. |
 | `onLoad` | `({ elapsedTimeInMs }) => void` | | Called once, when every row in view has its content. A list without data calls it when it first shows, so keep your skeleton until the data is there too. `elapsedTimeInMs` is the time since the list first rendered. |
 | `onScrollToTop` | `(event) => void` | | Called on iOS when the list reaches its top after the user taps the status bar. |
 | `scrollsToTop` | `boolean` | `true` when vertical | Scrolls the list to its top on iOS when the user taps the status bar. |

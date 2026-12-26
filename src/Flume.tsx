@@ -169,6 +169,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     onLoad,
     onChangeStickyIndex,
     onStickyHeaderChange,
+    onFirstVisibleItemChanged,
     onContentSizeChange,
     onEndReached,
     onStartReached,
@@ -234,6 +235,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // By the callback that saw them.
   // What native has of the data, for the answers of the ref.
   const sent = useRef<{ storeId: number; data: SentData<T> }>({ storeId, data: sentData<T>() });
+  const firstVisible = useRef<{ index: number; key: string } | undefined>(undefined);
   const lastViewable = useRef(new Map<number, Map<string, T>>());
   const count = useRef(data.length);
   count.current = data.length;
@@ -1075,6 +1077,19 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
               pinned.current = { index, key };
               if (index !== before.index) onChangeStickyIndex?.(index, before.index);
               if (index >= 0) onStickyHeaderChange?.({ index, item: data[index] as T });
+            }
+          : undefined
+      }
+      onFirstVisibleChange={
+        onFirstVisibleItemChanged
+          ? (event) => {
+              // Named by its place in the newest data, as the pinned row above.
+              const { key } = event.nativeEvent;
+              const index = next.index.get(key);
+              const before = firstVisible.current;
+              if (index === undefined || (index === before?.index && key === before.key)) return;
+              firstVisible.current = { index, key };
+              onFirstVisibleItemChanged({ index, item: data[index] as T, key });
             }
           : undefined
       }

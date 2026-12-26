@@ -275,6 +275,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   flume::EdgeTracker _edges;
   CGFloat _sentFitLength;  // what JS is already told, until it asks for another length
   BOOL _loaded;  // onLoad went out, once per list
+  int _sentFirst;  // the data index of the first row in view JS was last told, -1 for none
+  std::string _sentFirstKey;
   int _sentSticky;  // the data index of the pinned row JS was last told, -1 for none
   std::string _sentStickyKey;
   flume::ContentSizeWatch _contentSizeWatch;  // the content box JS was last told
@@ -334,6 +336,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _initialScrollIndex = -1;
     _visibleEnd = NAN;
     _offsetBeforeLayout = NAN;
+    _sentFirst = -1;
     _sentSticky = -1;
     _itemAnimations = YES;
     _registered = [NSMutableSet set];
@@ -517,6 +520,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (next.emitStickyChange != old.emitStickyChange) {
     _sentSticky = -1;
     _sentStickyKey.clear();
+    [_collectionView setNeedsLayout];
+  }
+  if (next.emitFirstVisible != old.emitFirstVisible) {
+    _sentFirst = -1;
+    _sentFirstKey.clear();
     [_collectionView setNeedsLayout];
   }
   if (next.emitContentSize != old.emitContentSize) {
@@ -1727,6 +1735,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // UIKit lays out inside a batch before it moves the offset.
   if (_attached && !_updating) {
     [_layout showWindow];
+    [self evaluateFirstVisible];
   }
   [self renderAhead];
   [self sizeEmptyRow];
@@ -1886,6 +1895,26 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   _sentFitLength = content;
   emitter->onFitLength({content});
+}
+
+- (void)evaluateFirstVisible
+{
+  auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter);
+  if (emitter == nullptr || !static_cast<const FlumeViewProps &>(*_props).emitFirstVisible) {
+    return;
+  }
+  const auto shown = _layout.places.access().shown();
+  const int index = shown ? shown->reading.first : -1;
+  if (index < 0) {
+    return;
+  }
+  std::string key = flume::Engine::instance().keyAt(_storeId, index);
+  // New rows above give the same row another index.
+  if (index != _sentFirst || key != _sentFirstKey) {
+    _sentFirst = index;
+    _sentFirstKey = key;
+    emitter->onFirstVisibleChange({index, std::move(key)});
+  }
 }
 
 - (void)evaluateSticky
