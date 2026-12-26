@@ -148,6 +148,11 @@ void CellTree::apply(const OpBatch& batch) {
         i += 3;
         break;
       }
+      case Op::Native: {
+        if (ViewHandle view = target(id)) views_.native(view, string(ints[i + 2]), batch.values[ints[i + 3]]);
+        i += 4;
+        break;
+      }
       default:
         return;
     }
