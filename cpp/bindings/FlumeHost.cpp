@@ -84,6 +84,7 @@ jsi::Value measureRows(jsi::Runtime& rt, RowMeasurer& measurer, const jsi::Value
   const bool inverted = args[3].getBool();
   const float width = static_cast<float>(args[4].asNumber());
   const float height = static_cast<float>(args[5].asNumber());
+  const bool rightToLeft = args[7].getBool();
   const size_t size = rows.size(rt);
   jsi::Array out(rt, size * 2);
   for (size_t i = 0; i < size; i++) {
@@ -92,6 +93,8 @@ jsi::Value measureRows(jsi::Runtime& rt, RowMeasurer& measurer, const jsi::Value
     if (row != nullptr) {
       if (separators) {
         row = composeRow(std::move(row), treeOf(rt, separators->getValueAtIndex(rt, i)), horizontal, inverted);
+      } else if (rightToLeft && !horizontal) {
+        row = placeOnRight(std::move(row));
       }
       measured = measurer.measure(std::move(row), width, height);
     }
@@ -243,9 +246,9 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
                         });
   }
   if (name == "measureRows") {
-    return hostFunction(rt, "measureRows", 7,
+    return hostFunction(rt, "measureRows", 8,
                         [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
-                          if (count < 7) throw jsi::JSError(rt, "measureRows needs seven arguments");
+                          if (count < 8) throw jsi::JSError(rt, "measureRows needs eight arguments");
                           auto measurer = engine.rowMeasurer(static_cast<float>(args[6].asNumber()));
                           return measurer == nullptr ? jsi::Value::null() : measureRows(rt, *measurer, args);
                         });

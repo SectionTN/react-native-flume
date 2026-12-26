@@ -18,7 +18,7 @@ void applyTo(Node& node, const ReadingDirection& direction, bool rightToLeft) {
   if (style.direction.value_or(YGDirectionInherit) != YGDirectionInherit) {
     rightToLeft = *style.direction == YGDirectionRTL;
   }
-  if (direction.rightToLeft && direction.swapsSides) {
+  if (direction.swapsSides) {
     for (Edges* edges : {&style.margin, &style.padding, &style.position}) {
       move(*edges, YGEdgeLeft, YGEdgeStart);
       move(*edges, YGEdgeRight, YGEdgeEnd);
@@ -34,6 +34,8 @@ void applyTo(Node& node, const ReadingDirection& direction, bool rightToLeft) {
       style.textAlign = TextAlign::Right;
     } else if (rightToLeft && style.textAlign == TextAlign::Right) {
       style.textAlign = TextAlign::Left;
+    } else if (rightToLeft && style.textAlign == TextAlign::Justify && direction.alignsText) {
+      style.textAlign = TextAlign::JustifyRight;
     }
   }
   for (auto& child : node.children) applyTo(*child, direction, rightToLeft);

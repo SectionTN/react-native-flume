@@ -76,7 +76,7 @@ TEST_CASE("the chat cell is mirrored in an app that reads right to left") {
   flume::Layout layout(fake, 1);
   int nextId = 1;
   auto parsed = flume::parseTree(chatCell());
-  flume::applyDirection(*parsed.root, {.rightToLeft = true});
+  flume::applyDirection(*parsed.root, {.rightToLeft = true, .swapsSides = true});
   auto root = mount(layout, *parsed.root, nextId, true);
   flume::OpBatch batch;
   layout.layout(*root, 360, NAN);

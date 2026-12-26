@@ -417,11 +417,13 @@ void Engine::bindOnRuntime(jsi::Runtime& rt, int index) {
 void Engine::composeOnRuntime(jsi::Runtime& rt, Store& store, int index) {
   Store::RuntimeSlot& slot = store.slot;
   auto [separatorCell, version] = store.separatorCell();
+  const RowShape& shape = store.shape;
+  const bool turned = shape.direction.rightToLeft && (!shape.horizontal || shape.direction.mirrorsHorizontal);
   if (separatorCell == nullptr) {
     slot.separatorCellFn.reset();
+    if (turned && !shape.horizontal) current_.fresh = placeOnRight(std::move(current_.fresh));
     return;
   }
-  const RowShape& shape = store.shape;
   std::unique_ptr<Node> separator;
   try {
     if (!slot.separatorCellFn || slot.separatorCellVersion != version) {
@@ -458,6 +460,7 @@ void Engine::composeOnRuntime(jsi::Runtime& rt, Store& store, int index) {
     report(2, std::string("renderSeparatorCell failed: ") + e.what());
   }
   current_.fresh = composeRow(std::move(current_.fresh), std::move(separator), shape.horizontal, shape.inverted);
+  if (turned) current_.fresh->style.direction = YGDirectionRTL;
 }
 
 int Engine::viewType(int storeId, int position) {

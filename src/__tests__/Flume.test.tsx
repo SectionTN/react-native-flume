@@ -45,6 +45,7 @@ vi.mock('react-native', () => ({
     dismiss: vi.fn(),
     addListener: vi.fn(() => ({ remove: vi.fn() })),
   },
+  I18nManager: { isRTL: false },
   PixelRatio: { getFontScale: () => 1 },
   View: 'View',
 }));

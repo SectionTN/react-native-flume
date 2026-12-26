@@ -81,6 +81,7 @@ export type FlumeHost = {
     width: number,
     height: number,
     fontScale: number,
+    rightToLeft: boolean,
   ): number[] | null;
 };
 

@@ -2338,7 +2338,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   override fun onRtlPropertiesChanged(layoutDirection: Int) {
     super.onRtlPropertiesChanged(layoutDirection)
-    adapter.setDirection(layoutDirection == LAYOUT_DIRECTION_RTL, I18nUtil.instance.doLeftAndRightSwapInRTL(context))
+    val app = I18nUtil.instance
+    val swapsSides = app.isRTL(context) && app.doLeftAndRightSwapInRTL(context)
+    if (adapter.setDirection(layoutDirection == LAYOUT_DIRECTION_RTL, swapsSides)) sticky.refresh(force = true)
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

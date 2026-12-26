@@ -732,12 +732,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     return;
   }
   const flume::ListLayoutConfig &config = _layoutConfig;
+  RCTI18nUtil *app = RCTI18nUtil.sharedInstance;
   flume::Engine::instance().setRowShape(
       _storeId,
       {config.horizontal,
        config.inverted,
        config.horizontal ? 1 : config.lanes,
-       {.rightToLeft = _rightToLeft == YES, .swapsSides = [RCTI18nUtil.sharedInstance doLeftAndRightSwapInRTL] == YES}});
+       {.rightToLeft = _rightToLeft == YES, .swapsSides = app.isRTL && app.doLeftAndRightSwapInRTL}});
 }
 
 // The header, the footer and the empty row move the data's positions, its separators and the rows that span a grid.

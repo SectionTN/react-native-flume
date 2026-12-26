@@ -17,10 +17,11 @@ data class TextSpec(
 ) {
   // Of the text in its box: 0 is left, 0.5 the middle and 1 right.
   val side: Float get() = when (textAlign) {
-    2 -> 1f
+    2, 5 -> 1f
     3 -> 0.5f
     else -> 0f
   }
+  val justified: Boolean get() = textAlign == 4 || textAlign == 5
 }
 
 // One image node as the Image op describes it, px units.
