@@ -31,6 +31,7 @@ class Reconciler {
   void emitViewStyle(const Mounted& node, OpBatch& out);
   void emitImage(const Mounted& node, OpBatch& out);
   void emitPressable(const Mounted& node, OpBatch& out);
+  void updateNative(Mounted& node, Node& fresh, OpBatch& out);
   void emitAccessibility(Holder& holder, Mounted& node, OpBatch& out);
 
   Layout& layout_;

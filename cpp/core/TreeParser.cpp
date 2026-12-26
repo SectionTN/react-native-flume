@@ -31,6 +31,27 @@ void parseSource(const Value& source, Node& node) {
   }
 }
 
+bool parseNative(const Value& value, Node& node, std::string& error) {
+  const std::string* name = stringAt(value, "name");
+  if (name == nullptr || name->empty()) {
+    error = "native element without a view name";
+    return false;
+  }
+  node.nativeName = *name;
+  Value::Object props;
+  if (const Value* given = value.get("props"); given != nullptr && given->kind() != Value::Kind::Null) {
+    if (given->kind() != Value::Kind::Object) {
+      error = "the props of the native view " + *name + " are not an object";
+      return false;
+    }
+    for (const auto& entry : given->asObject()) {
+      if (entry.second.kind() != Value::Kind::Null) props.push_back(entry);
+    }
+  }
+  node.nativeProps = Value(std::move(props));
+  return true;
+}
+
 std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vector<std::string>* unknownKeys) {
   const std::string* type = stringAt(value, "type");
   if (type == nullptr) {
@@ -46,6 +67,9 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
     node->type = NodeType::Text;
   } else if (*type == "image") {
     node->type = NodeType::Image;
+  } else if (*type == "native") {
+    node->type = NodeType::Native;
+    if (!parseNative(value, *node, error)) return nullptr;
   } else {
     error = "unknown element type: " + *type;
     return nullptr;
@@ -79,7 +103,7 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
   if (const std::string* tint = stringAt(value, "tintColor")) {
     if (auto color = parseColor(*tint)) node->tintColor = *color;
   }
-  // Text and image are leaves: Yoga refuses children under a node with a measure function.
+  // Text, image and native are leaves: Yoga refuses children under a node with a measure function.
   bool container = node->type == NodeType::View || node->type == NodeType::Pressable;
   if (const Value* children = value.get("children");
       container && children != nullptr && children->kind() == Value::Kind::Array) {
@@ -109,6 +133,12 @@ ParseResult parseTree(const Value& value, std::vector<std::string>* unknownKeys)
     return result;
   }
   result.root = parseNode(value, result.error, unknownKeys);
+  // The root is the cell's own view, so a native view sits inside it.
+  if (result.root != nullptr && result.root->type == NodeType::Native) {
+    auto cell = std::make_unique<Node>();
+    cell->children.push_back(std::move(result.root));
+    result.root = std::move(cell);
+  }
   return result;
 }
 
