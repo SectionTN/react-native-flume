@@ -221,6 +221,7 @@ export const OWN_KEYS = [
   'onKeyboardDidShow',
   'onKeyboardDidHide',
   'alignItemsAtEnd',
+  'overrideItemLayout',
   'scrollViewRef',
   'refScrollView',
   'maintainVisibleContentPosition',
@@ -251,7 +252,6 @@ void everyIgnoredKey;
 const MISSING = [
   'stickyHeaderHiddenOnScroll',
   'masonry',
-  'overrideItemLayout',
   'renderScrollComponent',
   'StickyHeaderComponent',
   'automaticallyAdjustContentInsets',

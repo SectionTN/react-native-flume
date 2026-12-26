@@ -43,6 +43,12 @@ TEST_CASE("full span takes the header, sticky rows, the empty row and the footer
   CHECK(rows.fullSpanPositions({2, 4, 9}) == std::vector<int>{0, 3, 5, 6});
 }
 
+TEST_CASE("the wide rows move past the header, and the full-width ones stay their own") {
+  const ListRows rows{.header = true, .dataCount = 5};
+  const LaneSpans spans = rows.spans({2}, {{0, 2}, {4, 3}, {7, 2}});
+  CHECK(spans == LaneSpans({0, 3}, {{1, 2}, {5, 3}}));
+}
+
 TEST_CASE("positions shift the separator neighbors past the header") {
   ListRows rows{.header = true, .dataCount = 3, .footer = false};
   ListOps ops;

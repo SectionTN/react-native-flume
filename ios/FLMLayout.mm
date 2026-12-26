@@ -46,6 +46,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   BOOL _preparing;  // inside prepareLayout, where measuring leaves the offset to the caller
   float _measureViewport;  // the measuring session's viewport length
   int _measureAnchor;
+  const flume::LaneSpans *_measureSpans;  // of the data a batch brings, only while its rows measure
   float _measureMoved;
   BOOL _measuredAny;
   std::optional<FLMPendingOffset> _pendingOffset;
@@ -70,7 +71,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 
 // A new column count or axis keeps the row in view where it was.
 - (void)configure:(const flume::ListLayoutConfig &)config
-         fullSpan:(std::vector<int>)fullSpan
+            spans:(flume::LaneSpans)spans
            sticky:(std::vector<int>)sticky
            breaks:(std::vector<int>)breaks
 {
@@ -82,7 +83,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   _config = config;
   _sticky = std::move(sticky);
   _model.setBreaks(std::move(breaks));
-  _model.configure(config, std::move(fullSpan));
+  _model.configure(config, std::move(spans));
   if (kept) {
     [self scheduleOffset:*kept];
   } else {
@@ -139,13 +140,13 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 - (std::vector<int>)applyOps:(const flume::ListOps &)ops
                        count:(NSInteger)count
                       typeOf:(flume::ListLayout::TypeOf)typeOf
-                    fullSpan:(std::vector<int>)fullSpan
+                       spans:(flume::LaneSpans)spans
                       sticky:(std::vector<int>)sticky
                       breaks:(std::vector<int>)breaks
 {
   _sticky = std::move(sticky);
   _model.setBreaks(std::move(breaks));
-  std::vector<int> retyped = _model.apply(ops, static_cast<int>(count), typeOf, std::move(fullSpan));
+  std::vector<int> retyped = _model.apply(ops, static_cast<int>(count), typeOf, std::move(spans));
   if (!ops.inserted.empty()) {
     [self measureNewBatchRows];
   }
@@ -202,7 +203,9 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 
 - (CGFloat)bindCrossLengthForItem:(NSInteger)index
 {
-  return _model.crossLength(static_cast<int>(index), [self crossLength:self.collectionView.bounds.size]);
+  const CGFloat cross = [self crossLength:self.collectionView.bounds.size];
+  return _measureSpans ? _model.crossLength(static_cast<int>(index), cross, *_measureSpans)
+                       : _model.crossLength(static_cast<int>(index), cross);
 }
 
 - (CGFloat)contentLength
@@ -707,9 +710,15 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return std::nullopt;
 }
 
-- (flume::AnchorDecision)prepareForOps:(const flume::ListOps &)ops count:(NSInteger)count edges:(flume::EdgeInserts)edges
+- (flume::AnchorDecision)prepareForOps:(const flume::ListOps &)ops
+                                 count:(NSInteger)count
+                                 spans:(const flume::LaneSpans &)spans
+                                 edges:(flume::EdgeInserts)edges
 {
+  // The rows measure the new data, so at its widths.
+  _measureSpans = &spans;
   [self measureBatchRowsThrough:&ops];
+  _measureSpans = nullptr;
   const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
   const float start = static_cast<float>(viewport.start);
   const float length = static_cast<float>(viewport.length);

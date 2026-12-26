@@ -5,21 +5,6 @@
 
 namespace flume {
 
-int lastRowStart(int count, int lanes, const std::vector<int>& sortedFullSpans) {
-  if (count <= 0) return 0;
-  int last = count - 1;
-  lanes = std::max(lanes, 1);
-  // Only the last full span at or before the last index decides where the last run of lanes starts.
-  auto after = std::upper_bound(sortedFullSpans.begin(), sortedFullSpans.end(), last);
-  int runStart = 0;
-  if (after != sortedFullSpans.begin()) {
-    int span = *(after - 1);
-    if (span == last) return last;
-    runStart = span + 1;
-  }
-  return runStart + (last - runStart) / lanes * lanes;
-}
-
 std::unique_ptr<Node> composeRow(std::unique_ptr<Node> row, std::unique_ptr<Node> separator, bool horizontal,
                                  bool inverted) {
   auto root = std::make_unique<Node>();

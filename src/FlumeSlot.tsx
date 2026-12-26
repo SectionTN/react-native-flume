@@ -25,7 +25,7 @@ type FlumeSlotProps = {
   index: number;
   indexFree: boolean;
   minMain: number;
-  fullSpan: boolean;
+  columns: number;
   layout: SlotLayout;
   inFlow: boolean;
   // Hands the slot's view to the list, which measures it.
@@ -74,7 +74,7 @@ type Shown = {
   last?: boolean;
   trailingItem?: unknown;
   index?: number;
-  fullSpan?: boolean;
+  columns?: number;
 };
 
 // ScrollView's handled rule: a tap no child of the cell claims closes the keyboard.
@@ -94,7 +94,7 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
     index,
     indexFree,
     minMain,
-    fullSpan,
+    columns,
     layout,
     inFlow,
     hold,
@@ -124,11 +124,10 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
   // A row that left the data renders its exit with what it last committed, type and data included.
   const live = item !== undefined && render !== undefined;
   const shown: Shown = live
-    ? { item, render, type, data: dataRef.current, last, trailingItem, index, fullSpan }
+    ? { item, render, type, data: dataRef.current, last, trailingItem, index, columns }
     : snapshot.current;
   // Native's index for a row that left can differ from the one it rendered with.
   const rowIndex = shown.index ?? index;
-  const span = shown.fullSpan ?? fullSpan;
   // Written after the commit, so a render React discards cannot change the snapshot.
   useLayoutEffect(() => {
     if (live) snapshot.current = shown;
@@ -164,7 +163,7 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
   );
   const holdView = useCallback((view: unknown) => hold(slot, view), [hold, slot]);
   const entry = { slot, kind, key: itemKey, index: rowIndex, bound: true, minMain };
-  const style = slotStyle(entry, span, layout, inFlow);
+  const style = slotStyle(entry, shown.columns ?? columns, layout, inFlow);
   if (style === null) return null;
   const handled = keyboardTaps === 'handled';
   let content: ReactNode = element;

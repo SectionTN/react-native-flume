@@ -110,6 +110,7 @@ Layout:
 | --- | --- | --- | --- |
 | `horizontal` | `boolean` | `false` | Scrolls the list sideways. |
 | `numColumns` | `number` | `1` | Lays the rows out in a grid with this many columns. It works on vertical lists only. |
+| `overrideItemLayout` | `(layout, item, index, maxColumns, extraData) => void` | | Makes an item of a grid wider when it sets `layout.span` to a number of columns. It runs once for each item when `data`, `extraData`, `numColumns` or the function changes, so define the function outside your component or wrap it in `useCallback`. |
 | `columnWrapperStyle` | `StyleProp<ViewStyle>` | | Sets the gaps between a grid's columns and rows and its horizontal padding. Other style keys are ignored. |
 | `inverted` | `boolean` | `false` | Flips the list so the first item shows at the bottom, as in a chat. The padding in the scroll direction flips with it, as on FlatList: `paddingTop` shows below the first item, and a horizontal list shows `paddingLeft` at the right. |
 | `contentContainerStyle` | `StyleProp<ViewStyle>` | | Sets the padding, the gaps between rows and the background behind them. `flexGrow` with `justifyContent` places short content, as on FlatList. Other style keys are ignored. |
@@ -382,7 +383,7 @@ Then rename `<FlashList>` to `<Flume>`. A few things change:
 - A row belongs to one item and keeps its state for that item only. Replace `useRecyclingState` with `useState` and remove `useMappingHelper`. A row far out of view unmounts, as on FlatList.
 - Flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
 - `autoscrollToBottomThreshold` also keeps the list at its bottom when an item grows, a footer appears or the keyboard opens. Only the scroll to new items animates.
-- `masonry`, `overrideItemLayout`, `stickyHeaderConfig` and `onChangeStickyIndex` don't work yet.
+- `masonry`, `stickyHeaderConfig` and `onChangeStickyIndex` don't work yet.
 - The ref has no methods that read the layout, such as `getLayout` and `computeVisibleIndices`. Use `onViewableItemsChanged` to know which rows are in view.
 
 ## Migrating from `LegendList`
@@ -398,7 +399,7 @@ Then rename `<LegendList>` to `<Flume>`. A few things change:
 
 - A row belongs to one item, as without `recycleItems`. Replace `useRecyclingState` with `useState` and `useRecyclingEffect` with `useEffect`.
 - Pass a new `data` array when an item changes. `dataVersion`, `dataKey` and `itemsAreEqual` don't exist in Flume.
-- `overrideItemLayout`, `stickyHeaderConfig`, `onStickyHeaderChange` and `anchoredEndSpace` don't work yet.
+- `stickyHeaderConfig`, `onStickyHeaderChange` and `anchoredEndSpace` don't work yet.
 - The ref has no `getState()` or `scrollToKey()`. Use `onViewableItemsChanged` to know which rows are in view and `scrollToItem` to reach an item.
 
 ## Testing
@@ -433,7 +434,8 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
     - [x] `automaticallyAdjustKeyboardInsets`
     - [x] `SectionList`
-    - [ ] Masonry layouts and items that span columns
+    - [x] Items that span columns
+    - [ ] Masonry layouts
     - [x] Migration notes for FlashList and LegendList
 - [ ] 0.3: Native views in worklet rows, starting with Lottie, blur and gradients
 - [ ] 0.4: A compiler that runs your `renderItem` on the UI thread

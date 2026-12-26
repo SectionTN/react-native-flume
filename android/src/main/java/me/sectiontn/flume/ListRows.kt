@@ -48,6 +48,9 @@ data class ListRows(
     RowKind.FOOTER -> (next.itemCount - 1).takeIf { next.footer }
   }
 
+  // The wide data rows by position, each followed by its columns.
+  fun widePositions(wide: IntArray): IntArray = IntArray(wide.size) { if (it % 2 == 0) position(wide[it]) else wide[it] }
+
   fun fullSpanPositions(stickyDataIndices: IntArray): IntArray {
     val positions = ArrayList<Int>(stickyDataIndices.size + 3)
     if (header) positions.add(0)

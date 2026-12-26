@@ -12,6 +12,7 @@ import type {
   ViewStyle,
 } from 'react-native';
 import type { GetItemLayout, IgnoredProps } from './foreign';
+import type { OverrideItemLayout } from './spans';
 
 export type CellDimension = number | `${number}%`;
 // Yoga takes auto on these keys only, as React Native does.
@@ -371,6 +372,8 @@ export type FlumeOwnProps<T> = {
   style?: StyleProp<ViewStyle>;
   horizontal?: boolean | null;
   numColumns?: number;
+  // Set layout.span for an item that takes more than one column. Asked once per item when data, extraData or this changes.
+  overrideItemLayout?: OverrideItemLayout<T> | null;
   inverted?: boolean | null;
   // Padding, and gap with rowGap or columnGap between every pair of rows. Other keys warn in development.
   contentContainerStyle?: StyleProp<ViewStyle>;

@@ -21,6 +21,7 @@ struct ListOps {
   std::vector<int> neighbors;  // next positions of worklet rows whose separator changed, none of them changed
   std::vector<int> sticky;  // the sticky header indices of the data these ops lead to
   std::vector<int> breaks;  // its rows with no separator after them, on top of the last row
+  std::vector<std::pair<int, int>> wide;  // its rows that take more than one lane, and how many
 };
 
 // The rows a platform rebinds in place: the changed rows and the neighbors, ascending.

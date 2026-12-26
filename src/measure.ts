@@ -31,10 +31,9 @@ type Rows = {
   horizontal: boolean;
   inverted: boolean;
   columns: number;
-  // The width of a cell, NaN for its own, and of a row across every column.
-  width: number;
-  spans: (index: number) => boolean;
-  spanWidth: number;
+  // How many columns a row takes, and the width of a cell across as many, NaN for its own.
+  columnsAt: (index: number) => number;
+  widthOf: (columns: number) => number;
   // How many rows measure at a time, until they reach a length.
   step: number;
   enough: number;
@@ -89,13 +88,15 @@ export function measureFirst(rows: Rows, heights: Map<number, number>): void {
   let length = 0;
   for (let from = 0; from < count && length < rows.enough; from += rows.step) {
     const to = Math.min(count, from + rows.step);
-    const cells: number[] = [];
-    const spanning: number[] = [];
+    const cells = new Map<number, number[]>();
     for (let index = from; index < to; index++) {
-      if (!rows.isReact(index)) (rows.spans(index) ? spanning : cells).push(index);
+      if (rows.isReact(index)) continue;
+      const columns = rows.columnsAt(index);
+      cells.set(columns, [...(cells.get(columns) ?? []), index]);
     }
-    measureRows(rows, cells, rows.width, heights);
-    measureRows(rows, spanning, rows.spanWidth, heights);
-    for (let index = from; index < to; index++) length += (heights.get(index) ?? 0) / rows.columns;
+    for (const [columns, indices] of cells)
+      measureRows(rows, indices, rows.widthOf(columns), heights);
+    for (let index = from; index < to; index++)
+      length += ((heights.get(index) ?? 0) * rows.columnsAt(index)) / rows.columns;
   }
 }

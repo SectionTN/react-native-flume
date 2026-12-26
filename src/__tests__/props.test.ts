@@ -16,6 +16,23 @@ import type { FlumeProps } from '../types';
 // Stands in for React Native's RefreshControl.
 const RefreshControlStub = (_props: RefreshControlProps) => null;
 
+describe('numColumns', () => {
+  it('counts as one column until it is a whole number of them', () => {
+    const columns = (numColumns: unknown) =>
+      settleProps({ data: [], numColumns: numColumns as number }).numColumns;
+    // Math.floor(width / 120) before the width is known, and what plain JavaScript can pass.
+    expect([0, -2, Number.NaN, null, undefined, 2.7, 3].map(columns)).toEqual([
+      1,
+      1,
+      1,
+      1,
+      undefined,
+      2,
+      3,
+    ]);
+  });
+});
+
 describe('stickyListHeader', () => {
   const pins = (props: Partial<FlumeProps<object>>, warn = vi.fn()) =>
     nativeProps({ data: [], stickyListHeader: true, ...props }, warn).pinsListHeader;

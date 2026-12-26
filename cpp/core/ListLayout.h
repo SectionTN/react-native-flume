@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/KeyDiff.h"
+#include "core/LaneSpans.h"
 
 namespace flume {
 
@@ -77,13 +78,13 @@ class ListLayout {
  public:
   using TypeOf = std::function<int(int index)>;
 
-  void configure(const ListLayoutConfig& config, std::vector<int> fullSpan);  // fullSpan ascending
+  void configure(const ListLayoutConfig& config, LaneSpans spans);
   // The data rows that draw no separator after them, ascending. Set before the apply of the data they belong to.
   void setBreaks(std::vector<int> breaks);
   const std::vector<int>& breaks() const { return breaks_; }
   void reset(int count, const TypeOf& typeOf);
-  // Returns the changed items whose type changed (they need a reload). fullSpan is the new data's, ascending.
-  std::vector<int> apply(const ListOps& ops, int count, const TypeOf& typeOf, std::vector<int> fullSpan);
+  // Returns the changed items whose type changed (they need a reload). The spans are the new data's.
+  std::vector<int> apply(const ListOps& ops, int count, const TypeOf& typeOf, LaneSpans spans);
   // The anchor's move is its top edge's, or its bottom edge's when inverted. ahead is a length with the content the next
   // apply brings.
   LengthChange setLength(int index, float length, int anchor, float viewportLength = 0, bool ahead = false);
@@ -131,6 +132,8 @@ class ListLayout {
   // From the start of the padding to the end of it, at the bottom of a short list that sits there.
   std::pair<double, double> contentSpan(float viewportLength) const;
   float crossLength(int index, float listCrossLength) const;  // the size a cell binds at across the scroll axis
+  // The same with the spans of data the layout does not have yet.
+  float crossLength(int index, float listCrossLength, const LaneSpans& spans) const;
   float laneLength(float listCrossLength) const;  // one column of a grid, the whole width with one lane
   ItemRect rectOf(int index, float listCrossLength, float viewportLength) const;
   int indexAt(double offset, float viewportLength) const;
@@ -192,7 +195,8 @@ class ListLayout {
   Growths growths() const { return growths(0, count() - 1); }
   void age(Item& item, const Growths& growths);  // for the event that comes
   float onGrid(double length) const;
-  bool fullSpan(int index) const;
+  int spanOf(int index) const { return spans_.of(index, config_.lanes); }
+  int laneOf(int index) const;  // the first lane it takes
   void rebuildRows();
   void updateRow(int row);
   bool gapAfter(int row) const;
@@ -209,7 +213,7 @@ class ListLayout {
   int rowAt(double offset, float viewportLength) const;  // offset in content coordinates
 
   ListLayoutConfig config_;
-  std::vector<int> fullSpan_;
+  LaneSpans spans_;
   std::vector<int> breaks_;  // data indices
   std::vector<Item> items_;
   std::unordered_map<int, Mean> means_;

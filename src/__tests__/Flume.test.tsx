@@ -78,6 +78,8 @@ function installHost() {
   const kinds: KindsCall[] = [];
   const stickies: StickyCall[] = [];
   const measures: MeasureCall[] = [];
+  // The rows that take more than one column, each time they reached native.
+  const wide: number[][] = [];
   const log: string[] = [];
   let reporter: ((level: number, message: string) => void) | undefined;
   let next = 1;
@@ -102,7 +104,10 @@ function installHost() {
       _stableKeys,
       deferred,
       sticky,
+      _separatorBreaks,
+      wideRows,
     ) => {
+      wide.push(wideRows);
       data.push({
         storeId,
         keys,
@@ -126,7 +131,8 @@ function installHost() {
       kinds.push({ storeId, reactByDefault, reactTypes });
       log.push(`kinds ${reactByDefault} [${reactTypes.join(',')}]`);
     },
-    setStickyHeaderIndices: (storeId, sticky) => {
+    setStickyHeaderIndices: (storeId, sticky, _separatorBreaks, wideRows) => {
+      wide.push(wideRows);
       stickies.push({ storeId, sticky: [...sticky] });
       log.push(`sticky [${sticky.join(',')}]`);
     },
@@ -146,6 +152,7 @@ function installHost() {
     kinds,
     stickies,
     measures,
+    wide,
     log,
     report: (level: number, message: string) => reporter?.(level, message),
     hasReporter: () => reporter !== undefined,
@@ -2165,6 +2172,38 @@ describe('Flume native calls', () => {
     expect(data.at(-1)?.sticky).toEqual([0, 4, 8]);
   });
 
+  it('gives a row the columns overrideItemLayout sets, and native the same ones with the data', async () => {
+    type Id = { id: string };
+    const host = installHost();
+    const { Flume } = await import('../Flume');
+    const renderItem = () => null;
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ id })) as [Id, Id, Id];
+    const list = (wide: string) =>
+      createElement(Flume, {
+        data: [a, b, c],
+        renderItem,
+        numColumns: 3,
+        columnWrapperStyle: { columnGap: 6 },
+        extraData: wide,
+        overrideItemLayout: (layout: { span?: number }, item: unknown) => {
+          if ((item as Id).id === wide) layout.span = 2;
+        },
+      });
+    const tree = await mount(list('b'));
+    expect(host.wide).toEqual([[1, 2]]);
+    await sendSlots(tree, [rowEntry(1, 'a', 0), rowEntry(2, 'b', 1)], 96, 0, 300);
+    expect(slotViews(tree, 1)[0]?.props.style.width).toBe(96);
+    expect(slotViews(tree, 2)[0]?.props.style.width).toBe(198);
+    await act(async () => {
+      tree.update(list('a'));
+    });
+    expect(host.wide).toEqual([
+      [1, 2],
+      [0, 2],
+    ]);
+    expect(slotViews(tree, 2)[0]?.props.style.width).toBe(96);
+  });
+
   it('a sticky-only change calls setStickyHeaderIndices once', async () => {
     const { data, stickies } = installHost();
     const { Flume } = await import('../Flume');
@@ -2667,7 +2706,7 @@ describe('Flume item separators', () => {
     expect(tree.root.findAllByType(Sep)).toHaveLength(0);
   });
 
-  it('reads fullSpan from the data index of the key', async () => {
+  it('reads the columns from the data index of the key', async () => {
     installHost();
     const { Flume } = await import('../Flume');
     const { renderItem } = countingCell();

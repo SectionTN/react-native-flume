@@ -102,6 +102,9 @@ interface OffsetModel {
   // The data rows with no separator after them, before the change of the data they belong to.
   fun setBreaks(breaks: IntArray) = Unit
 
+  // The data rows that take more than one column, each index followed by its columns, before that change too.
+  fun setWideRows(wide: IntArray) = Unit
+
   fun reset(storeId: Int, rows: ListRows)
 
   fun apply(
@@ -190,6 +193,10 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
 
   override fun setBreaks(breaks: IntArray) {
     if (handle != 0L) FlumeJni.modelSetBreaks(handle, breaks)
+  }
+
+  override fun setWideRows(wide: IntArray) {
+    if (handle != 0L) FlumeJni.modelSetWideRows(handle, wide)
   }
 
   override fun reset(storeId: Int, rows: ListRows) {

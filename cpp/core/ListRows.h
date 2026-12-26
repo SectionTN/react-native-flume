@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "core/KeyDiff.h"
+#include "core/LaneSpans.h"
 
 namespace flume {
 
@@ -27,7 +28,9 @@ struct ListRows {
   ListOps positions(const ListOps& dataOps) const;  // the store's ops, shifted past the header
   // The header, empty row and footer that differ from next, as single-row removes and inserts, with the same data.
   ListOps componentOps(const ListRows& next) const;
-  std::vector<int> fullSpanPositions(const std::vector<int>& stickyDataIndices) const;  // ascending, distinct
+  std::vector<int> fullSpanPositions(const std::vector<int>& stickyDataIndices) const;
+  // The positions' lanes in a grid: the full-width ones above, and the wide data rows.
+  LaneSpans spans(const std::vector<int>& stickyDataIndices, const std::vector<std::pair<int, int>>& wide) const;  // ascending, distinct
 
   bool operator==(const ListRows&) const = default;
 };

@@ -2,13 +2,11 @@
 
 #include <algorithm>
 
-#include "core/SeparatorRule.h"
-
 namespace flume {
 
 void ListStore::setPending(std::vector<std::string> keys, std::vector<std::string> types,
                            std::vector<int> changedIndices, std::vector<Value> changedItems, bool stableKeys,
-                           std::vector<int> sticky, std::vector<int> breaks) {
+                           std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide) {
   std::lock_guard<std::mutex> lock(mutex_);
   // The snapshot carries the indices of its own data, newer than any sticky-only change.
   pendingMarks_.reset();
@@ -33,17 +31,18 @@ void ListStore::setPending(std::vector<std::string> keys, std::vector<std::strin
     stableKeys = stableKeys && old.stableKeys;
   }
   pending_ = Pending{std::move(keys), std::move(types), std::move(changedIndices), std::move(changedItems), stableKeys,
-                     std::move(sticky), std::move(breaks)};
+                     std::move(sticky), std::move(breaks), std::move(wide)};
 }
 
-bool ListStore::setSticky(std::vector<int> sticky, std::vector<int> breaks) {
+bool ListStore::setSticky(std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (pending_) {
     pending_->sticky = std::move(sticky);
     pending_->breaks = std::move(breaks);
+    pending_->wide = std::move(wide);
     return false;
   }
-  pendingMarks_ = Marks{std::move(sticky), std::move(breaks)};
+  pendingMarks_ = Marks{std::move(sticky), std::move(breaks), std::move(wide)};
   return true;
 }
 
@@ -59,6 +58,13 @@ std::vector<int> rowsWithin(const std::vector<int>& rows, size_t count) {
 }
 
 }  // namespace
+
+void ListStore::setMarks(const Marks& marks, size_t count) {
+  sticky_ = rowsWithin(marks.sticky, count);
+  breaks_ = rowsWithin(marks.breaks, count);
+  spans_ = LaneSpans(sticky_, widePairs(marks.wide, static_cast<int>(count)));
+  lastRow_ = {0, 0};
+}
 
 void ListStore::setAttached(bool attached) {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -122,13 +128,20 @@ std::optional<ListOps> ListStore::applyPending() {
   }
   if (!pending) {
     if (!marks) return std::nullopt;
-    sticky_ = rowsWithin(marks->sticky, keys_.size());
-    breaks_ = rowsWithin(marks->breaks, keys_.size());
+    const LaneSpans before = spans_;
+    setMarks(*marks, keys_.size());
     ListOps ops;
     ops.sticky = sticky_;
     ops.breaks = breaks_;
-    for (int i = 0; separators && i < count(); i++) {
-      if (!isReactAt(i) && had[i] != separatorAfter(i, lanes_)) ops.neighbors.push_back(i);
+    ops.wide = spans_.wide;
+    const bool widens = before.wide != spans_.wide;
+    for (int i = 0; i < count(); i++) {
+      // A row with another width binds again.
+      if (widens && before.of(i, lanes_) != spans_.of(i, lanes_)) {
+        ops.changed.push_back(i);
+      } else if (separators && !isReactAt(i) && had[i] != separatorAfter(i, lanes_)) {
+        ops.neighbors.push_back(i);
+      }
     }
     return ops;
   }
@@ -145,6 +158,9 @@ std::optional<ListOps> ListStore::applyPending() {
   std::vector<int> changed = pending->changedIndices;
   // Each row's index in the previous data, -1 for a new key, kept only for the separator neighbors.
   std::vector<int> oldOf(separators ? size : 0, -1);
+  const LaneSpans before = spans_;
+  setMarks({std::move(pending->sticky), std::move(pending->breaks), std::move(pending->wide)}, size);
+  const bool widens = !before.wide.empty() || !spans_.wide.empty();
   size_t carried = 0;
   for (size_t i = 0; i < size; i++) {
     typeIds[i] = typeRegistry_.try_emplace(pending->types[i], static_cast<int>(typeRegistry_.size())).first->second;
@@ -156,17 +172,19 @@ std::optional<ListOps> ListStore::applyPending() {
     items[i] = std::move(items_[it->second]);
     versions[i] = versions_[it->second];
     carried++;
-    // A new type can mean a new cell kind, so the platform rebinds the row.
-    if (typeIds_[it->second] != typeIds[i]) changed.push_back(static_cast<int>(i));
+    // A new type can mean a new cell kind, and a new span is another width, so the platform rebinds the row.
+    if (typeIds_[it->second] != typeIds[i] ||
+        (widens && before.of(static_cast<int>(it->second), lanes_) != spans_.of(static_cast<int>(i), lanes_))) {
+      changed.push_back(static_cast<int>(i));
+    }
   }
   if (reactByTypeId_.size() != typeRegistry_.size()) resolveKinds();
   std::sort(changed.begin(), changed.end());
   changed.erase(std::unique(changed.begin(), changed.end()), changed.end());
   ListOps ops = diffKeys(keys_, pending->keys, changed, pending->stableKeys);
-  sticky_ = rowsWithin(pending->sticky, size);
   ops.sticky = sticky_;
-  breaks_ = rowsWithin(pending->breaks, size);
   ops.breaks = breaks_;
+  ops.wide = spans_.wide;
 
   for (size_t i = 0; i < pending->changedIndices.size(); i++) {
     size_t index = static_cast<size_t>(pending->changedIndices[i]);
@@ -180,12 +198,14 @@ std::optional<ListOps> ListStore::applyPending() {
   versions_ = std::move(versions);
   typeIds_ = std::move(typeIds);
   itemIds_ = std::move(itemIds);
+  lastRow_ = {0, 0};
   if (separators && !ops.reset) ops.neighbors = separatorNeighbors(ops, oldOf, had);
   return ops;
 }
 
 bool ListStore::separatorAfter(int index, int lanes) const {
-  return index < lastRowStart(count(), lanes, sticky_) && !std::binary_search(breaks_.begin(), breaks_.end(), index);
+  if (lastRow_.first != lanes) lastRow_ = {lanes, lastRowStart(count(), lanes, spans_)};
+  return index < lastRow_.second && !std::binary_search(breaks_.begin(), breaks_.end(), index);
 }
 
 // A worklet row rebinds when its separator came or went, or when the row after it is another key or changed.

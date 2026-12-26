@@ -236,7 +236,7 @@ class StickyHeaderHost(
     pinnedView.horizontal = horizontal
     val geometry = view.geometry
     val dataIndex = view.rows.dataIndex(index).takeIf { it >= 0 } ?: return false
-    val batch = FlumeJni.bind(view.storeId, holderId, dataIndex, geometry.cellWidthDp(fullSpan = true), geometry.cellHeightDp()) ?: return false
+    val batch = FlumeJni.bind(view.storeId, holderId, dataIndex, geometry.cellWidthDp(geometry.numColumns), geometry.cellHeightDp()) ?: return false
     pinnedView.apply(batch)
     pinnedIndex = index
     pinnedLength = if (horizontal) pinnedView.rootWidthPx else pinnedView.rootHeightPx

@@ -19,12 +19,12 @@ constexpr double kSameGrowthShare = 0.05;
 
 }  // namespace
 
-void ListLayout::configure(const ListLayoutConfig& config, std::vector<int> fullSpan) {
+void ListLayout::configure(const ListLayoutConfig& config, LaneSpans spans) {
   const bool newEstimate =
       config.estimatedItemLength != config_.estimatedItemLength || config.estimateFloor != config_.estimateFloor;
   config_ = config;
   config_.lanes = std::max(1, config.lanes);
-  fullSpan_ = std::move(fullSpan);
+  spans_ = std::move(spans);
   // An item that never measured takes the new estimate, as one made now would.
   if (newEstimate) {
     for (auto& item : items_) {
@@ -57,13 +57,13 @@ void ListLayout::reset(int count, const TypeOf& typeOf) {
   rebuildRows();
 }
 
-std::vector<int> ListLayout::apply(const ListOps& ops, int count, const TypeOf& typeOf, std::vector<int> fullSpan) {
+std::vector<int> ListLayout::apply(const ListOps& ops, int count, const TypeOf& typeOf, LaneSpans spans) {
   if (ops.reset) {
     reset(count, typeOf);
     return {};
   }
   forgetPlaced();
-  fullSpan_ = std::move(fullSpan);
+  spans_ = std::move(spans);
   for (const auto& range : ops.removed) {
     if (range.index < 0 || range.index + range.count > this->count()) continue;
     items_.erase(items_.begin() + range.index, items_.begin() + range.index + range.count);
@@ -436,7 +436,14 @@ std::pair<double, double> ListLayout::contentSpan(float viewportLength) const {
 }
 
 float ListLayout::crossLength(int index, float listCrossLength) const {
-  if (!fullSpan(index)) return laneLength(listCrossLength);
+  return crossLength(index, listCrossLength, spans_);
+}
+
+float ListLayout::crossLength(int index, float listCrossLength, const LaneSpans& spans) const {
+  if (!spans.isFull(index)) {
+    const int span = spans.of(index, config_.lanes);
+    return laneLength(listCrossLength) * span + config_.crossGap * static_cast<float>(span - 1);
+  }
   const float insets = isData(index) ? config_.laneInsetStart + config_.laneInsetEnd : 0;
   return std::max(0.f, listCrossLength - config_.paddingCrossStart - config_.paddingCrossEnd - insets);
 }
@@ -452,9 +459,9 @@ ItemRect ListLayout::rectOf(int index, float listCrossLength, float viewportLeng
   const int row = rowOf_[index];
   const double main = startOf(row, viewportLength);
   const float cross = crossLength(index, listCrossLength);
-  const float lane = static_cast<float>(index - rows_[row].first);
-  const float crossAt =
-      config_.paddingCrossStart + (isData(index) ? config_.laneInsetStart : 0) + (cross + config_.crossGap) * lane;
+  const int lane = laneOf(index);
+  const float crossAt = config_.paddingCrossStart + (isData(index) ? config_.laneInsetStart : 0) +
+                        (lane == 0 ? 0 : (laneLength(listCrossLength) + config_.crossGap) * static_cast<float>(lane));
   const float length = rows_[row].length;  // a grid row's cells all take its longest
   if (config_.horizontal) return ItemRect{main, crossAt, length, cross};
   return ItemRect{crossAt, main, cross, length};
@@ -539,9 +546,9 @@ std::optional<ItemRect> ListLayout::separatorRect(int index, float listCrossLeng
   const float crossAt = static_cast<float>(config_.horizontal ? item.y : item.x);
   // Each cell draws its share of the padded width, so the row's line runs across the column gaps and lane insets.
   const float padded = std::max(0.f, listCrossLength - config_.paddingCrossStart - config_.paddingCrossEnd);
-  const bool alone = fullSpan(index);
-  const float slot = alone ? padded : padded / config_.lanes;
-  const float slotAt = config_.paddingCrossStart + slot * static_cast<float>(alone ? 0 : index - rows_[row].first);
+  const float share = padded / config_.lanes;
+  const float slot = share * static_cast<float>(spanOf(index));
+  const float slotAt = config_.paddingCrossStart + share * static_cast<float>(laneOf(index));
   const float from = std::max(slotAt, config_.paddingCrossStart + config_.separatorInsetStart) - crossAt;
   const float to =
       std::min(slotAt + slot, listCrossLength - config_.paddingCrossEnd - config_.separatorInsetEnd) - crossAt;
@@ -574,16 +581,25 @@ double ListLayout::growShare(float viewportLength) const {
   return std::max(0.0, viewportLength - used) / static_cast<double>(growers);
 }
 
-bool ListLayout::fullSpan(int index) const { return std::binary_search(fullSpan_.begin(), fullSpan_.end(), index); }
+int ListLayout::laneOf(int index) const {
+  const int first = rows_[rowOf_[index]].first;
+  if (spans_.wide.empty()) return index - first;
+  int lane = 0;
+  for (int i = first; i < index; i++) lane += spanOf(i);
+  return lane;
+}
 
 void ListLayout::rebuildRows() {
   rows_.clear();
   rowOf_.assign(items_.size(), 0);
+  int used = 0;
   for (int i = 0; i < count(); i++) {
-    const bool alone = fullSpan(i);
-    if (alone || rows_.empty() || rows_.back().count == config_.lanes || fullSpan(rows_.back().first)) {
+    const int span = spanOf(i);
+    if (rows_.empty() || used + span > config_.lanes) {
       rows_.push_back(Row{i, 0, 0});
+      used = 0;
     }
+    used += span;
     rows_.back().count++;
     rowOf_[i] = static_cast<int>(rows_.size()) - 1;
   }

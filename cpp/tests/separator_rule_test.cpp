@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "batch.h"
+#include "core/LaneSpans.h"
 #include "core/Layout.h"
 #include "core/Reconciler.h"
 #include "core/SeparatorRule.h"

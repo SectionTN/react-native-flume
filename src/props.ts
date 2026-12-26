@@ -655,6 +655,8 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   if (
     !measures &&
     Array.isArray(props.data) &&
+    (props.numColumns === undefined ||
+      (Number.isInteger(props.numColumns) && props.numColumns > 0)) &&
     (initial === undefined || (typeof initial === 'number' && initial !== 0)) &&
     props.initialScrollIndexParams == null &&
     props.initialScrollAtEnd == null &&
@@ -668,6 +670,9 @@ export function settleProps<T>(props: FlumeProps<T>): SettledProps<T> {
   const data = arrayOf(props.data);
   const opening = openingOf(props, data.length);
   const settled: Record<string, unknown> = { ...props, data };
+  // A width that is not known yet gives none, and native counts on one.
+  if (props.numColumns !== undefined)
+    settled.numColumns = Math.max(1, Math.floor(props.numColumns) || 1);
   if (measures) settled.estimatedItemSize = lengthFromLayout(props, data);
   // Settled props settle to themselves.
   delete settled.getItemLayout;

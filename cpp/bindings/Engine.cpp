@@ -108,17 +108,20 @@ std::shared_ptr<const FlumeRuntime> Engine::flumeOf(int session) {
 
 void Engine::setData(int storeId, std::vector<std::string> keys, std::vector<std::string> types,
                      std::vector<int> changedIndices, std::vector<Value> changedItems, bool stableKeys,
-                     bool deferred, std::vector<int> sticky, std::vector<int> breaks) {
+                     bool deferred, std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide) {
   auto store = find(storeId);
   if (store == nullptr) return;
   store->list.setPending(std::move(keys), std::move(types), std::move(changedIndices), std::move(changedItems),
-                         stableKeys, std::move(sticky), std::move(breaks));
+                         stableKeys, std::move(sticky), std::move(breaks), std::move(wide));
   if (!deferred) scheduleRefresh(store, false);
 }
 
-void Engine::setStickyHeaderIndices(int storeId, std::vector<int> sticky, std::vector<int> breaks) {
+void Engine::setStickyHeaderIndices(int storeId, std::vector<int> sticky, std::vector<int> breaks,
+                                    std::vector<int> wide, bool deferred) {
   auto store = find(storeId);
-  if (store != nullptr && store->list.setSticky(std::move(sticky), std::move(breaks))) scheduleRefresh(store, false);
+  if (store == nullptr) return;
+  const bool alone = store->list.setSticky(std::move(sticky), std::move(breaks), std::move(wide));
+  if (alone && !deferred) scheduleRefresh(store, false);
 }
 
 void Engine::refresh(int storeId) {
@@ -169,6 +172,7 @@ bool Engine::applyPending(Store& store, bool always) {
   reset.reset = true;
   reset.sticky = store.list.sticky();
   reset.breaks = store.list.breaks();
+  reset.wide = store.list.wide();
   store.listener->onListChanged(always ? reset : *ops, store.list.count());
   return ops.has_value();
 }
@@ -477,6 +481,11 @@ std::vector<int> Engine::stickyIndices(int storeId) {
 std::vector<int> Engine::separatorBreaks(int storeId) {
   auto store = find(storeId);
   return store == nullptr ? std::vector<int>{} : store->list.breaks();
+}
+
+std::vector<std::pair<int, int>> Engine::wideRows(int storeId) {
+  auto store = find(storeId);
+  return store == nullptr ? std::vector<std::pair<int, int>>{} : store->list.wide();
 }
 
 void Engine::setReporter(int session, jsi::Function reporter) {
