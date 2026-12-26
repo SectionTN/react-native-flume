@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.RecyclerView
 class FlumeAdapter(
   private val context: Context,
   private val measurer: FlumeTextMeasurer,
+  private val natives: NativeViews,
   private val recycler: RecyclerView,
   private val slots: FlumeSlots,
   private val model: OffsetModel,
@@ -344,7 +345,7 @@ class FlumeAdapter(
       orient(slot)
       return Holder(slot)
     }
-    val cell = FlumeCellView(context, measurer)
+    val cell = FlumeCellView(context, measurer, natives)
     cell.cellId = nextCellId++
     cell.rowsPressable = rowsPressable
     orient(cell)
@@ -418,5 +419,9 @@ class FlumeAdapter(
   }
 
   // A focused input keeps a React holder out of the pool otherwise; its slot stays mounted in the bay.
-  override fun onFailedToRecycleView(holder: Holder): Boolean = holder.slot != null || super.onFailedToRecycleView(holder)
+  override fun onFailedToRecycleView(holder: Holder): Boolean {
+    if (holder.slot != null || super.onFailedToRecycleView(holder)) return true
+    holder.cell?.dropNativeViews()
+    return false
+  }
 }

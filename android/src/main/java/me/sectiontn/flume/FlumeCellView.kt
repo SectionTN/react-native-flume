@@ -9,11 +9,13 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
+import com.facebook.react.bridge.ReadableMap
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 // One holder's view tree, kept across binds and updated from the engine's op batches through CellTree.
-class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) : FlumeGroup(context), CellViews<View> {
+class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer, private val natives: NativeViews) : FlumeGroup(context), CellViews<View> {
   private val density = context.resources.displayMetrics.density
   private val tree = CellTree(this, density)
   var cellId = 0
@@ -99,6 +101,7 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
         true
       }
     }
+    4 -> natives.create(context)
     else -> FlumeGroup(context)
   }
 
@@ -109,6 +112,7 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
 
   override fun remove(parent: View, child: View) {
     (parent as? ViewGroup)?.removeView(child)
+    (child as? FlumeNativeView)?.let { natives.drop(it) }
   }
 
   override fun move(parent: View, child: View, index: Int) {
@@ -117,25 +121,45 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
     group.addView(child, min(index, group.childCount))
   }
 
-  override fun removeAll() = removeAllViews()
+  override fun removeAll() {
+    dropNativeViews()
+    removeAllViews()
+  }
+
+  fun dropNativeViews() = dropIn(this)
+
+  private fun dropIn(group: ViewGroup) {
+    for (i in 0 until group.childCount) {
+      val child = group.getChildAt(i)
+      if (child is FlumeNativeView) natives.drop(child) else if (child is FlumeGroup) dropIn(child)
+    }
+  }
 
   override fun viewStyle(view: View, backgroundColor: Int, borderColor: Int, opacity: Float, radiiPx: FloatArray, borderWidthPx: Float, elevationPx: Float) {
     val drawn = backgroundColor != 0 || borderWidthPx > 0f || radiiPx.any { it > 0f }
-    val paint = if (drawn) GradientDrawable().apply {
-      setColor(backgroundColor)
-      cornerRadii = floatArrayOf(radiiPx[0], radiiPx[0], radiiPx[1], radiiPx[1], radiiPx[2], radiiPx[2], radiiPx[3], radiiPx[3])
-      if (borderWidthPx > 0f) setStroke(borderWidthPx.roundToInt(), borderColor)
-    } else null
+    val paint = if (drawn) shape(radiiPx, borderWidthPx, borderColor).apply { setColor(backgroundColor) } else null
     if (view === this) {
       rootPaint = paint
       placeRootPaint()
       invalidate()
     } else {
       view.background = paint
+      if (view is FlumeNativeView) {
+        view.clipTo(radiiPx)
+        // Over the native view, which fills the box, as a layer's border is on iOS. A stroke's radius is its middle's.
+        val middles = FloatArray(4) { max(0f, radiiPx[it] - borderWidthPx / 2) }
+        view.foreground = if (borderWidthPx > 0f) shape(middles, borderWidthPx, borderColor) else null
+      }
     }
     view.elevation = elevationPx
     view.alpha = opacity
     (view as? FlumePressable)?.baseOpacity = opacity
+  }
+
+  private fun shape(radiiPx: FloatArray, borderWidthPx: Float, borderColor: Int) = GradientDrawable().apply {
+    // Before Android 13 a view can clip to the outline of one radius, and not to that of a list, even of equal ones.
+    if (radiiPx.all { it == radiiPx[0] }) cornerRadius = radiiPx[0] else cornerRadii = cornersOf(radiiPx)
+    if (borderWidthPx > 0f) setStroke(borderWidthPx.roundToInt(), borderColor)
   }
 
   override fun text(view: View, spec: TextSpec, color: Int, insetLeftPx: Float, insetTopPx: Float) {
@@ -159,6 +183,10 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
       it.pressId = id
       it.pressedOpacity = pressedOpacity
     }
+  }
+
+  override fun native(view: View, name: String, props: ReadableMap) {
+    (view as? FlumeNativeView)?.show(name, props)
   }
 
   override fun accessibility(view: View, label: String?, testId: String?, role: Int, accessible: Int) {
@@ -206,6 +234,7 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
     tree.frames { view, left, top, width, height ->
       view.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
       view.layout(left, top, left + width, top + height)
+      (view as? FlumeNativeView)?.placeIfDue()
     }
     placeRootPaint()
   }
@@ -241,6 +270,9 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer) :
     }
   }
 }
+
+// The radii as Android takes them, x and y of each corner.
+fun cornersOf(radiiPx: FloatArray): FloatArray = FloatArray(8) { radiiPx[it / 2] }
 
 // The length a cell's root is laid out at: a longer exact spec stretches it, anything else gives its own, as 0.
 object CellStretch {
