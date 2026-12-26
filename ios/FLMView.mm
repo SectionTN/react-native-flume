@@ -863,6 +863,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const std::vector<int> sticky = [self stickyPositions];
   const flume::LaneSpans spans = [self laneSpans];
   [_layout prepareForOps:ops count:itemCount spans:spans edges:flume::EdgeInserts{false, false}];
+  _updating = YES;
   [UIView performWithoutAnimation:^{
     [self->_collectionView performBatchUpdates:^{
       self->_itemCount = itemCount;
@@ -878,6 +879,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     }
                                     completion:nil];
   }];
+  _updating = NO;
+  [_collectionView setNeedsLayout];
   [self reindexSlotCells];
   [self retargetJump];
   // The component at the visual bottom, a footer or an inverted list's header, keeps the end while the list follows.
@@ -1065,14 +1068,17 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _separatorBreaks = flume::Engine::instance().separatorBreaks(_storeId);
   _wideRows = flume::Engine::instance().wideRows(_storeId);
   _layout.knownLengths = flume::Engine::instance().rowLengths(_storeId);
+  _layout.dataVersion = flume::Engine::instance().dataVersion(_storeId);
   [self configureLayoutRows];
   if (sameRows) {
+    [_layout keepRows];
     [_layout measureAgain];
     [_layout takeKnownLengths];
   } else {
     [_layout resetWithCount:_itemCount typeOf:[self typeOf]];
     _snapPoint.reset();
   }
+  flume::Engine::instance().shareLayout(_storeId, _layout.places);
   _everAttached = YES;
   _viewability.invalidate();
   [self lendSlotCells];
@@ -1178,13 +1184,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _separatorBreaks = ops.breaks;
   _wideRows = ops.wide;
   _layout.knownLengths = flume::Engine::instance().rowLengths(_storeId);
+  _layout.dataVersion = flume::Engine::instance().dataVersion(_storeId);
   if (FLMMovesNoRow(ops) && count == _rows.dataCount) {
+    [_layout keepRows];
     [self configureLayoutRows];
     [_layout takeKnownLengths];
     return;
   }
   // Only what draws the rows changed, so each one keeps its length and its column until it measures again.
   if (ops.sameRows && count > 0 && count == _rows.dataCount) {
+    [_layout keepRows];
     [self configureLayoutRows];
     [_layout measureAgain];
     [self lendSlotCells];
@@ -1273,6 +1282,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       [self->_collectionView reconfigureItemsAtIndexPaths:FLMIndexPaths(reconfigures)];
     }
     self->_updating = NO;
+    // For a pass that sees the batch done.
+    [self->_collectionView setNeedsLayout];
   };
   // An animated batch draws rows twice under a drag or a glide, and replays the growth after the end moved while it follows.
   if (_itemAnimations && !_collectionView.isDragging && !_collectionView.isDecelerating && !_pendingTarget &&
@@ -1548,6 +1559,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // The insets bound the viewport the layout measures inside.
 - (void)scrollViewDidChangeAdjustedContentInset:(UIScrollView *)scrollView
 {
+  [_layout showWindow];
   [_layout keepVisibleEnd:_visibleEnd];
   [_layout invalidateLayout];
 }
@@ -1578,6 +1590,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // Any scroll takes the list off its point, UIKit's own for a screen reader too.
   if (!_collectionView.layingOut && !_updating) {
     _snapPoint.reset();
+  }
+  // Before the event, whose handler can ask where the list is.
+  if (_attached && !_updating && !_layout.reloadPending) {
+    [_layout showWindow];
   }
   if (_emitScrollEvents && _scrollEvents.scrolled(CACurrentMediaTime() * 1000)) {
     [self emitScrollEvents:std::vector<flume::ScrollEventKind>{flume::ScrollEventKind::Scroll} velocity:CGPointZero];
@@ -1707,6 +1723,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _reclaimSlots = NO;
     [_slots pool].reclaim();
     [self requestSlotsFlush];
+  }
+  // UIKit lays out inside a batch before it moves the offset.
+  if (_attached && !_updating) {
+    [_layout showWindow];
   }
   [self renderAhead];
   [self sizeEmptyRow];

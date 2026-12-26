@@ -239,3 +239,28 @@ TEST_CASE("applyNow before the deferred data arrives reports nothing applied") {
   CHECK(flume::Engine::instance().applyNow(id));
   CHECK(listener.calls.size() == 1);
 }
+
+TEST_CASE("JS reads the layout with the version of its data, and hears which versions can still answer") {
+  ReactSide side;
+  RecordingListener listener;
+  int id = stickyStore(side, listener);
+  const auto text = [&](const std::string& code) {
+    return side.rig.eval("JSON.stringify(" + code + ")").asString(side.rig.rt()).utf8(side.rig.rt());
+  };
+  CHECK(text("__flume.readLayout(id)") == "null");
+  CHECK(text("__flume.readRow(id, 0)") == "null");
+
+  flume::SharedLayout places;
+  places->configure({}, {});
+  places->reset(3, [](int) { return 0; });
+  for (int i = 0; i < 3; i++) places->setLength(i, 100, -1);
+  places.access().holds(flume::Engine::instance().dataVersion(id));
+  places.access().show({50, 120, 80, 1});
+  flume::Engine::instance().shareLayout(id, places);
+  CHECK(text("__flume.readLayout(id)") == "[50,120,80,300,50,130,0,300,80,0,1,1]");
+  CHECK(text("__flume.readRow(id, 2)") == "[1,0,200,80,100]");
+  CHECK(text("__flume.readRow(id, 3)") == "[1]");
+  // The new data waits for its cells, so the list still shows the first one.
+  CHECK(text("__flume.setData(id, ['b'], ['row'], new Int32Array([0]), [], [], true, true, [])") == "[2,1,1,1]");
+  CHECK(text("__flume.readLayout(id + 100)") == "null");
+}

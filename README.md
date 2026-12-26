@@ -258,6 +258,11 @@ The scroll methods animate unless `animated` is `false`. Each returns a Promise 
 | `scrollItemIntoView({ item, animated?, viewOffset? })` | Scrolls `item` fully into view as `scrollIndexIntoView` does. |
 | `flashScrollIndicators()` | Shows the scroll bars for a moment. |
 | `cancelScroll()` | Stops a scroll or a fling where the list is, and resolves the Promise of the scroll method that started it. |
+| `getLayout(index)` | Returns the row's `x`, `y`, `width` and `height` in dp, counted from where the first row starts. It returns `undefined` before the first layout and for an index out of range. A row that hasn't rendered yet has the length the list expects, here and in `getState()`. |
+| `getFirstVisibleIndex()`, `computeVisibleIndices()` | Returns the first row in view, or the first and the last one as `{ startIndex, endIndex }`. The index is -1 when no row is in view. |
+| `getAbsoluteLastScrollOffset()`, `getFirstItemOffset()` | Returns how far the list has scrolled in dp, as `onScroll` reports it, or where its first row starts after the padding and the header. |
+| `getWindowSize()`, `getChildContainerDimensions()` | Returns the `width` and `height` of the list, or of all its rows together, without the padding. |
+| `getState()` | Returns what the list shows at this moment, as on LegendList. New data shows a moment after you set it, and until then `data` is the one on screen, so `data[start]` is always the first row in view. The fields are `data`, `start`, `end`, `scroll`, `scrollLength`, `contentLength`, `distanceFromEnd`, `isAtStart` and `isAtEnd`, with the functions `indexByKey`, `positionAtIndex`, `positionByKey` and `sizeAtIndex`. |
 | `recordInteraction()` | Starts reporting viewable items when `viewabilityConfig` sets `waitForInteraction`, as if the user had scrolled. |
 | `setNativeProps(props)` | Sets props such as `scrollEnabled` on the native list view without a render. |
 | `getScrollResponder()` | Returns an object with ScrollView's `scrollTo`, `scrollToEnd`, `flashScrollIndicators`, `getScrollableNode` and `getNativeScrollRef`. |
@@ -327,7 +332,7 @@ It takes the [props](#props) of `Flume`, except the ones that count or name the 
 
 On Android, a pinned header from `renderSectionHeader` is a second copy of the header. Keep its state outside the header, or a change made while it's pinned is gone when it scrolls back into place.
 
-Its ref, `SectionListRef`, has the [methods](#methods) that take no `index` or `item`, and one of its own:
+Its ref, `SectionListRef`, has the [methods](#methods) that take no `index`, `item` or `key`, except `getFirstVisibleIndex`, `computeVisibleIndices` and `getState`, and one of its own:
 
 | Method | Description |
 | --- | --- |
@@ -394,7 +399,7 @@ Then rename `<FlashList>` to `<Flume>`. A few things change:
 - Flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
 - `autoscrollToBottomThreshold` also keeps the list at its bottom when an item grows, a footer appears or the keyboard opens. Only the scroll to new items animates.
 - `stickyHeaderConfig` takes `offset`. Its `backdropComponent` doesn't work yet.
-- The ref has no methods that read the layout, such as `getLayout` and `computeVisibleIndices`. Use `onViewableItemsChanged` to know which rows are in view.
+- The ref has no `recomputeViewableItems`, `clearLayoutCacheOnUpdate` or `prepareForLayoutAnimationRender`. Flume measures rows again on its own, so you can remove these calls.
 
 ## Migrating from `LegendList`
 
@@ -410,7 +415,7 @@ Then rename `<LegendList>` to `<Flume>`. A few things change:
 - A row belongs to one item, as without `recycleItems`. Replace `useRecyclingState` with `useState` and `useRecyclingEffect` with `useEffect`.
 - Pass a new `data` array when an item changes. `dataVersion`, `dataKey` and `itemsAreEqual` don't exist in Flume.
 - `stickyHeaderConfig` takes `offset`. Its `backdropComponent` and `anchoredEndSpace` don't work yet.
-- The ref has no `getState()`. Use `onViewableItemsChanged` to know which rows are in view.
+- `getState()` has the fields listed under [Methods](#methods) and none of LegendList's others, such as `scrollVelocity`, `sizes`, `isNearEnd` and `listen`. Use `onScroll`, `onEndReached` and `onViewableItemsChanged` to follow the list.
 
 ## Testing
 

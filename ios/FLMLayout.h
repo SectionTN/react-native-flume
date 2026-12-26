@@ -68,6 +68,7 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
                       sticky:(std::vector<int>)sticky
                       breaks:(std::vector<int>)breaks;
 - (void)invalidateLengths;  // for a new size, which can change every row
+- (void)keepRows;  // when the data changed and none of them moved
 - (void)measureAgain;  // for rows that come back as they were
 - (void)scrollBegan;  // by the user
 - (void)scrollEnded;
@@ -81,7 +82,11 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
 
 // The lengths the app gave the data rows. A reset or an apply takes them with their rows, takeKnownLengths when only they changed.
 @property (nonatomic) std::vector<float> knownLengths;
+// The version of the data the next change of the rows brings.
+@property (nonatomic) uint64_t dataVersion;
 - (void)takeKnownLengths;
+- (flume::SharedLayout)places;  // for JS to ask, with what the list shows of it
+- (void)showWindow;  // after each layout pass, and when the insets change without one
 @property (nonatomic, copy, nullable) CGFloat (^measureItem)(NSInteger index);  // a worklet row's length, negative for a React row
 // The edge an opening or a jump rests on until its React rows render, whose lengths then never move the list off it.
 @property (nonatomic, copy, nullable) std::optional<flume::VisualEdge> (^edgeToHold)();

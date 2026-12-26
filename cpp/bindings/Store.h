@@ -17,6 +17,7 @@
 #include "core/KeyDiff.h"
 #include "core/Layout.h"
 #include "core/ListStore.h"
+#include "core/LockedLayout.h"
 #include "core/Reconciler.h"
 #include "core/TextMeasurer.h"
 #include "core/Value.h"
@@ -69,6 +70,10 @@ class Store : public std::enable_shared_from_this<Store> {
   std::pair<std::shared_ptr<worklets::Serializable>, uint64_t> separatorCell() const;
   RowShape shape;  // set by the platform view before it binds with a new shape
 
+  // Where the view's rows are, which JS asks. The last view's stay after it left, as a hidden tab's.
+  void setPlaces(SharedLayout places);  // UI thread
+  std::optional<SharedLayout> places() const;  // any thread
+
   std::unordered_map<int, std::unique_ptr<Holder>> holders;
   StoreListener* listener = nullptr;
   std::unique_ptr<TextMeasurer> measurer;
@@ -92,6 +97,7 @@ class Store : public std::enable_shared_from_this<Store> {
   uint64_t renderCellVersion_ = 0;
   std::shared_ptr<worklets::Serializable> separatorCell_;
   uint64_t separatorCellVersion_ = 0;
+  std::optional<SharedLayout> places_;
 };
 
 }  // namespace flume

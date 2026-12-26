@@ -49,6 +49,7 @@ import {
   resolvePadding,
   settleProps,
 } from './props';
+import { layoutReader, type SentData, sentData } from './reading';
 import { createSeparatorLinks } from './separators';
 import {
   applySnapshot,
@@ -231,6 +232,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   });
   const watched = useRef<readonly Watcher<T>[]>([]);
   // By the callback that saw them.
+  // What native has of the data, for the answers of the ref.
+  const sent = useRef<{ storeId: number; data: SentData<T> }>({ storeId, data: sentData<T>() });
   const lastViewable = useRef(new Map<number, Map<string, T>>());
   const count = useRef(data.length);
   count.current = data.length;
@@ -400,6 +403,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
 
   useLayoutEffect(() => {
     const { kinds, diff, missing } = commit;
+    if (sent.current.storeId !== storeId) sent.current = { storeId, data: sentData<T>() };
     if (prev.current.storeId !== storeId || prev.current.signature !== kinds.signature) {
       host.setCellKinds(storeId, kinds.reactByDefault, kinds.reactTypes, kinds.nativePrefix);
     }
@@ -411,10 +415,13 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         `[Flume] duplicate keys (${diff.duplicates.join(', ')}); later items got a numeric suffix`,
       );
     }
-    if (!commit.first && diff.sameForNative) return;
+    if (!commit.first && diff.sameForNative) {
+      sent.current.data.same(diff.next);
+      return;
+    }
     const timed = statsEnabled() && commit.diffMs !== null;
     const start = timed ? performance.now() : 0;
-    host.setData(
+    const versions = host.setData(
       storeId,
       diff.keys,
       diff.typeTable,
@@ -428,6 +435,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       latestMarks.current.wide,
       latestMarks.current.lengths,
     );
+    sent.current.data.sent(diff.next, versions);
     const { key, wideKey, lengths: sentLengths } = latestMarks.current;
     sentMarks.current = { storeId, key, wideKey, lengths: sentLengths };
     if (timed && commit.diffMs !== null)
@@ -897,6 +905,12 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   useImperativeHandle(props.scrollViewRef, () => responder, [responder]);
   useImperativeHandle(props.refScrollView, () => responder, [responder]);
 
+  const readerOf = useRef({ host, storeId, horizontal });
+  readerOf.current = { host, storeId, horizontal };
+  const reader = useMemo(
+    () => layoutReader<T>(() => ({ ...readerOf.current, data: sent.current.data })),
+    [],
+  );
   // FlatList's defaults: animated, the item at the start edge. Native clamps the index.
   useImperativeHandle(ref, () => {
     type ToIndex = Parameters<FlumeRef['scrollToIndex']>[0];
@@ -973,12 +987,13 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         if (nativeRef.current !== null) Commands.recordInteraction(nativeRef.current);
       },
       flashScrollIndicators: responder.flashScrollIndicators,
+      ...reader,
       getScrollResponder: () => responder,
       getNativeScrollRef: () => nativeRef.current,
       getScrollableNode: () => nativeRef.current,
       getAnimatableRef: () => nativeRef.current,
     };
-  }, [sendCommand, commands, responder]);
+  }, [sendCommand, commands, responder, reader]);
 
   const press = (handler: ((info: PressInfo<T>) => void) | undefined) =>
     handler === undefined

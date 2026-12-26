@@ -32,7 +32,7 @@ type Cell = (item: unknown) => unknown;
 
 const measured: unknown[] = [];
 const separated: unknown[] = [];
-const setData = vi.fn();
+const setData = vi.fn((..._args: unknown[]) => [1]);
 const setCell = vi.fn();
 const setCellKinds = vi.fn();
 const setSeparatorCell = vi.fn();

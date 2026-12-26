@@ -43,6 +43,9 @@ class ListStore {
   bool attached() const;
 
   bool hasPending() const;  // any thread
+  // Any thread. The data is counted from 1, by setPending, and none is 0. One replaced before its turn is never applied.
+  uint64_t sentVersion() const;
+  uint64_t dataVersion() const;  // the applied one's
   // UI thread; nullopt when nothing was pending.
   std::optional<ListOps> applyPending();
   int count() const { return static_cast<int>(keys_.size()); }
@@ -94,6 +97,8 @@ class ListStore {
 
   mutable std::mutex mutex_;
   bool attached_ = false;
+  uint64_t sentVersion_ = 0;
+  uint64_t dataVersion_ = 0;
   std::optional<Pending> pending_;
   std::optional<Kinds> pendingKinds_;
   std::optional<Marks> pendingMarks_;  // a change of sticky rows and breaks alone, set only while no data is pending

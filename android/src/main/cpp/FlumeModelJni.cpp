@@ -134,6 +134,21 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     model.layout->configure(config, model.spans());
   }
 
+  // JS asks this model where the store's rows are from here on.
+  static void modelShare(jni::alias_ref<jclass>, jlong handle, jint storeId) {
+    Engine::instance().shareLayout(storeId, modelOf(handle).layout);
+  }
+
+  // The store's data changed and no row moved.
+  static void modelKeepRows(jni::alias_ref<jclass>, jlong handle, jint storeId) {
+    modelOf(handle).layout.access().keeps(Engine::instance().dataVersion(storeId));
+  }
+
+  static void modelShowWindow(jni::alias_ref<jclass>, jlong handle, jint startPx, jint lengthPx, jint crossPx, jfloat density) {
+    modelOf(handle).layout.access().show(
+        {static_cast<double>(startPx), static_cast<float>(lengthPx), static_cast<float>(crossPx), density});
+  }
+
   // The lengths the app gave the store's rows, from dp to whole px as Android lays them out.
   static void modelSetKnown(jni::alias_ref<jclass>, jlong handle, jint storeId, jfloat density) {
     std::vector<float> lengths = Engine::instance().rowLengths(storeId);
@@ -162,6 +177,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     const auto layout = model.layout.access();
     layout->configure(model.config, model.spans());
     layout->reset(model.rows.itemCount(), typeOf(storeId, model.rows));
+    layout.holds(Engine::instance().dataVersion(storeId));
   }
 
   static void modelApply(jni::alias_ref<jclass>, jlong handle, jint storeId, jboolean header, jint dataCount,
@@ -175,6 +191,9 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     const auto layout = model.layout.access();
     layout->configure(model.config, model.spans());
     layout->apply(model.rows.positions(dataOps), model.rows.itemCount(), typeOf(storeId, model.rows), model.spans());
+    const uint64_t data = Engine::instance().dataVersion(storeId);
+    if (dataOps.reset || !dataOps.removed.empty() || !dataOps.inserted.empty() || !dataOps.moved.empty()) layout.holds(data);
+    else layout.keeps(data);
   }
 
   // A header, footer or empty component toggle moves one row, so the data rows keep their measured lengths.
@@ -408,6 +427,9 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelDrop", JFlumeModel::modelDrop),
         makeNativeMethod("modelConfigure", JFlumeModel::modelConfigure),
         makeNativeMethod("modelSetBreaks", JFlumeModel::modelSetBreaks),
+        makeNativeMethod("modelShare", JFlumeModel::modelShare),
+        makeNativeMethod("modelKeepRows", JFlumeModel::modelKeepRows),
+        makeNativeMethod("modelShowWindow", JFlumeModel::modelShowWindow),
         makeNativeMethod("modelSetKnown", JFlumeModel::modelSetKnown),
         makeNativeMethod("modelTakeKnown", JFlumeModel::modelTakeKnown),
         makeNativeMethod("modelSetWideRows", JFlumeModel::modelSetWideRows),
