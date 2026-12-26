@@ -154,6 +154,7 @@ export interface NativeProps extends ViewProps {
   // scrollToOffset and scrollTo skip their clamp to the content.
   scrollToOverflowEnabled?: CodegenTypes.WithDefault<boolean, false>;
   automaticallyAdjustsScrollIndicatorInsets?: CodegenTypes.WithDefault<boolean, true>;
+  automaticallyAdjustKeyboardInsets?: CodegenTypes.WithDefault<boolean, false>;
   // Android only: the scroll bar stays instead of fading.
   persistentScrollbar?: CodegenTypes.WithDefault<boolean, false>;
   // In dp, Android only, as the two after them.

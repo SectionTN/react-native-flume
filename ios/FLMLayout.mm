@@ -42,6 +42,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   CGFloat _viewportLength;  // inside the adjusted insets, as of the last prepareLayout
   int _pinnedIndex;  // the header pinned by the last layout pass, -1 for none
   BOOL _listHeaderPinned;  // by the last layout pass
+  BOOL _resizes;  // inside an animated change of the list's size, as when the phone turns
   BOOL _preparing;  // inside prepareLayout, where measuring leaves the offset to the caller
   float _measureViewport;  // the measuring session's viewport length
   int _measureAnchor;
@@ -1095,8 +1096,24 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 }
 
 // Rows that come into view because the offset moved start where the old offset showed them.
+- (void)prepareForAnimatedBoundsChange:(CGRect)oldBounds
+{
+  [super prepareForAnimatedBoundsChange:oldBounds];
+  _resizes = !CGSizeEqualToSize(oldBounds.size, self.collectionView.bounds.size);
+}
+
+- (void)finalizeAnimatedBoundsChange
+{
+  [super finalizeAnimatedBoundsChange];
+  _resizes = NO;
+}
+
 - (UICollectionViewLayoutAttributes *)initialLayoutAttributesForAppearingItemAtIndexPath:(NSIndexPath *)indexPath
 {
+  // Rows that scroll in during an animation, as when the keyboard closes, are there at once. UIKit would fade them in.
+  if (!_updating && !_resizes && UIView.inheritedAnimationDuration > 0) {
+    return [[self layoutAttributesForItemAtIndexPath:indexPath] copy];
+  }
   if (_appearShift == 0) {
     return nil;
   }

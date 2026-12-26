@@ -190,6 +190,7 @@ Scrolling:
 | `contentInset` | `Insets` | | Adds space around the content on iOS. |
 | `scrollIndicatorInsets` | `Insets` | | Insets the scroll bars on iOS. |
 | `automaticallyAdjustsScrollIndicatorInsets` | `boolean` | `true` | Insets the scroll bars on iOS for the safe area. |
+| `automaticallyAdjustKeyboardInsets` | `boolean` | `false` | Ends the list above the keyboard on iOS and keeps the input being typed in on screen. |
 | `contentInsetAdjustmentBehavior` | `'automatic' \| 'scrollableAxes' \| 'never' \| 'always'` | `'never'` | Sets how iOS insets the content for the safe area. |
 
 Visibility, loading and refresh:
@@ -397,7 +398,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
     - [x] `viewabilityConfigCallbackPairs`
     - [x] A pinned `ListHeaderComponent`
     - [x] `fadingEdgeLength`, `endFillColor` and `scrollsChildToFocus`
-    - [ ] `automaticallyAdjustKeyboardInsets`
+    - [x] `automaticallyAdjustKeyboardInsets`
     - [x] `SectionList`
     - [ ] Masonry layouts and items that span columns
     - [ ] Migration notes for FlashList and LegendList

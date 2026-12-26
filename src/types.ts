@@ -481,6 +481,8 @@ export type FlumeOwnProps<T> = {
   // scrollToOffset and the scroll responder's scrollTo may go past the content edges.
   scrollToOverflowEnabled?: boolean;
   automaticallyAdjustsScrollIndicatorInsets?: boolean;
+  // iOS only: the list ends above the keyboard, and an input being typed in stays in view.
+  automaticallyAdjustKeyboardInsets?: boolean;
   // Android only: the scroll bar stays instead of fading.
   persistentScrollbar?: boolean;
   // Android only, in dp: the rows fade out toward the start and the end of the list.
