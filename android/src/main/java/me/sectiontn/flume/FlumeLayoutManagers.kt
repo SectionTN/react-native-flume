@@ -96,6 +96,7 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
     holdFirstInView(state)
     super.onLayoutChildren(recycler, state)
     settle(recycler, state)
+    laidBottomPx = if (horizontal) width - paddingRight else height - paddingBottom
   }
 
   // A scroll waits for the next pass, which places its row.
@@ -111,26 +112,27 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
     super.scrollToPositionWithOffset(position, offset)
   }
 
-  // The first row in view and its start, kept from a pre-layout pass, which can lay the row above it out past the top.
+  // The row to hold and its start, kept from a pre-layout pass, which lays the rows out at their new lengths.
   private var heldRow: Pair<View, Int>? = null
+  private var laidBottomPx = 0
 
   // GridLayoutManager takes a row that only touches the top for the first one in view and moves it there, a whole row away.
   private fun holdFirstInView(state: RecyclerView.State) {
     val kept = heldRow
     heldRow = null
-    if (scrollAsked || reverseLayout || focusedChild != null) return
+    if (scrollAsked || focusedChild != null) return
     if (horizontal && layoutDirection == View.LAYOUT_DIRECTION_RTL) return
-    val held = kept?.takeIf { !state.isPreLayout && it.first.parent != null && !isRemoved(it.first) } ?: firstUnderTouchingRow() ?: return
-    if (state.isPreLayout) heldRow = held else super.scrollToPositionWithOffset(getPosition(held.first), held.second - topPx)
+    val held = kept?.takeIf { !state.isPreLayout && it.first.parent != null && !isRemoved(it.first) } ?: rowToHold() ?: return
+    if (state.isPreLayout) heldRow = held else super.scrollToPositionWithOffset(getPosition(held.first), if (reverseLayout) 0 else held.second - topPx)
   }
 
-  private fun firstUnderTouchingRow(): Pair<View, Int>? {
+  private fun rowToHold(): Pair<View, Int>? {
+    if (reverseLayout) return growingAtStart(laidBottomPx)?.let { it to laidBottomPx }
     val rowStarts = (0 until childCount).mapNotNull(::getChildAt).filter {
       !isRemoved(it) && laneLookup.getSpanIndex(getPosition(it), spanCount) == 0
     }
     if (rowStarts.none { endOf(it) == topPx && startOf(it) < topPx }) return null
-    // An empty header at the top is in view, and grows down from there.
-    return rowStarts.firstOrNull { endOf(it) > topPx || startOf(it) >= topPx }?.let { it to startOf(it) }
+    return rowStarts.firstOrNull { endOf(it) > topPx }?.let { it to startOf(it) }
   }
 
   private val topPx get() = if (horizontal) paddingLeft else paddingTop
@@ -181,6 +183,19 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   override fun computeHorizontalScrollRange(state: RecyclerView.State): Int = offsets.live()?.rangePx() ?: super.computeHorizontalScrollRange(state)
 
   override fun computeHorizontalScrollExtent(state: RecyclerView.State): Int = offsets.live()?.extentPx() ?: super.computeHorizontalScrollExtent(state)
+}
+
+// An empty row the content starts with, such as a header before it has something to show. Kept at the list's start as it grows, it shows.
+internal fun ListManager.growingAtStart(edgePx: Int): View? {
+  val lm = views
+  var position = 0
+  while (true) {
+    val row = lm.findViewByPosition(position++) ?: return null
+    val start = if (horizontal) lm.getDecoratedLeft(row) else lm.getDecoratedTop(row)
+    val end = if (horizontal) lm.getDecoratedRight(row) else lm.getDecoratedBottom(row)
+    if (start != edgePx || end != edgePx) return null
+    if (row.isLayoutRequested) return row
+  }
 }
 
 // What each layout pass ends with, once the rows are in place.

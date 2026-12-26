@@ -147,7 +147,8 @@ class FlumeMasonryLayoutManager(override val reversed: Boolean, private val wall
     val there = (0 until childCount).mapNotNull(::getChildAt).filter {
       !(it.layoutParams as RecyclerView.LayoutParams).isItemRemoved && getPosition(it) in 0 until count
     }
-    val first = (there.filter(::isInView).ifEmpty { there }).minByOrNull(::getPosition)
+    val first = growingAtStart(if (reversed) laidEndPx else paddingTop)?.takeIf(there::contains)
+      ?: there.filter(::isInView).ifEmpty { there }.minByOrNull(::getPosition)
     return first?.let { Hold(getPosition(it), if (reversed) getDecoratedBottom(it) else getDecoratedTop(it)) }
   }
 

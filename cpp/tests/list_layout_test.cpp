@@ -627,6 +627,31 @@ TEST_CASE("inverted: a row cut by the bottom edge is not the anchor, so it grows
   CHECK(layout.setLength(0, 150, layout.anchorAt(950, 1000), 1000).anchorMoved == 0);
 }
 
+TEST_CASE("an empty row at the top edge stays there as it grows, so it shows") {
+  ListLayout layout = measured(10, 100);
+  layout.setLength(0, 0, 0, 500);
+  CHECK(layout.anchorAt(0, 500) == 1);
+  CHECK(layout.anchorFor(5, 0, 500) == 1);
+  // Scrolled past it, the rows in view stay.
+  CHECK(layout.anchorFor(0, 300, 500) == 4);
+  CHECK(layout.setLength(0, 120, layout.anchorFor(0, 0, 500), 500).anchorMoved == 0);
+}
+
+TEST_CASE("an empty row further down grows out of sight, over the rows in view") {
+  ListLayout layout = measured(10, 100);
+  layout.setLength(5, 0, 0, 300);
+  CHECK(layout.anchorFor(5, 500, 300) == 6);
+  CHECK(layout.setLength(5, 120, layout.anchorFor(5, 500, 300), 300).anchorMoved == 120);
+}
+
+TEST_CASE("inverted: an empty row at the bottom edge stays there as it grows, so it shows") {
+  ListLayout layout = inverted(20, 100);
+  layout.setLength(0, 0, 0, 1000);
+  const double start = layout.contentLength(1000) - 1000;
+  CHECK(layout.anchorFor(0, start, 1000) == 0);
+  CHECK(layout.setLength(0, 120, layout.anchorFor(0, start, 1000), 1000).anchorMoved == 120);
+}
+
 TEST_CASE("inverted: the newest row ending at the viewport's end stays the anchor") {
   ListLayout layout = inverted(20, 100);
   CHECK(layout.anchorAt(1000, 1000) == 0);

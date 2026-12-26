@@ -1268,7 +1268,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   UICollectionViewLayoutInvalidationContext *context =
       [super invalidationContextForPreferredLayoutAttributes:preferred withOriginalAttributes:original];
   const int index = static_cast<int>(original.indexPath.item);
-  const int anchor = _model->anchorAt([self viewportFor:self.collectionView.bounds].start, _viewportLength);
+  const int anchor = _model->anchorFor(index, [self viewportFor:self.collectionView.bounds].start, _viewportLength);
   const std::optional<flume::VisualEdge> edge = [self edgeHeldFor:index];
   const flume::LengthChange change =
       _model->setLength(index, [self mainLength:preferred.size], anchor, _viewportLength);
@@ -1414,7 +1414,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   // React rows report between a resize and its layout pass, when _viewportLength is still the old one.
   const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
   const float viewportLength = static_cast<float>(viewport.length);
-  const int anchor = _model->anchorAt(viewport.start, viewportLength);
+  const int anchor = _model->anchorFor(item, viewport.start, viewportLength);
   const std::optional<flume::VisualEdge> edge = [self edgeHeldFor:item];
   const flume::LengthChange change = _model->setLength(item, static_cast<float>(length), anchor, viewportLength);
   UICollectionViewLayoutInvalidationContext *context = [UICollectionViewLayoutInvalidationContext new];
