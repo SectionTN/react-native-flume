@@ -26,7 +26,14 @@ struct ViewModel {
   ListLayoutConfig config;
   ListRows rows;
   std::vector<int> fullSpan;
+  std::vector<int> wide;  // the store's, each index followed by its lanes
   EndFollow follow;
+
+  LaneSpans spans() const {
+    LaneSpans spans(fullSpan);
+    for (const auto& [index, span] : widePairs(wide, rows.dataCount)) spans.wide.emplace_back(rows.position(index), span);
+    return spans;
+  }
 };
 
 ViewModel& modelOf(jlong handle) { return *reinterpret_cast<ViewModel*>(handle); }
@@ -122,18 +129,22 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     config.growFooter = i[5] != 0;
     config.contentGrows = i.size() > 6 && i[6] != 0;
     model.fullSpan = intsOf(fullSpan);
-    model.layout.configure(config, model.fullSpan);
+    model.layout.configure(config, model.spans());
   }
 
   static void modelSetBreaks(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> breaks) {
     modelOf(handle).layout.setBreaks(intsOf(breaks));
   }
 
+  static void modelSetWideRows(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> wide) {
+    modelOf(handle).wide = intsOf(wide);
+  }
+
   static void modelReset(jni::alias_ref<jclass>, jlong handle, jint storeId, jboolean header, jint dataCount,
                          jboolean emptyComponent, jboolean footer) {
     ViewModel& model = modelOf(handle);
     setRows(model, ListRows{header != 0, dataCount, emptyComponent != 0, footer != 0});
-    model.layout.configure(model.config, model.fullSpan);
+    model.layout.configure(model.config, model.spans());
     model.layout.reset(model.rows.itemCount(), typeOf(storeId, model.rows));
   }
 
@@ -144,9 +155,9 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     ViewModel& model = modelOf(handle);
     setRows(model, ListRows{header != 0, dataCount, emptyComponent != 0, footer != 0});
     model.fullSpan = intsOf(fullSpan);
-    model.layout.configure(model.config, model.fullSpan);
+    model.layout.configure(model.config, model.spans());
     const ListOps dataOps = listOpsFromArrays(reset != 0, intsOf(removed), intsOf(inserted), intsOf(moved), intsOf(changed));
-    model.layout.apply(model.rows.positions(dataOps), model.rows.itemCount(), typeOf(storeId, model.rows), model.fullSpan);
+    model.layout.apply(model.rows.positions(dataOps), model.rows.itemCount(), typeOf(storeId, model.rows), model.spans());
   }
 
   // A header, footer or empty component toggle moves one row, so the data rows keep their measured lengths.
@@ -156,8 +167,8 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     const ListRows before = model.rows;
     setRows(model, ListRows{header != 0, dataCount, emptyComponent != 0, footer != 0});
     model.fullSpan = intsOf(fullSpan);
-    model.layout.configure(model.config, model.fullSpan);
-    model.layout.apply(before.componentOps(model.rows), model.rows.itemCount(), typeOf(storeId, model.rows), model.fullSpan);
+    model.layout.configure(model.config, model.spans());
+    model.layout.apply(before.componentOps(model.rows), model.rows.itemCount(), typeOf(storeId, model.rows), model.spans());
   }
 
   static jint modelPush(jni::alias_ref<jclass>, jlong handle, jni::alias_ref<jni::JArrayInt> pairs, jint count,
@@ -350,6 +361,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelDrop", JFlumeModel::modelDrop),
         makeNativeMethod("modelConfigure", JFlumeModel::modelConfigure),
         makeNativeMethod("modelSetBreaks", JFlumeModel::modelSetBreaks),
+        makeNativeMethod("modelSetWideRows", JFlumeModel::modelSetWideRows),
         makeNativeMethod("modelReset", JFlumeModel::modelReset),
         makeNativeMethod("modelApply", JFlumeModel::modelApply),
         makeNativeMethod("modelComponents", JFlumeModel::modelComponents),

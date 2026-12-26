@@ -27,6 +27,8 @@ export type FlumeHost = {
     sticky: number[],
     // Its rows with no separator after them, on top of the last row.
     separatorBreaks: number[],
+    // Its rows that take more than one column, each index followed by its columns.
+    wide: number[],
   ): void;
   setCell(
     storeId: number,
@@ -44,8 +46,15 @@ export type FlumeHost = {
     reactTypes: string[],
     nativePrefix: string,
   ): void;
-  // Sticky indices and separator breaks for the data native holds, applied with any pending data or alone.
-  setStickyHeaderIndices(storeId: number, sticky: number[], separatorBreaks: number[]): void;
+  // Sticky indices, separator breaks and wide rows for the data native holds, applied with any pending data or alone.
+  setStickyHeaderIndices(
+    storeId: number,
+    sticky: number[],
+    separatorBreaks: number[],
+    wide: number[],
+    // Native applies the change with the spansToken of the same commit.
+    deferred: boolean,
+  ): void;
   setReporter(reporter: (level: number, message: string) => void): void;
   // The width and height of each tree in turn, NaN for one that is no cell. Null when native cannot measure.
   measureRows(

@@ -235,6 +235,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   std::vector<int> _stickyIndices;  // data indices
   BOOL _pinsListHeader;
   std::vector<int> _separatorBreaks;  // data indices
+  BOOL _spansArrive;  // the spans JS sent last belong to the mount under way
+  std::vector<std::pair<int, int>> _wideRows;  // data indices and the lanes each takes
   BOOL _componentsMoved;  // a list component came or went while detached, so the next attach resets the rows
   FlumeViewShadowNode::ConcreteState::Shared _state;
   CGPoint _writtenOffset;
@@ -333,7 +335,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _itemAnimations = YES;
     _registered = [NSMutableSet set];
     _layout = [FLMLayout new];
-    [_layout configure:flume::ListLayoutConfig() fullSpan:{} sticky:{} breaks:{}];
+    [_layout configure:flume::ListLayoutConfig() spans:{} sticky:{} breaks:{}];
     _collectionView = [[FLMCollectionView alloc] initWithFrame:self.bounds collectionViewLayout:_layout];
     __weak FLMView *weakSelf = self;
     _collectionView.didLayout = ^{
@@ -498,6 +500,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     if (atStart) {
       [self scheduleOffset:FLMPendingOffset{FLMPendingOffset::Kind::Edge, 0, 0, flume::VisualEdge::Top}];
     }
+  }
+  if (next.spansToken != old.spansToken) {
+    _spansArrive = YES;
   }
   if (next.emitContentSize != old.emitContentSize) {
     _contentSizeWatch.reset();
@@ -712,7 +717,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const CGFloat scale = self.traitCollection.displayScale;
   config.pixel = scale > 0 ? static_cast<float>(1 / scale) : 0;
   std::vector<int> sticky = [self stickyPositions];
-  [_layout configure:config fullSpan:[self fullSpanPositions:sticky] sticky:sticky breaks:_separatorBreaks];
+  [_layout configure:config spans:[self laneSpans] sticky:sticky breaks:_separatorBreaks];
 }
 
 - (std::vector<int>)stickyPositions
@@ -726,16 +731,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 }
 
 // Sticky rows and the list components span every column of a grid, as on Android.
-- (std::vector<int>)fullSpanPositions:(const std::vector<int> &)sticky
+- (flume::LaneSpans)laneSpans
 {
-  std::vector<int> fullSpan;
-  if (_layoutConfig.lanes > 1) {
-    fullSpan = _rows.fullSpanPositions({});
-    fullSpan.insert(fullSpan.end(), sticky.begin(), sticky.end());
-    std::sort(fullSpan.begin(), fullSpan.end());
-    fullSpan.erase(std::unique(fullSpan.begin(), fullSpan.end()), fullSpan.end());
-  }
-  return fullSpan;
+  return _layoutConfig.lanes > 1 ? _rows.spans(_stickyIndices, _wideRows) : flume::LaneSpans();
 }
 
 // A new cell size across the scroll axis or a new text size: every row binds and measures again.
@@ -845,16 +843,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const flume::ListOps ops = before.componentOps(_rows);
   const NSInteger itemCount = _rows.itemCount();
   const flume::BatchUpdates batch = flume::toBatchUpdates(ops, static_cast<int>(_itemCount), false);
-  [_layout prepareForOps:ops count:itemCount edges:flume::EdgeInserts{false, false}];
   const std::vector<int> sticky = [self stickyPositions];
-  const std::vector<int> fullSpan = [self fullSpanPositions:sticky];
+  const flume::LaneSpans spans = [self laneSpans];
+  [_layout prepareForOps:ops count:itemCount spans:spans edges:flume::EdgeInserts{false, false}];
   [UIView performWithoutAnimation:^{
     [self->_collectionView performBatchUpdates:^{
       self->_itemCount = itemCount;
       [self->_layout applyOps:ops
                         count:itemCount
                        typeOf:[self typeOf]
-                     fullSpan:fullSpan
+                        spans:spans
                        sticky:sticky
                        breaks:self->_separatorBreaks];
       self->_snapPoint.reset();
@@ -979,6 +977,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if ([_slots takeRegisteredPrerendered] && _storeId != 0) {
     flume::Engine::instance().refresh(_storeId);
   }
+  if (_spansArrive) {
+    _spansArrive = NO;
+    flume::Engine::instance().applyNow(_storeId);
+  }
   [self requestSlotsFlush];
   // A row that mounts at its estimated length asks for no layout pass of its own.
   if (!_loaded && static_cast<const FlumeViewProps &>(*_props).loadCount >= 0) {
@@ -1044,6 +1046,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _itemCount = _rows.itemCount();
   _stickyIndices = flume::Engine::instance().stickyIndices(_storeId);
   _separatorBreaks = flume::Engine::instance().separatorBreaks(_storeId);
+  _wideRows = flume::Engine::instance().wideRows(_storeId);
   [self configureLayoutRows];
   if (sameRows) {
     [_layout measureAgain];
@@ -1149,6 +1152,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // The indices belong to this data, so every path below lays out with them.
   _stickyIndices = ops.sticky;
   _separatorBreaks = ops.breaks;
+  _wideRows = ops.wide;
   if (FLMMovesNoRow(ops) && count == _rows.dataCount) {
     [self configureLayoutRows];
     return;
@@ -1190,9 +1194,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self retargetJump];
     return;
   }
-  const flume::AnchorDecision anchor = [_layout prepareForOps:positions count:itemCount edges:edges];
   const std::vector<int> sticky = [self stickyPositions];
-  const std::vector<int> fullSpan = [self fullSpanPositions:sticky];
+  const flume::LaneSpans spans = [self laneSpans];
+  const flume::AnchorDecision anchor = [_layout prepareForOps:positions count:itemCount spans:spans edges:edges];
   __block std::vector<int> retyped;
   void (^update)(void) = ^{
     self->_batches++;
@@ -1202,7 +1206,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       retyped = [self->_layout applyOps:positions
                                   count:itemCount
                                  typeOf:[self typeOf]
-                               fullSpan:fullSpan
+                                  spans:spans
                                  sticky:sticky
                                  breaks:self->_separatorBreaks];
       // The card can have another index from here on.

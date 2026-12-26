@@ -51,15 +51,15 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
 @property (nonatomic, readonly) CGFloat pinnedListHeaderLength;  // 0 while it moves with the rows
 // Breaks are the data rows with no line after them.
 - (void)configure:(const flume::ListLayoutConfig &)config
-         fullSpan:(std::vector<int>)fullSpan
+            spans:(flume::LaneSpans)spans
            sticky:(std::vector<int>)sticky
            breaks:(std::vector<int>)breaks;
 - (void)resetWithCount:(NSInteger)count typeOf:(flume::ListLayout::TypeOf)typeOf;
-// The full-span and sticky positions are the new data's, computed for its count.
+// The spans and the sticky positions are the new data's, computed for its count.
 - (std::vector<int>)applyOps:(const flume::ListOps &)ops
                        count:(NSInteger)count
                       typeOf:(flume::ListLayout::TypeOf)typeOf
-                    fullSpan:(std::vector<int>)fullSpan
+                       spans:(flume::LaneSpans)spans
                       sticky:(std::vector<int>)sticky
                       breaks:(std::vector<int>)breaks;
 - (void)invalidateLengths;  // for a new size, which can change every row
@@ -127,7 +127,10 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
 // The rows on screen and one viewport around them, before their cells bind again in place.
 - (void)measureShownRows;
 // Before performBatchUpdates, at list positions: records the rows in view and decides what the batch keeps.
-- (flume::AnchorDecision)prepareForOps:(const flume::ListOps &)ops count:(NSInteger)count edges:(flume::EdgeInserts)edges;
+- (flume::AnchorDecision)prepareForOps:(const flume::ListOps &)ops
+                                 count:(NSInteger)count
+                                 spans:(const flume::LaneSpans &)spans
+                                 edges:(flume::EdgeInserts)edges;
 
 // A React row's length from its slot: the anchor's move becomes the offset adjustment, or it waits for the batch.
 - (void)setLength:(CGFloat)length forItem:(NSInteger)index;

@@ -137,6 +137,7 @@ type FlatProps =
   | 'getItemLayout'
   | 'getFixedItemSize'
   | 'numColumns'
+  | 'overrideItemLayout'
   | 'columnWrapperStyle'
   | 'stickyHeaderIndices'
   | 'snapToIndices'

@@ -60,4 +60,12 @@ std::vector<int> ListRows::fullSpanPositions(const std::vector<int>& stickyDataI
   return positions;
 }
 
+LaneSpans ListRows::spans(const std::vector<int>& stickyDataIndices, const std::vector<std::pair<int, int>>& wide) const {
+  LaneSpans spans(fullSpanPositions(stickyDataIndices));
+  for (const auto& [index, span] : wide) {
+    if (index >= 0 && index < dataCount) spans.wide.emplace_back(position(index), span);
+  }
+  return spans;
+}
+
 }  // namespace flume

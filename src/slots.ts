@@ -17,16 +17,16 @@ export type SlotLayout = {
   numColumns: number;
   padding: { top: number; left: number; bottom: number; right: number };
   // A grid's lane insets from columnWrapperStyle, which native also gives its full-span data rows.
-  lanes: { insetStart: number; insetEnd: number };
+  lanes: { insetStart: number; insetEnd: number; gap: number };
   cellWidth: number;
 };
 
-// A slot sits absolute in the host across the padded cross axis, or at the grid cell width native reports;
+// A slot sits absolute in the host across the padded cross axis, or as wide as the grid columns it takes;
 // null while that width is unknown. The holder places it along the main axis; the empty row gets a minimum length.
 // In the flow it spans the same cross axis, and its length or height counts in the size of the list.
 export function slotStyle(
   entry: SlotEntry,
-  fullSpan: boolean,
+  columns: number,
   layout: SlotLayout,
   inFlow = false,
 ): ViewStyle | null {
@@ -44,7 +44,7 @@ export function slotStyle(
     if (entry.kind === SlotKind.empty) return { ...style, flexGrow: 1 };
     return min === undefined ? style : { ...style, minHeight: min };
   }
-  if (layout.numColumns <= 1 || fullSpan) {
+  if (layout.numColumns <= 1 || columns >= layout.numColumns) {
     const data =
       layout.numColumns > 1 && (entry.kind === SlotKind.row || entry.kind === SlotKind.sticky);
     const style: ViewStyle = {
@@ -55,7 +55,10 @@ export function slotStyle(
     return min === undefined ? style : { ...style, minHeight: min };
   }
   if (layout.cellWidth < 0) return null;
-  return { position: 'absolute', width: layout.cellWidth };
+  return {
+    position: 'absolute',
+    width: layout.cellWidth * columns + layout.lanes.gap * (columns - 1),
+  };
 }
 
 // The slots that size a list without a height, one for each row it shows. Null while a row has none, unless partial.

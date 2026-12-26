@@ -56,11 +56,12 @@ object GapGeometry {
   fun after(row: Int, lastRow: Int, dataGap: Boolean, mainGapPx: Int, gridRowGapPx: Int): Int =
     (if (row < lastRow) mainGapPx else 0) + (if (dataGap) gridRowGapPx else 0)
 
-  // Left and right offsets that put lane k at insetStart + k * (width + gap) in its equal share of the inner width.
-  fun laneOffsets(lane: Int, lanes: Int, innerPx: Int, insetStartPx: Int, insetEndPx: Int, gapPx: Int): IntArray {
+  // Left and right offsets that put lane k at insetStart + k * (width + gap) in the equal share of the inner width of the
+  // lanes a cell takes.
+  fun laneOffsets(lane: Int, lanes: Int, innerPx: Int, insetStartPx: Int, insetEndPx: Int, gapPx: Int, taken: Int = 1): IntArray {
     val share = innerPx.toFloat() / lanes
     val width = (innerPx - insetStartPx - insetEndPx - gapPx * (lanes - 1)).toFloat() / lanes
-    val sum = (share - width).roundToInt()
+    val sum = (taken * share - (taken * width + (taken - 1) * gapPx)).roundToInt()
     val left = (insetStartPx + lane * (width + gapPx) - lane * share).roundToInt()
     return intArrayOf(left, sum - left)
   }
@@ -87,14 +88,15 @@ class GapDecoration(private val gapsPx: IntArray, private val rows: () -> ListRo
       else -> outRect.bottom = main
     }
     if (grid == null || horizontal || rows.kind(position) != RowKind.DATA) return
-    if (grid.spanSizeLookup.getSpanSize(position) >= grid.spanCount) {
+    val taken = grid.spanSizeLookup.getSpanSize(position)
+    if (taken >= grid.spanCount) {
       outRect.left = gapsPx[3]
       outRect.right = gapsPx[4]
       return
     }
     val lane = grid.spanSizeLookup.getSpanIndex(position, grid.spanCount)
     val inner = parent.width - parent.paddingLeft - parent.paddingRight
-    val offsets = GapGeometry.laneOffsets(lane, grid.spanCount, inner, gapsPx[3], gapsPx[4], gapsPx[2])
+    val offsets = GapGeometry.laneOffsets(lane, grid.spanCount, inner, gapsPx[3], gapsPx[4], gapsPx[2], taken)
     outRect.left = offsets[0]
     outRect.right = offsets[1]
   }

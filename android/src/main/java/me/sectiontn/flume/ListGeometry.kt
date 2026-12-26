@@ -52,11 +52,13 @@ class ListGeometry(private val density: Float) {
     return changed
   }
 
-  // A data row's width: inside the lane insets, a grid column also leaves the gaps between columns.
-  fun cellWidthDp(fullSpan: Boolean): Float {
+  // A data row's width across the columns it takes, with the gaps between them, inside the lane insets.
+  fun cellWidthDp(columns: Int): Float {
     if (horizontal) return Float.NaN
     val row = (innerWidthPx - lanes.insetStartPx - lanes.insetEndPx).toFloat()
-    return (if (fullSpan) row else (row - lanes.gapPx * (numColumns - 1)) / numColumns) / density
+    if (columns >= numColumns) return row / density
+    val column = (row - lanes.gapPx * (numColumns - 1)) / numColumns
+    return (column * columns + lanes.gapPx * (columns - 1)) / density
   }
 
   fun cellHeightDp(): Float = if (horizontal) innerHeightPx / density else Float.NaN

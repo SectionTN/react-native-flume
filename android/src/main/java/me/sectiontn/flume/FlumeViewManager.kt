@@ -153,6 +153,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.contentGrows = value
   }
 
+  @ReactProp(name = "spansToken")
+  override fun setSpansToken(view: FlumeView, value: Int) {
+    view.spansToken = value
+  }
+
   @ReactProp(name = "loadCount", defaultInt = -1)
   override fun setLoadCount(view: FlumeView, value: Int) {
     view.loadCount = value

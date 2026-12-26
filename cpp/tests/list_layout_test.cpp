@@ -10,9 +10,9 @@ namespace {
 
 const ListLayout::TypeOf kOneType = [](int) { return 0; };
 
-ListLayout list(int count, ListLayoutConfig config = {}, std::vector<int> fullSpan = {}) {
+ListLayout list(int count, ListLayoutConfig config = {}, LaneSpans spans = {}) {
   ListLayout layout;
-  layout.configure(config, std::move(fullSpan));
+  layout.configure(config, std::move(spans));
   layout.reset(count, kOneType);
   return layout;
 }
@@ -311,7 +311,7 @@ TEST_CASE("items are found by offset inside the padding") {
 TEST_CASE("a grid row takes its longest cell and a full-span item a row of its own") {
   ListLayoutConfig config;
   config.lanes = 2;
-  ListLayout layout = list(5, config, {0});
+  ListLayout layout = list(5, config, {{0}});
   const float lengths[] = {40, 100, 60, 80, 70};
   for (int i = 0; i < 5; i++) layout.setLength(i, lengths[i], 0);
   CHECK(y(layout, 0) == 0);
@@ -325,10 +325,10 @@ TEST_CASE("a grid row takes its longest cell and a full-span item a row of its o
 TEST_CASE("a full-span header keeps its own row through a removal") {
   ListLayoutConfig config;
   config.lanes = 2;
-  ListLayout layout = list(6, config, {2});
+  ListLayout layout = list(6, config, {{2}});
   ListOps removeFirst;
   removeFirst.removed = {{0, 1}};
-  layout.apply(removeFirst, 5, kOneType, {1});
+  layout.apply(removeFirst, 5, kOneType, {{1}});
   CHECK(layout.itemsOfRows(1, 1) == IndexRange{1, 1});
   CHECK(layout.crossLength(1, 400) == 400);
 }
@@ -336,10 +336,10 @@ TEST_CASE("a full-span header keeps its own row through a removal") {
 TEST_CASE("a batch takes the full span of its own data, not the old rows mapped") {
   ListLayoutConfig config;
   config.lanes = 2;
-  ListLayout layout = list(6, config, {2});
+  ListLayout layout = list(6, config, {{2}});
   ListOps prepend;
   prepend.inserted = {{0, 1}};
-  layout.apply(prepend, 7, kOneType, {0});
+  layout.apply(prepend, 7, kOneType, {{0}});
   CHECK(layout.crossLength(0, 400) == 400);
   CHECK(layout.crossLength(3, 400) == 200);
 }
@@ -347,12 +347,23 @@ TEST_CASE("a batch takes the full span of its own data, not the old rows mapped"
 TEST_CASE("a batch takes the footer's full-span row at the new count") {
   ListLayoutConfig config;
   config.lanes = 2;
-  ListLayout layout = list(4, config, {0, 3});
+  ListLayout layout = list(4, config, {{0, 3}});
   ListOps prepend;
   prepend.inserted = {{1, 1}};
-  layout.apply(prepend, 5, kOneType, {0, 4});
+  layout.apply(prepend, 5, kOneType, {{0, 4}});
   CHECK(layout.crossLength(3, 400) == 200);
   CHECK(layout.crossLength(4, 400) == 400);
+}
+
+TEST_CASE("a row measures at the width it has in data the layout does not have yet") {
+  ListLayoutConfig config;
+  config.lanes = 3;
+  const ListLayout layout = list(4, config, {{}, {{0, 2}}});
+  const LaneSpans next({3}, {{1, 2}});
+  CHECK(layout.crossLength(0, 300) == 200);
+  CHECK(layout.crossLength(0, 300, next) == 100);
+  CHECK(layout.crossLength(1, 300, next) == 200);
+  CHECK(layout.crossLength(3, 300, next) == 300);
 }
 
 TEST_CASE("lanes split the cross axis inside the cross padding") {
@@ -360,7 +371,7 @@ TEST_CASE("lanes split the cross axis inside the cross padding") {
   config.lanes = 2;
   config.paddingCrossStart = 10;
   config.paddingCrossEnd = 10;
-  ListLayout layout = list(3, config, {0});
+  ListLayout layout = list(3, config, {{0}});
   CHECK(layout.rectOf(1, 400, 1000).x == 10);
   CHECK(layout.rectOf(1, 400, 1000).width == 190);
   CHECK(layout.rectOf(2, 400, 1000).x == 200);
@@ -781,7 +792,7 @@ TEST_CASE("lanes take the lane insets and the column gaps out of the row") {
 TEST_CASE("the header spans the padded width and a full-span data row keeps the lane insets") {
   ListLayoutConfig config = gapped();
   config.dataStart = 1;
-  ListLayout layout = list(5, config, {0, 4});
+  ListLayout layout = list(5, config, {{0, 4}});
   CHECK(layout.rectOf(0, 300, 1000).x == 0);
   CHECK(layout.rectOf(0, 300, 1000).width == 300);
   CHECK(layout.rectOf(1, 300, 1000).x == 16);
@@ -795,7 +806,7 @@ TEST_CASE("the main gap follows every row but the last, after the line, header a
   config.mainGap = 8;
   config.dataStart = 1;
   config.afterData = 1;
-  ListLayout layout = list(5, config, {0, 4});
+  ListLayout layout = list(5, config, {{0, 4}});
   for (int i = 0; i < 5; i++) layout.setLength(i, 50, 0);
   CHECK(y(layout, 1) == 58);
   CHECK(y(layout, 2) == 117);
@@ -850,7 +861,7 @@ TEST_CASE("an empty row and a growing footer split what the other rows leave, wh
   config.afterData = 1;
   config.emptyIndex = 1;
   config.growFooter = true;
-  ListLayout layout = list(3, config, {0, 1, 2});
+  ListLayout layout = list(3, config, {{0, 1, 2}});
   layout.setLength(0, 100, 0);
   layout.setLength(1, 50, 0);
   layout.setLength(2, 50, 0);
@@ -868,7 +879,7 @@ TEST_CASE("the empty row leaves the viewport the other rows and every gap leave"
   config.dataStart = 1;
   config.afterData = 1;
   config.emptyIndex = 1;
-  ListLayout layout = list(3, config, {0, 1, 2});
+  ListLayout layout = list(3, config, {{0, 1, 2}});
   layout.setLength(0, 50, 0);
   layout.setLength(2, 50, 0);
   CHECK(layout.emptyMinLength(1000) == 884);
@@ -950,7 +961,7 @@ TEST_CASE("a growing footer takes what the other rows leave of the viewport") {
   ListLayoutConfig config;
   config.afterData = 1;
   config.growFooter = true;
-  ListLayout layout = list(4, config, {3});
+  ListLayout layout = list(4, config, {{3}});
   for (int i = 0; i < 3; i++) layout.setLength(i, 100, 0);
   layout.setLength(3, 50, 0);
   CHECK(layout.growMinLength(600) == 300);
@@ -1040,7 +1051,7 @@ TEST_CASE("a header toggle keeps the data rows' measured lengths") {
   layout.setLength(2, 30, 0);
   const ListRows bare{.dataCount = 3};
   const ListRows headed{.header = true, .dataCount = 3};
-  layout.apply(bare.componentOps(headed), headed.itemCount(), kOneType, {0});
+  layout.apply(bare.componentOps(headed), headed.itemCount(), kOneType, {{0}});
   CHECK(layout.count() == 4);
   CHECK_FALSE(layout.measured(0));
   CHECK(layout.measured(1));

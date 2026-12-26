@@ -31,6 +31,9 @@ class SeparatorGeometryTest {
     assertArrayEquals(intArrayOf(16, 0), GapGeometry.laneOffsets(lane = 0, lanes = 3, innerPx = 300, insetStartPx = 16, insetEndPx = 16, gapPx = 8))
     assertArrayEquals(intArrayOf(8, 8), GapGeometry.laneOffsets(lane = 1, lanes = 3, innerPx = 300, insetStartPx = 16, insetEndPx = 16, gapPx = 8))
     assertArrayEquals(intArrayOf(0, 16), GapGeometry.laneOffsets(lane = 2, lanes = 3, innerPx = 300, insetStartPx = 16, insetEndPx = 16, gapPx = 8))
+    // Two lanes of 84 with the gap between them, in a share of 200.
+    assertArrayEquals(intArrayOf(16, 8), GapGeometry.laneOffsets(lane = 0, lanes = 3, innerPx = 300, insetStartPx = 16, insetEndPx = 16, gapPx = 8, taken = 2))
+    assertArrayEquals(intArrayOf(8, 16), GapGeometry.laneOffsets(lane = 1, lanes = 3, innerPx = 300, insetStartPx = 16, insetEndPx = 16, gapPx = 8, taken = 2))
   }
 
   @Test

@@ -77,3 +77,21 @@ export function FlashListViewability() {
     />
   );
 }
+
+export function FlashListGridExample({
+  data,
+}: {
+  data: readonly { id: string; featured: boolean }[];
+}) {
+  return (
+    <Flume
+      data={data}
+      numColumns={3}
+      renderItem={({ item }) => <Text>{item.id}</Text>}
+      overrideItemLayout={(layout, item, index, maxColumns, extraData) => {
+        if (item.featured || extraData === index) layout.span = maxColumns;
+      }}
+      onLoad={({ elapsedTimeInMs }) => console.log(elapsedTimeInMs)}
+    />
+  );
+}

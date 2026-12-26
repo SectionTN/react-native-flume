@@ -19,7 +19,7 @@ describe('contentLength', () => {
   const rows = {
     count: 3,
     columns: 1,
-    fullSpan: () => false,
+    columnsAt: () => 1,
     length: () => 20,
     around: [],
     padding: 0,
@@ -59,6 +59,12 @@ describe('contentLength', () => {
   it('gives a grid row the height of its tallest cell, and a full-span row its own', () => {
     const grid = { ...rows, count: 5, columns: 2, length: (i: number) => [10, 30, 5, 20, 20][i] };
     expect(contentLength(grid)).toBe(30 + 20 + 20);
-    expect(contentLength({ ...grid, fullSpan: (i: number) => i === 2 })).toBe(30 + 5 + 20);
+    expect(contentLength({ ...grid, columnsAt: (i: number) => (i === 2 ? 2 : 1) })).toBe(
+      30 + 5 + 20,
+    );
+    const three = { ...grid, columns: 3, columnsAt: (i: number) => (i === 1 ? 2 : 1) };
+    expect(contentLength(three)).toBe(30 + 20);
+    // An item never holds the walk up, however wide it says it is.
+    expect(contentLength({ ...grid, columnsAt: () => 9 })).toBe(10 + 30 + 5 + 20 + 20);
   });
 });

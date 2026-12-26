@@ -700,7 +700,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val positions = adapter.stickyIndices.filter { it in 0 until rows.dataCount }.map(rows::position).sorted().toIntArray()
     val previous = stickySet
     stickySet = positions.toHashSet()
-    adapter.fullSpans = FullSpans(rows.fullSpanPositions(adapter.stickyIndices))
+    adapter.spans = LaneSpans(rows.fullSpanPositions(adapter.stickyIndices), rows.widePositions(adapter.wideRows))
     applyFullSpan()
     sticky.indices = positions
     adapter.onStickyChanged(previous, stickySet)
@@ -1369,8 +1369,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   private fun startsGridRow(position: Int): Boolean {
     val spanCount = (layoutManager as? GridLayoutManager)?.spanCount ?: 1
-    val fullSpans = adapter.fullSpans
-    return spanCount <= 1 || position <= 0 || fullSpans.groupIndex(position, spanCount) != fullSpans.groupIndex(position - 1, spanCount)
+    val spans = adapter.spans
+    return spanCount <= 1 || position <= 0 || spans.groupIndex(position, spanCount) != spans.groupIndex(position - 1, spanCount)
   }
 
   // A laid-out row's length, else its group's estimate; 0 for a grid position that does not start its row.
@@ -1519,7 +1519,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       return model.itemLengthPx(position)
     }
     val index = rows.dataIndex(position).takeIf { it >= 0 } ?: return 0
-    val batch = FlumeJni.bind(storeId, measureHolderId, index, geometry.cellWidthDp(adapter.fullSpans.contains(position)), geometry.cellHeightDp()) ?: return 0
+    val batch = FlumeJni.bind(storeId, measureHolderId, index, geometry.cellWidthDp(adapter.spans.of(position, geometry.numColumns)), geometry.cellHeightDp()) ?: return 0
     return ((if (geometry.horizontal) batch.rootWidth else batch.rootHeight) * density).roundToInt()
   }
 
@@ -1751,7 +1751,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   private fun applyFullSpan() {
-    (layoutManager as? FlumeGridLayoutManager)?.fullSpanLookup?.fullSpans = adapter.fullSpans
+    (layoutManager as? FlumeGridLayoutManager)?.laneLookup?.spans = adapter.spans
   }
 
   fun setSeparator(sizeDp: Double? = null, color: Int? = null, insetStartDp: Double? = null, insetEndDp: Double? = null) {
@@ -2128,6 +2128,25 @@ class FlumeView(context: Context) : FrameLayout(context) {
     mountListener = listener
     uiManager.addUIManagerEventListener(listener)
   }
+
+  // The spans JS sent last belong to the mount batch that brings the token: they apply once its columns and React widths are in.
+  @OptIn(UnstableReactNativeAPI::class)
+  var spansToken = 0
+    set(value) {
+      if (field == value) return
+      field = value
+      val uiManager = UIManagerHelper.getUIManager(context as ReactContext, UIManagerType.FABRIC) ?: return
+      uiManager.addUIManagerEventListener(object : UIManagerListener {
+        override fun willDispatchViewUpdates(uiManager: UIManager) = Unit
+        override fun willMountItems(uiManager: UIManager) = Unit
+        override fun didDispatchMountItems(uiManager: UIManager) = Unit
+        override fun didScheduleMountItems(uiManager: UIManager) = Unit
+        override fun didMountItems(uiManager: UIManager) {
+          uiManager.removeUIManagerEventListener(this)
+          if (storeId != 0) FlumeJni.applyNow(storeId)
+        }
+      })
+    }
 
   @OptIn(UnstableReactNativeAPI::class)
   fun dropMountListener() {

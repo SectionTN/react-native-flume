@@ -36,4 +36,9 @@ class ListRowsTest {
     assertEquals(listOf(null, 2, null, 4, 5), (0..4).map { at -> rows.positionIn(next, at) { index -> (index + 2).takeIf { index != 1 } } })
     assertEquals(listOf(1, 2, 3, null), (0..3).map { at -> ListRows(dataCount = 3, footer = true).positionIn(ListRows(header = true, dataCount = 3), at) { it } })
   }
+
+  @Test
+  fun wideRowsMovePastTheHeader() {
+    assertArrayEquals(intArrayOf(1, 2, 4, 3), ListRows(header = true, dataCount = 5).widePositions(intArrayOf(0, 2, 3, 3)))
+  }
 }

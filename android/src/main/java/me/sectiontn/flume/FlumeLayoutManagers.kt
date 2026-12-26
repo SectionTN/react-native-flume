@@ -94,10 +94,10 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
     cardPin?.let { pinCard(it, recycler, state) }
     focusPin?.let { pinFocus(it, recycler, state) }
   }
-  val fullSpanLookup = FlumeSpanSizeLookup { this.spanCount }
+  val laneLookup = FlumeSpanSizeLookup { this.spanCount }
 
   init {
-    spanSizeLookup = fullSpanLookup
+    spanSizeLookup = laneLookup
     // A stretched cell keeps its row's height as its measure, so a row that lost its tallest cell must measure again.
     isMeasurementCacheEnabled = false
   }
@@ -193,26 +193,75 @@ internal fun LinearLayoutManager.endOverflowPx(count: Int): Int? {
   return EndDistance.overflowPx(end, if (horizontal) width - paddingRight else height - paddingBottom)
 }
 
-// The positions that take every span of a grid row, the sticky headers; rows and columns follow from them in O(log n).
-class FullSpans(positions: IntArray) {
-  private val sorted = positions.filter { it >= 0 }.distinct().sorted().toIntArray()
+// The spans each position of a grid takes: all of them for the full ones, such as sticky headers, and its own for the wide
+// ones, given in order as a position and its spans one after the other. Without wide ones, rows and columns follow in O(log n).
+class LaneSpans(full: IntArray, wide: IntArray = IntArray(0)) {
+  private val sorted = full.filter { it >= 0 }.distinct().sorted().toIntArray()
+  private val widePositions = IntArray(wide.size / 2) { wide[it * 2] }
+  private val wideSpans = IntArray(wide.size / 2) { wide[it * 2 + 1] }
   private var rowsSpanCount = 0
   private var rows = IntArray(0)
 
-  fun contains(position: Int): Boolean = sorted.binarySearch(position) >= 0
+  fun isFull(position: Int): Boolean = sorted.binarySearch(position) >= 0
+
+  fun of(position: Int, spanCount: Int): Int {
+    if (isFull(position)) return spanCount
+    val found = widePositions.binarySearch(position)
+    return if (found < 0) 1 else wideSpans[found].coerceIn(1, spanCount)
+  }
 
   // Columns restart after each full-span row, as GridLayoutManager places them.
   fun spanIndex(position: Int, spanCount: Int): Int {
+    if (widePositions.isNotEmpty()) return placed(position, spanCount).let { placedLanes[it] }
     val found = sorted.binarySearch(position)
     return if (found >= 0) 0 else (position - runStart(-found - 2)) % spanCount
   }
 
   fun groupIndex(position: Int, spanCount: Int): Int {
+    if (widePositions.isNotEmpty()) return placed(position, spanCount).let { placedRows[it] }
     val rows = rowsFor(spanCount)
     val found = sorted.binarySearch(position)
     if (found >= 0) return rows[found]
     val previous = -found - 2
     return (if (previous >= 0) rows[previous] + 1 else 0) + (position - runStart(previous)) / spanCount
+  }
+
+  private var placedLanes = IntArray(0)
+  private var placedRows = IntArray(0)
+  private var placedCount = 0
+  private var placedSpanCount = 0
+  private var usedLanes = 0
+  private var nextFull = 0
+  private var nextWide = 0
+
+  // With wide positions the ones before it decide, so each one is placed once, in order, up to the one asked for.
+  private fun placed(position: Int, spanCount: Int): Int {
+    if (placedSpanCount != spanCount) {
+      placedSpanCount = spanCount
+      placedCount = 0
+      usedLanes = 0
+      nextFull = 0
+      nextWide = 0
+    }
+    if (position >= placedLanes.size) {
+      val size = maxOf(position + 1, placedLanes.size * 2, 64)
+      placedLanes = placedLanes.copyOf(size)
+      placedRows = placedRows.copyOf(size)
+    }
+    while (placedCount <= position) {
+      var span = 1
+      if (nextWide < widePositions.size && widePositions[nextWide] == placedCount) span = wideSpans[nextWide++].coerceIn(1, spanCount)
+      if (nextFull < sorted.size && sorted[nextFull] == placedCount) {
+        span = spanCount
+        nextFull++
+      }
+      val fits = usedLanes + span <= spanCount
+      placedLanes[placedCount] = if (fits) usedLanes else 0
+      placedRows[placedCount] = if (placedCount == 0) 0 else placedRows[placedCount - 1] + if (fits) 0 else 1
+      usedLanes = placedLanes[placedCount] + span
+      placedCount++
+    }
+    return position
   }
 
   private fun runStart(previousFullSpan: Int) = if (previousFullSpan >= 0) sorted[previousFullSpan] + 1 else 0
@@ -231,16 +280,15 @@ class FullSpans(positions: IntArray) {
   }
 }
 
-// Sticky header rows take every span; everything else takes one.
 class FlumeSpanSizeLookup(private val spanCount: () -> Int) : GridLayoutManager.SpanSizeLookup() {
-  var fullSpans = FullSpans(IntArray(0))
+  var spans = LaneSpans(IntArray(0))
 
-  override fun getSpanSize(position: Int): Int = if (fullSpans.contains(position)) spanCount() else 1
+  override fun getSpanSize(position: Int): Int = spans.of(position, spanCount())
 
   // RecyclerView's own versions walk every earlier position, uncached by default.
-  override fun getSpanIndex(position: Int, spanCount: Int): Int = fullSpans.spanIndex(position, spanCount)
+  override fun getSpanIndex(position: Int, spanCount: Int): Int = spans.spanIndex(position, spanCount)
 
-  override fun getSpanGroupIndex(adapterPosition: Int, spanCount: Int): Int = fullSpans.groupIndex(adapterPosition, spanCount)
+  override fun getSpanGroupIndex(adapterPosition: Int, spanCount: Int): Int = spans.groupIndex(adapterPosition, spanCount)
 }
 
 // inverted only reverses: stacking from the end on a reversed layout would start the list at its oldest end.

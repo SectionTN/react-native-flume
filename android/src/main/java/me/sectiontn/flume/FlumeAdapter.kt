@@ -23,7 +23,7 @@ class FlumeAdapter(
   val geometry = ListGeometry(density)
   private val attached = AttachTracker()
   var onPress: ((position: Int, pressId: String?, long: Boolean) -> Unit)? = null
-  var fullSpans = FullSpans(IntArray(0))
+  var spans = LaneSpans(IntArray(0))
   var onFirstData: (() -> Unit)? = null
   // Every row binds again at the same data, which the list lays out without item animations.
   var onRebindAll: (() -> Unit)? = null
@@ -44,6 +44,10 @@ class FlumeAdapter(
 
   // Its rows with no separator after them.
   var separatorBreaks = IntArray(0)
+    private set
+
+  // Its rows that take more than one column, each index followed by its columns.
+  var wideRows = IntArray(0)
     private set
   var rowsPressable = false
   var anchorConfig = AnchorConfig()
@@ -85,7 +89,7 @@ class FlumeAdapter(
     if (storeId != 0) FlumeJni.invalidateMeasures(storeId)
     // React grid cells take their width from JS, which learns it from the slot snapshot.
     val grid = geometry.ready && !geometry.horizontal && geometry.numColumns > 1
-    slots.cellWidthDp = if (grid) geometry.cellWidthDp(false) else -1f
+    slots.cellWidthDp = if (grid) geometry.cellWidthDp(1) else -1f
     slots.widthDp = geometry.widthDp
     slots.flush()
     notifyDataSetChanged()
@@ -105,9 +109,10 @@ class FlumeAdapter(
     sendRowShape()
     val sticky = FlumeJni.stickyIndices(storeId)
     val breaks = FlumeJni.separatorBreaks(storeId)
-    val marksChanged = !sticky.contentEquals(stickyIndices) || !breaks.contentEquals(separatorBreaks)
+    val wide = FlumeJni.wideRows(storeId)
+    val marksChanged = !sticky.contentEquals(stickyIndices) || !breaks.contentEquals(separatorBreaks) || !wide.contentEquals(wideRows)
     stickyIndices = sticky
-    takeBreaks(breaks)
+    takeMarks(breaks, wide)
     if (reload || attachedCount != rows.dataCount) {
       val first = setCount(attachedCount)
       if (ModelOps.resetsOnAttach(previousStore, storeId, previousCount, attachedCount)) {
@@ -125,9 +130,11 @@ class FlumeAdapter(
     }
   }
 
-  private fun takeBreaks(breaks: IntArray) {
+  private fun takeMarks(breaks: IntArray, wide: IntArray) {
     separatorBreaks = breaks
     model.setBreaks(breaks)
+    wideRows = wide
+    model.setWideRows(wide)
   }
 
   fun detach() {
@@ -147,9 +154,10 @@ class FlumeAdapter(
   ) {
     stickyIndices = sticky
     val breaks = FlumeJni.separatorBreaks(storeId)
+    val wide = FlumeJni.wideRows(storeId)
     // Other sticky rows or breaks alone move no row: only the pinned and full-span rows and the lines change.
     if (!reset && removed.isEmpty() && inserted.isEmpty() && moved.isEmpty() && changed.isEmpty() && count == rows.dataCount) {
-      takeBreaks(breaks)
+      takeMarks(breaks, wide)
       onStickyIndicesChanged?.invoke()
       refreshDecorations()
       return
@@ -158,7 +166,7 @@ class FlumeAdapter(
     val reload = ModelOps.reloads(reset, rows, rows.copy(dataCount = count))
     val before = if (reload) null else anchorState()
     // After the anchor, which reads the rows on screen.
-    takeBreaks(breaks)
+    takeMarks(breaks, wide)
     val anchorLost = !reload && AnchorPolicy.losesEveryRow(laidOutDataIndices(), removed)
     val previous = rows
     val first = setCount(count)
@@ -374,7 +382,7 @@ class FlumeAdapter(
     if (cell.horizontal != geometry.horizontal) orient(cell)
     cell.rowsPressable = rowsPressable
     val start = if (BindStats.enabled) SystemClock.elapsedRealtimeNanos() else 0L
-    val batch = FlumeJni.bind(storeId, cell.cellId, index, geometry.cellWidthDp(fullSpans.contains(position)), geometry.cellHeightDp()) ?: return
+    val batch = FlumeJni.bind(storeId, cell.cellId, index, geometry.cellWidthDp(spans.of(position, geometry.numColumns)), geometry.cellHeightDp()) ?: return
     cell.storeId = storeId
     cell.apply(batch)
     batch.stats?.let { BindStats.record(SystemClock.elapsedRealtimeNanos() - start, it) }

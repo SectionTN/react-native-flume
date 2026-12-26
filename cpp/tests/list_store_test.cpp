@@ -282,6 +282,47 @@ TEST_CASE("a break moves with the rows of the new data") {
   CHECK(ops->breaks == std::vector<int>{3});
 }
 
+TEST_CASE("a row whose span changed binds again, in the data's snapshot and alone") {
+  using Wide = std::vector<std::pair<int, int>>;
+  flume::ListStore store;
+  store.setLanes(3);
+  const std::vector<std::string> types(4, "t");
+  store.setPending({"a", "b", "c", "d"}, types, {}, {}, true, {}, {}, {0, 2});
+  auto first = store.applyPending();
+  REQUIRE(first);
+  CHECK(first->wide == Wide{{0, 2}});
+  CHECK(store.wide() == Wide{{0, 2}});
+
+  // b came before a, which keeps its span at its new place, and c got one.
+  store.setPending({"b", "a", "c", "d"}, types, {}, {}, true, {}, {}, {1, 2, 2, 3});
+  auto moved = store.applyPending();
+  REQUIRE(moved);
+  CHECK(moved->changed == std::vector<int>{2});
+  CHECK(moved->wide == Wide{{1, 2}, {2, 3}});
+
+  CHECK(store.setSticky({}, {}, {1, 2, 3, 2}));
+  auto alone = store.applyPending();
+  REQUIRE(alone);
+  CHECK(alone->changed == std::vector<int>{2, 3});
+  CHECK(alone->neighbors.empty());
+}
+
+TEST_CASE("the separators of a grid follow its last row as spans make it") {
+  flume::ListStore store;
+  store.setLanes(3);
+  store.setSeparators(true);
+  store.setPending({"a", "b", "c", "d"}, std::vector<std::string>(4, "t"), {}, {}, true);
+  store.applyPending();
+  CHECK(store.separatorAfter(2, 3));
+  CHECK_FALSE(store.separatorAfter(3, 3));
+  store.setSticky({}, {}, {2, 2});
+  auto ops = store.applyPending();
+  REQUIRE(ops);
+  CHECK_FALSE(store.separatorAfter(2, 3));
+  CHECK(store.separatorAfter(1, 3));
+  CHECK(store.separatorAfter(2, 1));
+}
+
 TEST_CASE("a type is native by its prefix, also one that comes later") {
   flume::ListStore store;
   store.setKinds(true, {}, "native:");

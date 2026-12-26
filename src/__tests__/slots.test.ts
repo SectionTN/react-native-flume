@@ -14,24 +14,24 @@ const layout = {
   horizontal: false,
   numColumns: 1,
   padding: { top: 0, left: 16, bottom: 0, right: 8 },
-  lanes: { insetStart: 0, insetEnd: 0 },
+  lanes: { insetStart: 0, insetEnd: 0, gap: 0 },
   cellWidth: -1,
 };
 const row = { slot: 1, kind: SlotKind.row, key: 'a', index: 0, bound: true, minMain: 0 };
 
 describe('slotStyle', () => {
   it('spans the padded width in a single column', () => {
-    expect(slotStyle(row, false, layout)).toEqual({ position: 'absolute', left: 16, right: 8 });
+    expect(slotStyle(row, 1, layout)).toEqual({ position: 'absolute', left: 16, right: 8 });
   });
 
   it('sizes a grid cell from the reported width, and waits for it', () => {
     const grid = { ...layout, numColumns: 3 };
-    expect(slotStyle(row, false, grid)).toBeNull();
-    expect(slotStyle(row, false, { ...grid, cellWidth: 120 })).toEqual({
+    expect(slotStyle(row, 1, grid)).toBeNull();
+    expect(slotStyle(row, 1, { ...grid, cellWidth: 120 })).toEqual({
       position: 'absolute',
       width: 120,
     });
-    expect(slotStyle(row, true, grid)).toEqual({ position: 'absolute', left: 16, right: 8 });
+    expect(slotStyle(row, 3, grid)).toEqual({ position: 'absolute', left: 16, right: 8 });
   });
 
   it('insets a full-span data row and its pinned copy by the lane insets, and not the header', () => {
@@ -39,12 +39,12 @@ describe('slotStyle', () => {
       ...layout,
       numColumns: 2,
       cellWidth: 100,
-      lanes: { insetStart: 12, insetEnd: 4 },
+      lanes: { insetStart: 12, insetEnd: 4, gap: 0 },
     };
     const inset = { position: 'absolute', left: 28, right: 12 };
-    expect(slotStyle(row, true, grid)).toEqual(inset);
-    expect(slotStyle({ ...row, kind: SlotKind.sticky }, true, grid)).toEqual(inset);
-    expect(slotStyle({ ...row, kind: SlotKind.header }, true, grid)).toEqual({
+    expect(slotStyle(row, 3, grid)).toEqual(inset);
+    expect(slotStyle({ ...row, kind: SlotKind.sticky }, 3, grid)).toEqual(inset);
+    expect(slotStyle({ ...row, kind: SlotKind.header }, 3, grid)).toEqual({
       position: 'absolute',
       left: 16,
       right: 8,
@@ -57,7 +57,7 @@ describe('slotStyle', () => {
       horizontal: true,
       padding: { top: 4, left: 0, bottom: 6, right: 0 },
     };
-    expect(slotStyle(row, false, strip)).toEqual({ position: 'absolute', top: 4, bottom: 6 });
+    expect(slotStyle(row, 1, strip)).toEqual({ position: 'absolute', top: 4, bottom: 6 });
   });
 
   it('keeps its natural height in the flow of a horizontal list', () => {
@@ -66,16 +66,16 @@ describe('slotStyle', () => {
       horizontal: true,
       padding: { top: 4, left: 0, bottom: 6, right: 0 },
     };
-    expect(slotStyle(row, false, strip, true)).toEqual({ marginTop: 4, marginBottom: 6 });
-    expect(slotStyle({ ...row, minMain: 300 }, false, strip, true)).toMatchObject({
+    expect(slotStyle(row, 1, strip, true)).toEqual({ marginTop: 4, marginBottom: 6 });
+    expect(slotStyle({ ...row, minMain: 300 }, 1, strip, true)).toMatchObject({
       minWidth: 300,
     });
   });
 
   it('spans the padded width in the flow of a vertical list', () => {
-    expect(slotStyle(row, false, layout, true)).toEqual({ marginLeft: 16, marginRight: 8 });
+    expect(slotStyle(row, 1, layout, true)).toEqual({ marginLeft: 16, marginRight: 8 });
     const empty = { ...row, kind: SlotKind.empty, minMain: 300 };
-    expect(slotStyle(empty, true, layout, true)).toEqual({
+    expect(slotStyle(empty, 2, layout, true)).toEqual({
       marginLeft: 16,
       marginRight: 8,
       flexGrow: 1,
@@ -120,7 +120,7 @@ describe('slotsInFlow', () => {
 describe('slotStyle for the empty row', () => {
   it('stretches the empty row to the reported length', () => {
     const empty = { ...row, kind: SlotKind.empty, minMain: 300 };
-    expect(slotStyle(empty, true, layout)).toEqual({
+    expect(slotStyle(empty, 2, layout)).toEqual({
       position: 'absolute',
       left: 16,
       right: 8,
@@ -131,7 +131,7 @@ describe('slotStyle for the empty row', () => {
       horizontal: true,
       padding: { top: 0, left: 0, bottom: 0, right: 0 },
     };
-    expect(slotStyle(empty, true, strip)).toMatchObject({ minWidth: 300 });
+    expect(slotStyle(empty, 2, strip)).toMatchObject({ minWidth: 300 });
   });
 });
 

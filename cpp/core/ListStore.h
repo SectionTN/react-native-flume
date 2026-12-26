@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/KeyDiff.h"
+#include "core/LaneSpans.h"
 #include "core/Value.h"
 
 namespace flume {
@@ -19,11 +20,11 @@ class ListStore {
   // JS thread; a second snapshot before the first is applied merges into it.
   void setPending(std::vector<std::string> keys, std::vector<std::string> types, std::vector<int> changedIndices,
                   std::vector<Value> changedItems, bool stableKeys, std::vector<int> sticky = {},
-                  std::vector<int> breaks = {});
+                  std::vector<int> breaks = {}, std::vector<int> wide = {});
 
   // JS thread. Joins pending data or applies alone: true when nothing was pending, so the caller schedules the apply.
-  // Breaks are the rows with no separator after them.
-  bool setSticky(std::vector<int> sticky, std::vector<int> breaks = {});
+  // Breaks are the rows with no separator after them. Wide holds a row and its lanes, one after the other.
+  bool setSticky(std::vector<int> sticky, std::vector<int> breaks = {}, std::vector<int> wide = {});
 
   // JS thread; the next applyPending applies it, also when no data is pending.
   // A type that starts with the prefix is native whatever the default. An empty prefix names none.
@@ -55,6 +56,7 @@ class ListStore {
   uint64_t keysGeneration() const { return keysGeneration_; }  // bumped when the key set changes
   const std::vector<int>& sticky() const { return sticky_; }    // UI thread, the applied data's sticky indices
   const std::vector<int>& breaks() const { return breaks_; }    // UI thread, the applied data's breaks
+  const std::vector<std::pair<int, int>>& wide() const { return spans_.wide; }  // UI thread, the applied data's
   // UI thread. Whether a separator follows the row: not the last grid row, and not a break.
   bool separatorAfter(int index, int lanes) const;
 
@@ -67,10 +69,12 @@ class ListStore {
     bool stableKeys = true;
     std::vector<int> sticky;
     std::vector<int> breaks;
+    std::vector<int> wide;
   };
   struct Marks {
     std::vector<int> sticky;
     std::vector<int> breaks;
+    std::vector<int> wide;
   };
   struct Kinds {
     bool reactByDefault = false;
@@ -79,6 +83,7 @@ class ListStore {
   };
 
   void resolveKinds();
+  void setMarks(const Marks& marks, size_t count);
   std::vector<int> separatorNeighbors(const ListOps& ops, const std::vector<int>& oldOf, const std::vector<bool>& had) const;
 
   mutable std::mutex mutex_;
@@ -89,6 +94,8 @@ class ListStore {
   Kinds kinds_;
   std::vector<int> sticky_;
   std::vector<int> breaks_;
+  LaneSpans spans_;  // the sticky rows and the wide ones
+  mutable std::pair<int, int> lastRow_{0, 0};  // the lanes and the start of the last grid row, for no lanes when it is stale
   std::vector<bool> reactByTypeId_;
 
   std::vector<std::string> keys_;

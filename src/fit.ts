@@ -19,7 +19,7 @@ export function fitLengthOf(
 export type ContentRows = {
   count: number;
   columns: number;
-  fullSpan: (index: number) => boolean;
+  columnsAt: (index: number) => number;
   // A row's measured length, or undefined for one that was not measured.
   length: (index: number) => number | undefined;
   // The lengths of the header and the footer, the ones the list has.
@@ -35,13 +35,15 @@ export type ContentRows = {
 
 // The content's length as native adds it up. A row that was not measured takes the mean of those that were.
 export function contentLength(rows: ContentRows): number {
-  const { count, columns, fullSpan, length, around, reported } = rows;
+  const { count, columns, columnsAt, length, around, reported } = rows;
   let known = 0;
   let measured = 0;
   let total = 0;
   for (let index = 0; index < count; total++) {
-    let end = index + 1;
-    if (!fullSpan(index)) while (end < count && end - index < columns && !fullSpan(end)) end++;
+    let end = index;
+    let used = 0;
+    do used += columnsAt(end++);
+    while (end < count && used + columnsAt(end) <= columns);
     let tallest: number | undefined = 0;
     for (; index < end; index++) {
       const cell: number | undefined = length(index);

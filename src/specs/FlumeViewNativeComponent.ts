@@ -103,6 +103,8 @@ export interface NativeProps extends ViewProps {
   // Scroll events reach JS only when a handler is set; drag and momentum events are per gesture.
   emitScrollEvents?: CodegenTypes.WithDefault<boolean, false>;
   emitContentSize?: CodegenTypes.WithDefault<boolean, false>;
+  // Another one says that the spans JS sent last belong to this commit, whose views are in by now.
+  spansToken?: CodegenTypes.WithDefault<CodegenTypes.Int32, 0>;
   // The data's row count while onLoad waits for those rows to show, or -1.
   loadCount?: CodegenTypes.WithDefault<CodegenTypes.Int32, -1>;
   // In viewports, as FlatList counts them.

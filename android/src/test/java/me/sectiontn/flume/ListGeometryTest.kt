@@ -13,8 +13,8 @@ class ListGeometryTest {
   fun columnsShareTheInnerWidth() {
     val g = geometry()
     g.configure(horizontal = false, numColumns = 3, inverted = false, paddingPx = intArrayOf(20, 0, 20, 0))
-    assertEquals(173.33f, g.cellWidthDp(fullSpan = false), 0.01f)
-    assertEquals(520f, g.cellWidthDp(fullSpan = true), 0f)
+    assertEquals(173.33f, g.cellWidthDp(1), 0.01f)
+    assertEquals(520f, g.cellWidthDp(3), 0f)
     assertTrue(g.cellHeightDp().isNaN())
   }
 
@@ -23,7 +23,7 @@ class ListGeometryTest {
     val g = geometry()
     g.configure(horizontal = true, numColumns = 1, inverted = false, paddingPx = intArrayOf(0, 10, 0, 10))
     assertEquals(240f, g.cellHeightDp(), 0f)
-    assertTrue(g.cellWidthDp(fullSpan = false).isNaN())
+    assertTrue(g.cellWidthDp(1).isNaN())
   }
 
   @Test
@@ -61,8 +61,9 @@ class ListGeometryTest {
   fun gridCellsLeaveTheLaneInsetsAndTheColumnGaps() {
     val g = ListGeometry(1f).apply { update(300, 500, 1f) }
     g.configure(horizontal = false, numColumns = 3, inverted = false, paddingPx = IntArray(4), lanes = Lanes(insetStartPx = 16, insetEndPx = 16, gapPx = 8))
-    assertEquals(84f, g.cellWidthDp(fullSpan = false), 0f)
-    assertEquals(268f, g.cellWidthDp(fullSpan = true), 0f)
+    assertEquals(84f, g.cellWidthDp(1), 0f)
+    assertEquals(176f, g.cellWidthDp(2), 0f)
+    assertEquals(268f, g.cellWidthDp(3), 0f)
   }
 
   // A separator worklet sits after its row, or before it when inverted, so the rows compose again.

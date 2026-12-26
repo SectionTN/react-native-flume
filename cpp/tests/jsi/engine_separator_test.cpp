@@ -176,3 +176,15 @@ TEST_CASE("a break row binds without a separator") {
   CHECK_FALSE(says(bound(id, 1), "1-2"));
   CHECK(flume::Engine::instance().separatorBreaks(id) == std::vector<int>{1});
 }
+
+TEST_CASE("deferred spans wait for the platform, and join data that comes first") {
+  using Wide = std::vector<std::pair<int, int>>;
+  ReactSide side;
+  NullListener listener;
+  int id = separatedStore(side, listener, 3, "0, 0, 0");
+  flume::Engine& engine = flume::Engine::instance();
+  side.rig.eval("__flume.setStickyHeaderIndices(id, [], [], [0, 2], true)");
+  CHECK(engine.wideRows(id).empty());
+  CHECK(engine.applyNow(id));
+  CHECK(engine.wideRows(id) == Wide{{0, 2}});
+}

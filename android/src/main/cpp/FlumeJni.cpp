@@ -89,6 +89,13 @@ struct JFlumeJni : jni::JavaClass<JFlumeJni> {
     return flume::android::intArray(flume::Engine::instance().separatorBreaks(storeId));
   }
 
+  // Each index followed by its lanes.
+  static jni::local_ref<jni::JArrayInt> wideRows(jni::alias_ref<jclass>, jint storeId) {
+    std::vector<int> flat;
+    for (const auto& [index, span] : flume::Engine::instance().wideRows(storeId)) flat.insert(flat.end(), {index, span});
+    return flume::android::intArray(flat);
+  }
+
   static jni::local_ref<JFlumeBatch> bind(jni::alias_ref<jclass>, jint storeId, jint holderId, jint index,
                                           jfloat widthDp, jfloat heightDp) {
     flume::OpBatch batch;
@@ -140,6 +147,7 @@ struct JFlumeJni : jni::JavaClass<JFlumeJni> {
         makeNativeMethod("keyAt", JFlumeJni::keyAt),
         makeNativeMethod("stickyIndices", JFlumeJni::stickyIndices),
         makeNativeMethod("separatorBreaks", JFlumeJni::separatorBreaks),
+        makeNativeMethod("wideRows", JFlumeJni::wideRows),
         makeNativeMethod("bind", JFlumeJni::bind),
         makeNativeMethod("relayout", JFlumeJni::relayout),
         makeNativeMethod("releaseHolder", JFlumeJni::releaseHolder),

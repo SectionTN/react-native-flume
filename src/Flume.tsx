@@ -47,7 +47,7 @@ import {
   resolvePadding,
   settleProps,
 } from './props';
-import { createSeparatorLinks, lastRowStart } from './separators';
+import { createSeparatorLinks } from './separators';
 import {
   applySnapshot,
   fillsColumn,
@@ -59,6 +59,7 @@ import {
   type SlotTable,
   slotsInFlow,
 } from './slots';
+import { gridRowsOf, spansOf } from './spans';
 import FlumeViewNativeComponent, {
   Commands,
   type NativeProps,
@@ -84,6 +85,8 @@ import type {
 import { type Watcher, watchersOf } from './viewability';
 
 type NativeView = ComponentRef<typeof FlumeViewNativeComponent>;
+let lastSpansToken = 0;
+
 type RecentCommand = {
   send: (native: NativeView, id: number) => void;
   id: number;
@@ -130,6 +133,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     extraData,
     horizontal = false,
     numColumns = 1,
+    overrideItemLayout,
     stickyHeaderIndices,
     stickyListHeader,
     ListHeaderComponent,
@@ -334,11 +338,28 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
 
   // The sticky indices go to native with the data they index, or alone when only they changed.
   const stickyIndices = useMemo(() => ascendingIndices(stickyHeaderIndices), [stickyHeaderIndices]);
-  // The rows with no separator after them travel with the sticky ones, since both belong to the data.
-  const marksKey = `${stickyIndices.join(',')}|${separatorBreaks?.join(',') ?? ''}`;
-  const latestMarks = useRef({ stickyIndices, separatorBreaks, marksKey });
-  latestMarks.current = { stickyIndices, separatorBreaks, marksKey };
-  const sentMarks = useRef<{ storeId: number; key: string } | null>(null);
+  const spans = useMemo(
+    () => spansOf(data, overrideItemLayout, horizontal ? 1 : numColumns, extraData),
+    [data, overrideItemLayout, horizontal, numColumns, extraData],
+  );
+  // The rows with no separator after them and the wide ones travel with the sticky ones, since they belong to the data.
+  const marks = useMemo(() => {
+    const breaks = [...(separatorBreaks ?? [])];
+    const wide = [...spans].flat();
+    const key = [stickyIndices, breaks, wide].join('|');
+    return { stickyIndices, breaks, wide, wideKey: wide.join(), key };
+  }, [stickyIndices, separatorBreaks, spans]);
+  const latestMarks = useRef(marks);
+  latestMarks.current = marks;
+  const sentMarks = useRef<{ storeId: number; key: string; wideKey: string } | null>(null);
+  const spanned = overrideItemLayout != null;
+  // Changes with the spans, so native applies them once the columns and the React widths of the same commit are in. A list
+  // without spans has none.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new number for each set of spans
+  const spansToken = useMemo(
+    () => (spanned ? ++lastSpansToken : 0),
+    [marks.wideKey, spanned],
+  );
 
   useLayoutEffect(() => {
     const { kinds, diff, missing } = commit;
@@ -366,9 +387,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       diff.stableKeys,
       !commit.first && prerendering.current,
       latestMarks.current.stickyIndices,
-      [...(latestMarks.current.separatorBreaks ?? [])],
+      latestMarks.current.breaks,
+      latestMarks.current.wide,
     );
-    sentMarks.current = { storeId, key: latestMarks.current.marksKey };
+    const { key, wideKey } = latestMarks.current;
+    sentMarks.current = { storeId, key, wideKey };
     if (timed && commit.diffMs !== null)
       logSetData(
         diff.keys.length,
@@ -382,13 +405,13 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
 
   useLayoutEffect(() => {
     const sent = sentMarks.current;
-    if (sent !== null && sent.storeId === storeId && sent.key === marksKey) return;
-    const { stickyIndices: sticky, separatorBreaks: breaks } = latestMarks.current;
-    host.setStickyHeaderIndices(storeId, sticky, [...(breaks ?? [])]);
-    sentMarks.current = { storeId, key: marksKey };
+    if (sent !== null && sent.storeId === storeId && sent.key === marks.key) return;
+    const { stickyIndices: pins, breaks, wide, wideKey, key } = marks;
+    host.setStickyHeaderIndices(storeId, pins, breaks, wide, sent?.wideKey !== wideKey);
+    sentMarks.current = { storeId, key, wideKey };
     // Only a scroll to a row under its header depends on which rows pin.
     sendAgain((command) => command.fresh && command.moved !== undefined);
-  }, [host, storeId, marksKey, sendAgain]);
+  }, [host, storeId, marks, sendAgain]);
 
   // Every slot native holds or keeps for scroll-back, plus the pre-rendered ones it has not registered yet;
   // each renders as one React cell.
@@ -424,7 +447,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         bottom: padding.bottom,
         right: padding.right,
       },
-      lanes: { insetStart: lanes.insetStart, insetEnd: lanes.insetEnd },
+      lanes: { insetStart: lanes.insetStart, insetEnd: lanes.insetEnd, gap: lanes.gap },
       cellWidth,
     }),
     [
@@ -436,10 +459,20 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       padding.right,
       lanes.insetStart,
       lanes.insetEnd,
+      lanes.gap,
       cellWidth,
     ],
   );
   const sticky = useMemo(() => new Set(stickyHeaderIndices), [stickyHeaderIndices]);
+  const columns = horizontal ? 1 : numColumns;
+  const columnsAt = useCallback(
+    (index: number) => (sticky.has(index) ? columns : (spans.get(index) ?? 1)),
+    [sticky, spans, columns],
+  );
+  const grid = useMemo(
+    () => gridRowsOf(data.length, columns, stickyIndices, spans),
+    [data.length, columns, stickyIndices, spans],
+  );
   const header = useMemo(
     () => componentElement(ListHeaderComponent, ListHeaderComponentStyle),
     [ListHeaderComponent, ListHeaderComponentStyle],
@@ -562,7 +595,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   }, [commit, inColumn]);
   // Past the rows in the flow, the list asks for the length native reports, or an estimate until it does.
   const fits = !sized && !horizontal;
-  const gridRows = Math.ceil(data.length / numColumns);
+  const { rows: gridRows, last: lastStart } = grid;
   const [fit, setFit] = useState<Fit | null>(null);
   const flowFit = useRef<Fit | null>(null);
   const spread = padding.top + padding.bottom;
@@ -587,7 +620,6 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   useInsertionEffect(() => {
     separatorKeys.current = next;
   }, [next]);
-  const lastStart = lastRowStart(next.keys.length, horizontal ? 1 : numColumns, stickyIndices);
   const slotViews = useRef(new Map<number, unknown>());
   const hold = useCallback((slot: number, view: unknown) => {
     if (view === null) slotViews.current.delete(slot);
@@ -618,7 +650,6 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     if (inColumn) return;
     const isReact = (index: number) =>
       resolveCell(typeOf(next, next.keys[index] ?? '') ?? '', latest.current).kind === 'react';
-    const spans = (index: number) => numColumns > 1 && sticky.has(index);
     const broken = new Set(separatorBreaks);
     const inner = table.width - padding.left - padding.right;
     const lengths = new Map<number, number>();
@@ -640,10 +671,13 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         isReact,
         horizontal,
         inverted: inverted === true,
-        columns: horizontal ? 1 : numColumns,
-        width: horizontal ? Number.NaN : numColumns > 1 ? cellWidth : inner,
-        spans,
-        spanWidth: inner - lanes.insetStart - lanes.insetEnd,
+        columns,
+        columnsAt,
+        widthOf: (taken) => {
+          if (horizontal) return Number.NaN;
+          if (taken >= columns) return inner - lanes.insetStart - lanes.insetEnd;
+          return cellWidth * taken + lanes.gap * (taken - 1);
+        },
         step: firstRows,
         enough: horizontal ? Number.POSITIVE_INFINITY : screen.height,
         // A row that binds reports its own error, but no row binds in a strip without a height.
@@ -662,8 +696,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     if (reported && fit.native === data && lengths.size < data.length) return;
     const content = contentLength({
       count: data.length,
-      columns: numColumns,
-      fullSpan: spans,
+      columns,
+      columnsAt,
       length: (index) => lengths.get(index),
       around: [
         ...(header === null ? [] : [ends.get(SlotKind.header)]),
@@ -694,7 +728,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     stripped,
     header,
     footer,
-    sticky,
+    columnsAt,
     inverted,
     extraData,
     table.width,
@@ -724,7 +758,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         index={index}
         indexFree={indexFree}
         minMain={entry.minMain}
-        fullSpan={entry.kind !== SlotKind.row || sticky.has(index)}
+        columns={entry.kind === SlotKind.row ? columnsAt(index) : columns}
         separator={row ? separator : null}
         last={dataIndex === undefined || dataIndex >= lastStart}
         trailingItem={dataIndex === undefined ? undefined : next.items[dataIndex + 1]}
@@ -955,6 +989,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       onMomentumScrollBegin={onMomentumScrollBegin as NativeProps['onMomentumScrollBegin']}
       onMomentumScrollEnd={onMomentumScrollEnd as NativeProps['onMomentumScrollEnd']}
       onScrollToTop={onScrollToTop as NativeProps['onScrollToTop']}
+      spansToken={spansToken}
       loadCount={mountedAt === null ? -1 : data.length}
       onListLoad={
         onLoad && mountedAt !== null
