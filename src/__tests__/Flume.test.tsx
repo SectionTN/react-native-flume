@@ -1960,6 +1960,23 @@ describe('Flume ref', () => {
       tree.update(createElement(Flume, { data: [a], renderCell }));
     });
     expect(native().emitFirstVisible).toBe(false);
+
+    // Added again, it hears of the row that is still the first one.
+    const later = vi.fn();
+    await act(async () => {
+      tree.update(createElement(Flume, props([a, b, c])));
+    });
+    see(2, 'c');
+    await act(async () => {
+      tree.update(createElement(Flume, { data: [a, b, c], renderCell }));
+    });
+    await act(async () => {
+      tree.update(
+        createElement(Flume, { data: [a, b, c], renderCell, onFirstVisibleItemChanged: later }),
+      );
+    });
+    see(2, 'c');
+    expect(later).toHaveBeenCalledExactlyOnceWith({ index: 2, item: c, key: 'c' });
   });
 
   it('tells where the list is under the names of FlashList and LegendList', async () => {

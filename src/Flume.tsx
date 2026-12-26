@@ -236,6 +236,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // What native has of the data, for the answers of the ref.
   const sent = useRef<{ storeId: number; data: SentData<T> }>({ storeId, data: sentData<T>() });
   const firstVisible = useRef<{ index: number; key: string } | undefined>(undefined);
+  const watchesFirst = Boolean(onFirstVisibleItemChanged);
+  // A handler added later hears of the row native sends again.
+  useEffect(() => {
+    if (!watchesFirst) firstVisible.current = undefined;
+  }, [watchesFirst]);
   const lastViewable = useRef(new Map<number, Map<string, T>>());
   const count = useRef(data.length);
   count.current = data.length;
