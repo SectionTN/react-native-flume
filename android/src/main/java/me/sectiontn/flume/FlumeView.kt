@@ -1679,10 +1679,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
     super.onLayout(changed, left, top, right, bottom)
-    if (didLayout) return
-    didLayout = true
-    applyRefreshOffset()
-    if (refreshing) refreshLayout.isRefreshing = true
+    if (!didLayout) {
+      didLayout = true
+      applyRefreshOffset()
+      if (refreshing) refreshLayout.isRefreshing = true
+    }
+    // Moving the spinner asks for a layout from inside this one. Left like that, it would hold back what the rows ask for later.
+    if (refreshLayout.isLayoutRequested) post { requestLayout() }
   }
 
   fun setViewabilityConfigs(configs: Map<Int, ViewabilityConfig>) {
