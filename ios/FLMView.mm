@@ -1178,6 +1178,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     [self configureLayoutRows];
     return;
   }
+  // Only what draws the rows changed, so each one keeps its length and its column until it measures again.
+  if (ops.sameRows && count > 0 && count == _rows.dataCount) {
+    [self configureLayoutRows];
+    [_layout measureAgain];
+    [self lendSlotCells];
+    [self reloadCollection];
+    [self retargetJump];
+    return;
+  }
   // Keys moved between indices, so the next viewable set counts as changed, as FlatList resets its cache.
   _viewability.invalidate();
   [self forgetSnapRow];

@@ -38,10 +38,10 @@ struct JFlumeStoreListener : jni::JavaClass<JFlumeStoreListener> {
     static const auto method =
         javaClassStatic()
             ->getMethod<void(jboolean, jni::JArrayInt::javaobject, jni::JArrayInt::javaobject, jni::JArrayInt::javaobject,
-                             jni::JArrayInt::javaobject, jint, jni::JArrayInt::javaobject)>("onListChanged");
+                             jni::JArrayInt::javaobject, jint, jni::JArrayInt::javaobject, jboolean)>("onListChanged");
     // A separator neighbor rebinds in place like a changed row.
     method(self(), ops.reset, rangeArray(ops.removed).get(), rangeArray(ops.inserted).get(), pairArray(ops.moved).get(),
-           intArray(rebound(ops)).get(), count, intArray(ops.sticky).get());
+           intArray(rebound(ops)).get(), count, intArray(ops.sticky).get(), ops.sameRows);
   }
 };
 

@@ -119,6 +119,7 @@ std::optional<ListOps> ListStore::applyPending() {
   }
   if (kinds) {
     kinds_ = std::move(*kinds);
+    kindsGeneration_++;
     resolveKinds();
   }
   // The rows that had a separator, kept only to tell the ones that rebind.

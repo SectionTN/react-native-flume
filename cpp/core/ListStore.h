@@ -53,6 +53,7 @@ class ListStore {
   int typeIdAt(int index) const { return typeIds_[index]; }      // first type seen is 0, then 1, ...
   int64_t itemIdAt(int index) const { return itemIds_[index]; }  // per key, stable for the store's life
   const std::vector<std::string>& keys() const { return keys_; }
+  uint64_t kindsGeneration() const { return kindsGeneration_; }  // UI thread, bumped when setKinds applies
   uint64_t keysGeneration() const { return keysGeneration_; }  // bumped when the key set changes
   const std::vector<int>& sticky() const { return sticky_; }    // UI thread, the applied data's sticky indices
   const std::vector<int>& breaks() const { return breaks_; }    // UI thread, the applied data's breaks
@@ -106,6 +107,7 @@ class ListStore {
   std::unordered_map<std::string, int> typeRegistry_;
   std::unordered_map<std::string, int64_t> idRegistry_;
   uint64_t nextVersion_ = 1;
+  uint64_t kindsGeneration_ = 0;
   uint64_t keysGeneration_ = 0;
   bool separators_ = false;  // under mutex_
   int lanes_ = 1;

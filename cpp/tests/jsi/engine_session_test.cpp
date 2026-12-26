@@ -171,6 +171,20 @@ TEST_CASE("the reset of a cell kinds change carries the applied sticky indices")
   CHECK(listener.calls.back().sticky == std::vector<int>{1});
 }
 
+TEST_CASE("a reset says when only what draws the rows changed") {
+  ReactSide side;
+  RecordingListener listener;
+  int id = stickyStore(side, listener);
+  side.rig.eval("__flume.setSeparatorCell(id, null)");
+  REQUIRE_FALSE(listener.calls.empty());
+  CHECK(listener.calls.back().reset);
+  CHECK(listener.calls.back().sameRows);
+  // Rows that React draws from here on are other rows for the list.
+  side.rig.eval("__flume.setCellKinds(id, true, [])");
+  CHECK(listener.calls.back().reset);
+  CHECK_FALSE(listener.calls.back().sameRows);
+}
+
 TEST_CASE("a sticky-only change reaches the listener as empty ops") {
   ReactSide side;
   RecordingListener listener;
