@@ -878,12 +878,16 @@ describe('Flume props', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { Flume } = await import('../Flume');
     // As a spread from plain JavaScript or a wrapper gives them, since the types refuse them.
-    const spread = { stickyHeaderConfig: { offset: 40 }, dataVersion: 2, onUserScroll: () => {} };
+    const spread = {
+      stickyHeaderConfig: { backdropComponent: 'View' },
+      dataVersion: 2,
+      onUserScroll: () => {},
+    };
     const tree = await mount(createElement(Flume, { data: [item], renderCell, ...spread }));
     expect(warn.mock.calls.flat().sort()).toEqual([
       '[Flume] dataVersion does not work in Flume yet',
       '[Flume] onUserScroll does not work in Flume yet',
-      '[Flume] stickyHeaderConfig does not work in Flume yet',
+      '[Flume] stickyHeaderConfig.backdropComponent does not work in Flume yet',
     ]);
     const { props } = tree.root.find((node) => String(node.type) === 'FlumeView');
     for (const name of Object.keys(spread)) expect(props).not.toHaveProperty(name);

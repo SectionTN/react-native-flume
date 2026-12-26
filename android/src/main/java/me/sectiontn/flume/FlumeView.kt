@@ -649,6 +649,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
       applyListHeaderPin()
     }
 
+  fun setPinOffset(dp: Double) {
+    sticky.offsetPx = (dp * density).roundToInt()
+    applyRefreshOffset()
+  }
+
   var hidesPinnedOnScroll = false
     set(value) {
       field = value
@@ -1180,7 +1185,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return listOfNotNull(if (underList) 0 else null, stickyRow)
   }
 
-  private fun headersLengthPx(headers: List<Int>): Int = headers.sumOf(::headerLengthPx)
+  private fun headersLengthPx(headers: List<Int>): Int = if (headers.isEmpty()) 0 else sticky.offsetPx + headers.sumOf(::headerLengthPx)
 
   private fun headersRendered(headers: List<Int>): Boolean = headers.all { !isReactRow(it) || headerRenderedPx(it) != null }
 
@@ -1799,7 +1804,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun applyRefreshOffset() {
     if (!didLayout || geometry.horizontal) return
     val listHeaderPx = sticky.listHeader.view?.takeIf { sticky.pinsListHeader && it.measured }?.let { recycler.paddingTop + it.lengthPx(false) } ?: 0
-    val offsetDp = refreshProgressViewOffsetDp + (listHeaderPx + sticky.pinnedRowPx) / density
+    val pinnedPx = listHeaderPx + sticky.pinnedRowPx
+    val offsetDp = refreshProgressViewOffsetDp + (if (pinnedPx > 0) pinnedPx + sticky.offsetPx else 0) / density
     if (offsetDp == refreshOffsetDp) return
     refreshOffsetDp = offsetDp
     val (start, end) = RefreshOffsets.of(offsetDp, density, refreshLayout.progressCircleDiameter)

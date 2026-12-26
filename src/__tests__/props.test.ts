@@ -85,6 +85,15 @@ describe('masonry', () => {
   });
 });
 
+describe('stickyHeaderConfig', () => {
+  it('pins the headers at its offset, never above the list', () => {
+    const offsetOf = (stickyHeaderConfig?: object) =>
+      nativeProps({ data: [], stickyHeaderConfig }, vi.fn()).pinOffset;
+    expect(offsetOf({ offset: 44, useNativeDriver: true })).toBe(44);
+    expect([offsetOf(), offsetOf({}), offsetOf({ offset: -10 })]).toEqual([0, 0, 0]);
+  });
+});
+
 describe('stickyListHeader', () => {
   const pins = (props: Partial<FlumeProps<object>>, warn = vi.fn()) =>
     nativeProps({ data: [], stickyListHeader: true, ...props }, warn).pinsListHeader;

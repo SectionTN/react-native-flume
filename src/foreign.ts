@@ -159,6 +159,7 @@ export const OWN_KEYS = [
   'stickyHeaderIndices',
   'stickyListHeader',
   'stickyHeaderHiddenOnScroll',
+  'stickyHeaderConfig',
   'ListHeaderComponent',
   'ListFooterComponent',
   'ListEmptyComponent',
@@ -256,7 +257,6 @@ void everyIgnoredKey;
 const MISSING = [
   'invertStickyHeaders',
   'experimental_endDraggingSensitivityMultiplier',
-  'stickyHeaderConfig',
   'anchoredEndSpace',
   'dataKey',
   'dataVersion',

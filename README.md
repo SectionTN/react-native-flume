@@ -122,6 +122,7 @@ Layout:
 | `stickyHeaderIndices` | `readonly number[]` | | Pins the items at these indices to the top while their section scrolls. |
 | `stickyListHeader` | `boolean` | `false` | Keeps `ListHeaderComponent` at the top once the rows scroll past it. Rows pinned by `stickyHeaderIndices` stop under it. It does nothing in an inverted list. |
 | `stickyHeaderHiddenOnScroll` | `boolean` | `false` | Slides the pinned headers away as the user scrolls down and brings them back on the way up. They stay while an input in them has the focus. It does nothing in an inverted list. |
+| `stickyHeaderConfig` | `{ offset?: number }` | | Pins the headers `offset` dp below the start of the list, for example under a navigation bar that lets the rows show through. |
 | `ListHeaderComponent` | `ComponentType \| ReactElement` | | Renders a row before the first item. |
 | `ListFooterComponent` | `ComponentType \| ReactElement` | | Renders a row after the last item. |
 | `ListEmptyComponent` | `ComponentType \| ReactElement` | | Renders in place of the rows while `data` is empty, filling the list. |
@@ -390,7 +391,7 @@ Then rename `<FlashList>` to `<Flume>`. A few things change:
 - A row belongs to one item and keeps its state for that item only. Replace `useRecyclingState` with `useState` and remove `useMappingHelper`. A row far out of view unmounts, as on FlatList.
 - Flip the sign of `viewOffset`. Flume subtracts it, as FlatList and LegendList do.
 - `autoscrollToBottomThreshold` also keeps the list at its bottom when an item grows, a footer appears or the keyboard opens. Only the scroll to new items animates.
-- `stickyHeaderConfig` doesn't work yet.
+- `stickyHeaderConfig` takes `offset`. Its `backdropComponent` doesn't work yet.
 - The ref has no methods that read the layout, such as `getLayout` and `computeVisibleIndices`. Use `onViewableItemsChanged` to know which rows are in view.
 
 ## Migrating from `LegendList`
@@ -406,7 +407,7 @@ Then rename `<LegendList>` to `<Flume>`. A few things change:
 
 - A row belongs to one item, as without `recycleItems`. Replace `useRecyclingState` with `useState` and `useRecyclingEffect` with `useEffect`.
 - Pass a new `data` array when an item changes. `dataVersion`, `dataKey` and `itemsAreEqual` don't exist in Flume.
-- `stickyHeaderConfig` and `anchoredEndSpace` don't work yet.
+- `stickyHeaderConfig` takes `offset`. Its `backdropComponent` and `anchoredEndSpace` don't work yet.
 - The ref has no `getState()` or `scrollToKey()`. Use `onViewableItemsChanged` to know which rows are in view and `scrollToItem` to reach an item.
 
 ## Testing

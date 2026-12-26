@@ -50,6 +50,7 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
 @property (nonatomic, readonly) int pinnedIndex;  // the sticky row pinned by the last layout pass, -1 for none
 - (int)pinnedIndexAt:(CGFloat)viewportStart;  // the sticky row pinned with the viewport there, -1 for none
 @property (nonatomic) BOOL keepsPinned;  // while an input in a pinned header has the focus, they stay
+@property (nonatomic) CGFloat pinOffset;  // how far from the list's start headers pin
 @property (nonatomic) BOOL hidesPinnedOnScroll;  // pinned headers leave as the user scrolls down and come back on the way up
 @property (nonatomic, readonly) BOOL pinsListHeader;  // the list's header is there and pins
 @property (nonatomic, readonly) CGFloat pinnedListHeaderLength;  // 0 while it moves with the rows
