@@ -100,6 +100,7 @@ describe('a row from its element', () => {
 
   it('keeps what needs React as a part with its real element, inside the providers around it', () => {
     const onLike = vi.fn();
+    const Link = () => <Text onPress={onLike}>tap</Text>;
     const Ask = ({ onPress }: { onPress: () => void }) => {
       useEffect(() => {});
       return <Text onPress={onPress}>ask</Text>;
@@ -110,14 +111,14 @@ describe('a row from its element', () => {
           <Like />
         </Theme.Provider>
         <Ask onPress={onLike} />
-        <Text onPress={onLike}>tap</Text>
+        <Link />
       </View>,
     );
     expect(tree.children).toEqual([0, 1, 2].map((part) => ({ type: 'react', part })));
     expect(parts.map((part) => part.why)).toEqual([
       'Like: useState',
       'Ask: useEffect',
-      'Text: onPress on Text',
+      'Link: onPress on Text',
     ]);
     expect(parts[0]?.element).toEqual(
       createElement(Theme.Provider, { value: { ink: 'red' } }, <Like />),
@@ -163,11 +164,11 @@ describe('a row from its element', () => {
       return 'why' in built ? built.why : 'a native row';
     };
     expect(why(<Like />)).toBe('Like: useState');
-    expect(why(<View onLayout={() => {}} />)).toBe('View: onLayout on View');
-    expect(why(<View style={{ transform: [] }} />)).toBe('View: the style transform');
-    expect(why(<Image source={3} />)).toBe('Image: an image from the bundle');
+    expect(why(<View onLayout={() => {}} />)).toBe('onLayout on View');
+    expect(why(<View style={{ transform: [] }} />)).toBe('the style transform');
+    expect(why(<Image source={3} />)).toBe('an image from the bundle');
     expect(why(<Old />)).toBe('Old: it is not a function component');
-    expect(why(<View>bare</View>)).toBe('View: a text outside of Text');
+    expect(why(<View>bare</View>)).toBe('a text outside of Text');
     expect(why(null)).toBe('a native row');
   });
 

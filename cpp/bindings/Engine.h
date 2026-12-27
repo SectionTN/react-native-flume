@@ -110,6 +110,7 @@ class Engine {
   void scheduleRefresh(const std::shared_ptr<Store>& store, bool always);
   static bool applyPending(Store& store, bool always);
   void bindOnRuntime(facebook::jsi::Runtime& rt, int index);
+  void bindTree(Store& store, int index);
   void composeOnRuntime(facebook::jsi::Runtime& rt, Store& store, int index);
   void releaseOnRuntime(int storeId);
   void logLine(const std::string& message);

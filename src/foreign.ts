@@ -308,6 +308,7 @@ const INTERNAL_KEYS = [
   'separatorBreaks',
   'partOver',
   'pressesById',
+  'itemsAreTrees',
 ] as const satisfies readonly (keyof FlumeInternals)[];
 const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS, ...MISSING, ...INTERNAL_KEYS]);
 

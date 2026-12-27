@@ -39,9 +39,10 @@ export type FlumeHost = {
     // A length for each row in dp, -1 for one to measure, or empty.
     lengths: readonly number[],
   ): readonly number[];
+  // Null when the items are the trees of their rows already.
   setCell(
     storeId: number,
-    renderCell: SerializableRef<(item: never, index: number) => CellNode>,
+    renderCell: SerializableRef<(item: never, index: number) => CellNode> | null,
   ): void;
   // Null clears it. A change rebinds every worklet row.
   setSeparatorCell(

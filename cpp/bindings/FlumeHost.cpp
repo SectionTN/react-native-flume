@@ -216,8 +216,10 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
     return hostFunction(rt, "setCell", 2,
                         [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
                           if (count < 2) throw jsi::JSError(rt, "setCell needs a store id and a worklet");
-                          auto worklet = worklets::extractSerializable(
-                              rt, args[1], "react-native-flume: renderCell must be a worklet");
+                          std::shared_ptr<worklets::Serializable> worklet;
+                          if (!args[1].isNull()) {
+                            worklet = worklets::extractSerializable(rt, args[1], "react-native-flume: renderCell must be a worklet");
+                          }
                           engine.setCell(static_cast<int>(args[0].asNumber()), std::move(worklet));
                           return jsi::Value::undefined();
                         });

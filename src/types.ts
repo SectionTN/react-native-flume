@@ -630,6 +630,8 @@ export type FlumeInternals<T = never> = {
   nativePrefix?: string;
   // Rows that draw no separator after them, ascending.
   separatorBreaks?: readonly number[];
+  // What native gets for a row is its tree already, so no renderCell runs for it.
+  itemsAreTrees?: boolean;
   // Only the rows that are a pressable themselves take presses.
   pressesById?: boolean;
   // Gives a part of a row what its component takes.

@@ -313,9 +313,10 @@ export function rowBuilder(readContext: ReadContext, placePart: PlacePart) {
       const context = (type as unknown as { _context: Context })._context;
       return childOf((props.children as (value: unknown) => ReactNode)(read(context)));
     }
+    // A view that needs React takes the component it is in with it, since a view alone has no size of its own.
+    const own = host(element);
+    if (own !== undefined) return own;
     return attempt(element, () => {
-      const node = host(element);
-      if (node !== undefined) return node;
       const component = functionOf(type);
       if (component === undefined) throw new NeedsReact('it is not a function component');
       return childOf(run(component, props) as ReactNode);
@@ -326,7 +327,13 @@ export function rowBuilder(readContext: ReadContext, placePart: PlacePart) {
   return (element: ReactNode): { row: BuiltRow } | { why: string } => {
     provided = [];
     row = { tree: { type: 'view' }, parts: [], presses: [] };
-    const built = childOf(element);
+    let built: CellChild | CellChild[];
+    try {
+      built = childOf(element);
+    } catch (error) {
+      if (error instanceof NeedsReact) return { why: error.why };
+      throw error;
+    }
     const [only] = row.parts;
     const single = Array.isArray(built) || !built ? undefined : built;
     if (only !== undefined && single?.type === 'react') return { why: only.why };

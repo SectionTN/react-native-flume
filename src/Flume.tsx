@@ -132,6 +132,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     nativePrefix,
     partOver,
     pressesById,
+    itemsAreTrees,
     separatorBreaks,
   } = given as FlumeInternals<T>;
   const {
@@ -323,8 +324,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // Declared before the data effect so the cell is in place when the first data lands.
   useLayoutEffect(() => {
     // The native side extracts a SerializableJSRef, which only createSerializable produces.
-    if (renderCell !== undefined) host.setCell(storeId, createSerializable(renderCell));
-  }, [host, storeId, renderCell]);
+    if (itemsAreTrees === true) host.setCell(storeId, null);
+    else if (renderCell !== undefined) host.setCell(storeId, createSerializable(renderCell));
+  }, [host, storeId, renderCell, itemsAreTrees]);
 
   // The store that holds a separator worklet, so null is sent only to clear one.
   const separatorStore = useRef<number | null>(null);

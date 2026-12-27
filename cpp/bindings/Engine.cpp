@@ -326,7 +326,11 @@ bool Engine::bind(int storeId, int holderId, int index, float widthDp, float hei
   int64_t t0 = timed ? nowNs() : 0;
   current_ = Current{store, flume, nullptr, ""};
   try {
-    worklets::runSyncOnRuntime(flume->runtime, flume->bind, jsi::Value(index));
+    if (store->itemsAreTrees() && store->separatorCell().first == nullptr) {
+      bindTree(*store, index);
+    } else {
+      worklets::runSyncOnRuntime(flume->runtime, flume->bind, jsi::Value(index));
+    }
   } catch (const std::exception& e) {
     current_.error = e.what();
   }
@@ -363,6 +367,24 @@ bool Engine::relayout(int storeId, int holderId, float mainDp, OpBatch& out) {
   store->layout->readFrames(*holder.root, out);
   store->reconciler->emitAfterLayout(holder, out);
   return true;
+}
+
+// The item is the row's tree already, so no runtime has a part in it.
+void Engine::bindTree(Store& store, int index) {
+  if (index < 0 || index >= store.list.count()) {
+    current_.error = "index out of range: " + std::to_string(index);
+    return;
+  }
+  std::vector<std::string> unknownKeys;
+  ParseResult parsed = parseTree(store.list.itemAt(index), &unknownKeys);
+  for (const std::string& key : unknownKeys) report(1, "unknown style key: " + key);
+  if (parsed.root == nullptr) {
+    current_.error = "a row has an invalid tree: " + parsed.error;
+    return;
+  }
+  applyDirection(*parsed.root, store.shape.direction);
+  const bool onRight = store.shape.direction.rightToLeft && !store.shape.horizontal;
+  current_.fresh = onRight ? placeOnRight(std::move(parsed.root)) : std::move(parsed.root);
 }
 
 // Runs on the flume runtime with its lock held: materializes renderCell and the item, calls, parses.

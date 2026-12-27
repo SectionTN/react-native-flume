@@ -62,12 +62,14 @@ class Store : public std::enable_shared_from_this<Store> {
   ListStore list;
 
   // JS thread
+  // Null when the items are the trees of their rows already.
   void setRenderCell(std::shared_ptr<worklets::Serializable> renderCell);
   void setSeparatorCell(std::shared_ptr<worklets::Serializable> separatorCell);  // null clears it
 
   // UI thread
   std::shared_ptr<worklets::Serializable> renderCell() const;
   uint64_t renderCellVersion() const;
+  bool itemsAreTrees() const;
   // The separator worklet with its version, read together so a set between two reads cannot pair them wrong.
   std::pair<std::shared_ptr<worklets::Serializable>, uint64_t> separatorCell() const;
   RowShape shape;  // set by the platform view before it binds with a new shape
@@ -97,6 +99,7 @@ class Store : public std::enable_shared_from_this<Store> {
   mutable std::mutex mutex_;
   std::shared_ptr<worklets::Serializable> renderCell_;
   uint64_t renderCellVersion_ = 0;
+  bool itemsAreTrees_ = false;
   std::shared_ptr<worklets::Serializable> separatorCell_;
   uint64_t separatorCellVersion_ = 0;
   std::optional<SharedLayout> places_;
