@@ -1,5 +1,7 @@
 #include "core/Layout.h"
 
+#include <algorithm>
+
 namespace flume {
 
 constexpr float kUnboundedWidth = 1e6f;
@@ -159,7 +161,7 @@ void Layout::readFramesOf(Mounted& node, OpBatch& out) {
   for (auto& child : node.children) readFramesOf(*child, out);
 }
 
-YGSize Layout::measureText(YGNodeConstRef node, float width, YGMeasureMode widthMode, float, YGMeasureMode) {
+YGSize Layout::measureText(YGNodeConstRef node, float width, YGMeasureMode widthMode, float height, YGMeasureMode heightMode) {
   auto* mounted = static_cast<Mounted*>(YGNodeGetContext(node));
   Layout* self = mounted->layout;
   float maxWidth = widthMode == YGMeasureModeUndefined ? kUnboundedWidth : width;
@@ -170,14 +172,18 @@ YGSize Layout::measureText(YGNodeConstRef node, float width, YGMeasureMode width
                              s.italic,       s.lineHeight.value_or(0), s.letterSpacing.value_or(0),
                              static_cast<int>(s.textAlign), static_cast<int>(s.decoration), mounted->allowFontScaling,
                              mounted->runs};
+  // A text is never taller than the room it has, as in React Native.
+  auto fitting = [&](const TextMetrics& metrics) {
+    return YGSize{metrics.width, heightMode == YGMeasureModeUndefined ? metrics.height : std::min(metrics.height, height)};
+  };
   self->measureCalls++;
   if (const TextMetrics* hit = self->cache_.find(request)) {
     self->measureHits++;
-    return {hit->width, hit->height};
+    return fitting(*hit);
   }
   TextMetrics metrics = self->measurer_.measure(request);
   self->cache_.put(request, metrics);
-  return {metrics.width, metrics.height};
+  return fitting(metrics);
 }
 
 }  // namespace flume

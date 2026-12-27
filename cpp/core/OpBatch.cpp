@@ -48,6 +48,11 @@ void OpBatch::transform(int id, const Matrix& matrix) {
   count_++;
 }
 
+void OpBatch::clip(int id, bool clips) {
+  ints.insert(ints.end(), {code(Op::Clip), id, clips ? 1 : 0});
+  count_++;
+}
+
 void OpBatch::viewStyle(int id, const Style& s) {
   ints.insert(ints.end(), {code(Op::ViewStyle), id, color(s.backgroundColor, 0), color(s.borderColor, 0xFF000000u),
                            color(s.shadowColor, 0xFF000000u)});

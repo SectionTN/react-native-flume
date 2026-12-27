@@ -93,6 +93,10 @@ void CellTree::apply(const OpBatch& batch) {
         f += 8;
         break;
       }
+      case Op::Clip:
+        if (ViewHandle view = target(id)) views_.clip(view, ints[i + 2] == 1);
+        i += 3;
+        break;
       case Op::Transform: {
         if (ViewHandle view = target(id)) {
           Matrix matrix;

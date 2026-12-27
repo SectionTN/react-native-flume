@@ -207,6 +207,7 @@ class FlumeCellView(
     removeAllViews()
     transforms.forgetAll()
     viewStyle(this, 0, 0, 1f, FloatArray(4), 0f, 0f)
+    clips = false
     accessibility(this, null, CellAccess(null, null, null, 0, -1))
   }
 
@@ -236,15 +237,21 @@ class FlumeCellView(
         view.foreground = if (borderWidthPx > 0f) shape(middles, borderWidthPx, borderColor) else null
       }
     }
+    (view as? FlumeGroup)?.edge(radiiPx, FloatArray(4) { borderWidthPx.roundToInt().toFloat() })
     view.elevation = elevationPx
     view.alpha = opacity
     if (view === this) rowOpacity = opacity
     (view as? FlumePressable)?.baseOpacity = opacity
   }
 
+  override fun clip(view: View, clips: Boolean) {
+    (view as? FlumeGroup)?.clips = clips
+  }
+
   override fun transform(view: View, matrix: FloatArray) = transforms.apply(view, matrix)
 
   override fun sides(view: View, colors: IntArray, widthsPx: FloatArray, radiiPx: FloatArray) {
+    (view as? FlumeGroup)?.edge(radiiPx, SideBorders.whole(widthsPx))
     if (view === this) {
       rootPaint = SideBorders(rootPaint, colors, widthsPx, radiiPx)
       placeRootPaint()
@@ -339,13 +346,13 @@ class FlumeCellView(
 
   fun hasPressableAt(x: Int, y: Int): Boolean = findPressable(this, x, y) || nearPressable(x, y) != null
 
-  // Hands the touch to a pressable that is not under it and takes it by its hitSlop, the last drawn first.
+  // Hands the touch to a pressable that takes it by its hitSlop or is drawn past the box it is in, where Android stops looking.
+  // The last drawn comes first.
   private fun nearPressable(x: Int, y: Int): TouchDelegate? {
     var near: TouchDelegate? = null
     if (findPressable(this, x, y)) return null
     tree.frames { view, _, _, _, _ ->
       val slop = (view as? FlumePressable)?.slop ?: return@frames
-      if (slop.left == 0 && slop.top == 0 && slop.right == 0 && slop.bottom == 0) return@frames
       val at = pointIn(view, x, y) ?: return@frames
       if (at[0] < -slop.left || at[0] >= view.width + slop.right || at[1] < -slop.top || at[1] >= view.height + slop.bottom) return@frames
       val reach = RectF(-slop.left.toFloat(), -slop.top.toFloat(), (view.width + slop.right).toFloat(), (view.height + slop.bottom).toFloat())
@@ -355,10 +362,11 @@ class FlumeCellView(
     return near
   }
 
-  // A point of this cell in the space of a view in it, or null when a view on the way is drawn at no size.
+  // A point of this cell in the space of a view in it, or null when a view on the way is drawn at no size or cuts it off.
   private fun pointIn(view: View, x: Int, y: Int): FloatArray? {
     val parent = view.parent as? View ?: return null
     val at = if (parent === this) floatArrayOf(x.toFloat(), y.toFloat()) else pointIn(parent, x, y) ?: return null
+    if (parent is FlumeGroup && parent.clips && (at[0] < 0 || at[0] >= parent.width || at[1] < 0 || at[1] >= parent.height)) return null
     return at.takeIf { CellTransform.into(view, it) }
   }
 
@@ -407,6 +415,8 @@ class FlumeCellView(
     }
     invalidateOutline()
   }
+
+  override fun box() = RectF(0f, 0f, tree.rootWidthPx.toFloat(), tree.rootHeightPx.toFloat())
 
   override fun dispatchDraw(canvas: Canvas) {
     rootPaint?.draw(canvas)

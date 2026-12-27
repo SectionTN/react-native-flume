@@ -19,6 +19,7 @@ class FakeView(val kind: Int) {
   var native: Pair<String, ReadableMap>? = null
   var part = -1
   var matrix: List<Float>? = null
+  var clips = false
 }
 
 class FakeViews : CellViews<FakeView> {
@@ -47,6 +48,7 @@ class FakeViews : CellViews<FakeView> {
     view.sides = Triple(colors.toList(), widthsPx.toList(), radiiPx.toList())
   }
   override fun transform(view: FakeView, matrix: FloatArray) { view.matrix = matrix.toList() }
+  override fun clip(view: FakeView, clips: Boolean) { view.clips = clips }
   override fun pressable(view: FakeView, id: String, pressedOpacity: Float, slop: Rect) { view.pressId = id }
   override fun native(view: FakeView, name: String, props: ReadableMap) { view.native = name to props }
   override fun part(view: FakeView, part: Int) { view.part = part }
@@ -68,9 +70,10 @@ class CellTreeTest {
   fun aTransformBringsItsMatrixAndWhatFollowsStaysInPlace() {
     val views = FakeViews()
     val matrix = List(16) { it.toFloat() }
-    val ints = intArrayOf(1, 1, 0, 0, 0, 14, 1, 12, 1, 5)
+    val ints = intArrayOf(1, 1, 0, 0, 0, 14, 1, 15, 1, 1, 12, 1, 5)
     CellTree(views, 2f).apply(batch(ints, matrix.toFloatArray(), first = true))
     assertEquals(matrix, views.created[0].matrix)
+    assertEquals(true, views.created[0].clips)
     assertEquals(5, views.created[0].part)
   }
 

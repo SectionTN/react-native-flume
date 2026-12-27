@@ -374,6 +374,31 @@ TEST_CASE("a root whose transform comes and goes keeps its views") {
   CHECK(std::count_if(ops.begin(), ops.end(), [](const auto& op) { return op.op == 14; }) == 1);
 }
 
+TEST_CASE("a box says when its overflow is hidden, and when it is not any more") {
+  auto row = [](const char* type, const char* overflow) {
+    return obj({{"type", V(type)}, {"style", obj({{"overflow", V(overflow)}})}, {"children", arr({obj({{"type", V("text")}, {"text", V("a")}, {"style", obj({{"overflow", V("hidden")}})}})})}});
+  };
+  auto clips = [](Rig& rig) {
+    std::vector<std::pair<int, int>> out;
+    for (const auto& op : decode(rig.batch)) {
+      if (op.op == 15) out.emplace_back(op.id, op.ints[0]);
+    }
+    return out;
+  };
+  using Sent = std::vector<std::pair<int, int>>;
+  Rig rig;
+  rig.bind(row("view", "hidden"));
+  CHECK(clips(rig) == Sent{{0, 1}});
+  rig.bind(row("view", "hidden"));
+  CHECK(clips(rig).empty());
+  rig.bind(row("view", "visible"));
+  CHECK(clips(rig) == Sent{{0, 0}});
+  rig.bind(row("view", "hidden"));
+  // A root of another type takes the same view.
+  rig.bind(row("pressable", "visible"));
+  CHECK(clips(rig) == Sent{{0, 0}});
+}
+
 TEST_CASE("a transform is sent with its box, again when the size it depends on changes, and once when it goes") {
   auto row = [](const flume::Value& transform, double width) {
     return obj({{"type", V("view")}, {"children", arr({obj({{"type", V("view")}, {"style", obj({{"width", V(width)}, {"height", V(10)}, {"transform", transform}})}})})}});
