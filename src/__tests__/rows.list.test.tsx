@@ -560,6 +560,19 @@ describe('nativeRows', () => {
     expect(types()).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'native:p7']);
   });
 
+  it('draws a border on one side, and lets a button take touches past its edges', () => {
+    const renderItem = () => (
+      <View style={{ borderBottomWidth: 1, borderBottomColor: '#ccc' }}>
+        <Pressable hitSlop={{ left: 8 }} onPress={() => {}} />
+      </View>
+    );
+    mount(<NativeRows data={posts(1)} renderItem={renderItem} />);
+    expect(tree(0)).toMatchObject({
+      style: { borderBottomWidth: 1, borderBottomColor: '#ccc' },
+      children: [{ type: 'pressable', hitSlop: { left: 8 } }],
+    });
+  });
+
   it('takes a long press on a button that has none as a press, and not as one of the row', () => {
     const open = vi.fn();
     const hold = vi.fn();

@@ -27,7 +27,9 @@ const STYLE_KEYS = new Set(
     'marginRight marginStart marginEnd marginHorizontal marginVertical padding paddingTop paddingBottom paddingLeft ' +
     'paddingRight paddingStart paddingEnd paddingHorizontal paddingVertical gap rowGap columnGap position top left ' +
     'right bottom start end display direction backgroundColor opacity borderRadius borderTopLeftRadius ' +
-    'borderTopRightRadius borderBottomLeftRadius borderBottomRightRadius borderWidth borderColor shadowColor ' +
+    'borderTopRightRadius borderBottomLeftRadius borderBottomRightRadius borderWidth borderColor borderTopWidth ' +
+    'borderRightWidth borderBottomWidth borderLeftWidth borderTopColor borderRightColor borderBottomColor ' +
+    'borderLeftColor shadowColor ' +
     'shadowOpacity shadowRadius shadowOffset elevation'
   ).split(' '),
 );
@@ -154,7 +156,6 @@ function pressOf(node: HostNode): Press | undefined {
   if (animated && faded === undefined) throw new NeedsViews('an animated view');
   if (!clicks && node.type === 'RCTView' && node.fiber.ref) throw new NeedsViews('a ref to a view');
   if (found === undefined || found.disabled === true) return undefined;
-  if (found.hitSlop !== 0 && !isEmpty(found.hitSlop)) throw new NeedsViews('hitSlop');
   if (typeof found.children === 'function') throw new NeedsViews('children that depend on pressed');
   if (typeof found.style !== 'function') return { props: found, pressedOpacity: faded ?? 1 };
   const styled = found.style as (state: object) => unknown;
@@ -188,7 +189,13 @@ export function treeOf(row: HostNode): Built {
     if (press === undefined) return undefined;
     const id = String(node.id);
     presses.set(id, node);
-    return { type: 'pressable', id, pressedOpacity: press.pressedOpacity };
+    const slop = press.props.hitSlop as CellNode['hitSlop'] | null;
+    return {
+      type: 'pressable',
+      id,
+      pressedOpacity: press.pressedOpacity,
+      ...(slop == null ? undefined : { hitSlop: slop }),
+    };
   };
 
   function nodeOf(node: HostNode | TextNode): CellChild {
@@ -196,7 +203,7 @@ export function treeOf(row: HostNode): Built {
     const { type, props } = node;
     if (type === 'RCTView') {
       const press = pressable(node);
-      const base = { ...common(props, 'View', []), style: styleOf(props.style, false) };
+      const base = { ...common(props, 'View', ['hitSlop']), style: styleOf(props.style, false) };
       // A pressable is one element for a screen reader by itself. A disabled one and a group of views have to say it.
       const single = press === undefined && props.accessible === true;
       return {
