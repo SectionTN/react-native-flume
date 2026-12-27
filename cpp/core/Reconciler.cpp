@@ -13,6 +13,7 @@ ViewKind kindOf(NodeType type) {
     case NodeType::Image: return ViewKind::Image;
     case NodeType::Pressable: return ViewKind::Pressable;
     case NodeType::Native: return ViewKind::Native;
+    case NodeType::React: return ViewKind::React;
     default: return ViewKind::View;
   }
 }
@@ -55,9 +56,10 @@ bool imageChanged(const Mounted& m, const Node& n) {
          m.imageHeaders != n.imageHeaders;
 }
 
-// A native view keeps its class for life, so another name needs another view.
+// A native view keeps its class for life and a place its React part, so another one needs another view.
 bool sameView(const Mounted& m, const Node& n) {
-  return m.type == n.type && (m.type != NodeType::Native || m.nativeName == n.nativeName);
+  return m.type == n.type && (m.type != NodeType::Native || m.nativeName == n.nativeName) &&
+         (m.type != NodeType::React || m.part == n.part);
 }
 
 // As React Native sends them: what is new or different, and null for a prop that is gone.
@@ -97,6 +99,7 @@ void copyProps(Mounted& mounted, Node& fresh) {
   mounted.pressId = std::move(fresh.pressId);
   mounted.pressedOpacity = fresh.pressedOpacity;
   mounted.nativeName = std::move(fresh.nativeName);
+  mounted.part = fresh.part;
   mounted.nativeProps = std::move(fresh.nativeProps);
   mounted.key = std::move(fresh.key);
   mounted.testID = std::move(fresh.testID);
@@ -105,13 +108,21 @@ void copyProps(Mounted& mounted, Node& fresh) {
   mounted.separator = fresh.separator;
 }
 
+// What stands in for a React part is not read, since the part says what it is.
 void appendTexts(const Mounted& node, std::string& out) {
-  if (node.separator) return;
+  if (node.separator || node.type == NodeType::React) return;
   if (node.type == NodeType::Text && !node.text.empty()) {
     if (!out.empty()) out += ' ';
     out += node.text;
   }
   for (const auto& child : node.children) appendTexts(*child, out);
+}
+
+// Only the platform knows what React drew, so what holds a part gets no joined label and reads as its views.
+bool holdsPart(const Mounted& node) {
+  return node.type == NodeType::React || std::any_of(node.children.begin(), node.children.end(), [](const auto& child) {
+           return !child->separator && holdsPart(*child);
+         });
 }
 
 }  // namespace
@@ -154,6 +165,7 @@ std::unique_ptr<Mounted> Reconciler::mountNew(Holder& holder, Node& fresh, int v
   if (mounted->type == NodeType::Image) emitImage(*mounted, out);
   if (mounted->type == NodeType::Pressable) emitPressable(*mounted, out);
   if (mounted->type == NodeType::Native) out.native(viewId, mounted->nativeName, mounted->nativeProps);
+  if (mounted->type == NodeType::React) out.part(viewId, mounted->part);
   if (hasAccessibility(*mounted)) emitAccessibility(holder, *mounted, out);
   if (mounted->type == NodeType::Text) mounted->textDirty = true;
   mounted->children.reserve(fresh.children.size());
@@ -341,7 +353,7 @@ void Reconciler::emitRootLabel(Holder& holder, OpBatch& out) {
   const Mounted& root = *holder.root;
   if (!root.accessibilityLabel.empty()) return;
   std::string joined;
-  appendTexts(root, joined);
+  if (!holdsPart(root)) appendTexts(root, joined);
   if (joined == holder.rootLabel) return;
   holder.rootLabel = joined;
   out.accessibility(0, joined, root.testID, root.type == NodeType::Pressable ? 1 : 0, root.accessible);
@@ -354,7 +366,7 @@ void Reconciler::emitPressableLabels(Mounted& node, OpBatch& out) {
     // A separator root is left out of its row's label, not out of its own.
     if (node.separator) {
       for (const auto& child : node.children) appendTexts(*child, joined);
-    } else {
+    } else if (!holdsPart(node)) {
       appendTexts(node, joined);
     }
     if (joined != node.derivedLabel) {

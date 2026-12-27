@@ -56,6 +56,18 @@ describe('cell builders', () => {
     expect(cell.native('Spinner')).toEqual({ type: 'native', name: 'Spinner' });
   });
 
+  it('react holds the number of a part, with a place for it and what stands in', () => {
+    const like = { part: 3 };
+    const waiting = cell.view({ width: 44, height: 44 });
+    expect(cell.react(like, { width: 44, height: 44 }, [waiting])).toEqual({
+      type: 'react',
+      part: 3,
+      style: { width: 44, height: 44 },
+      children: [waiting],
+    });
+    expect(cell.react(like)).toEqual({ type: 'react', part: 3 });
+  });
+
   it('spacer is a flex view or a fixed view', () => {
     expect(cell.spacer()).toEqual({ type: 'view', style: { flex: 1 } });
     expect(cell.spacer(8)).toEqual({ type: 'view', style: { flexBasis: 8 } });

@@ -145,7 +145,7 @@ export type CellImageSource = string | { uri: string; headers?: Record<string, s
 export type CellChild = CellNode | null | undefined | false;
 
 export type CellNode = {
-  type: 'view' | 'text' | 'image' | 'pressable' | 'native';
+  type: 'view' | 'text' | 'image' | 'pressable' | 'native' | 'react';
   style?: CellStyle;
   children?: CellChild[];
   text?: string;
@@ -155,8 +155,9 @@ export type CellNode = {
   tintColor?: string;
   id?: string;
   pressedOpacity?: number;
-  // Of a native view: the name its library registered, and the props its native side takes.
+  // Of a native view: the name its library registered, and the props its native side takes. Of a React part: the number cellPart gave it.
   name?: string;
+  part?: number;
   props?: object;
   key?: string;
   testID?: string;
@@ -384,6 +385,12 @@ export type CellInfo<T> = {
 };
 
 export type ReactCell<T> = (info: CellInfo<T>) => ReactNode;
+
+// What cellPart returns and cell.react takes.
+export type CellPart = { readonly part: number };
+
+// What a React part of a worklet row gets, the component given to cellPart.
+export type CellPartProps<T> = { item: T; index: number; extraData?: unknown };
 
 // FlatList's CellRendererComponent props; it wraps a React row and its separator inside the row's cell.
 export type CellRendererProps<T> = {
@@ -621,6 +628,9 @@ export type FlumeInternals<T = never> = {
   nativePrefix?: string;
   // Rows that draw no separator after them, ascending.
   separatorBreaks?: readonly number[];
+  // Gives a part of a row what its component takes.
+  // biome-ignore lint/suspicious/noExplicitAny: each part is typed by the rows it is in
+  partOver?: (component: ComponentType<any>) => ComponentType<CellPartProps<T>>;
 };
 
 export type ListRenderItem<T> = ReactCell<T>;
