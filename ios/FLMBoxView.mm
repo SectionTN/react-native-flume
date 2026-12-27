@@ -90,16 +90,13 @@ void FLMSetRadii(UIView<FLMShaped> *view, const std::array<float, 4> &radii)
 {
   CALayer *layer = view.layer;
   view.radii = radii;
-  // The style has just given the layer its background.
+  // The style has just given the layer its background, which the shape takes over while the corners stay different.
   CAShapeLayer *fill = FLMShapeNamed(kFLMFillLayer, layer);
-  if (fill != nil) {
-    fill.fillColor = layer.backgroundColor;
-    layer.backgroundColor = nil;
-  }
   CGFloat radius = 0;
   CAShapeLayer *border = FLMShapeNamed(kFLMBorderLayer, layer);
   if (FLMUniformRadii(radii, &radius)) {
     [border removeFromSuperlayer];
+    [fill removeFromSuperlayer];
     layer.mask = nil;
     layer.cornerRadius = radius;
     CACornerMask corners = 0;
@@ -110,6 +107,10 @@ void FLMSetRadii(UIView<FLMShaped> *view, const std::array<float, 4> &radii)
     layer.maskedCorners = radius > 0 ? corners : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
                                                   kCALayerMaxXMaxYCorner | kCALayerMinXMaxYCorner);
   } else {
+    if (fill != nil) {
+      fill.fillColor = layer.backgroundColor;
+      layer.backgroundColor = nil;
+    }
     layer.cornerRadius = 0;
     // The corner mask would cut the layer's rectangular border, so the border the style just set is stroked along the shape.
     if (layer.borderWidth > 0) {
