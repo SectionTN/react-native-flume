@@ -6,7 +6,7 @@ import { FAILED, type HostNode, type TextNode } from './renderer';
 
 type Props = Record<string, unknown>;
 
-// Thrown for what a cell cannot show exactly, with the reason. The row stays a React row.
+// Thrown for what a cell cannot show or do exactly, with the reason. The row stays a React row.
 export class NeedsViews {
   constructor(
     readonly why: string,
@@ -33,24 +33,36 @@ const TEXT_KEYS = new Set(
 // Where a text sits in its parent, which its pressable takes over.
 const PLACE_KEYS =
   /^(flex|flexGrow|flexShrink|flexBasis|alignSelf|position|top|left|right|bottom|start|end|width|maxWidth|minWidth|margin.*)$/;
+// Styles a cell has only as numbers.
+const NUMBER_KEYS = /^(aspectRatio|border.*Radius)$/;
+// What a parent does with its child. The root of a cell has no parent that would.
+const IN_PARENT =
+  /^(margin.*|flex|flexGrow|flexShrink|flexBasis|alignSelf|position|top|left|right|bottom|start|end)$/;
 // Styles whose loss nobody sees.
 const SMALL_KEYS = new Set(['borderCurve', 'textTransform', 'cursor', 'userSelect']);
 
 // Props that a cell shows in its own way, or that change nothing a person sees or hears. Handlers of touches come through onClick.
 const QUIET =
-  /^(children|style|key|ref|collapsable|collapsableChildren|nativeID|focusable|testID|accessibilityLabel|suppressHighlighting|isHighlighted|isPressable|disabled|selectionColor|dataDetectorType|onClick|onFocus|onBlur|onKey(Down|Up).*|on(Start|Move)ShouldSetResponder.*|onResponder.*|onMouse(Enter|Leave)|onPointer(Enter|Leave))$/;
+  /^(children|style|key|ref|collapsable|collapsableChildren|nativeID|focusable|testID|accessibilityLabel|suppressHighlighting|isHighlighted|isPressable|disabled|selectionColor|onClick|onFocus|onBlur|onKey(Down|Up).*|on(Start|Move)ShouldSetResponder.*|onResponder.*|onMouse(Enter|Leave)|onPointer(Enter|Leave))$/;
+const TEXT_PROPS = ['numberOfLines', 'ellipsizeMode', 'allowFontScaling'];
+const HANDLERS = ['onPress', 'onLongPress', 'onPressIn', 'onPressOut', 'onPressMove'];
+
+const flatten = (style: unknown) => (StyleSheet.flatten(style as never) ?? {}) as Props;
 
 export function styleOf(style: unknown, text: boolean): CellStyle {
-  const flat = (StyleSheet.flatten(style as never) ?? {}) as Props;
   const known: Props = {};
-  for (const [key, value] of Object.entries(flat)) {
+  for (const [key, value] of Object.entries(flatten(style))) {
     if (value === undefined || value === null || SMALL_KEYS.has(key)) continue;
     // Every Text of React Native hides what overflows, as a cell's does.
     if (key === 'overflow' && (text || value === 'visible')) continue;
-    if (!STYLE_KEYS.has(key) && !(text && TEXT_KEYS.has(key)))
+    if (!STYLE_KEYS.has(key) && !(text && TEXT_KEYS.has(key))) {
       throw new NeedsViews(`the style ${key}`);
-    if (typeof value === 'object' && key !== 'shadowOffset')
-      throw new NeedsViews(`a value of the style ${key}`);
+    }
+    const odd =
+      typeof value === 'object'
+        ? key !== 'shadowOffset'
+        : typeof value === 'string' && NUMBER_KEYS.test(key);
+    if (odd) throw new NeedsViews(`a value of the style ${key}`);
     known[key] = value;
   }
   return known as CellStyle;
@@ -72,6 +84,10 @@ function common(props: Props, kind: string, role: string, known: readonly string
   for (const [key, value] of Object.entries(props)) {
     if (key === 'pointerEvents' ? value !== 'none' && value !== 'box-only' : isEmpty(value))
       continue;
+    // A handler of touches that no Pressable gave it, such as a PanResponder's.
+    if (/Responder/.test(key) && typeof props.onClick !== 'function') {
+      throw new NeedsViews(`${key} on ${kind}`);
+    }
     if (QUIET.test(key) || known.includes(key)) continue;
     // A pressable is one element for a screen reader. Another view that groups its children is not.
     if (key === 'accessible' && (kind !== 'View' || typeof props.onClick === 'function')) continue;
@@ -81,56 +97,63 @@ function common(props: Props, kind: string, role: string, known: readonly string
   return taken;
 }
 
-const cased = (text: string, how: unknown) =>
-  how === 'uppercase'
-    ? text.toUpperCase()
-    : how === 'lowercase'
-      ? text.toLowerCase()
-      : how === 'capitalize'
-        ? text.replace(/(^|\s)\S/g, (letter) => letter.toUpperCase())
-        : text;
+const shown = (node: HostNode) => node.children.filter((child) => child.hidden !== true);
 
-// The texts of a Text. One inside it that looks different or takes a press needs React.
+// The texts of a Text. One inside it that looks different, takes a press or has a name of its own needs React.
 function textOf(node: HostNode | TextNode): string {
   if ('text' in node) return node.text;
-  if (node.type !== 'RCTVirtualText' && node.type !== 'RCTText')
+  if (node.type !== 'RCTVirtualText' && node.type !== 'RCTText') {
     throw new NeedsViews('a view inside Text');
-  return node.children
+  }
+  return shown(node)
     .map((child) => {
       if ('text' in child) return child.text;
-      if (child.props.onClick || Object.keys(styleOf(child.props.style, true)).length > 0) {
-        throw new NeedsViews('a Text with its own style or press inside Text');
+      const { overflow: _hidden, ...style } = flatten(child.props.style);
+      const { onClick, testID, accessibilityLabel } = child.props;
+      if (onClick || testID || accessibilityLabel || Object.keys(style).length > 0) {
+        throw new NeedsViews('a Text with its own style, press or name inside Text');
       }
+      common(child.props, 'Text inside Text', '', TEXT_PROPS);
       return textOf(child);
     })
     .join('');
 }
 
-// The component a view belongs to that wants its presses, such as a Pressable, and how the view looks while it is pressed.
-function pressOf(node: HostNode): { props: Props; pressedOpacity: number } | undefined {
+type Press = { props: Props; pressedOpacity: number };
+
+// What the components between a view and the next one above it want from it: presses, and a look while it is pressed.
+function pressOf(node: HostNode): Press | undefined {
+  const clicks = typeof node.props.onClick === 'function';
   let found: Props | undefined;
-  let pressedOpacity = 1;
+  let faded: number | undefined;
+  let animated = false;
   for (let at = node.fiber.return; at !== null && typeof at.type !== 'string'; at = at.return) {
-    const props = at.memoizedProps;
-    if (found === undefined && props !== null && (props.onPress || props.onLongPress))
-      found = props;
+    const props = at.memoizedProps ?? {};
+    const name = (at.type as { displayName?: unknown } | null)?.displayName;
+    if (typeof name === 'string' && name.startsWith('Animated')) animated = true;
+    if (props.accessible === false) throw new NeedsViews('accessible={false}');
     if (at.type === TouchableHighlight) throw new NeedsViews('TouchableHighlight');
-    if (at.type === TouchableOpacity)
-      pressedOpacity = (props?.activeOpacity as number | undefined) ?? 0.2;
+    if (at.type === TouchableOpacity) faded = (props.activeOpacity as number | undefined) ?? 0.2;
+    if (!clicks || !HANDLERS.some((handler) => props[handler])) continue;
+    if (props.onPressIn || props.onPressOut || props.onPressMove) {
+      throw new NeedsViews('onPressIn or onPressOut');
+    }
+    if (props.onLongPress && props.delayLongPress != null) throw new NeedsViews('delayLongPress');
+    if (at.ref || props.ref || props.hostRef) throw new NeedsViews('a ref to a view');
+    found ??= props;
   }
-  if (found === undefined) return undefined;
+  // A TouchableOpacity is an animated view that only moves while it is pressed.
+  if (animated && faded === undefined) throw new NeedsViews('an animated view');
+  if (!clicks && node.type === 'RCTView' && node.fiber.ref) throw new NeedsViews('a ref to a view');
+  if (found === undefined || found.disabled === true) return undefined;
+  if (found.hitSlop !== 0 && !isEmpty(found.hitSlop)) throw new NeedsViews('hitSlop');
   if (typeof found.children === 'function') throw new NeedsViews('children that depend on pressed');
-  if (typeof found.style === 'function') {
-    const look = (pressed: boolean) =>
-      (StyleSheet.flatten(
-        (found.style as (state: object) => unknown)({ pressed, hovered: false }) as never,
-      ) ?? {}) as Props;
-    const { opacity: rest = 1, ...others } = look(false);
-    const { opacity: down = 1, ...pressed } = look(true);
-    if (!sameValue(others, pressed)) throw new NeedsViews('a style that depends on pressed');
-    pressedOpacity = rest === 0 ? 1 : (down as number) / (rest as number);
-  }
-  return { props: found, pressedOpacity };
+  if (typeof found.style !== 'function') return { props: found, pressedOpacity: faded ?? 1 };
+  const styled = found.style as (state: object) => unknown;
+  const { opacity: rest = 1, ...others } = flatten(styled({ pressed: false, hovered: false }));
+  const { opacity: down = 1, ...pressed } = flatten(styled({ pressed: true, hovered: false }));
+  if (!sameValue(others, pressed)) throw new NeedsViews('a style that depends on pressed');
+  return { props: found, pressedOpacity: rest === 0 ? 1 : (down as number) / (rest as number) };
 }
 
 // Whether two plain values hold the same.
@@ -145,58 +168,57 @@ export const sameValue = (a: unknown, b: unknown): boolean => {
   );
 };
 
-export type Built = { tree: CellNode; presses: HostNode[] };
+// The nodes that take presses, by the id native tells a press with.
+export type Built = { tree: CellNode; presses: Map<string, HostNode> };
 
 export function treeOf(row: HostNode): Built {
-  const presses: HostNode[] = [];
-  const childrenOf = (node: HostNode) => node.children.map(nodeOf);
+  const presses = new Map<string, HostNode>();
+  const childrenOf = (node: HostNode) => shown(node).map(nodeOf);
 
-  // A node takes presses when React Native gave it a click handler and something above it wants the press.
   const pressable = (node: HostNode): Props | undefined => {
-    if (typeof node.props.onClick !== 'function') return undefined;
     const press = pressOf(node);
-    if (press === undefined || press.props.disabled === true) return undefined;
-    if (!isEmpty(press.props.hitSlop) && press.props.hitSlop !== 0) throw new NeedsViews('hitSlop');
-    presses.push(node);
-    return {
-      type: 'pressable',
-      id: String(presses.length - 1),
-      pressedOpacity: press.pressedOpacity,
-    };
+    if (press === undefined) return undefined;
+    const id = String(node.id);
+    presses.set(id, node);
+    return { type: 'pressable', id, pressedOpacity: press.pressedOpacity };
   };
 
   function nodeOf(node: HostNode | TextNode): CellChild {
     if ('text' in node) throw new NeedsViews('a text outside of Text');
     const { type, props } = node;
     if (type === 'RCTView') {
-      const base = {
-        ...common(props, 'View', 'button', []),
-        style: styleOf(props.style, false),
-      };
-      const press = pressable(node);
-      return { ...(press ?? { type: 'view' }), ...base, children: childrenOf(node) } as CellNode;
+      const base = { ...common(props, 'View', 'button', []), style: styleOf(props.style, false) };
+      return {
+        ...(pressable(node) ?? { type: 'view' }),
+        ...base,
+        children: childrenOf(node),
+      } as CellNode;
     }
     if (type === 'RCTText') {
-      const base = common(props, 'Text', 'text', [
-        'numberOfLines',
-        'ellipsizeMode',
-        'allowFontScaling',
-      ]);
       const { numberOfLines, ellipsizeMode, allowFontScaling } = props;
       if (numberOfLines && ellipsizeMode !== undefined && ellipsizeMode !== 'tail') {
         throw new NeedsViews('ellipsizeMode on Text');
       }
-      const style = styleOf(props.style, true) as Props;
-      if (numberOfLines) style.numberOfLines = numberOfLines;
-      const how = (StyleSheet.flatten(props.style as never) as Props | undefined)?.textTransform;
+      const how = flatten(props.style).textTransform;
+      // Each platform has its own idea of it.
+      if (how === 'capitalize') throw new NeedsViews('textTransform capitalize');
+      const said = textOf(node);
       const text = {
         type: 'text',
-        ...base,
-        text: cased(textOf(node), how),
+        ...common(props, 'Text', 'text', TEXT_PROPS),
+        text:
+          how === 'uppercase'
+            ? said.toUpperCase()
+            : how === 'lowercase'
+              ? said.toLowerCase()
+              : said,
         ...(allowFontScaling === false ? { allowFontScaling } : undefined),
       };
+      const style = styleOf(props.style, true) as Props;
+      if (numberOfLines) style.numberOfLines = numberOfLines;
       const press = pressable(node);
       if (press === undefined) return { ...text, style } as CellNode;
+      // Its pressable sits where the text did.
       const place: Props = {};
       for (const key of Object.keys(style)) {
         if (!PLACE_KEYS.test(key)) continue;
@@ -205,16 +227,15 @@ export function treeOf(row: HostNode): Built {
       }
       return { ...press, style: place, children: [{ ...text, style }] } as CellNode;
     }
-    if (type === 'RCTImageView') return imageOf(props);
-    return nativeOf(node);
+    pressOf(node);
+    return type === 'RCTImageView' ? imageOf(props) : nativeOf(node);
   }
 
-  const [only, ...others] = row.children;
-  const tree =
-    only !== undefined && others.length === 0
-      ? (nodeOf(only) as CellNode)
-      : ({ type: 'view', children: childrenOf(row) } as CellNode);
-  return { tree, presses };
+  const children = childrenOf(row) as CellNode[];
+  const only = children[0];
+  const alone =
+    children.length === 1 && !Object.keys(only?.style ?? {}).some((key) => IN_PARENT.test(key));
+  return { tree: alone ? (only as CellNode) : ({ type: 'view', children } as CellNode), presses };
 }
 
 function imageOf(props: Props): CellNode {
@@ -224,39 +245,61 @@ function imageOf(props: Props): CellNode {
     'resizeMode',
     'tintColor',
     'headers',
-    'defaultSource',
     'shouldNotifyLoadEvents',
   ]);
-  const source = (Array.isArray(props.source) ? props.source[0] : props.source) as
-    | { uri?: unknown; headers?: unknown }
-    | undefined;
+  const sources = (Array.isArray(props.source) ? props.source : [props.source]) as (
+    | Props
+    | undefined
+  )[];
+  const source = sources[0];
+  if (sources.length > 1) throw new NeedsViews('several sources of an Image');
+  if (source?.method || source?.body || source?.cache)
+    throw new NeedsViews('a request of an Image');
   const uri = source?.uri;
   if (typeof uri !== 'string' || !/^(https?|file|content|data):/.test(uri)) {
     throw new NeedsViews('an image from the app itself');
   }
-  const flat = { ...((StyleSheet.flatten(props.style as never) ?? {}) as Props) };
-  const resizeMode = props.resizeMode ?? flat.resizeMode ?? flat.objectFit;
-  const tintColor = props.tintColor ?? flat.tintColor;
-  for (const key of ['resizeMode', 'objectFit', 'tintColor', 'overflow']) delete flat[key];
+  const {
+    resizeMode: styled,
+    objectFit,
+    tintColor: tinted,
+    overflow: _hidden,
+    ...style
+  } = flatten(props.style);
+  const resizeMode = props.resizeMode ?? styled ?? objectFit;
+  if (resizeMode != null && !/^(cover|contain|stretch|center)$/.test(String(resizeMode))) {
+    throw new NeedsViews(`resizeMode ${resizeMode}`);
+  }
+  const tintColor = props.tintColor ?? tinted;
   return {
     type: 'image',
     ...base,
     source: (source?.headers ? { uri, headers: source.headers } : uri) as CellImageSource,
     ...(resizeMode == null ? undefined : { resizeMode: resizeMode as CellNode['resizeMode'] }),
     ...(tintColor == null ? undefined : { tintColor: tintColor as CellNode['tintColor'] }),
-    style: styleOf(flat, false),
+    style: styleOf(style, false),
   };
 }
 
+// Names of colors become numbers. A library that did so itself gives numbers already.
+const colorsOf = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(colorsOf)
+    : typeof value === 'string'
+      ? processColor(value)
+      : value;
+
 // Any other view a library registered, by its name. One that holds views or tells the app something needs React.
 function nativeOf(node: HostNode): CellNode {
-  if (node.type === FAILED) throw new NeedsViews('its component threw', true);
+  if (node.type === FAILED) throw new NeedsViews('its component threw or waits', true);
   if (node.children.length > 0) throw new NeedsViews(`views inside ${node.type}`);
+  // A screen reader says that it is in progress, which a cell does not.
+  if (/ActivityIndicator|ProgressBar/.test(node.type)) throw new NeedsViews('a spinner');
   const props: Props = {};
   for (const [key, value] of Object.entries(node.props)) {
     if (value === undefined || key === 'children' || key === 'style' || key === 'ref') continue;
     if (typeof value === 'function') throw new NeedsViews(`${key} on ${node.type}`);
-    props[key] = /colors?$/i.test(key) ? processColor(value as never) : value;
+    props[key] = /colors?$/i.test(key) ? colorsOf(value) : value;
   }
   return { type: 'native', name: node.type, props, style: styleOf(node.props.style, false) };
 }

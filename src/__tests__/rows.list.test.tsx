@@ -1,10 +1,12 @@
 import {
+  Activity,
   type ComponentType,
   createContext,
   type ReactElement,
   type ReactNode,
   type Ref,
   StrictMode,
+  Suspense,
   useContext,
   useEffect,
   useImperativeHandle,
@@ -201,7 +203,7 @@ describe('nativeRows', () => {
     const text = (index: number) => tree(index)?.children?.[0] as CellNode;
     expect((text(1).children?.[0] as CellNode | undefined)?.text).toBe('p1 0 true off');
     const before = given.data.map(given.nativeItem);
-    act(() => given.onPress({ item: given.data[1] as Row, index: 1, id: '0' }));
+    press(1);
     idle();
     expect((text(1).children?.[0] as CellNode | undefined)?.text).toBe('p1 1 true off');
     expect([tree(0) === before[0], tree(2) === before[2]]).toEqual([true, true]);
@@ -282,7 +284,7 @@ describe('nativeRows', () => {
     view = { start: 0, end: 8 };
     idle();
     const count = (index: number) => (tree(index)?.children?.[0] as CellNode | undefined)?.text;
-    act(() => given.onPress({ item: given.data[2] as Row, index: 2, id: '0' }));
+    press(2);
     idle();
     expect(count(2)).toBe('1');
     act(() =>
@@ -327,21 +329,32 @@ describe('nativeRows', () => {
 
   it('keeps the state of a row that opens something a cell cannot show', () => {
     const Input = 'AndroidTextInput' as unknown as ComponentType<object>;
+    const once = vi.fn();
+    const Quiet = () => {
+      useEffect(once, []);
+      return null;
+    };
     const Reply = () => {
       const [open, setOpen] = useState(false);
       return (
         <Pressable onPress={() => setOpen(true)}>
+          <View>
+            <Quiet />
+          </View>
           {open ? <Input {...{ onChange() {} }} /> : <Text>Reply</Text>}
         </Pressable>
       );
     };
     const renderItem = () => <Reply />;
     mount(<NativeRows data={posts(2)} renderItem={renderItem} />);
-    act(() => given.onPress({ item: given.data[0] as Row, index: 0, id: '0' }));
+    press(0);
     idle();
     expect(types()).toEqual(['default', 'native:default']);
     const shown = mount(given.renderItem({ item: given.data[0] as Row, index: 0 }) as ReactElement);
     expect(shown.root.findAllByType('AndroidTextInput' as never)).toHaveLength(1);
+    expect(once).toHaveBeenCalledTimes(2);
+    // Once for each of the two rows.
+    expect(once).toHaveBeenCalledTimes(2);
   });
 
   it('runs a row a cell cannot show only once, whatever the list renders later', () => {
@@ -417,8 +430,8 @@ describe('nativeRows', () => {
     const data = posts(3);
     const mounted = mount(list('old'));
     act(() => mounted.update(list('new')));
-    act(() => given.onPress({ item: given.data[2] as Row, index: 2, id: '0' }));
-    act(() => given.onLongPress({ item: given.data[1] as Row, index: 1, id: '0' }));
+    press(2);
+    press(1, true);
     expect(open).toHaveBeenCalledWith('new', 'p2');
     expect(hold).toHaveBeenCalledWith('new', 'p1');
   });
@@ -440,6 +453,278 @@ describe('nativeRows', () => {
     expect(types()[3]).toBe('default');
   });
 
+  const press = (index: number, long = false) => {
+    const ids: string[] = [];
+    const walk = (node: CellNode) => {
+      if (node.type === 'pressable') ids.push(String((node as { id?: string }).id));
+      for (const child of node.children ?? []) walk(child as CellNode);
+    };
+    walk(tree(index) as CellNode);
+    const info = { item: given.data[index] as Row, index, id: ids.at(-1) };
+    act(() => (long ? given.onLongPress(info) : given.onPress(info)));
+  };
+  const Counter = ({ label = '' }: { label?: string }) => {
+    const [n, set] = useState(0);
+    return (
+      <Pressable onPress={() => set(n + 1)}>
+        <Text>
+          {label}
+          {n}
+        </Text>
+      </Pressable>
+    );
+  };
+  const said = (index: number): string => {
+    const texts: string[] = [];
+    const walk = (node?: CellNode) => {
+      if (node?.text !== undefined) texts.push(node.text);
+      for (const child of node?.children ?? []) walk(child as CellNode);
+    };
+    walk(tree(index));
+    return texts.join(' ');
+  };
+
+  it('keeps the margins of a row, and where it sits', () => {
+    const renderItem = () => <View style={{ marginHorizontal: 16, alignSelf: 'flex-end' }} />;
+    mount(<NativeRows data={posts(1)} renderItem={renderItem} />);
+    expect(tree(0)).toEqual({
+      type: 'view',
+      children: [
+        { type: 'view', style: { marginHorizontal: 16, alignSelf: 'flex-end' }, children: [] },
+      ],
+    });
+  });
+
+  it('leaves handlers of touches a cell does not tell to React', () => {
+    const Moving = Object.assign(() => <View style={{ opacity: 0 }} />, {
+      displayName: 'Animated(View)',
+    });
+    const Held = () => {
+      const ref = useRef(null);
+      return <Pressable ref={ref} onPress={() => {}} />;
+    };
+    const rows: ReactNode[] = [
+      <Pressable key="0" onPressIn={() => {}} />,
+      <View key="1" onStartShouldSetResponder={() => true} onResponderMove={() => {}} />,
+      <Moving key="2" />,
+      <Pressable key="3" accessible={false} onPress={() => {}} />,
+      <Image key="4" source={{ uri: 'https://a.b/c.png' }} style={{ borderRadius: '50%' }} />,
+      <Image key="5" source={{ uri: 'https://a.b/c.png' }} resizeMode="repeat" />,
+      <Held key="6" />,
+      <Pressable key="7" onPress={() => {}} />,
+    ];
+    // Types of their own, as a type that never works is given up.
+    const getItemType = (item: Post) => item.id;
+    const renderItem = ({ index }: { index: number }) => rows[index];
+    mount(<NativeRows data={posts(8)} getItemType={getItemType} renderItem={renderItem} />);
+    idle();
+    expect(types()).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'native:p7']);
+  });
+
+  it('takes a long press on a button that has none as a press, and not as one of the row', () => {
+    const open = vi.fn();
+    const hold = vi.fn();
+    const renderItem = () => (
+      <Pressable onLongPress={hold}>
+        <Pressable onPress={open} />
+      </Pressable>
+    );
+    mount(<NativeRows data={posts(1)} renderItem={renderItem} />);
+    press(0, true);
+    expect([open.mock.calls.length, hold.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it('runs the button that was pressed, also when another one came before it', () => {
+    const ran = vi.fn();
+    const button = (name: string) => <Pressable key={name} onPress={() => ran(name)} />;
+    const data = posts(1);
+    const list = (names: string[]) => (
+      <NativeRows data={data} renderItem={() => <View>{names.map(button)}</View>} />
+    );
+    const mounted = mount(list(['reply']));
+    const [reply] = (tree(0) as CellNode).children as { id?: string }[];
+    const id = reply?.id;
+    const row = given.data[0] as Row;
+    act(() => mounted.update(list(['delete', 'reply'])));
+    act(() => given.onPress({ item: row, index: 0, id }));
+    expect(ran.mock.calls).toEqual([['reply']]);
+  });
+
+  it('gives a row its type, and the callbacks of the app its items', () => {
+    const wide = vi.fn();
+    const seen = vi.fn();
+    const stuck = vi.fn();
+    const data = posts(2);
+    mount(
+      <NativeRows
+        data={data}
+        getItemType={(item: Post) => (item.id === 'p0' ? 'ad' : 'post')}
+        getFixedItemSize={(item: Post) => (item.id === 'p0' ? 10 : 20)}
+        getItemLayout={(items: Post[], index: number) => ({ length: items[index]?.id })}
+        onStickyHeaderChange={stuck}
+        overrideItemLayout={wide}
+        renderItem={({ type }: { type: string }) => <Text>{type}</Text>}
+        viewabilityConfigCallbackPairs={[{ onViewableItemsChanged: seen }]}
+      />,
+    );
+    const inner = given as unknown as Record<string, (...args: unknown[]) => unknown> & {
+      viewabilityConfigCallbackPairs: { onViewableItemsChanged: (info: object) => void }[];
+    };
+    const [first, second] = given.data;
+    expect([said(0), said(1)]).toEqual(['ad', 'post']);
+    expect(inner.getFixedItemSize?.(second, 1)).toBe(20);
+    expect(inner.getItemLayout?.(given.data, 1)).toEqual({ length: 'p1' });
+    inner.overrideItemLayout?.({}, first, 0, 2, undefined);
+    expect(wide).toHaveBeenCalledWith({}, data[0], 0, 2, undefined);
+    inner.onStickyHeaderChange?.({ index: 0, item: first });
+    expect(stuck).toHaveBeenCalledWith({ index: 0, item: data[0] });
+    inner.viewabilityConfigCallbackPairs[0]?.onViewableItemsChanged({
+      viewableItems: [{ item: first }],
+      changed: [],
+    });
+    expect(seen).toHaveBeenCalledWith({ viewableItems: [{ item: data[0] }], changed: [] });
+  });
+
+  it('lets one row wait for its data without the others', () => {
+    let wait: Promise<void> | undefined;
+    const Slow = ({ id, word }: { id: string; word: string }) => {
+      if (id === 'p1' && word === 'b') {
+        wait ??= new Promise(() => {});
+        throw wait;
+      }
+      return <Text>{word}</Text>;
+    };
+    const data = posts(3);
+    const list = (word: string) => (
+      <Suspense fallback={null}>
+        <NativeRows
+          data={data}
+          extraData={word}
+          renderItem={({ item }: { item: Post }) => <Slow id={item.id} word={word} />}
+        />
+      </Suspense>
+    );
+    const mounted = mount(list('a'));
+    act(() => mounted.update(list('b')));
+    expect([said(0), types()[1], said(2)]).toEqual(['b', 'default', 'b']);
+  });
+
+  it('does not draw what React hides', () => {
+    const renderItem = () => (
+      <View>
+        <Text>shown</Text>
+        <Activity mode="hidden">
+          <Text>hidden</Text>
+        </Activity>
+      </View>
+    );
+    mount(<NativeRows data={posts(1)} renderItem={renderItem} />);
+    idle();
+    expect(said(0)).toBe('shown');
+  });
+
+  it('keeps the rows in view and their state when many rows come in above them', () => {
+    const renderItem = () => <Counter />;
+    const data = posts(400);
+    const mounted = mount(<NativeRows data={data} renderItem={renderItem} />);
+    view = { start: 0, end: 8 };
+    idle();
+    scroll(150);
+    scroll(190);
+    scroll(150);
+    press(180);
+    expect(said(180)).toBe('1');
+    const above = Array.from({ length: 200 }, (_, i) => ({ id: `n${i}`, title: '' }));
+    act(() => mounted.update(<NativeRows data={[...above, ...data]} renderItem={renderItem} />));
+    expect(said(380)).toBe('1');
+    press(380);
+    expect(said(380)).toBe('2');
+  });
+
+  it('draws a cell again when its place changed', () => {
+    const renderItem = ({ index }: { index: number }) => <Text>#{index}</Text>;
+    const data = posts(500);
+    const mounted = mount(<NativeRows data={data} renderItem={renderItem} />);
+    view = { start: 0, end: 8 };
+    idle();
+    scroll(300);
+    const more = [{ id: 'new', title: '' }, ...data];
+    act(() => mounted.update(<NativeRows data={more} renderItem={renderItem} />));
+    expect(types()[5]).toBe('default');
+    expect(said(330)).toBe('#330');
+  });
+
+  it('stops the effects of rows in a hidden Activity, and keeps their state', () => {
+    const running = new Set<object>();
+    const Watched = () => {
+      useEffect(() => {
+        const token = {};
+        running.add(token);
+        return () => {
+          running.delete(token);
+        };
+      }, []);
+      return <Counter />;
+    };
+    const renderItem = () => <Watched />;
+    const list = (mode: 'visible' | 'hidden', data: Post[]) => (
+      <Activity mode={mode}>
+        <NativeRows data={data} renderItem={renderItem} />
+      </Activity>
+    );
+    const data = posts(3);
+    const mounted = mount(list('visible', data));
+    idle();
+    press(1);
+    act(() => mounted.update(list('hidden', data)));
+    idle();
+    expect(running.size).toBe(0);
+    act(() => mounted.update(list('hidden', [...data, { id: 'new', title: '' }])));
+    idle();
+    expect(running.size).toBe(0);
+    act(() => mounted.update(list('visible', data)));
+    idle();
+    expect([running.size, said(1)]).toEqual([3, '1']);
+  });
+
+  it('stops the rows of a list React rendered and never showed', () => {
+    const running = new Set<object>();
+    const Watched = () => {
+      useEffect(() => {
+        const token = {};
+        running.add(token);
+        return () => {
+          running.delete(token);
+        };
+      }, []);
+      return <Text>row</Text>;
+    };
+    const never = new Promise(() => {});
+    const Waits = () => {
+      throw never;
+    };
+    mount(
+      <Suspense fallback={null}>
+        <NativeRows data={posts(5)} renderItem={() => <Watched />} />
+        <Waits />
+      </Suspense>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(11_000);
+    });
+    expect(running.size).toBe(0);
+  });
+
+  it('draws the second of two rows with one key with React', () => {
+    const twins = [
+      { id: 'a', title: 'one' },
+      { id: 'a', title: 'two' },
+    ];
+    mount(<NativeRows data={twins} renderItem={row} />);
+    idle();
+    expect(types()).toEqual(['native:default', 'default']);
+  });
+
   it('keeps its rows alive in StrictMode', () => {
     const Count = () => {
       const [n, set] = useState(0);
@@ -456,7 +741,7 @@ describe('nativeRows', () => {
       </StrictMode>,
     );
     idle();
-    act(() => given.onPress({ item: given.data[1] as Row, index: 1, id: '0' }));
+    press(1);
     idle();
     expect((tree(1)?.children?.[0] as CellNode | undefined)?.text).toBe('1');
   });

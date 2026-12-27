@@ -1193,13 +1193,15 @@ const NativeRows = nativeRows(List as never) as ComponentType<Record<string, unk
 
 // A wrapper around the list, or the list alone.
 function FlumeWithRows<T>(props: FlumeProps<T>, ref: Ref<FlumeRef<T>>): ReactElement {
-  const { nativeRows: on, renderItem, renderCell, CellRendererComponent } = props;
+  // Each of these draws or wraps rows itself, which a prepared row does not know yet.
+  const drawsOtherwise =
+    props.renderCell != null ||
+    props.reactCells != null ||
+    props.ListItemComponent != null ||
+    props.CellRendererComponent != null ||
+    props.ItemSeparatorComponent != null;
   const runs =
-    on === true &&
-    renderItem != null &&
-    renderCell === undefined &&
-    !CellRendererComponent &&
-    canRunRows();
+    props.nativeRows === true && props.renderItem != null && !drawsOtherwise && canRunRows();
   if (runs) return <NativeRows {...(props as Record<string, unknown>)} listRef={ref} />;
   return createElement(List as ComponentType<object>, { ...props, ref } as object);
 }

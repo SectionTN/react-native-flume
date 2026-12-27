@@ -1,4 +1,5 @@
 import { type Context, createContext, type ReactNode } from 'react';
+import { isDev } from '../store';
 
 // A React renderer whose views are plain nodes. React runs the rows of a list in it, with their state and effects, ahead of the
 // list's own views, and each row's nodes become a cell tree.
@@ -6,9 +7,12 @@ import { type Context, createContext, type ReactNode } from 'react';
 export type Fiber = {
   type: unknown;
   return: Fiber | null;
+  ref: unknown;
   memoizedProps: Record<string, unknown> | null;
 };
 export type HostNode = {
+  // Its own for as long as React keeps the view, so a press finds the view it was in.
+  id: number;
   type: string;
   props: Record<string, unknown>;
   children: (HostNode | TextNode)[];
@@ -16,8 +20,10 @@ export type HostNode = {
   fiber: Fiber;
   // The view React made for it, when the row is one that React draws from the nodes.
   view?: unknown;
+  // Under a Suspense that shows its fallback, or in a hidden Activity.
+  hidden?: boolean;
 };
-export type TextNode = { text: string; up: HostNode | null };
+export type TextNode = { text: string; up: HostNode | null; hidden?: boolean };
 
 // The host element around a row, with the row's key.
 export const ROW = 'FlumeRow';
@@ -30,6 +36,7 @@ type Reconciler = {
   createContainer: (...args: unknown[]) => unknown;
   updateContainerSync: (element: ReactNode, root: unknown, parent: null, done: null) => void;
   flushSyncWork: () => void;
+  injectIntoDevTools: () => void;
 };
 
 const nothing = () => null;
@@ -73,6 +80,7 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
     return null;
   }
   let priority = 0;
+  let nodes = 0;
   const changed = new Map<Container, Set<HostNode>>();
   const containers = new WeakMap<HostNode, Container>();
   const listeners = new WeakMap<Container, (rows: HostNode[]) => void>();
@@ -89,6 +97,10 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
     const siblings = child.up?.children;
     const at = siblings?.indexOf(child) ?? -1;
     if (at >= 0) siblings?.splice(at, 1);
+  };
+  const hide = (node: HostNode | TextNode, hidden: boolean) => {
+    node.hidden = hidden;
+    mark(isText(node) ? node.up : node);
   };
   const append = (parent: HostNode, child: HostNode | TextNode) => {
     child.up = parent;
@@ -128,6 +140,7 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
       _context: Any,
       fiber: Fiber,
     ): HostNode => ({
+      id: ++nodes,
       type,
       props,
       children: [],
@@ -174,10 +187,10 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
       mark(node.up);
     },
     resetTextContent: noop,
-    hideInstance: noop,
-    unhideInstance: noop,
-    hideTextInstance: noop,
-    unhideTextInstance: noop,
+    hideInstance: (node: HostNode) => hide(node, true),
+    unhideInstance: (node: HostNode) => hide(node, false),
+    hideTextInstance: (node: TextNode) => hide(node, true),
+    unhideTextInstance: (node: TextNode) => hide(node, false),
     detachDeletedInstance: noop,
     getInstanceFromNode: nothing,
     beforeActiveInstanceBlur: noop,
@@ -209,6 +222,9 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
       console[method].bind(console, ...args),
   });
 
+  // Fast Refresh reaches the renderers that tell the developer tools about themselves.
+  if (isDev) reconciler.injectIntoDevTools();
+
   return (onChange) => {
     const container: Container = { rows: new Set() };
     listeners.set(container, onChange);
@@ -221,9 +237,9 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
       false,
       null,
       'flume',
-      noop,
-      noop,
       report,
+      noop,
+      noop,
       noop,
     );
     const render = (element: ReactNode) => {
