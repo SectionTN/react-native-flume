@@ -16,6 +16,10 @@ void FLMSetRadii(UIView<FLMShaped> *view, const std::array<float, 4> &radii);
 
 // Refits the shape, its border and the shadow path to the bounds, from layoutSubviews.
 void FLMLayoutShape(UIView<FLMShaped> *view);
+// Whether a layer is on its way to a new size.
+BOOL FLMChangesSize(CALayer *layer);
+// Gives a layer that changes its size as much as its box, and whose anchor is its first corner, every such animation of the box.
+void FLMFollowSize(CALayer *layer, CALayer *box);
 // A box that grows with an animation takes a shape of it along, in the same time and on the same curve.
 void FLMSetPath(CAShapeLayer *shape, CGPathRef path, CALayer *box);
 
