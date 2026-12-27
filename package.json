@@ -1,6 +1,6 @@
 {
   "name": "react-native-flume",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": "Native list for React Native with worklet cells",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
