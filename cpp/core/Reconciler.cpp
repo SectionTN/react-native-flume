@@ -383,6 +383,16 @@ void Reconciler::emitContentOf(Mounted& node, OpBatch& out) {
       node.emittedImageInsets = insets;
     }
   }
+  // After layout, as a percent and the origin are of the box's size.
+  if (node.style.transform || node.transformed) {
+    const Matrix matrix = matrixOf(node.style.transform.value_or(TransformSteps{}), node.style.transformOrigin, YGNodeLayoutGetWidth(node.yoga),
+                                   YGNodeLayoutGetHeight(node.yoga));
+    if (matrix != node.emittedTransform) {
+      out.transform(node.viewId, matrix);
+      node.emittedTransform = matrix;
+      node.transformed = matrix != kIdentity;
+    }
+  }
   for (auto& child : node.children) emitContentOf(*child, out);
 }
 

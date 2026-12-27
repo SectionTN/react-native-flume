@@ -228,6 +228,14 @@ TEST_CASE("an image of the app comes by its number, with its size where the styl
   CHECK(warnings == std::vector<std::string>{"cell.image got 4, which is not an image of the app"});
 }
 
+TEST_CASE("a root with a transform sits in the cell's own box") {
+  auto step = obj({{"rotate", V("45deg")}});
+  auto r = flume::parseTree(obj({{"type", V("pressable")}, {"style", obj({{"transform", arr({step})}})}}));
+  REQUIRE(r.root->children.size() == 1);
+  CHECK_FALSE(r.root->style.transform.has_value());
+  CHECK(r.root->children[0]->type == flume::NodeType::Pressable);
+}
+
 TEST_CASE("hitSlop is one number, or one for some sides") {
   auto slop = [](const flume::Value& value) {
     return flume::parseTree(obj({{"type", V("pressable")}, {"id", V("a")}, {"hitSlop", value}})).root->hitSlop;

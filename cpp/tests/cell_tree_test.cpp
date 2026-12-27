@@ -74,6 +74,8 @@ class FakeViews : public CellViews {
     log.push_back("insets " + name(view) + " " + number(left) + " " + number(top) + " " + number(right) + " " +
                   number(bottom));
   }
+  flume::Matrix lastTransform = flume::kIdentity;
+  void transform(ViewHandle, const flume::Matrix& matrix) override { lastTransform = matrix; }
   void sides(ViewHandle view, const SidesSpec& sides) override {
     log.push_back("sides " + name(view) + " " + number(sides.widths[0]) + " " + number(sides.widths[2]) + " " + std::to_string(sides.colors[2]) +
                   " " + number(sides.radii[3]));
@@ -234,6 +236,21 @@ TEST_CASE("text and image ops decode their specs") {
   CHECK(views.lastImage.width == 40);
   CHECK(views.lastImage.height == 30);
   CHECK(views.lastImage.radii == std::array<float, 4>{6, 6, 0, 0});
+}
+
+TEST_CASE("a transform is decoded with its sixteen numbers, and what follows it stays in place") {
+  FakeViews views;
+  CellTree tree(views);
+  OpBatch batch;
+  batch.first = true;
+  batch.create(1, ViewKind::View, 0, 0);
+  flume::Matrix matrix = flume::kIdentity;
+  matrix[12] = 7;
+  matrix[15] = 2;
+  batch.transform(1, matrix);
+  batch.frame(1, 1, 2, 3, 4);
+  tree.apply(batch);
+  CHECK(views.lastTransform == matrix);
 }
 
 TEST_CASE("a text without a family decodes an empty family") {

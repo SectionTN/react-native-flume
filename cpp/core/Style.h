@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/Transform.h"
 #include "core/Value.h"
 
 namespace flume {
@@ -43,6 +44,8 @@ struct Style {
   std::optional<YGDirection> direction;
   std::optional<uint32_t> backgroundColor, color, borderColor, shadowColor, tintColor;
   std::optional<float> opacity, borderWidth, shadowOpacity, shadowRadius, elevation;
+  std::optional<TransformSteps> transform;  // empty for one without a step that counts
+  std::optional<TransformOrigin> transformOrigin;
   std::optional<std::pair<float, float>> shadowOffset;
   std::array<std::optional<float>, 4> borderRadii;  // topLeft, topRight, bottomRight, bottomLeft
   // Of one side: top, right, bottom and left. Without one a side has borderWidth and borderColor.

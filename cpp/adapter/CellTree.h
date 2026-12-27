@@ -75,6 +75,7 @@ class CellViews {
   virtual void viewStyle(ViewHandle view, const ViewStyleSpec& style) = 0;
   // Comes right after the view's style, which has no border then. A style alone takes these away.
   virtual void sides(ViewHandle view, const SidesSpec& sides) = 0;
+  virtual void transform(ViewHandle view, const Matrix& matrix) = 0;  // the identity takes it away
   virtual void text(ViewHandle view, const TextSpec& text, float insetLeft, float insetTop, float insetRight) = 0;
   virtual void image(ViewHandle view, const ImageSpec& image) = 0;
   virtual void imageInsets(ViewHandle view, float left, float top, float right, float bottom) = 0;

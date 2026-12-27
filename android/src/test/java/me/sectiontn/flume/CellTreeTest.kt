@@ -18,6 +18,7 @@ class FakeView(val kind: Int) {
   var pressId: String? = null
   var native: Pair<String, ReadableMap>? = null
   var part = -1
+  var matrix: List<Float>? = null
 }
 
 class FakeViews : CellViews<FakeView> {
@@ -45,6 +46,7 @@ class FakeViews : CellViews<FakeView> {
   override fun sides(view: FakeView, colors: IntArray, widthsPx: FloatArray, radiiPx: FloatArray) {
     view.sides = Triple(colors.toList(), widthsPx.toList(), radiiPx.toList())
   }
+  override fun transform(view: FakeView, matrix: FloatArray) { view.matrix = matrix.toList() }
   override fun pressable(view: FakeView, id: String, pressedOpacity: Float, slop: Rect) { view.pressId = id }
   override fun native(view: FakeView, name: String, props: ReadableMap) { view.native = name to props }
   override fun part(view: FakeView, part: Int) { view.part = part }
@@ -61,6 +63,16 @@ private fun batch(ints: IntArray, floats: FloatArray = FloatArray(0), first: Boo
 class CellTreeTest {
   private val views = FakeViews()
   private val tree = CellTree(views, 2f)
+
+  @Test
+  fun aTransformBringsItsMatrixAndWhatFollowsStaysInPlace() {
+    val views = FakeViews()
+    val matrix = List(16) { it.toFloat() }
+    val ints = intArrayOf(1, 1, 0, 0, 0, 14, 1, 12, 1, 5)
+    CellTree(views, 2f).apply(batch(ints, matrix.toFloatArray(), first = true))
+    assertEquals(matrix, views.created[0].matrix)
+    assertEquals(5, views.created[0].part)
+  }
 
   @Test
   fun aRoleAHintAndAStateReachTheirViewAndTheOpAfterThemStillApplies() {

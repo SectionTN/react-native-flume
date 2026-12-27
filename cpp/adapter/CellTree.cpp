@@ -1,5 +1,7 @@
 #include "adapter/CellTree.h"
 
+#include <algorithm>
+
 namespace flume {
 
 ViewHandle CellTree::target(int id) const {
@@ -89,6 +91,16 @@ void CellTree::apply(const OpBatch& batch) {
         }
         i += 6;
         f += 8;
+        break;
+      }
+      case Op::Transform: {
+        if (ViewHandle view = target(id)) {
+          Matrix matrix;
+          std::copy_n(&floats[f], matrix.size(), matrix.begin());
+          views_.transform(view, matrix);
+        }
+        i += 2;
+        f += 16;
         break;
       }
       case Op::Text: {

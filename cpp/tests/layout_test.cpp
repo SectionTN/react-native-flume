@@ -101,6 +101,32 @@ TEST_CASE("a three-line text grows the row past the image") {
   CHECK(frameOf(batch, 3) == Frame{0, 0, 284, 60});
 }
 
+TEST_CASE("a root with a transform has the size it has without one") {
+  auto size = [](std::vector<std::pair<std::string, flume::Value>> style, bool transformed, float width, float height) {
+    FakeMeasurer fake;
+    flume::Layout layout(fake, 1);
+    int nextId = 1;
+    if (transformed) style.emplace_back("transform", arr({obj({{"scale", V(0.95)}})}));
+    auto text = obj({{"type", V("text")}, {"text", V("aaaa")}, {"style", obj({{"fontSize", V(20)}})}});
+    auto parsed = flume::parseTree(obj({{"type", V("view")}, {"style", flume::Value(std::move(style))}, {"children", arr({text})}}));
+    if (!transformed) flume::clearParentLayout(parsed.root->style);
+    auto root = mount(layout, *parsed.root, nextId, true);
+    flume::OpBatch batch;
+    layout.layout(*root, width, height);
+    layout.readFrames(*root, batch);
+    const Frame own = frameOf(batch, transformed ? 1 : 0).value();
+    return std::array<float, 5>{batch.rootHeight, own[0], own[1], own[2], own[3]};
+  };
+  // A row, one that a grid stretches, one in a horizontal list, and what a root ignores.
+  CHECK(size({}, true, 100, NAN) == size({}, false, 100, NAN));
+  CHECK(size({}, true, 100, 80) == size({}, false, 100, 80));
+  CHECK(size({}, true, NAN, 200) == size({}, false, NAN, 200));
+  CHECK(size({{"margin", V(8)}}, true, 100, NAN) == size({{"margin", V(8)}}, false, 100, NAN));
+  CHECK(size({{"position", V("absolute")}}, true, 100, NAN) == size({{"position", V("absolute")}}, false, 100, NAN));
+  // With its own height it keeps it in a longer row, as the plain one draws its box.
+  CHECK(size({{"height", V(30)}}, true, 100, 80)[4] == 30);
+}
+
 TEST_CASE("an unchanged layout emits no frames") {
   FakeMeasurer fake;
   flume::Layout layout(fake, 1);
