@@ -138,6 +138,9 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
 - (void)applyLayoutAttributes:(UICollectionViewLayoutAttributes *)layoutAttributes
 {
   [super applyLayoutAttributes:layoutAttributes];
+  if (self.onPlace != nil) {
+    self.onPlace(self, layoutAttributes.indexPath.item);
+  }
   [self stretchTo:layoutAttributes.size.height];
 }
 

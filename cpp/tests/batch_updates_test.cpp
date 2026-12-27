@@ -103,3 +103,12 @@ TEST_CASE("separator neighbors are reconfigured with the changed items") {
   BatchUpdates batch = toBatchUpdates(ops, 3);
   CHECK(batch.reconfigures == std::vector<int>{2});
 }
+
+TEST_CASE("a changed row comes with the index it had, also when it moves or others come and go before it") {
+  const std::vector<std::string> previous{"a", "b", "c", "d", "e"};
+  const std::vector<std::string> next{"e", "new", "a", "c", "d"};
+  const ListOps ops = diffKeys(previous, next, {0, 1, 3}, true);
+  const BatchUpdates batch = toBatchUpdates(ops, 5);
+  CHECK(batch.reconfigures == std::vector<int>{0, 3});
+  CHECK(batch.rebinds == std::vector<std::pair<int, int>>{{4, 0}, {2, 3}});
+}

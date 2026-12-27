@@ -14,6 +14,7 @@ struct BatchUpdates {
   std::vector<int> inserts;                // next indices
   std::vector<std::pair<int, int>> moves;  // previous index, next index
   std::vector<int> reconfigures;           // next indices, applied after the batch
+  std::vector<std::pair<int, int>> rebinds;  // the same rows, previous index and next index
 };
 
 // A batch run before UIKit performs a pending reloadData lands on rows reloaded from the new data, so it reloads too.

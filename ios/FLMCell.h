@@ -18,6 +18,7 @@
 // The bound row's own length along the scroll axis.
 @property (nonatomic, readonly) CGFloat length;
 @property (nonatomic, copy) void (^onPress)(FLMCell *cell, NSString *pressId, BOOL longPress);
+@property (nonatomic, copy) void (^onPlace)(FLMCell *cell, NSInteger position);  // UIKit gave it a place, in a batch inside its animation
 
 - (BOOL)bindStore:(int)storeId index:(NSInteger)index width:(CGFloat)width height:(CGFloat)height horizontal:(BOOL)horizontal;
 @property (nonatomic, readonly) BOOL hasParts;
