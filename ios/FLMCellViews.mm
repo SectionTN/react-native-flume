@@ -192,7 +192,10 @@ void FLMCellViews::frame(flume::ViewHandle handle, float x, float y, float width
 
 void FLMCellViews::clip(flume::ViewHandle handle, bool clips)
 {
-  FLMUIView(handle).clipsToBounds = clips;
+  UIView *view = FLMUIView(handle);
+  view.clipsToBounds = clips;
+  // A shape its corner radius cannot give the box is a mask then.
+  [view setNeedsLayout];
 }
 
 void FLMCellViews::transform(flume::ViewHandle handle, const flume::Matrix &m)
