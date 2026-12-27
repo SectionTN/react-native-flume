@@ -26,6 +26,11 @@ bool ScrollEvents::scrolled(double nowMs) {
   return true;
 }
 
+bool ScrollEvents::moved(double nowMs) {
+  force();
+  return scrolled(nowMs);
+}
+
 std::vector<ScrollEventKind> ScrollEvents::willBeginDragging() {
   phase_ = Phase::Dragging;
   force();
