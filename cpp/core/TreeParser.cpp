@@ -1,6 +1,7 @@
 #include "core/TreeParser.h"
 
 #include "core/Color.h"
+#include "core/TextRuns.h"
 
 namespace flume {
 namespace {
@@ -130,6 +131,12 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
   if (const Value* scaling = value.get("allowFontScaling");
       scaling != nullptr && scaling->kind() == Value::Kind::Bool) {
     node->allowFontScaling = scaling->asBool();
+  }
+  if (const Value* pieces = value.get("text"); pieces != nullptr && pieces->kind() == Value::Kind::Array) {
+    TextPieces flat = flatten(*pieces, node->style, node->allowFontScaling, error, unknownKeys);
+    if (!error.empty()) return nullptr;
+    node->text = std::move(flat.text);
+    node->runs = std::move(flat.runs);
   }
   if (const std::string* key = stringAt(value, "key")) node->key = *key;
   if (const std::string* id = stringAt(value, "id")) node->pressId = *id;

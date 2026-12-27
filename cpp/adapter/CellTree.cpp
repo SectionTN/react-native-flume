@@ -103,13 +103,14 @@ void CellTree::apply(const OpBatch& batch) {
           text.textAlign = ints[i + 8];
           text.decoration = ints[i + 9];
           text.allowFontScaling = ints[i + 10] == 1;
+          text.runs = string(ints[i + 11]);
           text.fontSize = floats[f];
           text.maxWidth = floats[f + 1];
           text.lineHeight = floats[f + 2];
           text.letterSpacing = floats[f + 3];
           views_.text(view, text, floats[f + 4], floats[f + 5], floats[f + 6]);
         }
-        i += 11;
+        i += 12;
         f += 7;
         break;
       }

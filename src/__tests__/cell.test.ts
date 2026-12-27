@@ -109,3 +109,12 @@ describe('cell builders', () => {
     expect(cell.spacer(8)).toEqual({ type: 'view', style: { flexBasis: 8 } });
   });
 });
+
+it('writes a number in a text as words', () => {
+  expect(cell.text(['likes: ', 12, null]).text).toEqual(['likes: ', '12', null]);
+  expect(cell.text(12).text).toBe('12');
+});
+
+it('takes a text the data does not have', () => {
+  expect(cell.text(undefined as never).text).toBeUndefined();
+});

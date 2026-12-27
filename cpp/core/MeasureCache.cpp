@@ -17,15 +17,17 @@ size_t hashFloat(float v) { return std::isnan(v) ? 0 : std::hash<float>{}(v); }
 }  // namespace
 
 MeasureCache::Key::Key(const TextMeasureRequest& request)
-    : text(request.text), fontFamily(request.fontFamily), fields(request) {
+    : text(request.text), fontFamily(request.fontFamily), runs(request.runs), fields(request) {
   fields.text = {};
   fields.fontFamily = {};
+  fields.runs = {};
 }
 
 TextMeasureRequest MeasureCache::Key::view() const {
   TextMeasureRequest request = fields;
   request.text = text;
   request.fontFamily = fontFamily;
+  request.runs = runs;
   return request;
 }
 
@@ -33,6 +35,7 @@ size_t MeasureCache::Hash::operator()(const TextMeasureRequest& r) const {
   size_t seed = std::hash<std::string_view>{}(r.text);
   auto mix = [&seed](size_t h) { seed ^= h + size_t{0x9e3779b9} + (seed << 6) + (seed >> 2); };
   mix(std::hash<std::string_view>{}(r.fontFamily));
+  mix(std::hash<std::string_view>{}(r.runs));
   mix(hashFloat(r.fontSize));
   mix(std::hash<int>{}(r.fontWeight));
   mix(hashFloat(r.maxWidth));
@@ -50,7 +53,7 @@ bool MeasureCache::Equal::same(const TextMeasureRequest& a, const TextMeasureReq
          a.fontWeight == b.fontWeight && sameFloat(a.maxWidth, b.maxWidth) && a.numberOfLines == b.numberOfLines &&
          a.italic == b.italic && sameFloat(a.lineHeight, b.lineHeight) &&
          sameFloat(a.letterSpacing, b.letterSpacing) && a.textAlign == b.textAlign && a.decoration == b.decoration &&
-         a.allowFontScaling == b.allowFontScaling;
+         a.allowFontScaling == b.allowFontScaling && a.runs == b.runs;
 }
 
 const TextMetrics* MeasureCache::find(const TextMeasureRequest& request) const {

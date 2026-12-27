@@ -158,7 +158,7 @@ export type CellNode = {
   type: 'view' | 'text' | 'image' | 'pressable' | 'native' | 'react';
   style?: CellStyle;
   children?: CellChild[];
-  text?: string;
+  text?: string | readonly CellTextPiece[];
   allowFontScaling?: boolean;
   source?: CellImageSource;
   resizeMode?: 'cover' | 'contain' | 'stretch' | 'center';
@@ -182,6 +182,11 @@ export type CellAccessibilityProps = {
   accessibilityHint?: string;
   accessibilityState?: AccessibilityState;
 };
+
+export type CellTextNode = CellNode & { type: 'text' };
+
+// A part of a text: words, or a cell.text with a look of its own, which keeps what it does not set from the text around it.
+export type CellTextPiece = string | number | CellTextNode | null | undefined | false;
 
 export type CellTextOptions = CellAccessibilityProps & { allowFontScaling?: boolean };
 

@@ -40,6 +40,7 @@ struct TextSpec {
   int fontWeight = 400;
   int numberOfLines = 0;
   std::string fontFamily;  // empty for the system font
+  std::string runs;        // the parts that look different, as TextRuns.h writes them
   bool italic = false;
   int textAlign = 0;   // TextAlign
   int decoration = 0;  // 1 underline, 2 line-through

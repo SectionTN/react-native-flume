@@ -4,8 +4,10 @@
 #import <react/renderer/textlayoutmanager/RCTFontUtils.h>
 
 #include <algorithm>
+#include <cstdlib>
 
 #import "FLMColor.h"
+#include "core/TextRuns.h"
 
 FLMTextStyle FLMTextStyleOf(const flume::TextMeasureRequest &request)
 {
@@ -20,6 +22,7 @@ FLMTextStyle FLMTextStyleOf(const flume::TextMeasureRequest &request)
   style.decoration = request.decoration;
   style.lines = request.numberOfLines;
   style.scaling = request.allowFontScaling;
+  style.runs = std::string(request.runs);
   return style;
 }
 
@@ -37,6 +40,7 @@ FLMTextStyle FLMTextStyleOf(const flume::TextSpec &spec)
   style.lines = spec.numberOfLines;
   style.scaling = spec.allowFontScaling;
   style.color = spec.color;
+  style.runs = spec.runs;
   return style;
 }
 
@@ -64,10 +68,9 @@ static UIFontWeight FLMFontWeight(int weight)
   return weight == 0 ? NAN : weights[std::clamp((weight + 50) / 100, 1, 9) - 1];
 }
 
-NSAttributedString *FLMAttributedString(std::string_view text, const FLMTextStyle &style, CGFloat fontScale)
+// What a text or a part of it looks like, without what the whole paragraph has.
+static NSMutableDictionary<NSAttributedStringKey, id> *FLMLook(const FLMTextStyle &style, CGFloat multiplier)
 {
-  NSString *string = [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding] ?: @"";
-  const CGFloat multiplier = style.scaling ? fontScale : 1;
   // The lookup <Text> uses, so a default font the app sets natively and a missing family give the same letters.
   RCTFontProperties wanted;
   wanted.family = style.family.empty() ? nil : @(style.family.c_str());
@@ -75,22 +78,10 @@ NSAttributedString *FLMAttributedString(std::string_view text, const FLMTextStyl
   wanted.weight = FLMFontWeight(style.weight);
   wanted.style = style.italic ? RCTFontStyleItalic : RCTFontStyleUndefined;
   wanted.sizeMultiplier = multiplier;
-  UIFont *font = RCTFontWithFontProperties(wanted);
-  NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
-  paragraph.alignment = FLMAlignment(style.align);
   NSMutableDictionary<NSAttributedStringKey, id> *attributes = [NSMutableDictionary dictionary];
-  attributes[NSFontAttributeName] = font;
+  attributes[NSFontAttributeName] = RCTFontWithFontProperties(wanted);
   attributes[NSForegroundColorAttributeName] = FLMColor(style.color);
-  if (style.lineHeight > 0) {
-    const CGFloat lineHeight = style.lineHeight * multiplier;
-    paragraph.minimumLineHeight = lineHeight;
-    paragraph.maximumLineHeight = lineHeight;
-    // React Native centers the glyphs in a line taller than the font's (RCTApplyBaselineOffsetForRange).
-    if (lineHeight >= font.lineHeight) {
-      attributes[NSBaselineOffsetAttributeName] = @((lineHeight - font.lineHeight) / 2);
-    }
-  }
-  attributes[NSParagraphStyleAttributeName] = paragraph;
+  // Left out at 0, which would turn the font's own kerning off.
   if (style.letterSpacing != 0) {
     attributes[NSKernAttributeName] = @(style.letterSpacing);
   }
@@ -99,6 +90,98 @@ NSAttributedString *FLMAttributedString(std::string_view text, const FLMTextStyl
   }
   if (style.decoration & 2) {
     attributes[NSStrikethroughStyleAttributeName] = @(NSUnderlineStyleSingle);
+  }
+  return attributes;
+}
+
+static NSParagraphStyle *FLMParagraph(const FLMTextStyle &style, CGFloat multiplier)
+{
+  NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
+  paragraph.alignment = FLMAlignment(style.align);
+  if (style.lineHeight > 0) {
+    paragraph.minimumLineHeight = style.lineHeight * multiplier;
+    paragraph.maximumLineHeight = style.lineHeight * multiplier;
+  }
+  return paragraph;
+}
+
+static void FLMAddRuns(NSMutableAttributedString *text, const FLMTextStyle &style, CGFloat fontScale)
+{
+  const char *at = style.runs.c_str();
+  const char *const last = at + style.runs.size();
+  const auto field = [&] {
+    const char *end = std::find(at, last, flume::kFieldEnd);
+    std::string value(at, end);
+    at = std::min(end + 1, last);
+    return value;
+  };
+  const auto whole = [&] { return std::strtoul(field().c_str(), nullptr, 10); };
+  const auto decimal = [&] { return std::strtof(field().c_str(), nullptr); };
+  while (at < last) {
+    FLMTextStyle part = style;
+    const NSUInteger start = whole();
+    const NSUInteger end = std::min<NSUInteger>(whole(), text.length);
+    part.size = decimal();
+    part.weight = static_cast<int>(whole());
+    part.italic = whole() == 1;
+    part.letterSpacing = decimal();
+    part.decoration = static_cast<int>(whole());
+    part.color = static_cast<uint32_t>(whole());
+    const auto background = static_cast<uint32_t>(whole());
+    part.lineHeight = decimal();
+    part.scaling = whole() == 1;
+    part.family = field();
+    at++;  // kRunEnd
+    if (start >= end) {
+      continue;
+    }
+    const CGFloat multiplier = part.scaling ? fontScale : 1;
+    NSMutableDictionary<NSAttributedStringKey, id> *look = FLMLook(part, multiplier);
+    look[NSParagraphStyleAttributeName] = FLMParagraph(part, multiplier);
+    if (background != 0) {
+      look[NSBackgroundColorAttributeName] = FLMColor(background);
+    }
+    // In place of what the text around it has, which a part can take away.
+    [text setAttributes:look range:NSMakeRange(start, end - start)];
+  }
+}
+
+// React Native centers the glyphs in a line taller than the tallest font in it (RCTApplyBaselineOffsetForRange).
+static void FLMCenterInLine(NSMutableAttributedString *text)
+{
+  __block CGFloat line = 0;
+  __block CGFloat font = 0;
+  const NSRange all = NSMakeRange(0, text.length);
+  [text enumerateAttributesInRange:all
+                           options:NSAttributedStringEnumerationLongestEffectiveRangeNotRequired
+                        usingBlock:^(NSDictionary<NSAttributedStringKey, id> *look, NSRange, BOOL *) {
+                          line = MAX(line, ((NSParagraphStyle *)look[NSParagraphStyleAttributeName]).maximumLineHeight);
+                          font = MAX(font, ((UIFont *)look[NSFontAttributeName]).lineHeight);
+                        }];
+  if (line > 0 && line >= font) {
+    [text addAttribute:NSBaselineOffsetAttributeName value:@((line - font) / 2) range:all];
+  }
+}
+
+NSAttributedString *FLMAttributedString(std::string_view text, const FLMTextStyle &style, CGFloat fontScale)
+{
+  NSString *string = [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding] ?: @"";
+  const CGFloat multiplier = style.scaling ? fontScale : 1;
+  NSMutableDictionary<NSAttributedStringKey, id> *attributes = FLMLook(style, multiplier);
+  attributes[NSParagraphStyleAttributeName] = FLMParagraph(style, multiplier);
+  if (!style.runs.empty()) {
+    NSMutableAttributedString *result = [[NSMutableAttributedString alloc] initWithString:string attributes:attributes];
+    FLMAddRuns(result, style, fontScale);
+    // A paragraph has the line height of its first letter, and React Native shifts the letters after that is settled.
+    [result fixAttributesInRange:NSMakeRange(0, result.length)];
+    FLMCenterInLine(result);
+    return result;
+  }
+  const CGFloat lineHeight = style.lineHeight * multiplier;
+  const CGFloat fontHeight = ((UIFont *)attributes[NSFontAttributeName]).lineHeight;
+  // React Native centers the glyphs in a line taller than the font's (RCTApplyBaselineOffsetForRange).
+  if (lineHeight > 0 && lineHeight >= fontHeight) {
+    attributes[NSBaselineOffsetAttributeName] = @((lineHeight - fontHeight) / 2);
   }
   return [[NSAttributedString alloc] initWithString:string attributes:attributes];
 }

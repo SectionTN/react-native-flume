@@ -1,0 +1,138 @@
+#include "core/TextRuns.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "core/TreeParser.h"
+
+namespace flume {
+
+namespace {
+
+struct Look {
+  Style style;
+  bool scaling;
+
+  bool operator==(const Look& other) const {
+    const Style &a = style, &b = other.style;
+    return a.fontSize == b.fontSize && a.fontWeight == b.fontWeight && a.italic == b.italic &&
+           a.letterSpacing == b.letterSpacing && a.lineHeight == b.lineHeight && a.decoration == b.decoration &&
+           a.color == b.color && a.backgroundColor == b.backgroundColor && a.opacity == b.opacity &&
+           a.fontFamily == b.fontFamily && scaling == other.scaling;
+  }
+};
+
+struct Run {
+  int from;
+  int to;
+  Look look;
+};
+
+int utf16Length(const std::string& text) {
+  int units = 0;
+  for (unsigned char byte : text) {
+    if ((byte & 0xC0) != 0x80) units += byte >= 0xF0 ? 2 : 1;
+  }
+  return units;
+}
+
+// Nine digits give back the same float, so a size rounds to the same pixels in a piece and around it.
+std::string number(float value) {
+  char out[32];
+  std::snprintf(out, sizeof(out), "%.9g", static_cast<double>(value));
+  return out;
+}
+
+uint32_t faded(uint32_t color, float opacity) {
+  const float alpha = static_cast<float>(color >> 24) * std::clamp(opacity, 0.f, 1.f);
+  return (static_cast<uint32_t>(std::lround(alpha)) << 24) | (color & 0x00FFFFFFu);
+}
+
+// A name from an app's data cannot end its field or the run early.
+std::string familyName(std::string name) {
+  std::erase_if(name, [](char c) { return c == kFieldEnd || c == kRunEnd || c == '\0'; });
+  return name;
+}
+
+std::string written(const std::vector<Run>& runs) {
+  std::string out;
+  for (const auto& [from, to, look] : runs) {
+    const Style& s = look.style;
+    const float opacity = s.opacity.value_or(1);
+    for (const std::string& field :
+         {std::to_string(from), std::to_string(to), number(s.fontSize), std::to_string(s.fontWeight),
+          std::string(s.italic ? "1" : "0"), number(s.letterSpacing.value_or(0)), std::to_string(static_cast<int>(s.decoration)),
+          std::to_string(faded(s.color.value_or(0xFF000000u), opacity)),
+          std::to_string(faded(s.backgroundColor.value_or(0), opacity)), number(s.lineHeight.value_or(0)),
+          std::string(look.scaling ? "1" : "0"), familyName(s.fontFamily)}) {
+      out += field;
+      out += kFieldEnd;
+    }
+    out += kRunEnd;
+  }
+  return out;
+}
+
+struct Flattening {
+  const Look& outer;
+  std::string& error;
+  std::vector<std::string>* unknownKeys;
+  std::string text;
+  std::vector<Run> runs;
+  int length = 0;
+
+  void add(const Value& piece, const Look& look) {
+    switch (piece.kind()) {
+      case Value::Kind::String: addWords(withoutNul(piece.asString()), look); break;
+      case Value::Kind::Array:
+        for (const Value& inner : piece.asArray()) add(inner, look);
+        break;
+      case Value::Kind::Object: addText(piece, look); break;
+      case Value::Kind::Number: error = "a text holds a number that is not a string"; break;
+      default: break;
+    }
+  }
+
+  void addWords(const std::string& words, const Look& look) {
+    const int from = length;
+    text += words;
+    length += utf16Length(words);
+    if (length == from || look == outer) return;
+    if (!runs.empty() && runs.back().to == from && runs.back().look == look) runs.back().to = length;
+    else runs.push_back({from, length, look});
+  }
+
+  void addText(const Value& piece, const Look& look) {
+    const Value* type = piece.get("type");
+    if (type == nullptr || type->kind() != Value::Kind::String || type->asString() != "text") {
+      error = "a text can only hold words and other texts";
+      return;
+    }
+    const Value* words = piece.get("text");
+    if (words == nullptr) return;
+    Look own = look;
+    if (const Value* style = piece.get("style"); style != nullptr && style->kind() == Value::Kind::Object) {
+      own.style.apply(*style, unknownKeys);
+    }
+    if (const Value* scaling = piece.get("allowFontScaling"); scaling != nullptr && scaling->kind() == Value::Kind::Bool) {
+      own.scaling = scaling->asBool();
+    }
+    add(*words, own);
+  }
+};
+
+}  // namespace
+
+TextPieces flatten(const Value& pieces, const Style& style, bool allowFontScaling, std::string& error,
+                   std::vector<std::string>* unknownKeys) {
+  // The background and the opacity of the whole text are its box's, and only a piece has them on its words.
+  Look outer{style, allowFontScaling};
+  outer.style.backgroundColor.reset();
+  outer.style.opacity.reset();
+  Flattening flattening{outer, error, unknownKeys, {}, {}, 0};
+  flattening.add(pieces, outer);
+  return {std::move(flattening.text), written(flattening.runs)};
+}
+
+}  // namespace flume

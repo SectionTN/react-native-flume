@@ -45,8 +45,9 @@ class FlumeTextMeasurer(private val context: Context) {
     textAlign: Int,
     decoration: Int,
     allowFontScaling: Boolean,
+    runs: String?,
   ): Long {
-    val spec = TextSpec(text, fontSizeDp, fontWeight, fontFamily.ifEmpty { null }, italic, lineHeightDp, letterSpacingDp, textAlign, decoration, maxWidthDp, numberOfLines, allowFontScaling)
+    val spec = TextSpec(text, fontSizeDp, fontWeight, fontFamily.ifEmpty { null }, italic, lineHeightDp, letterSpacingDp, textAlign, decoration, maxWidthDp, numberOfLines, allowFontScaling, runs)
     val layout = layoutFor(spec)
     var widest = 0f
     for (line in 0 until layout.lineCount) widest = max(widest, layout.getLineWidth(line))
@@ -64,13 +65,7 @@ class FlumeTextMeasurer(private val context: Context) {
   fun layoutFor(spec: TextSpec): StaticLayout {
     layouts.get(spec)?.let { return it }
     val widthPx = max(0, min(floor(spec.maxWidthDp * density).toInt(), 1 shl 24))
-    val source: CharSequence = if (spec.lineHeightDp > 0f) {
-      SpannableString(spec.text).apply {
-        setSpan(FlumeLineHeightSpan(wholePx(spec.lineHeightDp, spec.allowFontScaling)), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-      }
-    } else {
-      spec.text
-    }
+    val source = if (spec.lineHeightDp > 0f || spec.runs != null) spanned(spec) else spec.text
     val builder = StaticLayout.Builder.obtain(source, 0, source.length, paintFor(spec), widthPx)
       .setIncludePad(true)
       .setAlignment(alignmentOf(spec))
@@ -81,6 +76,25 @@ class FlumeTextMeasurer(private val context: Context) {
     val layout = builder.build()
     layouts.put(spec, layout)
     return layout
+  }
+
+  private fun spanned(spec: TextSpec): CharSequence {
+    val text = SpannableString(spec.text)
+    var at = 0
+    for (run in TextRun.of(spec)) {
+      text.setSpan(TextRunSpan(paintFor(run.spec), run.color, run.background), run.start, run.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+      setLineHeight(text, spec, at, run.start)
+      setLineHeight(text, run.spec, run.start, run.end)
+      at = run.end
+    }
+    setLineHeight(text, spec, at, text.length)
+    return text
+  }
+
+  // Each part has a span of its own, in order, as every one of them changes all lines of its paragraph.
+  private fun setLineHeight(text: SpannableString, spec: TextSpec, start: Int, end: Int) {
+    if (spec.lineHeightDp <= 0f || (start == end && text.isNotEmpty())) return
+    text.setSpan(FlumeLineHeightSpan(wholePx(spec.lineHeightDp, spec.allowFontScaling)), start, end, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
   }
 
   // ALIGN_NORMAL is the side the script starts on, and left and right are sides of the screen.

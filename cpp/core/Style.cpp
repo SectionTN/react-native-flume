@@ -298,16 +298,20 @@ const std::unordered_map<std::string_view, Setter>& setters() {
 
 Style Style::fromValue(const Value& object, std::vector<std::string>* unknownKeys) {
   Style style;
+  style.apply(object, unknownKeys);
+  return style;
+}
+
+void Style::apply(const Value& object, std::vector<std::string>* unknownKeys) {
   const auto& table = setters();
   for (const auto& [key, value] : object.asObject()) {
     auto it = table.find(key);
     if (it != table.end()) {
-      it->second(style, value);
+      it->second(*this, value);
     } else if (unknownKeys != nullptr) {
       unknownKeys->push_back(key);
     }
   }
-  return style;
 }
 
 }  // namespace flume

@@ -67,13 +67,24 @@ const cellPart = (component) => {
   return { part: components.indexOf(component) };
 };
 
+// The words of a text, and the texts inside it that look different. Native takes nothing else in a text.
+const pieces = (text, press, partProps) =>
+  [text].flat(Number.POSITIVE_INFINITY).map((piece) => {
+    if (!piece || typeof piece !== 'object') return piece;
+    if (piece.type !== 'text') {
+      throw new Error('[Flume] a text can only hold words and other texts');
+    }
+    return draw(piece, press, partProps);
+  });
+
 // A worklet cell's tree as the views native draws for it. A React part gets what its component takes.
 function draw(node, press, partProps) {
   const props = { ...said(node), style: node.style };
   const children = (node.children ?? []).map((child, index) =>
     createElement(Fragment, { key: index }, child ? draw(child, press, partProps) : null),
   );
-  if (node.type === 'text') return createElement(Text, props, node.text);
+  if (node.type === 'text')
+    return createElement(Text, props, ...pieces(node.text, press, partProps));
   if (node.type === 'image') {
     const source = typeof node.source === 'string' ? { uri: node.source } : node.source;
     return createElement(Image, { ...props, source, resizeMode: node.resizeMode });

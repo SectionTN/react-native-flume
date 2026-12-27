@@ -6,7 +6,9 @@ import type {
   CellPart,
   CellPressableProps,
   CellStyle,
+  CellTextNode,
   CellTextOptions,
+  CellTextPiece,
 } from './types';
 
 // Each builder is a worklet so a renderCell closure can capture `cell`.
@@ -22,9 +24,23 @@ function view(
   return node;
 }
 
-function text(content: string, style?: CellStyle, options?: CellTextOptions): CellNode {
+// Native takes words only, and React shows a number in a text as its words.
+function words<Piece>(piece: Piece | number): Piece | string {
   'worklet';
-  const node: CellNode = { ...options, type: 'text', text: content };
+  return typeof piece === 'number' ? String(piece) : piece;
+}
+
+function text(
+  content: string | number | readonly CellTextPiece[],
+  style?: CellStyle,
+  options?: CellTextOptions,
+): CellTextNode {
+  'worklet';
+  const node: CellTextNode = {
+    ...options,
+    type: 'text',
+    text: Array.isArray(content) ? content.map(words) : words(content),
+  };
   if (style !== undefined) node.style = style;
   return node;
 }

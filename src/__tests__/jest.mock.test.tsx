@@ -60,3 +60,25 @@ it('gives a test what a cell says and takes, apart from its style', () => {
   expect(root.findAllByProps({ accessibilityRole: 'button' })).toHaveLength(1);
   expect(root.findByProps({ accessibilityLabel: '12 likes' }).children).toEqual(['12']);
 });
+
+it('draws a text made of pieces as texts inside a text', () => {
+  const renderCell = () =>
+    cell.text([cell.text('Ada', { fontWeight: '700' }), ' liked ', false, 'it'], { fontSize: 14 });
+  const root = mount(<Flume data={[{ id: 'a' }]} renderCell={renderCell} />);
+  const outer = root.find(
+    (node) => node.type === ('Text' as never) && node.props.style?.fontSize === 14,
+  );
+  const [name, ...words] = outer.children;
+  expect(words).toEqual([' liked ', 'it']);
+  expect((name as typeof outer).props.style).toEqual({ fontWeight: '700' });
+  expect((name as typeof outer).children).toEqual(['Ada']);
+});
+
+it('refuses an image inside a text, as native does', () => {
+  const image = cell.image({ source: 'https://x.y/z.png' });
+  const renderCell = () => cell.text(['a', image as never]);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  expect(() => mount(<Flume data={[{ id: 'a' }]} renderCell={renderCell} />)).toThrow(
+    'a text can only hold words and other texts',
+  );
+});

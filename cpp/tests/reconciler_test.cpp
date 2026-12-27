@@ -346,6 +346,22 @@ TEST_CASE("a border on one side takes room there, and goes away with its style")
   CHECK(firstOp(rig.batch, 4, 0).floats[5] == 2);
 }
 
+TEST_CASE("a new look for a piece of a text measures and sends the text again") {
+  auto row = [](const char* weight) {
+    return obj({{"type", V("view")}, {"children", arr({obj({{"type", V("text")}, {"text", arr({V("a "), obj({{"type", V("text")}, {"text", V("b")}, {"style", obj({{"fontWeight", V(weight)}})}})})}})})}});
+  };
+  Rig rig;
+  rig.bind(row("700"));
+  const auto op = textOp(rig.batch, 1);
+  CHECK(rig.batch.strings[op.ints[0]] == "a b");
+  const std::string before = rig.batch.strings[op.ints[9]];
+  rig.bind(row("400"));
+  CHECK(rig.batch.strings[textOp(rig.batch, 1).ints[9]] != before);
+  rig.bind(row("400"));
+  const auto ops = decode(rig.batch);
+  CHECK(std::none_of(ops.begin(), ops.end(), [](const auto& each) { return each.op == 5; }));
+}
+
 TEST_CASE("a border change re-emits the view style") {
   Rig rig;
   rig.bind(rowCell(imageNode("u"), {}, "#fff"));
