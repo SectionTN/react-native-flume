@@ -10,9 +10,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
-import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.Button
+import android.view.accessibility.AccessibilityEvent
+import androidx.core.view.ViewCompat
+import com.facebook.react.R
 import com.facebook.react.bridge.ReadableMap
+import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -243,8 +245,7 @@ class FlumeCellView(
   override fun text(view: View, spec: TextSpec, color: Int, insetLeftPx: Float, insetTopPx: Float, insetRightPx: Float) {
     (view as? FlumeTextView)?.let {
       it.set(measurer.layoutFor(spec), spec.side, color, insetLeftPx, insetTopPx, insetRightPx)
-      // A custom-drawn text exposes nothing by itself; the description is what TalkBack names a pressable from.
-      it.contentDescription = spec.text
+      it.words = spec.text
     }
   }
 
@@ -286,19 +287,34 @@ class FlumeCellView(
     (view as? FlumePartBox)?.part = part
   }
 
-  override fun accessibility(view: View, label: String?, testId: String?, role: Int, accessible: Int) {
-    view.contentDescription = label
-    view.tag = testId
-    view.importantForAccessibility = when (accessible) {
+  override fun accessibility(view: View, label: String?, access: CellAccess) {
+    if (view is FlumeTextView) view.say(label, access) else view.contentDescription = access.described(label, context)
+    view.importantForAccessibility = when (access.accessible) {
       1 -> View.IMPORTANT_FOR_ACCESSIBILITY_YES
       0 -> View.IMPORTANT_FOR_ACCESSIBILITY_NO
-      else -> View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+      // Android leaves out a view inside the row that says something and takes no touch, unless it is told.
+      else -> if (view !== this && (access.saysMore || view.contentDescription != null)) View.IMPORTANT_FOR_ACCESSIBILITY_YES
+      else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
-    view.accessibilityDelegate = when {
-      role == 1 -> ButtonDelegate
-      testId != null -> TestIdDelegate
-      else -> null
+    // As one stop with what is inside it, as accessible means in React Native.
+    ViewCompat.setScreenReaderFocusable(view, access.accessible == 1)
+    // RecyclerView goes on asking the last delegate a row's own view had, so that one is replaced and never taken away.
+    view.accessibilityDelegate = if (access.saysMore || view === this) CellAccessDelegate(access) else null
+    announce(view, access)
+  }
+
+  // The state of each view that has one.
+  private val states = WeakHashMap<View, CellAccess>()
+
+  // TalkBack says the new state of the view it is on after an event, which React Native sends too.
+  @Suppress("DEPRECATION")
+  private fun announce(view: View, access: CellAccess) {
+    val before = if (access.state == 0) states.remove(view) else states.put(view, access)
+    if (before == null || before.state == access.state || !view.isAccessibilityFocused) return
+    if (before.selected && !access.selected) {
+      view.announceForAccessibility(context.getString(R.string.state_unselected_description))
     }
+    view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
   }
 
   fun hasPressableAt(x: Int, y: Int): Boolean = findPressable(this, x, y)
@@ -349,23 +365,6 @@ class FlumeCellView(
   override fun dispatchDraw(canvas: Canvas) {
     rootPaint?.draw(canvas)
     super.dispatchDraw(canvas)
-  }
-
-  // UiAutomator tools read a testID as the node's resource id, where React Native puts it too.
-  private open class IdDelegate : View.AccessibilityDelegate() {
-    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-      super.onInitializeAccessibilityNodeInfo(host, info)
-      (host.tag as? String)?.let { info.viewIdResourceName = it }
-    }
-  }
-
-  private object TestIdDelegate : IdDelegate()
-
-  private object ButtonDelegate : IdDelegate() {
-    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-      super.onInitializeAccessibilityNodeInfo(host, info)
-      info.className = Button::class.java.name
-    }
   }
 }
 

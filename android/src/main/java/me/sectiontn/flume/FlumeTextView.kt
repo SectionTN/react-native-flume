@@ -8,6 +8,26 @@ import android.view.View
 import kotlin.math.floor
 
 class FlumeTextView(context: Context) : View(context) {
+  // A drawn text says nothing by itself. It reads as the cell's label, or as its words without one, and its state.
+  var words: String? = null
+    set(value) {
+      field = value
+      describe()
+    }
+  private var label: String? = null
+  private var access: CellAccess? = null
+
+  fun say(label: String?, access: CellAccess) {
+    this.label = label
+    this.access = access
+    describe()
+  }
+
+  private fun describe() {
+    val said = label ?: words
+    contentDescription = access?.described(said, context) ?: said
+  }
+
   private var layout: StaticLayout? = null
   private var color = Color.BLACK
   private var insetLeft = 0f

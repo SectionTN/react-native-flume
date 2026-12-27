@@ -35,9 +35,9 @@ TEST_CASE("pressable parses as a pressable and object sources read uri") {
 TEST_CASE("text options") {
   auto r = flume::parseTree(obj({{"type", V("text")}, {"text", V("a")}, {"allowFontScaling", V(false)}, {"key", V("k")}}));
   REQUIRE(r.root);
-  CHECK_FALSE(r.root->allowFontScaling);
-  CHECK(r.root->key == "k");
-  CHECK(flume::parseTree(obj({{"type", V("text")}})).root->allowFontScaling);
+  CHECK_FALSE(r.root->children[0]->allowFontScaling);
+  CHECK(r.root->children[0]->key == "k");
+  CHECK(flume::parseTree(obj({{"type", V("text")}})).root->children[0]->allowFontScaling);
 }
 
 TEST_CASE("errors") {
@@ -62,11 +62,11 @@ TEST_CASE("text and image elements drop their children") {
   auto text = flume::parseTree(
       obj({{"type", V("text")}, {"text", V("a")}, {"children", arr({obj({{"type", V("view")}})})}}));
   REQUIRE(text.root);
-  CHECK(text.root->children.empty());
+  CHECK(text.root->children[0]->children.empty());
   auto image = flume::parseTree(
       obj({{"type", V("image")}, {"source", V("u")}, {"children", arr({obj({{"type", V("view")}})})}}));
   REQUIRE(image.root);
-  CHECK(image.root->children.empty());
+  CHECK(image.root->children[0]->children.empty());
 }
 
 TEST_CASE("pressable keeps its id and pressed opacity") {
@@ -85,17 +85,40 @@ TEST_CASE("image reads resize mode, tint and headers") {
                                  {"resizeMode", V("contain")},
                                  {"tintColor", V("#f00")}}));
   REQUIRE(r.root);
-  CHECK(r.root->resizeMode == flume::ResizeMode::Contain);
-  CHECK(r.root->tintColor == 0xFFFF0000u);
-  CHECK(r.root->imageHeaders == std::vector<std::pair<std::string, std::string>>{{"Authorization", "Bearer t"}});
+  CHECK(r.root->children[0]->resizeMode == flume::ResizeMode::Contain);
+  CHECK(r.root->children[0]->tintColor == 0xFFFF0000u);
+  CHECK(r.root->children[0]->imageHeaders == std::vector<std::pair<std::string, std::string>>{{"Authorization", "Bearer t"}});
+}
+
+TEST_CASE("a text or an image that is the whole row sits in a box, which can draw neither") {
+  for (const char* type : {"text", "image"}) {
+    CAPTURE(type);
+    auto r = flume::parseTree(obj({{"type", V(type)}, {"text", V("a")}, {"source", V("https://x/a.png")}, {"style", obj({{"margin", V(8)}})}}));
+    REQUIRE(r.root);
+    CHECK(r.root->type == flume::NodeType::View);
+    REQUIRE(r.root->children.size() == 1);
+    CHECK(r.root->children[0]->type == (std::string(type) == "text" ? flume::NodeType::Text : flume::NodeType::Image));
+  }
+  CHECK(flume::parseTree(obj({{"type", V("pressable")}, {"id", V("a")}})).root->type == flume::NodeType::Pressable);
 }
 
 TEST_CASE("accessibility and test ids") {
   auto r = flume::parseTree(obj({{"type", V("view")}, {"testID", V("row-1")}, {"accessibilityLabel", V("Row one")}, {"accessible", V(false)}}));
   REQUIRE(r.root);
-  CHECK(r.root->testID == "row-1");
+  CHECK(r.root->access.testID == "row-1");
   CHECK(r.root->accessibilityLabel == "Row one");
-  CHECK(r.root->accessible == false);
+  CHECK(r.root->access.accessible == false);
+}
+
+TEST_CASE("a role, a hint and a state") {
+  auto r = flume::parseTree(obj({{"type", V("view")},
+                                 {"accessibilityRole", V("checkbox")},
+                                 {"accessibilityHint", V("Marks it as done")},
+                                 {"accessibilityState", obj({{"disabled", V(false)}, {"selected", V(true)}, {"checked", V("mixed")}})}}));
+  REQUIRE(r.root);
+  CHECK(r.root->access.role == "checkbox");
+  CHECK(r.root->access.hint == "Marks it as done");
+  CHECK(r.root->access.state == (1 | 2 << 2 | 3 << 4));
 }
 
 TEST_CASE("a native element keeps its name and props, apart from its style") {

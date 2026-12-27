@@ -1,4 +1,5 @@
 import type {
+  CellAccessibilityProps,
   CellChild,
   CellImageProps,
   CellNode,
@@ -9,9 +10,13 @@ import type {
 } from './types';
 
 // Each builder is a worklet so a renderCell closure can capture `cell`.
-function view(style?: CellStyle, children?: CellChild[]): CellNode {
+function view(
+  style?: CellStyle,
+  children?: CellChild[],
+  options?: CellAccessibilityProps,
+): CellNode {
   'worklet';
-  const node: CellNode = { type: 'view' };
+  const node: CellNode = { ...options, type: 'view' };
   if (style !== undefined) node.style = style;
   if (children !== undefined) node.children = children;
   return node;
@@ -19,16 +24,37 @@ function view(style?: CellStyle, children?: CellChild[]): CellNode {
 
 function text(content: string, style?: CellStyle, options?: CellTextOptions): CellNode {
   'worklet';
-  const node: CellNode = { type: 'text', text: content };
+  const node: CellNode = { ...options, type: 'text', text: content };
   if (style !== undefined) node.style = style;
-  if (options?.allowFontScaling !== undefined) node.allowFontScaling = options.allowFontScaling;
+  return node;
+}
+
+// Parts the styles of a builder's props from what a screen reader and a test get.
+function said(props: CellStyle & CellAccessibilityProps, node: CellNode): CellNode {
+  'worklet';
+  const {
+    testID,
+    accessible,
+    accessibilityLabel,
+    accessibilityRole,
+    accessibilityHint,
+    accessibilityState,
+    ...style
+  } = props;
+  node.style = style;
+  if (testID !== undefined) node.testID = testID;
+  if (accessible !== undefined) node.accessible = accessible;
+  if (accessibilityLabel !== undefined) node.accessibilityLabel = accessibilityLabel;
+  if (accessibilityRole !== undefined) node.accessibilityRole = accessibilityRole;
+  if (accessibilityHint !== undefined) node.accessibilityHint = accessibilityHint;
+  if (accessibilityState !== undefined) node.accessibilityState = accessibilityState;
   return node;
 }
 
 function image(props: CellImageProps): CellNode {
   'worklet';
-  const { source, resizeMode, tintColor, ...style } = props;
-  const node: CellNode = { type: 'image', source, style };
+  const { source, resizeMode, tintColor, ...rest } = props;
+  const node = said(rest, { type: 'image', source });
   if (resizeMode !== undefined) node.resizeMode = resizeMode;
   if (tintColor !== undefined) node.tintColor = tintColor;
   return node;
@@ -36,8 +62,8 @@ function image(props: CellImageProps): CellNode {
 
 function pressable(props: CellPressableProps, children?: CellChild[]): CellNode {
   'worklet';
-  const { id, pressedOpacity, ...style } = props;
-  const node: CellNode = { type: 'pressable', id, style };
+  const { id, pressedOpacity, ...rest } = props;
+  const node = said(rest, { type: 'pressable', id });
   if (pressedOpacity !== undefined) node.pressedOpacity = pressedOpacity;
   if (children !== undefined) node.children = children;
   return node;

@@ -43,7 +43,11 @@ class FakeViews : CellViews<FakeView> {
   override fun pressable(view: FakeView, id: String, pressedOpacity: Float) { view.pressId = id }
   override fun native(view: FakeView, name: String, props: ReadableMap) { view.native = name to props }
   override fun part(view: FakeView, part: Int) { view.part = part }
-  override fun accessibility(view: FakeView, label: String?, testId: String?, role: Int, accessible: Int) = Unit
+  var said: Pair<String?, CellAccess>? = null
+
+  override fun accessibility(view: FakeView, label: String?, access: CellAccess) {
+    said = label to access
+  }
 }
 
 private fun batch(ints: IntArray, floats: FloatArray = FloatArray(0), first: Boolean = false, strings: Array<String> = emptyArray(), values: Array<ReadableMap>? = null) =
@@ -52,6 +56,28 @@ private fun batch(ints: IntArray, floats: FloatArray = FloatArray(0), first: Boo
 class CellTreeTest {
   private val views = FakeViews()
   private val tree = CellTree(views, 2f)
+
+  @Test
+  fun aRoleAHintAndAStateReachTheirViewAndTheOpAfterThemStillApplies() {
+    // Disabled false, selected true, checked mixed and expanded true, as Access packs them.
+    val state = 1 or (2 shl 2) or (3 shl 4) or (2 shl 8)
+    tree.apply(
+      batch(
+        intArrayOf(1, 1, 3, 0, 0, 8, 1, 0, -1, 1, 2, state, -1, 7, 1, 3),
+        floatArrayOf(0.5f),
+        first = true,
+        strings = arrayOf("All", "checkbox", "Picks every row", "all"),
+      ),
+    )
+    val (label, access) = views.said!!
+    assertEquals("All", label)
+    assertEquals(CellAccess(null, "checkbox", "Picks every row", state, -1), access)
+    assertEquals(listOf(false, true, false), listOf(access.disabled, access.selected, access.busy))
+    assertEquals(null, access.checked)
+    assertEquals(true, access.mixed)
+    assertEquals(true, access.expanded)
+    assertEquals("all", views.created[0].pressId)
+  }
 
   @Test
   fun aNativeViewGetsItsNameAndPropsAndTheOpAfterItStillApplies() {

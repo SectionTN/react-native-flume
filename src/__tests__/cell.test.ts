@@ -46,6 +46,41 @@ describe('cell builders', () => {
     });
   });
 
+  it('every builder takes the accessibility props, apart from the style', () => {
+    const says = {
+      testID: 'like',
+      accessibilityLabel: 'Like',
+      accessibilityRole: 'switch',
+      accessibilityHint: 'Adds a like',
+      accessibilityState: { checked: true },
+      accessible: true,
+    } as const;
+    expect(cell.pressable({ id: 'like', padding: 8, ...says })).toEqual({
+      type: 'pressable',
+      id: 'like',
+      style: { padding: 8 },
+      ...says,
+    });
+    expect(cell.image({ source: 'https://x/a.png', width: 4, ...says })).toEqual({
+      type: 'image',
+      source: 'https://x/a.png',
+      style: { width: 4 },
+      ...says,
+    });
+    expect(cell.text('a', { fontSize: 4 }, says)).toEqual({
+      type: 'text',
+      text: 'a',
+      style: { fontSize: 4 },
+      ...says,
+    });
+    expect(cell.view({ gap: 4 }, [], says)).toEqual({
+      type: 'view',
+      style: { gap: 4 },
+      children: [],
+      ...says,
+    });
+  });
+
   it('native keeps the props apart from the style', () => {
     expect(cell.native('LottieAnimationView', { width: 1, loop: true }, { width: 40 })).toEqual({
       type: 'native',

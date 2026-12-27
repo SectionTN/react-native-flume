@@ -25,8 +25,7 @@ class FLMCellViews final : public flume::CellViews {
   void pressable(flume::ViewHandle view, const std::string &pressId, float pressedOpacity) override;
   void native(flume::ViewHandle view, const std::string &name, const flume::Value &props) override;
   void part(flume::ViewHandle view, int part) override;
-  void accessibility(flume::ViewHandle view, const std::optional<std::string> &label,
-                     const std::optional<std::string> &testID, int role, int accessible) override;
+  void accessibility(flume::ViewHandle view, const std::optional<std::string> &label, const flume::Access &access) override;
 
   void withoutNativeViews(void (^block)(void));  // runs the block with the native views out of the cell
 
