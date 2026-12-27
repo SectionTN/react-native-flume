@@ -306,7 +306,7 @@ describe('nativeRows', () => {
       throw new Error('no data');
     };
     const rows: Record<string, ReactNode> = {
-      p0: <Text style={{ transform: [] } as object}>turned</Text>,
+      p0: <View style={{ zIndex: 1 }} />,
       p1: <Image source={{ uri: 'assets_logo' }} />,
       p2: <View onLayout={() => {}} />,
       p3: <Broken />,
@@ -338,6 +338,14 @@ describe('nativeRows', () => {
     });
     expect(tree(5)).toEqual({ type: 'image', source: 'https://a.b/c.png', style: { width: 4 } });
     expect(tree(1)).toMatchObject({ type: 'image', source: 'assets_logo' });
+  });
+
+  it('turns and cuts a box as the row does', () => {
+    const style = { overflow: 'hidden', transform: [{ rotate: '5deg' }] } as const;
+    mount(<NativeRows data={posts(1)} renderItem={() => <View style={style} />} />);
+    idle();
+    expect(types()).toEqual(['native:default']);
+    expect(tree(0)?.style).toEqual(style);
   });
 
   it('keeps the texts inside a text that look different', () => {

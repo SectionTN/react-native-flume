@@ -30,7 +30,7 @@ const STYLE_KEYS = new Set(
     'borderTopRightRadius borderBottomLeftRadius borderBottomRightRadius borderWidth borderColor borderTopWidth ' +
     'borderRightWidth borderBottomWidth borderLeftWidth borderTopColor borderRightColor borderBottomColor ' +
     'borderLeftColor shadowColor ' +
-    'shadowOpacity shadowRadius shadowOffset elevation'
+    'shadowOpacity shadowRadius shadowOffset elevation overflow transform transformOrigin'
   ).split(' '),
 );
 const TEXT_KEYS = new Set(
@@ -41,6 +41,8 @@ const TEXT_KEYS = new Set(
 // Where a text sits in its parent, which its pressable takes over.
 const PLACE_KEYS =
   /^(flex|flexGrow|flexShrink|flexBasis|alignSelf|position|top|left|right|bottom|start|end|width|maxWidth|minWidth|margin.*)$/;
+// Styles a cell takes as an object or a list.
+const OBJECT_KEYS = new Set(['shadowOffset', 'transform', 'transformOrigin']);
 // Styles a cell has only as numbers.
 const NUMBER_KEYS = /^(aspectRatio|border.*Radius)$/;
 // What a parent does with its child. The root of a cell has no parent that would.
@@ -68,7 +70,7 @@ export function styleOf(style: unknown, text: boolean): CellStyle {
     }
     const odd =
       typeof value === 'object'
-        ? key !== 'shadowOffset'
+        ? !OBJECT_KEYS.has(key)
         : typeof value === 'string' && NUMBER_KEYS.test(key);
     if (odd) throw new NeedsViews(`a value of the style ${key}`);
     known[key] = value;
