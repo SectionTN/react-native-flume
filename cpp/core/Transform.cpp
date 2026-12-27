@@ -1,5 +1,6 @@
 #include "core/Transform.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <numbers>

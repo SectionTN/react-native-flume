@@ -1,5 +1,7 @@
 #include "adapter/CellTree.h"
 
+#include <algorithm>
+
 namespace flume {
 
 ViewHandle CellTree::target(int id) const {
