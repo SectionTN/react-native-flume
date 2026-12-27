@@ -141,8 +141,8 @@ ParseResult parseTree(const Value& value, std::vector<std::string>* unknownKeys)
     return result;
   }
   result.root = parseNode(value, result.error, unknownKeys);
-  // The root is the cell's own view, so a native view or a React part sits inside it.
-  if (result.root != nullptr && (result.root->type == NodeType::Native || result.root->type == NodeType::React)) {
+  // The root is the cell's own view, a box, so anything that is not a box sits inside it.
+  if (result.root != nullptr && result.root->type != NodeType::View && result.root->type != NodeType::Pressable) {
     auto cell = std::make_unique<Node>();
     cell->children.push_back(std::move(result.root));
     result.root = std::move(cell);
