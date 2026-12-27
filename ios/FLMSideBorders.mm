@@ -103,37 +103,18 @@ static std::array<CGPoint, 4> FLMShareOf(size_t side, const std::array<float, 4>
   [CATransaction setDisableActions:YES];
   self.frame = bounds;
   for (size_t k = 0; k < _shapes.count; k++) {
-    [self give:_shapes[k] path:ring in:bounds];
+    FLMSetPath(_shapes[k], ring, self.superlayer);
     if (!oneColor) {
       const std::array<CGPoint, 4> share = FLMShareOf(drawn[k], w, bounds.size);
       CGMutablePathRef cut = CGPathCreateMutable();
       CGPathAddLines(cut, nil, share.data(), 4);
       CGPathCloseSubpath(cut);
-      [self give:(CAShapeLayer *)_shapes[k].mask path:cut in:bounds];
+      FLMSetPath((CAShapeLayer *)_shapes[k].mask, cut, self.superlayer);
       CGPathRelease(cut);
     }
   }
   [CATransaction commit];
   CGPathRelease(ring);
-}
-
-// A box that grows with an animation takes its border along, in the same time and on the same curve.
-- (void)give:(CAShapeLayer *)shape path:(CGPathRef)path in:(CGRect)bounds
-{
-  CAAnimation *growing = [self.superlayer animationForKey:@"bounds.size"] ?: [self.superlayer animationForKey:@"bounds"];
-  if (growing != nil && shape.path != nil && !CGPathEqualToPath(shape.path, path)) {
-    // The same animation with another thing to move, so its spring or curve is the same too.
-    CABasicAnimation *along = [growing isKindOfClass:CABasicAnimation.class] ? [growing copy] : [CABasicAnimation animation];
-    along.keyPath = @"path";
-    along.additive = NO;
-    along.delegate = nil;
-    along.fromValue = (__bridge id)(((CAShapeLayer *)shape.presentationLayer).path ?: shape.path);
-    along.byValue = nil;
-    along.toValue = (__bridge id)path;
-    [shape addAnimation:along forKey:@"path"];
-  }
-  shape.frame = bounds;
-  shape.path = path;
 }
 
 @end
