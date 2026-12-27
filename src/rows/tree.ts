@@ -8,7 +8,10 @@ type Props = Record<string, unknown>;
 
 // Thrown for what a cell cannot show exactly, with the reason. The row stays a React row.
 export class NeedsViews {
-  constructor(readonly why: string) {}
+  constructor(
+    readonly why: string,
+    readonly failed = false,
+  ) {}
 }
 
 const STYLE_KEYS = new Set(
@@ -210,7 +213,7 @@ function imageOf(props: Props): CellNode {
 
 // Any other view a library registered, by its name. One that holds views or tells the app something needs React.
 function nativeOf(node: HostNode): CellNode {
-  if (node.type === FAILED) throw new NeedsViews('its component threw');
+  if (node.type === FAILED) throw new NeedsViews('its component threw', true);
   if (node.children.length > 0) throw new NeedsViews(`views inside ${node.type}`);
   const props: Props = {};
   for (const [key, value] of Object.entries(node.props)) {

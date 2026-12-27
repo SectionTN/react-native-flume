@@ -48,6 +48,7 @@ type Given = {
   data: Row[];
   getItemType: (row: Row) => string;
   nativeItem: (row: Row) => CellNode | undefined;
+  renderItem: (info: { item: Row; index: number }) => ReactNode;
   onPress: (info: { item: Row; index: number; id?: string }) => void;
   onLongPress: (info: { item: Row; index: number; id?: string }) => void;
   ref: Ref<unknown>;
@@ -110,7 +111,7 @@ describe('nativeRows', () => {
     expect(types()[100]).toBe('native:default');
     expect(types()[300]).toBe('default');
     scroll(300);
-    expect(types()[300]).toBe('native:default');
+    expect(types()[320]).toBe('native:default');
     expect(types()[390]).toBe('native:default');
     expect(types()[0]).toBe('default');
   });
@@ -262,6 +263,68 @@ describe('nativeRows', () => {
     idle();
     expect(types()).toEqual([...new Array(5).fill('default'), 'native:default']);
     expect(tree(5)).toEqual({ type: 'image', source: 'https://a.b/c.png', style: { width: 4 } });
+  });
+
+  it('keeps the state of a row that opens something a cell cannot show', () => {
+    const Input = 'AndroidTextInput' as unknown as ComponentType<object>;
+    const Reply = () => {
+      const [open, setOpen] = useState(false);
+      return (
+        <Pressable onPress={() => setOpen(true)}>
+          {open ? <Input {...{ onChange() {} }} /> : <Text>Reply</Text>}
+        </Pressable>
+      );
+    };
+    const renderItem = () => <Reply />;
+    mount(<NativeRows data={posts(2)} renderItem={renderItem} />);
+    act(() => given.onPress({ item: given.data[0] as Row, index: 0, id: '0' }));
+    idle();
+    expect(types()).toEqual(['default', 'native:default']);
+    const shown = mount(given.renderItem({ item: given.data[0] as Row, index: 0 }) as ReactElement);
+    expect(shown.root.findAllByType('AndroidTextInput' as never)).toHaveLength(1);
+  });
+
+  it('runs a row a cell cannot show only once, whatever the list renders later', () => {
+    const effect = vi.fn();
+    const Video = 'RNVideo' as unknown as ComponentType<object>;
+    const Player = () => {
+      useEffect(effect, []);
+      return <Video {...{ onEnd() {} }} />;
+    };
+    const data = posts(1);
+    const list = () => <NativeRows data={data} renderItem={() => <Player />} />;
+    const mounted = mount(list());
+    idle();
+    act(() => mounted.update(list()));
+    act(() => mounted.update(list()));
+    expect(effect).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops trying a type of row that a cell never shows', () => {
+    const runs = vi.fn();
+    const Video = 'RNVideo' as unknown as ComponentType<object>;
+    const renderItem = ({ item }: { item: Post }) => {
+      runs(item.id);
+      return item.id === 'p1' ? <Text>{item.title}</Text> : <Video {...{ onEnd() {} }} />;
+    };
+    const getItemType = (item: Post) => (item.id === 'p1' ? 'text' : 'video');
+    mount(<NativeRows data={posts(100)} renderItem={renderItem} getItemType={getItemType} />);
+    view = { start: 0, end: 8 };
+    idle();
+    expect(types()[1]).toBe('native:text');
+    expect(new Set(runs.mock.calls.map(([id]) => id)).size).toBe(14);
+  });
+
+  it('leaves a row that React has shown as it is while it is in view', () => {
+    mount(<NativeRows data={posts(400)} renderItem={row} />);
+    view = { start: 200, end: 208 };
+    const first = given.data[200] as Row;
+    act(() => given.onFirstVisibleItemChanged({ index: 200, item: first, key: first.key }));
+    idle();
+    expect([types()[200], types()[208]]).toEqual(['default', 'default']);
+    expect([types()[199], types()[209]]).toEqual(['native:default', 'native:default']);
+    scroll(260);
+    expect(types()[200]).toBe('native:default');
   });
 
   it('shows another view a library registered as a native view', () => {

@@ -14,6 +14,8 @@ export type HostNode = {
   children: (HostNode | TextNode)[];
   up: HostNode | null;
   fiber: Fiber;
+  // The view React made for it, when the row is one that React draws from the nodes.
+  view?: unknown;
 };
 export type TextNode = { text: string; up: HostNode | null };
 
@@ -36,16 +38,20 @@ const no = () => false;
 
 const isText = (node: HostNode | TextNode): node is TextNode => 'text' in node;
 
-// What a ref to a view of a row gets. There is no view to measure or to focus.
-const viewOf = (node: HostNode) => ({
-  ...node.props,
-  measure: noop,
-  measureInWindow: noop,
-  measureLayout: noop,
-  setNativeProps: noop,
-  focus: noop,
-  blur: noop,
-});
+// What a ref to a view of a row gets. A cell has no view to measure or to focus.
+const viewOf = (node: HostNode) => {
+  const call =
+    (name: string) =>
+    (...args: unknown[]) =>
+      (node.view as Record<string, ((...args: unknown[]) => unknown) | undefined> | null)?.[name]?.(
+        ...args,
+      );
+  return Object.fromEntries(
+    ['measure', 'measureInWindow', 'measureLayout', 'setNativeProps', 'focus', 'blur'].map(
+      (name) => [name, call(name)],
+    ),
+  );
+};
 
 export type RowRoot = {
   readonly rows: ReadonlySet<HostNode>;

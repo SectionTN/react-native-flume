@@ -26,13 +26,29 @@ import type {
   PressInfo,
   ViewToken,
 } from '../types';
-import { FAILED, type Fiber, type HostNode, ROW, type RowRoot, rowRenderer } from './renderer';
+import {
+  FAILED,
+  type Fiber,
+  type HostNode,
+  ROW,
+  type RowRoot,
+  rowRenderer,
+  type TextNode,
+} from './renderer';
 import { type Built, NeedsViews, treeOf } from './tree';
 
 // Draws the rows of renderItem as cells. React runs the rows around the view in a renderer that makes no views, and native gets the
 // tree of each. A row a cell cannot show is the React row it would be without this.
 
-type Row<T> = { key: string; item: T; index: number; type: string; built?: Built };
+type Row<T> = {
+  key: string;
+  item: T;
+  index: number;
+  type: string;
+  built?: Built;
+  // The nodes of a row that was a cell and holds state a new React row would not have.
+  nodes?: HostNode;
+};
 type AnyContext = Context<unknown>;
 type Render = (info: unknown) => ReactNode;
 type ListOf = <T>(
@@ -47,6 +63,10 @@ const AT_ONCE = 14;
 const STEP = 20;
 // How far the list scrolls before the rendered rows move with it.
 const MOVED = 25;
+// How far from the view a row that React has shown turns native, so nobody sees it change.
+const FAR = 24;
+// Rows of one type to try before the type is left to React.
+const TRIES = 3;
 
 const createRoot = rowRenderer();
 export const canRunRows = createRoot !== null;
@@ -104,8 +124,28 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
+// The views of a row from its nodes, so the state stays in the renderer that has it.
+const Mirror = ({ node }: { node: HostNode }): ReactNode => {
+  const drawn = (child: HostNode | TextNode, at: number): ReactNode =>
+    'text' in child
+      ? child.text
+      : createElement(
+          child.type,
+          {
+            ...child.props,
+            key: at,
+            ref: (view: unknown) => {
+              child.view = view;
+            },
+          },
+          ...child.children.map(drawn),
+        );
+  return node.children.map(drawn);
+};
+
 type RowProps = {
   at: string;
+  kind: string;
   item: unknown;
   index: number;
   last: boolean;
@@ -143,7 +183,7 @@ const RenderedRow = memo(
   (props: RowProps) =>
     createElement(
       ROW,
-      { at: props.at },
+      { at: props.at, kind: props.kind },
       <Boundary>
         <Drawn {...props} />
       </Boundary>,
@@ -190,9 +230,15 @@ export function nativeRows(List: ListOf) {
       rendering: boolean;
       // On its way to the rows it should have around the view.
       extends: boolean;
-      // By key: the row as native has it, and the rows a cell cannot show with the item they had.
+      // By key: the rows as native has them, and the ones a cell cannot show.
       rows: Map<string, Row<T>>;
-      refused: Map<string, unknown>;
+      refused: Set<string>;
+      // By type: how many rows a cell could not show, while it has shown none.
+      misses: Map<string, number>;
+      // The places of rows the view showed as React rows, which stay so while they are near it.
+      shown: Map<string, number>;
+      // The table lacks what the renderer has.
+      behind: boolean;
       from: number;
       to: number;
       table: readonly Row<T>[];
@@ -210,7 +256,10 @@ export function nativeRows(List: ListOf) {
         rendering: false,
         extends: false,
         rows: new Map<string, Row<T>>(),
-        refused: new Map<string, unknown>(),
+        refused: new Set<string>(),
+        misses: new Map<string, number>(),
+        shown: new Map<string, number>(),
+        behind: false,
         from: 0,
         to: AT_ONCE,
         table: plain,
@@ -220,18 +269,20 @@ export function nativeRows(List: ListOf) {
     }
     const state = held.current;
 
-    // Renders the rows from..to now, and takes the trees of the ones that changed. True when native has to hear of it.
-    const draw = (from: number, to: number): boolean => {
+    // Renders the rows from..to now, and takes the trees of the ones that changed.
+    const draw = (from: number, to: number) => {
       state.from = Math.max(0, from);
       state.to = Math.min(plain.length, to);
       const elements: ReactNode[] = [];
       for (let index = state.from; index < state.to; index++) {
-        const { key, item } = plain[index] as Row<T>;
-        if (state.refused.has(key) && state.refused.get(key) === item) continue;
+        const { key, item, type } = plain[index] as Row<T>;
+        if ((state.misses.get(type) ?? 0) >= TRIES) continue;
+        if (state.shown.has(key) || state.refused.has(key)) continue;
         elements.push(
           <RenderedRow
             key={key}
             at={key}
+            kind={type}
             item={item}
             index={index}
             last={index === data.length - 1}
@@ -254,33 +305,38 @@ export function nativeRows(List: ListOf) {
       } finally {
         state.rendering = false;
       }
-      return take();
+      take();
     };
 
-    const take = (): boolean => {
-      let changed = false;
+    const take = () => {
       for (const node of state.changed) {
         const key = node.props.at as string;
         if (!state.root.rows.has(node)) continue;
-        const before = state.rows.get(key)?.built;
+        const before = state.rows.get(key);
+        const row = { key, item: undefined as T, index: -1, type: '' };
         try {
           const built = treeOf(node);
-          if (before !== undefined && sameTree(before.tree, built.tree)) {
+          if (before?.built !== undefined && sameTree(before.built.tree, built.tree)) {
             // Only its handlers are new, which a press finds through the nodes.
-            before.presses = built.presses;
+            before.built.presses = built.presses;
             continue;
           }
-          state.rows.set(key, { key, item: undefined as T, index: -1, type: '', built });
+          state.rows.set(key, { ...row, built });
+          state.misses.set(node.props.kind as string, Number.NEGATIVE_INFINITY);
         } catch (error) {
           if (!(error instanceof NeedsViews)) throw error;
           tell(error.why);
-          state.rows.delete(key);
-          state.refused.set(key, undefined);
+          if (before !== undefined && !error.failed) state.rows.set(key, { ...row, nodes: node });
+          else {
+            state.rows.delete(key);
+            state.refused.add(key);
+            const type = node.props.kind as string;
+            state.misses.set(type, (state.misses.get(type) ?? 0) + 1);
+          }
         }
-        changed = true;
+        state.behind = true;
       }
       state.changed.clear();
-      return changed;
     };
 
     // The rows in view and around it follow the list's inputs in the same render, so no row ever shows an old one.
@@ -294,23 +350,25 @@ export function nativeRows(List: ListOf) {
     ];
     const isNew =
       made.length !== state.made.length || made.some((value, at) => value !== state.made[at]);
-    let changed = false;
     if (isNew) {
       if (state.made[0] !== plain) prune(state, plain);
-      if (state.made[1] !== renderItem || state.made[2] !== extraData) state.refused.clear();
       state.made = made;
-      changed = draw(state.from, Math.max(state.to, state.from + AT_ONCE));
-    } else if (state.changed.size > 0) changed = take();
+      draw(state.from, Math.max(state.to, state.from + AT_ONCE));
+      state.behind = true;
+    } else if (state.changed.size > 0) take();
 
-    if (isNew || changed) {
+    if (state.behind) {
+      state.behind = false;
       const table = plain.slice();
       let differs = state.table.length !== table.length;
       for (let index = state.from; index < state.to; index++) {
         const row = plain[index] as Row<T>;
         const own = state.rows.get(row.key);
-        if (own?.built === undefined) continue;
+        if (own === undefined || state.shown.has(row.key)) continue;
         if (own.item !== row.item || own.index !== index || own.type === '') {
-          state.rows.set(row.key, { ...row, type: NATIVE + row.type, built: own.built });
+          const { built, nodes } = own;
+          const type = built === undefined ? row.type : NATIVE + row.type;
+          state.rows.set(row.key, { ...row, type, built, nodes });
         }
         table[index] = state.rows.get(row.key) as Row<T>;
       }
@@ -328,8 +386,23 @@ export function nativeRows(List: ListOf) {
     extend.current = () => {
       clearTimeout(timer.current);
       const view = handle.current?.getState();
-      const first = Math.max(0, view?.start ?? 0);
-      const last = Math.max(first, view?.end ?? 0);
+      // Native tells the first row in view once it has one.
+      if (view === undefined || view.end < 0) return;
+      const { start: first, end: last } = view;
+      const { plain, draw } = latest.current;
+      for (const [key, at] of state.shown) {
+        if (at < first - FAR || at > last + FAR) state.shown.delete(key);
+      }
+      for (let index = first; index <= last && index < plain.length; index++) {
+        const row = state.table[index];
+        if (
+          row !== undefined &&
+          row.type === (plain[index] as Row<T>).type &&
+          row.nodes === undefined
+        ) {
+          state.shown.set(row.key, index);
+        }
+      }
       const from = Math.max(0, first - AHEAD);
       const to = Math.min(plain.length, last + AHEAD);
       const there = from === state.from && to === state.to;
@@ -344,11 +417,9 @@ export function nativeRows(List: ListOf) {
         now < wanted ? Math.min(wanted, now + STEP) : Math.max(wanted, now - STEP);
       const near = first > state.to || last < state.from;
       const [low, high] = near ? [first, last + 1] : [state.from, state.to];
-      const changedNow = latest.current.draw(
-        low < from ? from : next(low, from),
-        high > to ? to : next(high, to),
-      );
-      if (changedNow || near) again();
+      draw(low < from ? from : next(low, from), high > to ? to : next(high, to));
+      state.behind = true;
+      again();
       timer.current = setTimeout(() => extend.current(), 0);
     };
     // biome-ignore lint/correctness/useExhaustiveDependencies: new data can have more rows around the view
@@ -410,6 +481,7 @@ export function nativeRows(List: ListOf) {
       getItemType: rowType,
       renderItem: (info: CellInfo<Row<T>>) => {
         const { item, index } = info.item;
+        if (info.item.nodes !== undefined) return <Mirror node={info.item.nodes} />;
         const row = renderItem?.({ ...info, item, index, data } as unknown as CellInfo<T>);
         if (!ItemSeparatorComponent || index === data.length - 1) return row;
         const line = createElement(
@@ -449,12 +521,17 @@ export function nativeRows(List: ListOf) {
 
 // Forgets the rows the data no longer has.
 function prune<T>(
-  state: { rows: Map<string, Row<T>>; refused: Map<string, unknown> },
+  state: { rows: Map<string, Row<T>>; refused: Set<string>; shown: Map<string, number> },
   plain: readonly Row<T>[],
 ) {
-  const keys = new Set(plain.map((row) => row.key));
-  for (const key of state.rows.keys()) if (!keys.has(key)) state.rows.delete(key);
-  state.refused.clear();
+  const places = new Map(plain.map((row) => [row.key, row.index]));
+  for (const key of state.rows.keys()) if (!places.has(key)) state.rows.delete(key);
+  for (const key of state.refused) if (!places.has(key)) state.refused.delete(key);
+  for (const key of state.shown.keys()) {
+    const at = places.get(key);
+    if (at === undefined) state.shown.delete(key);
+    else state.shown.set(key, at);
+  }
 }
 
 const told = new Set<string>();
