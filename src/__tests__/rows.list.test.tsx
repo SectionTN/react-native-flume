@@ -30,6 +30,7 @@ vi.mock('react-native', async () => {
     onLongPress: _long,
     disabled,
     style,
+    accessibilityState,
     ...rest
   }: Record<string, unknown>) => {
     const latest = ref(onPress);
@@ -47,6 +48,7 @@ vi.mock('react-native', async () => {
         disabled,
         expanded: nothing,
         selected: nothing,
+        ...(accessibilityState as object | undefined),
       },
       accessibilityValue: { max: nothing, min: nothing, now: nothing, text: nothing },
       focusable: true,
@@ -58,6 +60,7 @@ vi.mock('react-native', async () => {
   return {
     Image: 'RCTImageView',
     Pressable,
+    Platform: { OS: 'android' },
     processColor: (color: unknown) => `processed ${color}`,
     StyleSheet: { flatten },
     Text: 'RCTText',
@@ -321,9 +324,14 @@ describe('nativeRows', () => {
     expect(types()).toEqual([
       ...new Array(5).fill('default'),
       'native:default',
-      'default',
-      'default',
+      'native:default',
+      'native:default',
     ]);
+    expect(tree(6)).toMatchObject({
+      type: 'view',
+      accessible: true,
+      accessibilityState: { disabled: true },
+    });
     expect(tree(5)).toEqual({ type: 'image', source: 'https://a.b/c.png', style: { width: 4 } });
   });
 
@@ -492,6 +500,37 @@ describe('nativeRows', () => {
       children: [
         { type: 'view', style: { marginHorizontal: 16, alignSelf: 'flex-end' }, children: [] },
       ],
+    });
+  });
+
+  it('tells a screen reader what the row says', () => {
+    const rows: ReactNode[] = [
+      <Pressable
+        key="0"
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: false }}
+        accessibilityHint="Marks it"
+        onPress={() => {}}
+      />,
+      <View key="1" accessible accessibilityLabel="Ada, 12 likes" />,
+      <Text key="2" accessibilityRole="header">
+        Today
+      </Text>,
+    ];
+    const renderItem = ({ index }: { index: number }) => rows[index];
+    mount(<NativeRows data={posts(3)} renderItem={renderItem} />);
+    expect(tree(0)).toMatchObject({
+      type: 'pressable',
+      accessibilityRole: 'checkbox',
+      accessibilityState: { checked: false },
+      accessibilityHint: 'Marks it',
+    });
+    expect(tree(1)).toMatchObject({ accessible: true, accessibilityLabel: 'Ada, 12 likes' });
+    expect(tree(2)).toEqual({
+      type: 'text',
+      text: 'Today',
+      accessibilityRole: 'header',
+      style: {},
     });
   });
 

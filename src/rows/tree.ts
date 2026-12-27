@@ -1,4 +1,10 @@
-import { processColor, StyleSheet, TouchableHighlight, TouchableOpacity } from 'react-native';
+import {
+  Platform,
+  processColor,
+  StyleSheet,
+  TouchableHighlight,
+  TouchableOpacity,
+} from 'react-native';
 import type { CellChild, CellImageSource, CellNode, CellStyle } from '../types';
 import { FAILED, type HostNode, type TextNode } from './renderer';
 
@@ -43,7 +49,7 @@ const SMALL_KEYS = new Set(['borderCurve', 'textTransform', 'cursor', 'userSelec
 
 // Props that a cell shows in its own way, or that change nothing a person sees or hears. Handlers of touches come through onClick.
 const QUIET =
-  /^(children|style|key|ref|collapsable|collapsableChildren|nativeID|focusable|testID|accessibilityLabel|suppressHighlighting|isHighlighted|isPressable|disabled|selectionColor|onClick|onFocus|onBlur|onKey(Down|Up).*|on(Start|Move)ShouldSetResponder.*|onResponder.*|onMouse(Enter|Leave)|onPointer(Enter|Leave))$/;
+  /^(children|style|key|ref|collapsable|collapsableChildren|nativeID|focusable|accessible|suppressHighlighting|isHighlighted|isPressable|disabled|selectionColor|onClick|onFocus|onBlur|onKey(Down|Up).*|on(Start|Move)ShouldSetResponder.*|onResponder.*|onMouse(Enter|Leave)|onPointer(Enter|Leave))$/;
 const TEXT_PROPS = ['numberOfLines', 'ellipsizeMode', 'allowFontScaling'];
 const HANDLERS = ['onPress', 'onLongPress', 'onPressIn', 'onPressOut', 'onPressMove'];
 
@@ -76,23 +82,26 @@ const isEmpty = (value: unknown): boolean =>
   value === 'none' ||
   (typeof value === 'object' && !Array.isArray(value) && Object.values(value).every(isEmpty));
 
+const SAID = ['testID', 'accessibilityLabel', 'accessibilityRole', 'accessibilityHint'];
+
 // Takes what a cell says about any node, and stops at a prop it has no word for.
-function common(props: Props, kind: string, role: string, known: readonly string[]): Props {
+function common(props: Props, kind: string, known: readonly string[]): Props {
   const taken: Props = {};
-  for (const key of ['testID', 'accessibilityLabel'])
-    if (props[key] != null) taken[key] = props[key];
   for (const [key, value] of Object.entries(props)) {
+    if (key === 'accessibilityState') {
+      // React Native's components name every state, most of them undefined. An unchecked one is false.
+      const states = Object.entries((value ?? {}) as Props).filter(([, state]) => state != null);
+      if (states.length > 0) taken[key] = Object.fromEntries(states);
+      continue;
+    }
     if (key === 'pointerEvents' ? value !== 'none' && value !== 'box-only' : isEmpty(value))
       continue;
     // A handler of touches that no Pressable gave it, such as a PanResponder's.
     if (/Responder/.test(key) && typeof props.onClick !== 'function') {
       throw new NeedsViews(`${key} on ${kind}`);
     }
-    if (QUIET.test(key) || known.includes(key)) continue;
-    // A pressable is one element for a screen reader. Another view that groups its children is not.
-    if (key === 'accessible' && (kind !== 'View' || typeof props.onClick === 'function')) continue;
-    if (key === 'accessibilityRole' && value === role) continue;
-    throw new NeedsViews(`${key} on ${kind}`);
+    if (SAID.includes(key)) taken[key] = value;
+    else if (!QUIET.test(key) && !known.includes(key)) throw new NeedsViews(`${key} on ${kind}`);
   }
   return taken;
 }
@@ -109,11 +118,10 @@ function textOf(node: HostNode | TextNode): string {
     .map((child) => {
       if ('text' in child) return child.text;
       const { overflow: _hidden, ...style } = flatten(child.props.style);
-      const { onClick, testID, accessibilityLabel } = child.props;
-      if (onClick || testID || accessibilityLabel || Object.keys(style).length > 0) {
+      const own = child.props.onClick || Object.keys(style).length > 0;
+      if (own || Object.keys(common(child.props, 'Text inside Text', TEXT_PROPS)).length > 0) {
         throw new NeedsViews('a Text with its own style, press or name inside Text');
       }
-      common(child.props, 'Text inside Text', '', TEXT_PROPS);
       return textOf(child);
     })
     .join('');
@@ -187,10 +195,14 @@ export function treeOf(row: HostNode): Built {
     if ('text' in node) throw new NeedsViews('a text outside of Text');
     const { type, props } = node;
     if (type === 'RCTView') {
-      const base = { ...common(props, 'View', 'button', []), style: styleOf(props.style, false) };
+      const press = pressable(node);
+      const base = { ...common(props, 'View', []), style: styleOf(props.style, false) };
+      // A pressable is one element for a screen reader by itself. A disabled one and a group of views have to say it.
+      const single = press === undefined && props.accessible === true;
       return {
-        ...(pressable(node) ?? { type: 'view' }),
+        ...(press ?? { type: 'view' }),
         ...base,
+        ...(single ? { accessible: true } : undefined),
         children: childrenOf(node),
       } as CellNode;
     }
@@ -202,22 +214,25 @@ export function treeOf(row: HostNode): Built {
       const how = flatten(props.style).textTransform;
       // Each platform has its own idea of it.
       if (how === 'capitalize') throw new NeedsViews('textTransform capitalize');
-      const said = textOf(node);
+      const words = textOf(node);
       const text = {
         type: 'text',
-        ...common(props, 'Text', 'text', TEXT_PROPS),
         text:
           how === 'uppercase'
-            ? said.toUpperCase()
+            ? words.toUpperCase()
             : how === 'lowercase'
-              ? said.toLowerCase()
-              : said,
+              ? words.toLowerCase()
+              : words,
         ...(allowFontScaling === false ? { allowFontScaling } : undefined),
       };
+      const said = common(props, 'Text', TEXT_PROPS);
       const style = styleOf(props.style, true) as Props;
       if (numberOfLines) style.numberOfLines = numberOfLines;
       const press = pressable(node);
-      if (press === undefined) return { ...text, style } as CellNode;
+      if (press === undefined) return { ...text, ...said, style } as CellNode;
+      if (Platform.OS === 'ios' && props.suppressHighlighting !== true) {
+        throw new NeedsViews('the highlight of a pressed Text');
+      }
       // Its pressable sits where the text did.
       const place: Props = {};
       for (const key of Object.keys(style)) {
@@ -225,7 +240,7 @@ export function treeOf(row: HostNode): Built {
         place[key] = style[key];
         delete style[key];
       }
-      return { ...press, style: place, children: [{ ...text, style }] } as CellNode;
+      return { ...press, ...said, style: place, children: [{ ...text, style }] } as CellNode;
     }
     pressOf(node);
     return type === 'RCTImageView' ? imageOf(props) : nativeOf(node);
@@ -239,7 +254,7 @@ export function treeOf(row: HostNode): Built {
 }
 
 function imageOf(props: Props): CellNode {
-  const base = common(props, 'Image', 'image', [
+  const base = common(props, 'Image', [
     'source',
     'src',
     'resizeMode',
