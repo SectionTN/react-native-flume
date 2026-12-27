@@ -427,6 +427,7 @@ class FlumeAdapter(
   override fun onViewRecycled(holder: Holder) {
     holder.slot?.let { slots.recycle(it) }
     holder.cell?.releaseParts()
+    holder.cell?.endBoxes()
   }
 
   // A cached holder comes back at a shifted position without a rebind.
