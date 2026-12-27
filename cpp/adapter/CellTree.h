@@ -68,7 +68,9 @@ class CellViews {
   virtual void text(ViewHandle view, const TextSpec& text, float insetLeft, float insetTop, float insetRight) = 0;
   virtual void image(ViewHandle view, const ImageSpec& image) = 0;
   virtual void imageInsets(ViewHandle view, float left, float top, float right, float bottom) = 0;
-  virtual void pressable(ViewHandle view, const std::string& pressId, float pressedOpacity) = 0;
+  // The slop is top, right, bottom and left.
+  virtual void pressable(ViewHandle view, const std::string& pressId, float pressedOpacity,
+                         const std::array<float, 4>& hitSlop) = 0;
   // The props that changed, null for one that is gone.
   virtual void native(ViewHandle view, const std::string& name, const Value& props) = 0;
   // A place keeps its part for life.

@@ -28,6 +28,12 @@
   return !FLMTouchesPart(touch);
 }
 
+- (BOOL)takesTouchAt:(CGPoint)point
+{
+  const UIEdgeInsets past = UIEdgeInsetsMake(-_hitSlop.top, -_hitSlop.left, -_hitSlop.bottom, -_hitSlop.right);
+  return CGRectContainsPoint(UIEdgeInsetsInsetRect(self.bounds, past), point);
+}
+
 // A view style sets the resting alpha; the press dims from it and restores it.
 - (void)setAlpha:(CGFloat)alpha
 {
@@ -55,12 +61,12 @@
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  [self dim:[self pointInside:[touches.anyObject locationInView:self] withEvent:event]];
+  [self dim:[self takesTouchAt:[touches.anyObject locationInView:self]]];
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  const BOOL inside = [self pointInside:[touches.anyObject locationInView:self] withEvent:event];
+  const BOOL inside = [self takesTouchAt:[touches.anyObject locationInView:self]];
   [self dim:NO];
   if (inside && _onPress != nil) {
     _onPress(_pressId, NO);

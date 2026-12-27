@@ -125,9 +125,11 @@ void CellTree::apply(const OpBatch& batch) {
         break;
       }
       case Op::Pressable: {
-        if (ViewHandle view = target(id)) views_.pressable(view, string(ints[i + 2]), floats[f]);
+        if (ViewHandle view = target(id)) {
+          views_.pressable(view, string(ints[i + 2]), floats[f], {floats[f + 1], floats[f + 2], floats[f + 3], floats[f + 4]});
+        }
         i += 3;
-        f += 1;
+        f += 5;
         break;
       }
       case Op::Accessibility: {

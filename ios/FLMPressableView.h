@@ -5,6 +5,10 @@
 
 @property (nonatomic, copy) NSString *pressId;
 @property (nonatomic) CGFloat pressedOpacity;
+@property (nonatomic) UIEdgeInsets hitSlop;  // how far past its box it takes a touch
+
+- (BOOL)takesTouchAt:(CGPoint)point;  // in its own space, with its hitSlop
+
 @property (nonatomic, copy) void (^onPress)(NSString *pressId, BOOL longPress);
 
 @end

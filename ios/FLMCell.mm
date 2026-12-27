@@ -3,6 +3,7 @@
 #import "FLMBindStats.h"
 #import "FLMCellViews.h"
 #import "FLMLayoutAttributes.h"
+#import "FLMPressableView.h"
 #import "FLMRowParts.h"
 #import "FLMSlotView.h"
 
@@ -96,7 +97,19 @@
       }
     }
   }
-  return [super hitTest:point withEvent:event];
+  UIView *hit = [super hitTest:point withEvent:event];
+  // A button under the finger wins over one that takes the touch by its hitSlop.
+  for (UIView *view = hit; view != nil && view != self; view = view.superview) {
+    if ([view isKindOfClass:FLMPressableView.class]) {
+      return hit;
+    }
+  }
+  for (FLMPressableView *wide in hit == nil ? @[] : _views->wide()) {
+    if ([wide isDescendantOfView:self] && [wide takesTouchAt:[self convertPoint:point toView:wide]]) {
+      return wide;
+    }
+  }
+  return hit;
 }
 
 - (void)prepareForReuse

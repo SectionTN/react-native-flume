@@ -7,6 +7,7 @@ import android.graphics.Outline
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.view.MotionEvent
+import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
@@ -136,8 +137,11 @@ class FlumeCellView(
   private var pastBox = false
 
   override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-    if (event.actionMasked == MotionEvent.ACTION_DOWN) pastBox = hasParts && touchesPartPastItsBox(event.x, event.y)
-    return pastBox || super.onInterceptTouchEvent(event)
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      pastBox = hasParts && touchesPartPastItsBox(event.x, event.y)
+      touchDelegate = if (pastBox) null else nearPressable(event.x.toInt(), event.y.toInt())
+    }
+    return pastBox || touchDelegate != null || super.onInterceptTouchEvent(event)
   }
 
   @SuppressLint("ClickableViewAccessibility")
@@ -261,7 +265,7 @@ class FlumeCellView(
     if (rowPressId != null) alpha = if (isPressed) rowOpacity * rowPressedOpacity else rowOpacity
   }
 
-  override fun pressable(view: View, id: String, pressedOpacity: Float) {
+  override fun pressable(view: View, id: String, pressedOpacity: Float, slop: Rect) {
     if (view === this) {
       rowPressId = id.ifEmpty { null }
       rowPressedOpacity = pressedOpacity
@@ -269,6 +273,7 @@ class FlumeCellView(
     (view as? FlumePressable)?.let {
       it.pressId = id
       it.pressedOpacity = pressedOpacity
+      it.slop = slop
     }
   }
 
@@ -310,7 +315,22 @@ class FlumeCellView(
     view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
   }
 
-  fun hasPressableAt(x: Int, y: Int): Boolean = findPressable(this, x, y)
+  fun hasPressableAt(x: Int, y: Int): Boolean = findPressable(this, x, y) || nearPressable(x, y) != null
+
+  // Hands the touch to a pressable that is not under it and takes it by its hitSlop, the last drawn first.
+  private fun nearPressable(x: Int, y: Int): TouchDelegate? {
+    var near: TouchDelegate? = null
+    if (findPressable(this, x, y)) return null
+    tree.frames { view, _, _, _, _ ->
+      val slop = (view as? FlumePressable)?.slop ?: return@frames
+      if (slop.left == 0 && slop.top == 0 && slop.right == 0 && slop.bottom == 0) return@frames
+      val place = Rect(0, 0, view.width, view.height)
+      offsetDescendantRectToMyCoords(view, place)
+      place.set(place.left - slop.left, place.top - slop.top, place.right + slop.right, place.bottom + slop.bottom)
+      if (place.contains(x, y)) near = TouchDelegate(place, view)
+    }
+    return near
+  }
 
   private fun findPressable(group: ViewGroup, x: Int, y: Int): Boolean {
     for (i in 0 until group.childCount) {

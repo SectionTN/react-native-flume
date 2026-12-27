@@ -74,8 +74,10 @@ class FakeViews : public CellViews {
     log.push_back("insets " + name(view) + " " + number(left) + " " + number(top) + " " + number(right) + " " +
                   number(bottom));
   }
-  void pressable(ViewHandle view, const std::string& pressId, float pressedOpacity) override {
-    log.push_back("pressable " + name(view) + " " + pressId + " " + number(pressedOpacity));
+  void pressable(ViewHandle view, const std::string& pressId, float pressedOpacity, const std::array<float, 4>& slop) override {
+    std::string past;
+    if (slop != std::array<float, 4>{}) past = " slop " + number(slop[0]) + " " + number(slop[1]) + " " + number(slop[2]) + " " + number(slop[3]);
+    log.push_back("pressable " + name(view) + " " + pressId + " " + number(pressedOpacity) + past);
   }
   void accessibility(ViewHandle view, const std::optional<std::string>& label, const Access& access) override {
     log.push_back("access " + name(view) + " " + label.value_or("-") + " id=" + access.testID + " role=" + access.role +
@@ -244,13 +246,13 @@ TEST_CASE("a text without a family decodes an empty family") {
 TEST_CASE("pressables and accessibility reach their views") {
   OpBatch batch;
   batch.create(1, ViewKind::Pressable, 0, 0);
-  batch.pressable(1, "like", 0.5f);
+  batch.pressable(1, "like", 0.5f, {1, 2, 3, 4});
   batch.accessibility(1, "Like", {.hint = "Adds a like", .state = 8, .accessible = true}, true);
   batch.accessibility(1, "", {.testID = "like", .role = "switch"}, true);
   FakeViews views;
   CellTree tree(views);
   tree.apply(batch);
-  CHECK(views.log[views.log.size() - 3] == "pressable v1 like 0.5");
+  CHECK(views.log[views.log.size() - 3] == "pressable v1 like 0.5 slop 1 2 3 4");
   CHECK(views.log[views.log.size() - 2] == "access v1 Like id= role=button hint=Adds a like state=8 1");
   CHECK(views.log.back() == "access v1 - id=like role=switch hint= state=0 -");
 }
