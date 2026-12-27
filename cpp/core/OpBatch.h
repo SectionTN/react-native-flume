@@ -25,7 +25,8 @@ enum class Op : int32_t {
   Move = 9,
   ImageInsets = 10,
   Native = 11,
-  Part = 12
+  Part = 12,
+  Sides = 13,
 };
 enum class ViewKind : int32_t { View = 0, Text = 1, Image = 2, Pressable = 3, Native = 4, React = 5 };
 using Headers = std::vector<std::pair<std::string, std::string>>;
@@ -37,12 +38,14 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // ViewStyle 4: ints [4, id, backgroundColor, borderColor, shadowColor]; floats [opacity, rTL, rTR, rBR, rBL, borderWidth, elevation, shadowOpacity, shadowRadius, shadowOffsetX, shadowOffsetY]
 // Text 5: ints [5, id, textIdx, color, weight, lines, familyIdx (-1 none), italic, align, decoration, fontScaling]; floats [fontSize, maxWidth, lineHeight (0 none), letterSpacing, insetLeft, insetTop, insetRight]
 // Image 6: ints [6, id, uriIdx, resizeMode, hasTint, tint, headerCount, (keyIdx, valueIdx)...]; floats [w, h, rTL, rTR, rBR, rBL] (the bitmap's radii, the box's less the border)
-// Pressable 7: ints [7, id, pressIdIdx]; floats [pressedOpacity]
+// Pressable 7: ints [7, id, pressIdIdx]; floats [pressedOpacity, hitSlop top, right, bottom, left]
 // Accessibility 8: ints [8, id, labelIdx, testIdIdx, roleIdx, hintIdx (each -1 none), state (Access in Node.h), accessible (-1 unset, 0, 1)]
 // Move 9: ints [9, id, index]
 // ImageInsets 10: ints [10, id]; floats [left, top, right, bottom], the padding and border around an image's bitmap
 // Native 11: ints [11, id, nameIdx, valueIdx], the props that changed as an object, null for one that is gone
 // Part 12: ints [12, id, part], once, as a place keeps its part for life
+// Sides 13, right after the ViewStyle of a box whose border differs by side. A ViewStyle alone takes it away.
+// ints [13, id, color of top, right, bottom, left]; floats [width of each, then the four radii of ViewStyle]
 struct OpBatch {
   std::vector<int32_t> ints;
   std::vector<float> floats;
@@ -60,11 +63,12 @@ struct OpBatch {
   void remove(int id);
   void frame(int id, float x, float y, float w, float h);
   void viewStyle(int id, const Style& s);
+  void sides(int id, const Style& s);
   void text(int id, const std::string& text, const Style& s, float maxWidth, bool allowFontScaling, float insetLeft,
             float insetTop, float insetRight);
   void image(int id, const std::string& uri, const Style& s, ResizeMode mode, std::optional<uint32_t> tint,
              const Headers& headers);
-  void pressable(int id, const std::string& pressId, float pressedOpacity);
+  void pressable(int id, const std::string& pressId, float pressedOpacity, const std::array<float, 4>& hitSlop = {});
   // A pressable is a button unless it has a role of its own.
   void accessibility(int id, const std::string& label, const Access& access, bool pressable);
   void move(int id, int index);

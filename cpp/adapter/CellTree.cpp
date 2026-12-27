@@ -77,6 +77,20 @@ void CellTree::apply(const OpBatch& batch) {
         f += 11;
         break;
       }
+      case Op::Sides: {
+        if (ViewHandle view = target(id)) {
+          SidesSpec sides;
+          for (size_t side = 0; side < 4; side++) {
+            sides.colors[side] = static_cast<uint32_t>(ints[i + 2 + side]);
+            sides.widths[side] = floats[f + side];
+            sides.radii[side] = floats[f + 4 + side];
+          }
+          views_.sides(view, sides);
+        }
+        i += 6;
+        f += 8;
+        break;
+      }
       case Op::Text: {
         if (ViewHandle view = target(id)) {
           TextSpec text;
@@ -125,9 +139,11 @@ void CellTree::apply(const OpBatch& batch) {
         break;
       }
       case Op::Pressable: {
-        if (ViewHandle view = target(id)) views_.pressable(view, string(ints[i + 2]), floats[f]);
+        if (ViewHandle view = target(id)) {
+          views_.pressable(view, string(ints[i + 2]), floats[f], {floats[f + 1], floats[f + 2], floats[f + 3], floats[f + 4]});
+        }
         i += 3;
-        f += 1;
+        f += 5;
         break;
       }
       case Op::Accessibility: {

@@ -34,6 +34,14 @@ TEST_CASE("a row keeps its styles in an app that reads left to right") {
   CHECK(same.root->children[1]->style == plain.root->children[1]->style);
 }
 
+TEST_CASE("the borders of the left and the right trade places in a row that reads right to left") {
+  const auto row = obj({{"type", V("view")}, {"style", obj({{"borderLeftWidth", V(4)}, {"borderLeftColor", V("#00f")}})}});
+  auto parsed = turned(row, kRightToLeft);
+  CHECK(parsed.root->style.sideWidths[1] == 4);
+  CHECK_FALSE(parsed.root->style.sideWidths[3].has_value());
+  CHECK(parsed.root->style.sideColors[1].has_value());
+}
+
 TEST_CASE("left and right trade places in a row that reads right to left") {
   auto row = turned(obj({{"type", V("view")},
                          {"style", obj({{"paddingLeft", V(8)}, {"marginRight", V(6)}, {"left", V(2)}, {"paddingTop", V(3)},

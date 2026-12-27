@@ -5,8 +5,10 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.MotionEvent
+import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
@@ -50,7 +52,7 @@ class FlumeCellView(
   }
 
   // The root's box, background and border: drawn in its Yoga frame, which can be smaller than the cell.
-  private var rootPaint: GradientDrawable? = null
+  private var rootPaint: Drawable? = null
 
   init {
     outlineProvider = object : ViewOutlineProvider() {
@@ -142,8 +144,11 @@ class FlumeCellView(
   private var pastBox = false
 
   override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-    if (event.actionMasked == MotionEvent.ACTION_DOWN) pastBox = hasParts && touchesPartPastItsBox(event.x, event.y)
-    return pastBox || super.onInterceptTouchEvent(event)
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      pastBox = hasParts && touchesPartPastItsBox(event.x, event.y)
+      touchDelegate = if (pastBox) null else nearPressable(event.x.toInt(), event.y.toInt())
+    }
+    return pastBox || touchDelegate != null || super.onInterceptTouchEvent(event)
   }
 
   @SuppressLint("ClickableViewAccessibility")
@@ -199,9 +204,12 @@ class FlumeCellView(
     if (group is FlumePartBox) group.addStandIn(child, index) else group.addView(child, min(index, group.childCount))
   }
 
+  // The row's own view stays, so it lets go of the last row's look and words too.
   override fun removeAll() {
     dropNativeViews()
     removeAllViews()
+    viewStyle(this, 0, 0, 1f, FloatArray(4), 0f, 0f)
+    accessibility(this, null, CellAccess(null, null, null, 0, -1))
   }
 
   fun dropNativeViews() = dropIn(this)
@@ -236,6 +244,18 @@ class FlumeCellView(
     (view as? FlumePressable)?.baseOpacity = opacity
   }
 
+  override fun sides(view: View, colors: IntArray, widthsPx: FloatArray, radiiPx: FloatArray) {
+    if (view === this) {
+      rootPaint = SideBorders(rootPaint, colors, widthsPx, radiiPx)
+      placeRootPaint()
+      invalidate()
+    } else if (view is FlumeNativeView) {
+      view.foreground = SideBorders(null, colors, widthsPx, radiiPx)
+    } else {
+      view.background = SideBorders(view.background, colors, widthsPx, radiiPx)
+    }
+  }
+
   private fun shape(radiiPx: FloatArray, borderWidthPx: Float, borderColor: Int) = GradientDrawable().apply {
     // Before Android 13 a view can clip to the outline of one radius, and not to that of a list, even of equal ones.
     if (radiiPx.all { it == radiiPx[0] }) cornerRadius = radiiPx[0] else cornerRadii = cornersOf(radiiPx)
@@ -267,7 +287,7 @@ class FlumeCellView(
     if (rowPressId != null) alpha = if (isPressed) rowOpacity * rowPressedOpacity else rowOpacity
   }
 
-  override fun pressable(view: View, id: String, pressedOpacity: Float) {
+  override fun pressable(view: View, id: String, pressedOpacity: Float, slop: Rect) {
     if (view === this) {
       rowPressId = id.ifEmpty { null }
       updateClickable()
@@ -276,6 +296,7 @@ class FlumeCellView(
     (view as? FlumePressable)?.let {
       it.pressId = id
       it.pressedOpacity = pressedOpacity
+      it.slop = slop
     }
   }
 
@@ -317,7 +338,22 @@ class FlumeCellView(
     view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
   }
 
-  fun hasPressableAt(x: Int, y: Int): Boolean = findPressable(this, x, y)
+  fun hasPressableAt(x: Int, y: Int): Boolean = findPressable(this, x, y) || nearPressable(x, y) != null
+
+  // Hands the touch to a pressable that is not under it and takes it by its hitSlop, the last drawn first.
+  private fun nearPressable(x: Int, y: Int): TouchDelegate? {
+    var near: TouchDelegate? = null
+    if (findPressable(this, x, y)) return null
+    tree.frames { view, _, _, _, _ ->
+      val slop = (view as? FlumePressable)?.slop ?: return@frames
+      if (slop.left == 0 && slop.top == 0 && slop.right == 0 && slop.bottom == 0) return@frames
+      val place = Rect(0, 0, view.width, view.height)
+      offsetDescendantRectToMyCoords(view, place)
+      place.set(place.left - slop.left, place.top - slop.top, place.right + slop.right, place.bottom + slop.bottom)
+      if (place.contains(x, y)) near = TouchDelegate(place, view)
+    }
+    return near
+  }
 
   private fun findPressable(group: ViewGroup, x: Int, y: Int): Boolean {
     for (i in 0 until group.childCount) {

@@ -8,6 +8,9 @@
 @property (nonatomic) BOOL opaqueShadow;
 @end
 
+// All corners shrink together until two of them fit on a side, as CSS has it.
+std::array<float, 4> FLMFittingRadii(const std::array<float, 4> &radii, CGSize size);
+
 // One radius goes through the layer's cornerRadius and maskedCorners; differing ones through a mask.
 void FLMSetRadii(UIView<FLMShaped> *view, const std::array<float, 4> &radii);
 

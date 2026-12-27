@@ -1,5 +1,6 @@
 package me.sectiontn.flume
 
+import android.graphics.Rect
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.ReadableMap
 import kotlin.math.min
@@ -9,6 +10,7 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class FakeView(val kind: Int) {
+  var sides: Triple<List<Int>, List<Float>, List<Float>>? = null
   val children = mutableListOf<FakeView>()
   var text: TextSpec? = null
   var insetPx: List<Float>? = null
@@ -40,7 +42,10 @@ class FakeViews : CellViews<FakeView> {
   override fun imageInsets(view: FakeView, leftPx: Float, topPx: Float, rightPx: Float, bottomPx: Float) {
     view.imageInsetsPx = listOf(leftPx, topPx, rightPx, bottomPx)
   }
-  override fun pressable(view: FakeView, id: String, pressedOpacity: Float) { view.pressId = id }
+  override fun sides(view: FakeView, colors: IntArray, widthsPx: FloatArray, radiiPx: FloatArray) {
+    view.sides = Triple(colors.toList(), widthsPx.toList(), radiiPx.toList())
+  }
+  override fun pressable(view: FakeView, id: String, pressedOpacity: Float, slop: Rect) { view.pressId = id }
   override fun native(view: FakeView, name: String, props: ReadableMap) { view.native = name to props }
   override fun part(view: FakeView, part: Int) { view.part = part }
   var said: Pair<String?, CellAccess>? = null
@@ -64,7 +69,7 @@ class CellTreeTest {
     tree.apply(
       batch(
         intArrayOf(1, 1, 3, 0, 0, 8, 1, 0, -1, 1, 2, state, -1, 7, 1, 3),
-        floatArrayOf(0.5f),
+        floatArrayOf(0.5f, 0f, 0f, 0f, 0f),
         first = true,
         strings = arrayOf("All", "checkbox", "Picks every row", "all"),
       ),
@@ -85,7 +90,7 @@ class CellTreeTest {
     tree.apply(
       batch(
         intArrayOf(1, 1, 4, 0, 0, 11, 1, 0, 0, 1, 2, 3, 0, 1, 7, 2, 1),
-        floatArrayOf(0.5f),
+        floatArrayOf(0.5f, 0f, 0f, 0f, 0f),
         first = true,
         strings = arrayOf("Lottie", "after"),
         values = arrayOf(props),
@@ -102,7 +107,7 @@ class CellTreeTest {
     tree.apply(
       batch(
         intArrayOf(1, 1, 5, 0, 0, 12, 1, 3, 1, 2, 3, 0, 1, 7, 2, 0),
-        floatArrayOf(0.5f),
+        floatArrayOf(0.5f, 0f, 0f, 0f, 0f),
         first = true,
         strings = arrayOf("after"),
       ),
@@ -113,11 +118,28 @@ class CellTreeTest {
   }
 
   @Test
+  fun aBorderThatDiffersBySideArrivesInPixelsAndTheOpAfterItStillApplies() {
+    tree.apply(
+      batch(
+        intArrayOf(1, 1, 3, 0, 0, 13, 1, 11, 12, 13, 14, 7, 1, 0),
+        floatArrayOf(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f, 0.5f, 0f, 0f, 0f, 0f),
+        first = true,
+        strings = arrayOf("after"),
+      ),
+    )
+    val (colors, widths, radii) = views.created[0].sides!!
+    assertEquals(listOf(11, 12, 13, 14), colors)
+    assertEquals(listOf(0f, 2f, 4f, 6f), widths)
+    assertEquals(listOf(8f, 10f, 12f, 14f), radii)
+    assertEquals("after", views.created[0].pressId)
+  }
+
+  @Test
   fun imageInsetsArriveInPixelsAndTheOpAfterThemStillApplies() {
     tree.apply(
       batch(
         intArrayOf(1, 1, 2, 0, 0, 10, 1, 7, 1, 0),
-        floatArrayOf(7f, 5f, 4f, 3f, 0.5f),
+        floatArrayOf(7f, 5f, 4f, 3f, 0.5f, 0f, 0f, 0f, 0f),
         first = true,
         strings = arrayOf("after"),
       ),

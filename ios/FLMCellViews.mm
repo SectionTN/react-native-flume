@@ -12,6 +12,7 @@
 #import "FLMPartBox.h"
 #import "FLMPressableView.h"
 #import "FLMRowParts.h"
+#import "FLMSideBorders.h"
 #import "FLMText.h"
 #import "FLMTextView.h"
 
@@ -86,7 +87,7 @@ static NSString *FLMSpokenState(const flume::Access &access, UIAccessibilityTrai
 }
 
 FLMCellViews::FLMCellViews(UIView *container)
-    : natives_([NSHashTable weakObjectsHashTable]), parts_([NSHashTable weakObjectsHashTable]), pending_([NSMutableSet set])
+    : natives_([NSHashTable weakObjectsHashTable]), wide_([NSHashTable weakObjectsHashTable]), parts_([NSHashTable weakObjectsHashTable]), pending_([NSMutableSet set])
 {
   FLMBoxView *root = [[FLMBoxView alloc] initWithFrame:container.bounds];
   [container addSubview:root];
@@ -198,6 +199,7 @@ static void FLMApplyStyle(UIView *plain, const flume::ViewStyleSpec &style)
   view.alpha = style.opacity;
   layer.borderWidth = style.borderWidth;
   layer.borderColor = style.borderWidth > 0 ? FLMColor(style.borderColor).CGColor : nil;
+  [[FLMSideBorders of:layer] removeFromSuperlayer];
   FLMSetRadii(view, style.radii);
   // React Native's iOS shadow: the color's alpha scales shadowOpacity.
   const CGFloat shadowAlpha = ((style.shadowColor >> 24) & 0xFF) / 255.0;
@@ -207,6 +209,24 @@ static void FLMApplyStyle(UIView *plain, const flume::ViewStyleSpec &style)
   layer.shadowOffset = CGSizeMake(style.shadowOffsetX, style.shadowOffsetY);
   view.opaqueShadow = ((style.backgroundColor >> 24) & 0xFF) == 0xFF;
   [view setNeedsLayout];
+}
+
+void FLMCellViews::sides(flume::ViewHandle handle, const flume::SidesSpec &sides)
+{
+  UIView *view = FLMUIView(handle);
+  if (![view conformsToProtocol:@protocol(FLMShaped)]) {
+    return;
+  }
+  FLMShow(view, ^{
+    FLMSideBorders *borders = [FLMSideBorders layer];
+    borders.sides = sides;
+    // Under what is inside the box, and over a native view, which fills it.
+    borders.zPosition = [view isKindOfClass:FLMNativeView.class] ? FLT_MAX : -1;
+    [view.layer addSublayer:borders];
+    // Where the box is now, so a box that also changes its size takes the new border along from there.
+    [borders placeIn:view.bounds];
+    [view setNeedsLayout];
+  });
 }
 
 void FLMCellViews::viewStyle(flume::ViewHandle handle, const flume::ViewStyleSpec &style)
@@ -245,7 +265,8 @@ void FLMCellViews::imageInsets(flume::ViewHandle handle, float left, float top, 
   }
 }
 
-void FLMCellViews::pressable(flume::ViewHandle handle, const std::string &pressId, float pressedOpacity)
+void FLMCellViews::pressable(flume::ViewHandle handle, const std::string &pressId, float pressedOpacity,
+                             const std::array<float, 4> &hitSlop)
 {
   UIView *view = FLMUIView(handle);
   if (view == root_) {
@@ -257,6 +278,12 @@ void FLMCellViews::pressable(flume::ViewHandle handle, const std::string &pressI
     FLMPressableView *pressable = (FLMPressableView *)view;
     pressable.pressId = @(pressId.c_str());
     pressable.pressedOpacity = pressedOpacity;
+    pressable.hitSlop = UIEdgeInsetsMake(hitSlop[0], hitSlop[3], hitSlop[2], hitSlop[1]);
+    if (UIEdgeInsetsEqualToEdgeInsets(pressable.hitSlop, UIEdgeInsetsZero)) {
+      [wide_ removeObject:pressable];
+    } else {
+      [wide_ addObject:pressable];
+    }
   }
 }
 

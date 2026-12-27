@@ -1,5 +1,6 @@
 package me.sectiontn.flume
 
+import android.graphics.Rect
 import com.facebook.react.bridge.ReadableMap
 
 // What a cell tree needs from its platform views; the JVM tests drive it with fakes.
@@ -24,7 +25,11 @@ interface CellViews<V : Any> {
 
   fun imageInsets(view: V, leftPx: Float, topPx: Float, rightPx: Float, bottomPx: Float)
 
-  fun pressable(view: V, id: String, pressedOpacity: Float)
+  // A border that differs by side, of top, right, bottom and left. It follows the view's style, which takes the last one away.
+  fun sides(view: V, colors: IntArray, widthsPx: FloatArray, radiiPx: FloatArray)
+
+  // The slop is how far past its box it takes a touch, in pixels.
+  fun pressable(view: V, id: String, pressedOpacity: Float, slop: Rect)
 
   // The props that changed, null for one that is gone.
   fun native(view: V, name: String, props: ReadableMap)

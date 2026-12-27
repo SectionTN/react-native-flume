@@ -1,6 +1,7 @@
 #import "FLMBoxView.h"
 
 #import "FLMPartBox.h"
+#import "FLMSideBorders.h"
 #import "FLMSlotView.h"
 #import "FLMTextView.h"
 
@@ -22,13 +23,29 @@ static BOOL FLMUniformRadii(const std::array<float, 4> &radii, CGFloat *radius)
   return YES;
 }
 
-static UIBezierPath *FLMRoundedPath(CGRect rect, const std::array<float, 4> &radii)
+std::array<float, 4> FLMFittingRadii(const std::array<float, 4> &radii, CGSize size)
 {
-  const CGFloat limit = std::min(rect.size.width, rect.size.height) / 2;
-  const CGFloat tl = std::min<CGFloat>(radii[0], limit);
-  const CGFloat tr = std::min<CGFloat>(radii[1], limit);
-  const CGFloat br = std::min<CGFloat>(radii[2], limit);
-  const CGFloat bl = std::min<CGFloat>(radii[3], limit);
+  CGFloat fits = 1;
+  for (size_t i = 0; i < 4; i++) {
+    const CGFloat both = radii[i] + radii[(i + 1) % 4];
+    if (both > 0) {
+      fits = std::min(fits, (i % 2 == 0 ? size.width : size.height) / both);
+    }
+  }
+  std::array<float, 4> fitting = radii;
+  for (float &r : fitting) {
+    r *= fits;
+  }
+  return fitting;
+}
+
+static UIBezierPath *FLMRoundedPath(CGRect rect, const std::array<float, 4> &wanted)
+{
+  const std::array<float, 4> radii = FLMFittingRadii(wanted, rect.size);
+  const CGFloat tl = radii[0];
+  const CGFloat tr = radii[1];
+  const CGFloat br = radii[2];
+  const CGFloat bl = radii[3];
   UIBezierPath *path = [UIBezierPath bezierPath];
   [path moveToPoint:CGPointMake(CGRectGetMinX(rect) + tl, CGRectGetMinY(rect))];
   [path addLineToPoint:CGPointMake(CGRectGetMaxX(rect) - tr, CGRectGetMinY(rect))];
@@ -120,7 +137,20 @@ void FLMLayoutShape(UIView<FLMShaped> *view)
       border.path = FLMRoundedPath(CGRectInset(view.bounds, inset, inset), inner).CGPath;
       [CATransaction commit];
     }
+  } else if (radius > 0 && std::find(radii.begin(), radii.end(), 0.f) != radii.end()) {
+    // A layer pinches its box when only some corners are round and rounder than half of it, so a mask rounds that one. A mask
+    // would cut a shadow and a border of the layer, and those keep a smaller radius.
+    const CGFloat half = std::min(view.bounds.size.width, view.bounds.size.height) / 2;
+    const BOOL masked = radius > half && view.layer.shadowOpacity == 0 && view.layer.borderWidth == 0;
+    CAShapeLayer *mask = nil;
+    if (masked) {
+      mask = [CAShapeLayer layer];
+      mask.path = FLMRoundedPath(view.bounds, radii).CGPath;
+    }
+    view.layer.mask = mask;
+    view.layer.cornerRadius = masked ? 0 : std::min(radius, half);
   }
+  [[FLMSideBorders of:view.layer] placeIn:view.bounds];
   if (view.layer.shadowOpacity > 0 && view.opaqueShadow) {
     view.layer.shadowPath = FLMRoundedPath(view.bounds, radii).CGPath;
   } else {

@@ -123,6 +123,14 @@ export type CellStyle = {
   borderBottomRightRadius?: number;
   borderWidth?: number;
   borderColor?: string;
+  borderTopWidth?: number;
+  borderRightWidth?: number;
+  borderBottomWidth?: number;
+  borderLeftWidth?: number;
+  borderTopColor?: string;
+  borderRightColor?: string;
+  borderBottomColor?: string;
+  borderLeftColor?: string;
   shadowColor?: string;
   shadowOpacity?: number;
   shadowRadius?: number;
@@ -157,6 +165,7 @@ export type CellNode = {
   tintColor?: string;
   id?: string;
   pressedOpacity?: number;
+  hitSlop?: number | Insets;
   // Of a native view: the name its library registered, and the props its native side takes. Of a React part: the number cellPart gave it.
   name?: string;
   part?: number;
@@ -184,7 +193,12 @@ export type CellImageProps = CellStyle &
   };
 
 export type CellPressableProps = CellStyle &
-  CellAccessibilityProps & { id: string; pressedOpacity?: number };
+  CellAccessibilityProps & {
+    id: string;
+    pressedOpacity?: number;
+    // How far past its box it takes a touch, on every side or per side.
+    hitSlop?: number | Insets;
+  };
 
 export type PressInfo<T> = { item: T; index: number; id?: string };
 

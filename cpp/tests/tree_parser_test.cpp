@@ -110,6 +110,14 @@ TEST_CASE("accessibility and test ids") {
   CHECK(r.root->access.accessible == false);
 }
 
+TEST_CASE("hitSlop is one number, or one for some sides") {
+  auto slop = [](const flume::Value& value) {
+    return flume::parseTree(obj({{"type", V("pressable")}, {"id", V("a")}, {"hitSlop", value}})).root->hitSlop;
+  };
+  CHECK(slop(V(8)) == std::array<float, 4>{8, 8, 8, 8});
+  CHECK(slop(obj({{"left", V(4)}, {"top", V(1)}})) == std::array<float, 4>{1, 0, 0, 4});
+}
+
 TEST_CASE("a role, a hint and a state") {
   auto r = flume::parseTree(obj({{"type", V("view")},
                                  {"accessibilityRole", V("checkbox")},

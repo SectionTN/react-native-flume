@@ -62,9 +62,10 @@ function image(props: CellImageProps): CellNode {
 
 function pressable(props: CellPressableProps, children?: CellChild[]): CellNode {
   'worklet';
-  const { id, pressedOpacity, ...rest } = props;
+  const { id, pressedOpacity, hitSlop, ...rest } = props;
   const node = said(rest, { type: 'pressable', id });
   if (pressedOpacity !== undefined) node.pressedOpacity = pressedOpacity;
+  if (hitSlop !== undefined) node.hitSlop = hitSlop;
   if (children !== undefined) node.children = children;
   return node;
 }

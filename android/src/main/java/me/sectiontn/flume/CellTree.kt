@@ -1,5 +1,6 @@
 package me.sectiontn.flume
 
+import android.graphics.Rect
 import kotlin.math.roundToInt
 
 // Interprets op batches into a view tree through CellViews; a first bind starts from an empty tree.
@@ -105,9 +106,10 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
           f += 4
         }
         7 -> {
-          target(id)?.let { views.pressable(it, strings[ints[i + 2]], floats[f]) }
+          fun px(at: Int) = (floats[f + at] * density).roundToInt()
+          target(id)?.let { views.pressable(it, strings[ints[i + 2]], floats[f], Rect(px(4), px(1), px(2), px(3))) }
           i += 3
-          f += 1
+          f += 5
         }
         8 -> {
           fun word(at: Int): String? = if (ints[at] >= 0) strings[ints[at]] else null
@@ -124,6 +126,12 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
           val props = batch.values?.getOrNull(ints[i + 3])
           if (props != null) target(id)?.let { views.native(it, strings[ints[i + 2]], props) }
           i += 4
+        }
+        13 -> {
+          fun px(at: Int) = FloatArray(4) { floats[f + at + it] * density }
+          target(id)?.let { views.sides(it, IntArray(4) { side -> ints[i + 2 + side] }, px(0), px(4)) }
+          i += 6
+          f += 8
         }
         12 -> {
           target(id)?.let { views.part(it, ints[i + 2]) }
