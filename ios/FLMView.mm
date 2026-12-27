@@ -231,6 +231,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   FLMSlots *_slots;
   BOOL _slotsFlushPending;
   NSInteger _batches;  // the batches UIKit still animates
+  BOOL _scrolledAhead;  // the offset moved ahead of a batch, whose end tells about it
   BOOL _updating;  // while a batch applies, which moves the offset with its rows
   BOOL _reclaimSlots;  // slots lent around a reload go back to the pool after the next layout pass
   std::optional<std::pair<int, int>> _aheadRange;  // the first and last row of the last look-ahead, reset when rows change
@@ -1301,6 +1302,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const flume::LaneSpans spans = [self laneSpans];
   const flume::AnchorDecision anchor = [_layout prepareForOps:positions count:itemCount spans:spans edges:edges];
   __block std::vector<int> retyped;
+  // An animated batch draws rows twice under a drag or a glide, and replays the growth after the end moved while it follows.
+  const BOOL animated = _itemAnimations && !_collectionView.isDragging && !_collectionView.isDecelerating && !_pendingTarget &&
+      !_glide.running() && !following;
+  const BOOL resizes = animated && !batch.reconfigures.empty() && batch.deletes.empty() && batch.inserts.empty() &&
+      batch.moves.empty();
   void (^update)(void) = ^{
     self->_batches++;
     self->_updating = YES;
@@ -1322,6 +1328,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
         [self->_collectionView moveItemAtIndexPath:[NSIndexPath indexPathForItem:from inSection:0]
                                        toIndexPath:[NSIndexPath indexPathForItem:to inSection:0]];
       }
+      // With the batch, so UIKit moves the rows after a changed one in the same animation.
+      if (resizes) {
+        [self->_layout placeChangedRows];
+        if (retyped.empty()) {
+          [self->_collectionView reconfigureItemsAtIndexPaths:FLMIndexPaths(batch.reconfigures)];
+        }
+      }
     }
         completion:^(BOOL) {
           self->_batches--;
@@ -1337,16 +1350,22 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       [self->_collectionView reloadItemsAtIndexPaths:FLMIndexPaths(retyped)];
     }
     // Every changed row, so the cells UIKit prepared ahead of the viewport update too.
-    if (!reconfigures.empty()) {
+    if (!reconfigures.empty() && !(resizes && retyped.empty())) {
       [self->_collectionView reconfigureItemsAtIndexPaths:FLMIndexPaths(reconfigures)];
+    }
+    if (self->_scrolledAhead) {
+      self->_scrolledAhead = NO;
+      [self scrollViewDidScroll:self->_collectionView];
     }
     self->_updating = NO;
     // For a pass that sees the batch done.
     [self->_collectionView setNeedsLayout];
   };
-  // An animated batch draws rows twice under a drag or a glide, and replays the growth after the end moved while it follows.
-  if (_itemAnimations && !_collectionView.isDragging && !_collectionView.isDecelerating && !_pendingTarget &&
-      !_glide.running() && !following) {
+  if (animated) {
+    if (resizes) {
+      _updating = YES;
+      [_layout measureChangedRowsWithSpans:spans];
+    }
     update();
   } else {
     [UIView performWithoutAnimation:update];
@@ -1677,6 +1696,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView
 {
+  // The content has its new length once the batch is in.
+  if (_layout.leads) {
+    _scrolledAhead = YES;
+    return;
+  }
   const CGRect bounds = scrollView.bounds;
   const UIEdgeInsets inset = scrollView.adjustedContentInset;
   _visibleEnd = _horizontal ? CGRectGetMaxX(bounds) - inset.right : CGRectGetMaxY(bounds) - inset.bottom;
@@ -1811,6 +1835,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // After every layout pass, scroll frames included.
 - (void)listDidLayout
 {
+  if (_layout.leads) {
+    return;
+  }
   // The reload's cells have bound by now, so the lent slots none took become released ones.
   if (_reclaimSlots && _attached) {
     _reclaimSlots = NO;
