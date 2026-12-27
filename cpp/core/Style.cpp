@@ -1,5 +1,6 @@
 #include "core/Style.h"
 
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -34,8 +35,9 @@ namespace {
 
 using Setter = void (*)(Style&, const Value&);
 
+// NaN and infinity count as not set, as in React Native.
 std::optional<float> number(const Value& v) {
-  if (v.kind() != Value::Kind::Number) return std::nullopt;
+  if (v.kind() != Value::Kind::Number || !std::isfinite(v.asNumber())) return std::nullopt;
   return static_cast<float>(v.asNumber());
 }
 
@@ -61,8 +63,8 @@ std::optional<YGAlign> alignValue(const Value& v) {
 }
 
 void setFontWeight(Style& s, const Value& v) {
-  if (v.kind() == Value::Kind::Number) {
-    s.fontWeight = static_cast<int>(v.asNumber());
+  if (auto n = number(v)) {
+    s.fontWeight = static_cast<int>(*n);
   } else if (v.kind() == Value::Kind::String) {
     const std::string& w = v.asString();
     if (w == "normal") s.fontWeight = 400;

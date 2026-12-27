@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include "doctest.h"
 
 #include "core/TreeParser.h"
@@ -108,6 +110,21 @@ TEST_CASE("accessibility and test ids") {
   CHECK(r.root->access.testID == "row-1");
   CHECK(r.root->accessibilityLabel == "Row one");
   CHECK(r.root->access.accessible == false);
+}
+
+TEST_CASE("a style that is not a finite number counts as not set") {
+  const double nan = std::nan("");
+  const auto style = flume::Style::fromValue(obj({{"fontSize", V(nan)}, {"letterSpacing", V(nan)}, {"lineHeight", V(HUGE_VAL)}, {"opacity", V(nan)}, {"fontWeight", V(nan)}}));
+  CHECK(style.fontSize == 14);
+  CHECK_FALSE(style.letterSpacing.has_value());
+  CHECK_FALSE(style.lineHeight.has_value());
+  CHECK_FALSE(style.opacity.has_value());
+  CHECK(style.fontWeight == flume::Style{}.fontWeight);
+}
+
+TEST_CASE("a text leaves out its NUL characters") {
+  auto r = flume::parseTree(obj({{"type", V("text")}, {"text", flume::Value(std::string("a\0b", 3))}}));
+  CHECK(r.root->children[0]->text == "ab");
 }
 
 TEST_CASE("hitSlop is one number, or one for some sides") {
