@@ -6,7 +6,9 @@
 #import "FLMColor.h"
 #import "FLMImageView.h"
 #import "FLMNativeView.h"
+#import "FLMPartBox.h"
 #import "FLMPressableView.h"
+#import "FLMRowParts.h"
 #import "FLMText.h"
 #import "FLMTextView.h"
 
@@ -27,7 +29,7 @@ static void FLMShow(UIView *view, void (^change)(void))
 }
 
 FLMCellViews::FLMCellViews(UIView *container)
-    : natives_([NSHashTable weakObjectsHashTable]), pending_([NSMutableSet set])
+    : natives_([NSHashTable weakObjectsHashTable]), parts_([NSHashTable weakObjectsHashTable]), pending_([NSMutableSet set])
 {
   FLMBoxView *root = [[FLMBoxView alloc] initWithFrame:container.bounds];
   [container addSubview:root];
@@ -59,6 +61,10 @@ flume::ViewHandle FLMCellViews::create(flume::ViewKind kind)
       view = [FLMNativeView new];
       [natives_ addObject:view];
       break;
+    case flume::ViewKind::React:
+      view = [rowParts newBox];
+      [parts_ addObject:(FLMPartBox *)view];
+      break;
     default:
       view = [FLMBoxView new];
   }
@@ -75,7 +81,12 @@ void FLMCellViews::add(flume::ViewHandle parent, flume::ViewHandle child, int in
 
 void FLMCellViews::remove(flume::ViewHandle, flume::ViewHandle child)
 {
-  [FLMUIView(child) removeFromSuperview];
+  UIView *view = FLMUIView(child);
+  if ([view isKindOfClass:FLMPartBox.class]) {
+    [rowParts drop:(FLMPartBox *)view];
+    [parts_ removeObject:(FLMPartBox *)view];
+  }
+  [view removeFromSuperview];
 }
 
 void FLMCellViews::move(flume::ViewHandle parent, flume::ViewHandle child, int index)
@@ -85,6 +96,10 @@ void FLMCellViews::move(flume::ViewHandle parent, flume::ViewHandle child, int i
 
 void FLMCellViews::removeAll()
 {
+  for (FLMPartBox *box in parts()) {
+    [rowParts release:box];
+  }
+  [parts_ removeAllObjects];
   for (UIView *view in [root_.subviews copy]) {
     [view removeFromSuperview];
   }
@@ -186,6 +201,14 @@ void FLMCellViews::native(flume::ViewHandle handle, const std::string &name, con
   UIView *view = FLMUIView(handle);
   if ([view isKindOfClass:FLMNativeView.class]) {
     [(FLMNativeView *)view showName:name props:props source:nativeSource];
+  }
+}
+
+void FLMCellViews::part(flume::ViewHandle handle, int part)
+{
+  UIView *view = FLMUIView(handle);
+  if ([view isKindOfClass:FLMPartBox.class]) {
+    ((FLMPartBox *)view).part = part;
   }
 }
 

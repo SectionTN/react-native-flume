@@ -71,6 +71,8 @@ class CellViews {
   virtual void pressable(ViewHandle view, const std::string& pressId, float pressedOpacity) = 0;
   // The props that changed, null for one that is gone.
   virtual void native(ViewHandle view, const std::string& name, const Value& props) = 0;
+  // A place keeps its part for life.
+  virtual void part(ViewHandle view, int part) = 0;
   virtual void accessibility(ViewHandle view, const std::optional<std::string>& label,
                              const std::optional<std::string>& testID, int role, int accessible) = 0;
 };

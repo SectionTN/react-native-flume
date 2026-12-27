@@ -4,6 +4,15 @@
 
 @implementation FLMSlotCell
 
+@synthesize owner = _owner;
+@synthesize slot = _slot;
+@synthesize view = _view;
+
+- (UIView *)slotParent
+{
+  return self.contentView;
+}
+
 - (instancetype)initWithFrame:(CGRect)frame
 {
   if (self = [super initWithFrame:frame]) {
