@@ -11,6 +11,7 @@ class ScrollEvents {
  public:
   void setThrottleMs(double ms);  // negative: forced scrolls only; one frame or less: every scroll
   bool scrolled(double nowMs);    // didScroll: true when a scroll event goes out
+  bool moved(double nowMs);       // the content moved the offset without a scroll, which goes out whatever the throttle
   std::vector<ScrollEventKind> willBeginDragging();
   std::vector<ScrollEventKind> willEndDragging();
   void didEndDragging(bool decelerate);

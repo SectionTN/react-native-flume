@@ -232,7 +232,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   FLMSlots *_slots;
   BOOL _slotsFlushPending;
   NSInteger _batches;  // the batches UIKit still animates
-  BOOL _scrolledAhead;  // the offset moved ahead of a batch, whose end tells about it
+  BOOL _scrolledInBatch;  // the end of the batch tells about it
+  CGFloat _toldToEnd;  // from the offset to the content's end as of the last scroll, NAN before one
   NSMapTable<FLMCell *, NSNumber *> *_rebinds;  // the cells of changed rows while others come and go, each with its row's next position
   BOOL _updating;  // while a batch applies, which moves the offset with its rows
   BOOL _reclaimSlots;  // slots lent around a reload go back to the pool after the next layout pass
@@ -345,6 +346,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _props = defaultProps;
     _initialScrollIndex = -1;
     _visibleEnd = NAN;
+    _toldToEnd = NAN;
     _offsetBeforeLayout = NAN;
     _sentFirst = -1;
     _sentSticky = -1;
@@ -914,8 +916,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const flume::BatchUpdates batch = flume::toBatchUpdates(ops, static_cast<int>(_itemCount), false);
   const std::vector<int> sticky = [self stickyPositions];
   const flume::LaneSpans spans = [self laneSpans];
-  [_layout prepareForOps:ops count:itemCount spans:spans edges:flume::EdgeInserts{false, false}];
   _updating = YES;
+  [_layout prepareForOps:ops count:itemCount spans:spans edges:flume::EdgeInserts{false, false}];
   [UIView performWithoutAnimation:^{
     [self->_collectionView performBatchUpdates:^{
       self->_itemCount = itemCount;
@@ -931,8 +933,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     }
                                     completion:nil];
   }];
-  _updating = NO;
-  [_collectionView setNeedsLayout];
+  [self endBatch];
   [self reindexSlotCells];
   [self retargetJump];
   // The component at the visual bottom, a footer or an inverted list's header, keeps the end while the list follows.
@@ -1302,6 +1303,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   const std::vector<int> sticky = [self stickyPositions];
   const flume::LaneSpans spans = [self laneSpans];
+  // From here on, as the rows around the viewport that measure first can move the offset too.
+  _updating = YES;
   const flume::AnchorDecision anchor = [_layout prepareForOps:positions count:itemCount spans:spans edges:edges];
   __block std::vector<int> retyped;
   // An animated batch draws rows twice under a drag or a glide, and replays the growth after the end moved while it follows.
@@ -1313,7 +1316,6 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   __block std::vector<int> others;
   void (^update)(void) = ^{
     self->_batches++;
-    self->_updating = YES;
     [self->_collectionView performBatchUpdates:^{
       self->_itemCount = itemCount;
       retyped = [self->_layout applyOps:positions
@@ -1367,17 +1369,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     if (!reconfigures.empty() && !(resizes && !shifts && retyped.empty())) {
       [self->_collectionView reconfigureItemsAtIndexPaths:FLMIndexPaths(reconfigures)];
     }
-    if (self->_scrolledAhead) {
-      self->_scrolledAhead = NO;
-      [self scrollViewDidScroll:self->_collectionView];
-    }
-    self->_updating = NO;
-    // For a pass that sees the batch done.
-    [self->_collectionView setNeedsLayout];
+    [self endBatch];
   };
   if (animated) {
     if (resizes) {
-      _updating = YES;
       [_layout measureChangedRowsWithSpans:spans];
       if (shifts) {
         others = [self noteRebinds:batch.rebinds];
@@ -1400,6 +1395,17 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   [self reindexSlotCells];
   [self retargetJump];
+}
+
+- (void)endBatch
+{
+  if (_scrolledInBatch) {
+    _scrolledInBatch = NO;
+    [self tellScroll];
+  }
+  _updating = NO;
+  // For a pass that sees the batch done.
+  [_collectionView setNeedsLayout];
 }
 
 // Inserts and removes move rows without a rebind, so each slot's index follows its cell.
@@ -1785,12 +1791,17 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView
 {
   // The content has its new length once the batch is in.
-  if (_layout.leads) {
-    _scrolledAhead = YES;
+  if (_updating) {
+    _scrolledInBatch = YES;
     return;
   }
-  const CGRect bounds = scrollView.bounds;
-  const UIEdgeInsets inset = scrollView.adjustedContentInset;
+  [self tellScroll];
+}
+
+- (void)tellScroll
+{
+  const CGRect bounds = _collectionView.bounds;
+  const UIEdgeInsets inset = _collectionView.adjustedContentInset;
   _visibleEnd = _horizontal ? CGRectGetMaxX(bounds) - inset.right : CGRectGetMaxY(bounds) - inset.bottom;
   // Any scroll takes the list off its point, UIKit's own for a screen reader too.
   if (!_collectionView.layingOut && !_updating) {
@@ -1800,7 +1811,29 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (_attached && !_updating && !_layout.reloadPending) {
     [_layout showWindow];
   }
+  _toldToEnd = [self offsetToEnd];
   if (_emitScrollEvents && _scrollEvents.scrolled(CACurrentMediaTime() * 1000)) {
+    [self emitScrollEvents:std::vector<flume::ScrollEventKind>{flume::ScrollEventKind::Scroll} velocity:CGPointZero];
+  }
+}
+
+- (CGFloat)offsetToEnd
+{
+  const CGSize content = [_layout collectionViewContentSize];
+  const CGPoint offset = _collectionView.contentOffset;
+  return _horizontal ? content.width - offset.x : content.height - offset.y;
+}
+
+// JS counts the offset of an inverted list from its end, so content that grows under the view moves it, and UIKit scrolls nothing.
+- (void)tellContentMove
+{
+  if (_inverted == (_horizontal && _mirrored) || !_emitScrollEvents) {
+    return;
+  }
+  const CGFloat toEnd = [self offsetToEnd];
+  const BOOL moved = std::fabs(toEnd - _toldToEnd) > 0.5;
+  _toldToEnd = toEnd;
+  if (moved && _scrollEvents.moved(CACurrentMediaTime() * 1000)) {
     [self emitScrollEvents:std::vector<flume::ScrollEventKind>{flume::ScrollEventKind::Scroll} velocity:CGPointZero];
   }
 }
@@ -1936,6 +1969,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (_attached && !_updating) {
     [_layout showWindow];
     [self evaluateFirstVisible];
+    [self tellContentMove];
   }
   [self renderAhead];
   [self sizeEmptyRow];
