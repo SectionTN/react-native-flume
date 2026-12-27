@@ -1,5 +1,6 @@
 #import "FLMSideBorders.h"
 
+#import "FLMBoxView.h"
 #import "FLMColor.h"
 
 #include <algorithm>
@@ -65,10 +66,10 @@ static std::array<CGPoint, 4> FLMShareOf(size_t side, const std::array<float, 4>
   const auto &color = _sides.colors;
   const CGRect inner = CGRectMake(w[3], w[0], std::max<CGFloat>(0, bounds.size.width - w[3] - w[1]),
                                   std::max<CGFloat>(0, bounds.size.height - w[0] - w[2]));
-  const CGFloat limit = std::min(bounds.size.width, bounds.size.height) / 2;
+  const std::array<float, 4> radii = FLMFittingRadii(_sides.radii, bounds.size);
   std::array<CGSize, 4> outside, inside;
   for (size_t i = 0; i < 4; i++) {
-    const CGFloat r = std::min<CGFloat>(_sides.radii[i], limit);
+    const CGFloat r = radii[i];
     // Inside, a corner is rounder along the thinner of its two sides, as in CSS.
     const CGFloat beside = i == 0 || i == 3 ? w[3] : w[1];
     const CGFloat across = i < 2 ? w[0] : w[2];
@@ -121,10 +122,14 @@ static std::array<CGPoint, 4> FLMShareOf(size_t side, const std::array<float, 4>
 {
   CAAnimation *growing = [self.superlayer animationForKey:@"bounds.size"] ?: [self.superlayer animationForKey:@"bounds"];
   if (growing != nil && shape.path != nil && !CGPathEqualToPath(shape.path, path)) {
-    CABasicAnimation *along = [CABasicAnimation animationWithKeyPath:@"path"];
+    // The same animation with another thing to move, so its spring or curve is the same too.
+    CABasicAnimation *along = [growing isKindOfClass:CABasicAnimation.class] ? [growing copy] : [CABasicAnimation animation];
+    along.keyPath = @"path";
+    along.additive = NO;
+    along.delegate = nil;
     along.fromValue = (__bridge id)(((CAShapeLayer *)shape.presentationLayer).path ?: shape.path);
-    along.duration = growing.duration;
-    along.timingFunction = growing.timingFunction;
+    along.byValue = nil;
+    along.toValue = (__bridge id)path;
     [shape addAnimation:along forKey:@"path"];
   }
   shape.frame = bounds;

@@ -223,6 +223,8 @@ void FLMCellViews::sides(flume::ViewHandle handle, const flume::SidesSpec &sides
     // Under what is inside the box, and over a native view, which fills it.
     borders.zPosition = [view isKindOfClass:FLMNativeView.class] ? FLT_MAX : -1;
     [view.layer addSublayer:borders];
+    // Where the box is now, so a box that also changes its size takes the new border along from there.
+    [borders placeIn:view.bounds];
     [view setNeedsLayout];
   });
 }
