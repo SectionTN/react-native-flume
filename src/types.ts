@@ -1,5 +1,7 @@
 import type { ComponentType, ReactElement, ReactNode, Ref } from 'react';
 import type {
+  AccessibilityRole,
+  AccessibilityState,
   ColorValue,
   Insets,
   KeyboardEvent,
@@ -160,20 +162,29 @@ export type CellNode = {
   part?: number;
   props?: object;
   key?: string;
+} & CellAccessibilityProps;
+
+// React Native's props of the same names, for a screen reader and for tests.
+export type CellAccessibilityProps = {
   testID?: string;
-  accessibilityLabel?: string;
   accessible?: boolean;
+  accessibilityLabel?: string;
+  accessibilityRole?: AccessibilityRole;
+  accessibilityHint?: string;
+  accessibilityState?: AccessibilityState;
 };
 
-export type CellTextOptions = { allowFontScaling?: boolean };
+export type CellTextOptions = CellAccessibilityProps & { allowFontScaling?: boolean };
 
-export type CellImageProps = CellStyle & {
-  source: CellImageSource;
-  resizeMode?: CellNode['resizeMode'];
-  tintColor?: string;
-};
+export type CellImageProps = CellStyle &
+  CellAccessibilityProps & {
+    source: CellImageSource;
+    resizeMode?: CellNode['resizeMode'];
+    tintColor?: string;
+  };
 
-export type CellPressableProps = CellStyle & { id: string; pressedOpacity?: number };
+export type CellPressableProps = CellStyle &
+  CellAccessibilityProps & { id: string; pressedOpacity?: number };
 
 export type PressInfo<T> = { item: T; index: number; id?: string };
 

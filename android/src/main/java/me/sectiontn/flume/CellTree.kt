@@ -110,10 +110,9 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
           f += 1
         }
         8 -> {
-          val label = if (ints[i + 2] >= 0) strings[ints[i + 2]] else null
-          val testId = if (ints[i + 3] >= 0) strings[ints[i + 3]] else null
-          target(id)?.let { views.accessibility(it, label, testId, ints[i + 4], ints[i + 5]) }
-          i += 6
+          fun word(at: Int): String? = if (ints[at] >= 0) strings[ints[at]] else null
+          target(id)?.let { views.accessibility(it, word(i + 2), CellAccess(word(i + 3), word(i + 4), word(i + 5), ints[i + 6], ints[i + 7])) }
+          i += 8
         }
         9 -> {
           val view = byId[id]

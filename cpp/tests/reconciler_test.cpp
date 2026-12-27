@@ -217,7 +217,7 @@ TEST_CASE("a pressable without a label reads as the texts inside it") {
   Rig rig;
   rig.bind(row("Like"));
   CHECK(label(rig.batch) == "Like");
-  CHECK(firstOp(rig.batch, 8, 1).ints[2] == 1);
+  CHECK(rig.batch.strings[firstOp(rig.batch, 8, 1).ints[2]] == "button");
   rig.bind(row("Like"));
   CHECK_FALSE(label(rig.batch).has_value());
   rig.bind(row("Liked"));
@@ -258,7 +258,7 @@ TEST_CASE("the root label joins the texts in order") {
   Rig rig;
   rig.bind(chatCell());
   auto op = firstOp(rig.batch, 8, 0);
-  CHECK(rig.batch.strings[op.ints[0]] == "hello 9:41");
+  CHECK(rig.batch.strings[op.ints[0]] == "hello, 9:41");
   rig.bind(chatCell());
   auto ops = opsOf(rig.batch);
   CHECK(std::count(ops.begin(), ops.end(), 8) == 0);
@@ -286,7 +286,7 @@ TEST_CASE("a root testID change keeps the label derived from the texts") {
   REQUIRE(last.has_value());
   CHECK(rig.batch.strings[last->ints[0]] == "hello");
   CHECK(rig.batch.strings[last->ints[1]] == "b");
-  CHECK(last->ints[2] == 0);
+  CHECK(last->ints[2] == -1);
 
   Rig pressable;
   pressable.bind(row("pressable", "a"));
@@ -294,7 +294,32 @@ TEST_CASE("a root testID change keeps the label derived from the texts") {
   last = lastRootOp(pressable.batch);
   REQUIRE(last.has_value());
   CHECK(pressable.batch.strings[last->ints[0]] == "hello");
-  CHECK(last->ints[2] == 1);
+  CHECK(pressable.batch.strings[last->ints[2]] == "button");
+}
+
+TEST_CASE("a row reads the labels of what is inside it, and a row that is one pressable is one element") {
+  auto last = [](const flume::OpBatch& batch) {
+    std::optional<DecodedOp> found;
+    for (const auto& op : decode(batch)) {
+      if (op.op == 8 && op.id == 0) found = op;
+    }
+    return found;
+  };
+  auto likes = obj({{"type", V("text")}, {"text", V("12")}, {"accessibilityLabel", V("12 likes")}});
+  auto photo = obj({{"type", V("image")}, {"source", V("https://x/a.png")}, {"accessibilityLabel", V("Photo of Ada")}});
+  auto button = obj({{"type", V("pressable")}, {"id", V("like")}, {"children", arr({textNode("Like", 14, "#111")})}});
+  Rig rig;
+  rig.bind(obj({{"type", V("pressable")}, {"id", V("row")}, {"children", arr({photo, textNode("Ada", 14, "#111"), likes})}}));
+  auto op = last(rig.batch);
+  REQUIRE(op.has_value());
+  CHECK(rig.batch.strings[op->ints[0]] == "Photo of Ada, Ada, 12 likes");
+  CHECK(op->ints[5] == 1);
+  // A button that comes into the row stays reachable, and says its own words.
+  rig.bind(obj({{"type", V("pressable")}, {"id", V("row")}, {"children", arr({photo, textNode("Ada", 14, "#111"), likes, button})}}));
+  op = last(rig.batch);
+  REQUIRE(op.has_value());
+  CHECK(rig.batch.strings[op->ints[0]] == "Photo of Ada, Ada, 12 likes");
+  CHECK(op->ints[5] == -1);
 }
 
 TEST_CASE("a border change re-emits the view style") {
@@ -521,18 +546,18 @@ TEST_CASE("a text op carries the leading padding and border insets") {
   CHECK(op->floats[5] == 5.0f);
 }
 
-TEST_CASE("a holder rebound from a pressable root to a plain root sends role 0 for the root") {
+TEST_CASE("a holder rebound from a pressable root to a plain root sends no role for the root") {
   auto root = [](const char* type, const char* text) {
     return obj({{"type", V(type)}, {"id", V("row")}, {"children", arr({textNode(text, 14, "#111")})}});
   };
   Rig rig;
   rig.bind(root("pressable", "Open"));
-  CHECK(firstOp(rig.batch, 8, 0).ints[2] == 1);
+  CHECK(rig.batch.strings[firstOp(rig.batch, 8, 0).ints[2]] == "button");
   rig.bind(root("view", "Borders"));
-  CHECK(firstOp(rig.batch, 8, 0).ints[2] == 0);
+  CHECK(firstOp(rig.batch, 8, 0).ints[2] == -1);
   rig.bind(root("pressable", "Same"));
   rig.bind(root("view", "Same"));
-  CHECK(firstOp(rig.batch, 8, 0).ints[2] == 0);
+  CHECK(firstOp(rig.batch, 8, 0).ints[2] == -1);
 }
 
 TEST_CASE("a holder rebound from a painted pressable root to a plain root clears the root's paint") {

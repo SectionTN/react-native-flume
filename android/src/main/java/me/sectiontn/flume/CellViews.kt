@@ -32,5 +32,5 @@ interface CellViews<V : Any> {
   // A place keeps its part for life.
   fun part(view: V, part: Int)
 
-  fun accessibility(view: V, label: String?, testId: String?, role: Int, accessible: Int)
+  fun accessibility(view: V, label: String?, access: CellAccess)
 }

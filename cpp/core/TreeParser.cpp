@@ -18,6 +18,32 @@ std::optional<ResizeMode> resizeModeOf(const std::string& name) {
   return std::nullopt;
 }
 
+// AccessibilityState as Access packs it.
+int packedState(const Value& value) {
+  int packed = 0;
+  int shift = 0;
+  for (const char* name : {"disabled", "selected", "checked", "busy", "expanded"}) {
+    const Value* state = value.get(name);
+    if (state != nullptr && state->kind() == Value::Kind::Bool) packed |= (state->asBool() ? 2 : 1) << shift;
+    if (const std::string* word = stringAt(value, name); word != nullptr && *word == "mixed") packed |= 3 << shift;
+    shift += 2;
+  }
+  return packed;
+}
+
+void parseAccess(const Value& value, Access& access) {
+  if (const std::string* testID = stringAt(value, "testID")) access.testID = *testID;
+  if (const std::string* role = stringAt(value, "accessibilityRole")) access.role = *role;
+  if (const std::string* hint = stringAt(value, "accessibilityHint")) access.hint = *hint;
+  if (const Value* state = value.get("accessibilityState"); state != nullptr && state->kind() == Value::Kind::Object) {
+    access.state = packedState(*state);
+  }
+  if (const Value* accessible = value.get("accessible");
+      accessible != nullptr && accessible->kind() == Value::Kind::Bool) {
+    access.accessible = accessible->asBool();
+  }
+}
+
 void parseSource(const Value& source, Node& node) {
   if (source.kind() == Value::Kind::String) {
     node.imageUri = source.asString();
@@ -95,12 +121,8 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
   if (const Value* opacity = value.get("pressedOpacity"); opacity != nullptr && opacity->kind() == Value::Kind::Number) {
     node->pressedOpacity = static_cast<float>(opacity->asNumber());
   }
-  if (const std::string* testID = stringAt(value, "testID")) node->testID = *testID;
   if (const std::string* label = stringAt(value, "accessibilityLabel")) node->accessibilityLabel = *label;
-  if (const Value* accessible = value.get("accessible");
-      accessible != nullptr && accessible->kind() == Value::Kind::Bool) {
-    node->accessible = accessible->asBool();
-  }
+  parseAccess(value, node->access);
   if (const Value* source = value.get("source"); source != nullptr) parseSource(*source, *node);
   // The element props win over the same keys given in the style.
   node->resizeMode = node->style.resizeMode.value_or(ResizeMode::Cover);

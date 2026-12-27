@@ -32,9 +32,8 @@ struct Mounted {
   Value nativeProps;
   int part = 0;
   std::string key;
-  std::string testID;
   std::string accessibilityLabel;
-  std::optional<bool> accessible;
+  Access access;
   bool separator = false;      // the separator half of a composed row, left out of the row's label
   std::string derivedLabel;   // the label last sent from the texts inside a pressable without its own
   int viewId = 0;              // 0 is the holder's own view

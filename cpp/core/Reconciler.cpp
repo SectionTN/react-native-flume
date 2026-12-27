@@ -80,12 +80,12 @@ bool pressableChanged(const Mounted& m, const Node& n) {
 }
 
 bool accessibilityChanged(const Mounted& m, const Node& n) {
-  return m.accessibilityLabel != n.accessibilityLabel || m.testID != n.testID || m.accessible != n.accessible;
+  return m.accessibilityLabel != n.accessibilityLabel || m.access != n.access;
 }
 
 // A pressable is always exposed as a button; other nodes only when something is set.
 bool hasAccessibility(const Mounted& m) {
-  return m.type == NodeType::Pressable || !m.accessibilityLabel.empty() || !m.testID.empty() || m.accessible.has_value();
+  return m.type == NodeType::Pressable || !m.accessibilityLabel.empty() || m.access != Access{};
 }
 
 void copyProps(Mounted& mounted, Node& fresh) {
@@ -102,20 +102,26 @@ void copyProps(Mounted& mounted, Node& fresh) {
   mounted.part = fresh.part;
   mounted.nativeProps = std::move(fresh.nativeProps);
   mounted.key = std::move(fresh.key);
-  mounted.testID = std::move(fresh.testID);
   mounted.accessibilityLabel = std::move(fresh.accessibilityLabel);
-  mounted.accessible = fresh.accessible;
+  mounted.access = std::move(fresh.access);
   mounted.separator = fresh.separator;
 }
 
 // What stands in for a React part is not read, since the part says what it is.
 void appendTexts(const Mounted& node, std::string& out) {
   if (node.separator || node.type == NodeType::React) return;
-  if (node.type == NodeType::Text && !node.text.empty()) {
-    if (!out.empty()) out += ' ';
-    out += node.text;
+  // A view with a label reads as that, whatever is inside it.
+  const std::string& own = node.accessibilityLabel.empty() && node.type == NodeType::Text ? node.text : node.accessibilityLabel;
+  if (!own.empty()) {
+    // With a pause between them, as React Native joins them.
+    if (!out.empty()) out += ", ";
+    out += own;
   }
-  for (const auto& child : node.children) appendTexts(*child, out);
+  if (!node.accessibilityLabel.empty()) return;
+  // A button inside is a stop of its own.
+  for (const auto& child : node.children) {
+    if (child->type != NodeType::Pressable) appendTexts(*child, out);
+  }
 }
 
 // Only the platform knows what React drew, so what holds a part gets no joined label and reads as its views.
@@ -123,6 +129,13 @@ bool holdsPart(const Mounted& node) {
   return node.type == NodeType::React || std::any_of(node.children.begin(), node.children.end(), [](const auto& child) {
            return !child->separator && holdsPart(*child);
          });
+}
+
+// Whether something else in the node can be pressed.
+bool holdsControl(const Mounted& node) {
+  return std::any_of(node.children.begin(), node.children.end(), [](const auto& child) {
+    return !child->separator && (child->type == NodeType::Pressable || child->type == NodeType::React || holdsControl(*child));
+  });
 }
 
 }  // namespace
@@ -226,8 +239,7 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
   if (mounted.type == NodeType::Native) updateNative(mounted, fresh, out);
   if (accessibilityChanged(mounted, fresh)) {
     mounted.accessibilityLabel = std::move(fresh.accessibilityLabel);
-    mounted.testID = std::move(fresh.testID);
-    mounted.accessible = fresh.accessible;
+    mounted.access = std::move(fresh.access);
     emitAccessibility(holder, mounted, out);
   }
   mounted.key = std::move(fresh.key);
@@ -350,15 +362,19 @@ void Reconciler::emitContentOf(Mounted& node, OpBatch& out) {
   for (auto& child : node.children) emitContentOf(*child, out);
 }
 
-// Without an explicit label the cell reads as its texts in order; sent only when that string changes.
+// Without an explicit label the cell reads as its texts in order. A row that is one pressable is one element, as a
+// Pressable is, unless something else in it can be pressed too. Sent only when either changes.
 void Reconciler::emitRootLabel(Holder& holder, OpBatch& out) {
   const Mounted& root = *holder.root;
-  if (!root.accessibilityLabel.empty()) return;
-  std::string joined;
-  if (!holdsPart(root)) appendTexts(root, joined);
-  if (joined == holder.rootLabel) return;
-  holder.rootLabel = joined;
-  out.accessibility(0, joined, root.testID, root.type == NodeType::Pressable ? 1 : 0, root.accessible);
+  std::string label = root.accessibilityLabel;
+  if (label.empty() && !holdsPart(root)) appendTexts(root, label);
+  const bool single = root.type == NodeType::Pressable && !root.access.accessible && !holdsControl(root);
+  if (label == holder.rootLabel && single == holder.rootIsSingle) return;
+  holder.rootLabel = label;
+  holder.rootIsSingle = single;
+  Access access = root.access;
+  if (single) access.accessible = true;
+  out.accessibility(0, label, access, root.type == NodeType::Pressable);
 }
 
 // A nested pressable without a label of its own reads as the texts inside it, as React Native's views do.
@@ -373,7 +389,7 @@ void Reconciler::emitPressableLabels(Mounted& node, OpBatch& out) {
     }
     if (joined != node.derivedLabel) {
       node.derivedLabel = joined;
-      out.accessibility(node.viewId, joined, node.testID, 1, node.accessible);
+      out.accessibility(node.viewId, joined, node.access, true);
     }
   }
   for (auto& child : node.children) emitPressableLabels(*child, out);
@@ -406,11 +422,11 @@ void Reconciler::updateNative(Mounted& node, Node& fresh, OpBatch& out) {
 }
 
 void Reconciler::emitAccessibility(Holder& holder, Mounted& node, OpBatch& out) {
-  out.accessibility(node.viewId, node.accessibilityLabel, node.testID, node.type == NodeType::Pressable ? 1 : 0,
-                    node.accessible);
+  out.accessibility(node.viewId, node.accessibilityLabel, node.access, node.type == NodeType::Pressable);
   // The op carries the node's own label, empty when it derives one, so the derived one goes out again after layout.
   if (node.viewId == 0) {
-    holder.rootLabel.clear();
+    holder.rootLabel = node.accessibilityLabel;
+    holder.rootIsSingle = false;
   } else {
     node.derivedLabel.clear();
   }
@@ -423,6 +439,7 @@ void Reconciler::release(Holder& holder) {
   }
   holder.nextViewId = 1;
   holder.rootLabel.clear();
+  holder.rootIsSingle = false;
 }
 
 }  // namespace flume

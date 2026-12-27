@@ -65,16 +65,15 @@ flume::Value separator() {
 }
 
 // The last accessibility op of a view: label, testID, role.
-struct Access {
-  std::string label, testID;
-  int role;
+struct Said {
+  std::string label, testID, role;
 };
-std::optional<Access> accessOf(const flume::OpBatch& batch, int id) {
-  std::optional<Access> found;
+std::optional<Said> accessOf(const flume::OpBatch& batch, int id) {
+  std::optional<Said> found;
   for (const auto& op : decode(batch)) {
     if (op.op != 8 || op.id != id) continue;
     auto text = [&](int index) { return index < 0 ? std::string() : batch.strings[index]; };
-    found = Access{text(op.ints[0]), text(op.ints[1]), op.ints[2]};
+    found = Said{text(op.ints[0]), text(op.ints[1]), text(op.ints[2])};
   }
   return found;
 }
@@ -123,7 +122,7 @@ TEST_CASE("a composed row draws like the plain row") {
   CHECK(composedAccess->label == plainAccess->label);
   CHECK(composedAccess->label.find("divider") == std::string::npos);
   CHECK(composedAccess->testID == "row-a");
-  CHECK(composedAccess->role == 1);
+  CHECK(composedAccess->role == "button");
   CHECK_FALSE(accessOf(composed.batch, 1).has_value());
   CHECK(firstOp(composed.batch, 7, 0).id == 0);
 }
