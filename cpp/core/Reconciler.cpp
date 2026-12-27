@@ -76,7 +76,7 @@ Value::Object changedProps(const Value& before, const Value& after) {
 }
 
 bool pressableChanged(const Mounted& m, const Node& n) {
-  return m.pressId != n.pressId || m.pressedOpacity != n.pressedOpacity;
+  return m.pressId != n.pressId || m.pressedOpacity != n.pressedOpacity || m.hitSlop != n.hitSlop;
 }
 
 bool accessibilityChanged(const Mounted& m, const Node& n) {
@@ -98,6 +98,7 @@ void copyProps(Mounted& mounted, Node& fresh) {
   mounted.imageHeaders = std::move(fresh.imageHeaders);
   mounted.pressId = std::move(fresh.pressId);
   mounted.pressedOpacity = fresh.pressedOpacity;
+  mounted.hitSlop = fresh.hitSlop;
   mounted.nativeName = std::move(fresh.nativeName);
   mounted.part = fresh.part;
   mounted.nativeProps = std::move(fresh.nativeProps);
@@ -234,6 +235,7 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
   if (mounted.type == NodeType::Pressable && pressableChanged(mounted, fresh)) {
     mounted.pressId = std::move(fresh.pressId);
     mounted.pressedOpacity = fresh.pressedOpacity;
+  mounted.hitSlop = fresh.hitSlop;
     emitPressable(mounted, out);
   }
   if (mounted.type == NodeType::Native) updateNative(mounted, fresh, out);
@@ -411,7 +413,7 @@ void Reconciler::emitImage(const Mounted& node, OpBatch& out) {
 }
 
 void Reconciler::emitPressable(const Mounted& node, OpBatch& out) {
-  out.pressable(node.viewId, node.pressId, node.pressedOpacity);
+  out.pressable(node.viewId, node.pressId, node.pressedOpacity, node.hitSlop);
 }
 
 void Reconciler::updateNative(Mounted& node, Node& fresh, OpBatch& out) {

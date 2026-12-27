@@ -28,6 +28,7 @@ struct Mounted {
   Headers imageHeaders;
   std::string pressId;
   float pressedOpacity = 0.7f;
+  std::array<float, 4> hitSlop{};
   std::string nativeName;
   Value nativeProps;
   int part = 0;

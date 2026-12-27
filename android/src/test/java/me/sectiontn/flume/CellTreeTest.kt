@@ -1,5 +1,6 @@
 package me.sectiontn.flume
 
+import android.graphics.Rect
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.ReadableMap
 import kotlin.math.min
@@ -40,7 +41,7 @@ class FakeViews : CellViews<FakeView> {
   override fun imageInsets(view: FakeView, leftPx: Float, topPx: Float, rightPx: Float, bottomPx: Float) {
     view.imageInsetsPx = listOf(leftPx, topPx, rightPx, bottomPx)
   }
-  override fun pressable(view: FakeView, id: String, pressedOpacity: Float) { view.pressId = id }
+  override fun pressable(view: FakeView, id: String, pressedOpacity: Float, slop: Rect) { view.pressId = id }
   override fun native(view: FakeView, name: String, props: ReadableMap) { view.native = name to props }
   override fun part(view: FakeView, part: Int) { view.part = part }
   var said: Pair<String?, CellAccess>? = null
@@ -64,7 +65,7 @@ class CellTreeTest {
     tree.apply(
       batch(
         intArrayOf(1, 1, 3, 0, 0, 8, 1, 0, -1, 1, 2, state, -1, 7, 1, 3),
-        floatArrayOf(0.5f),
+        floatArrayOf(0.5f, 0f, 0f, 0f, 0f),
         first = true,
         strings = arrayOf("All", "checkbox", "Picks every row", "all"),
       ),
@@ -85,7 +86,7 @@ class CellTreeTest {
     tree.apply(
       batch(
         intArrayOf(1, 1, 4, 0, 0, 11, 1, 0, 0, 1, 2, 3, 0, 1, 7, 2, 1),
-        floatArrayOf(0.5f),
+        floatArrayOf(0.5f, 0f, 0f, 0f, 0f),
         first = true,
         strings = arrayOf("Lottie", "after"),
         values = arrayOf(props),
@@ -102,7 +103,7 @@ class CellTreeTest {
     tree.apply(
       batch(
         intArrayOf(1, 1, 5, 0, 0, 12, 1, 3, 1, 2, 3, 0, 1, 7, 2, 0),
-        floatArrayOf(0.5f),
+        floatArrayOf(0.5f, 0f, 0f, 0f, 0f),
         first = true,
         strings = arrayOf("after"),
       ),
@@ -117,7 +118,7 @@ class CellTreeTest {
     tree.apply(
       batch(
         intArrayOf(1, 1, 2, 0, 0, 10, 1, 7, 1, 0),
-        floatArrayOf(7f, 5f, 4f, 3f, 0.5f),
+        floatArrayOf(7f, 5f, 4f, 3f, 0.5f, 0f, 0f, 0f, 0f),
         first = true,
         strings = arrayOf("after"),
       ),

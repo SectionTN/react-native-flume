@@ -60,9 +60,9 @@ void OpBatch::image(int id, const std::string& uri, const Style& s, ResizeMode m
   count_++;
 }
 
-void OpBatch::pressable(int id, const std::string& pressId, float pressedOpacity) {
+void OpBatch::pressable(int id, const std::string& pressId, float pressedOpacity, const std::array<float, 4>& hitSlop) {
   ints.insert(ints.end(), {code(Op::Pressable), id, addString(pressId)});
-  floats.push_back(pressedOpacity);
+  floats.insert(floats.end(), {pressedOpacity, hitSlop[0], hitSlop[1], hitSlop[2], hitSlop[3]});
   count_++;
 }
 

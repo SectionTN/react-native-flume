@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -35,6 +36,7 @@ struct Node {
   std::vector<std::pair<std::string, std::string>> imageHeaders;
   std::string pressId;
   float pressedOpacity = 0.7f;
+  std::array<float, 4> hitSlop{};  // top, right, bottom and left, how far past its box a pressable takes a touch
   std::string nativeName;  // the name a library registered its view under
   Value nativeProps;       // an object without nulls
   int part = 0;            // the React part that takes this place, whose children stand in until it has rendered

@@ -37,10 +37,11 @@ describe('cell builders', () => {
     });
   });
 
-  it('pressable separates id and pressedOpacity from the style', () => {
-    expect(cell.pressable({ id: 'like', padding: 8 }, [cell.text('Like')])).toEqual({
+  it('pressable separates id, pressedOpacity and hitSlop from the style', () => {
+    expect(cell.pressable({ id: 'like', padding: 8, hitSlop: 10 }, [cell.text('Like')])).toEqual({
       type: 'pressable',
       id: 'like',
+      hitSlop: 10,
       style: { padding: 8 },
       children: [{ type: 'text', text: 'Like' }],
     });
