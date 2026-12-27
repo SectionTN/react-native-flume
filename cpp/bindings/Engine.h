@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "bindings/Store.h"
+#include "core/AppImages.h"
 #include "core/Node.h"
 #include "core/OnceSet.h"
 #include "core/OpBatch.h"
@@ -35,6 +36,8 @@ class Engine {
   // JS thread (FlumeHost)
   void setScheduler(int session, std::shared_ptr<worklets::UIScheduler> scheduler);
   int createStore(int session);
+  void addImage(int session, int number, AppImage image);  // any thread, before the rows that show it
+  std::shared_ptr<const AppImages> imagesOf(int session);
   void releaseStore(int storeId);
   // Deferred data waits for refresh(), which the platform calls once it has the commit's pre-rendered cells.
   // Returns the versions of the data that answers can still be about, this one's first.
@@ -95,6 +98,7 @@ class Engine {
     std::shared_ptr<worklets::UIScheduler> scheduler;
     std::shared_ptr<const FlumeRuntime> flume;
     std::shared_ptr<facebook::jsi::Function> reporter;  // the only strong reference, so it dies with the session
+    std::shared_ptr<AppImages> images = std::make_shared<AppImages>();
   };
 
   struct Current {

@@ -30,6 +30,7 @@ import { type DataState, diffData, itemOf, type NativeItems, typeOf } from './da
 import { FlumePart, FlumeSlot } from './FlumeSlot';
 import { contentLength, type Fit, fitLengthOf } from './fit';
 import { hostProps, missingProps, unneededProps } from './foreign';
+import { sendImages } from './images';
 import { useKeyboardEvent } from './keyboard';
 import { itemAtOffset, type Lengths, meanLength, type RowShape, useLengths } from './lengths';
 import { MAX_ROWS, measureFirst, sizeOf } from './measure';
@@ -317,17 +318,27 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     };
   }, [host, storeId]);
 
+  // Declared before the cell and the data, which can name an image required for this render.
+  useLayoutEffect(() => sendImages(host));
+
   // Declared before the data effect so the cell is in place when the first data lands.
   useLayoutEffect(() => {
     // The native side extracts a SerializableJSRef, which only createSerializable produces.
-    if (renderCell !== undefined) host.setCell(storeId, createSerializable(renderCell));
+    if (renderCell !== undefined) {
+      const sent = createSerializable(renderCell);
+      // Reading what the cell captures can require an image for the first time.
+      sendImages(host);
+      host.setCell(storeId, sent);
+    }
   }, [host, storeId, renderCell]);
 
   // The store that holds a separator worklet, so null is sent only to clear one.
   const separatorStore = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (renderSeparatorCell != null) {
-      host.setSeparatorCell(storeId, createSerializable(renderSeparatorCell));
+      const sent = createSerializable(renderSeparatorCell);
+      sendImages(host);
+      host.setSeparatorCell(storeId, sent);
       separatorStore.current = storeId;
     } else if (separatorStore.current === storeId) {
       host.setSeparatorCell(storeId, null);

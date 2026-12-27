@@ -149,7 +149,11 @@ export type CellStyle = {
   ellipsizeMode?: 'tail';
 };
 
-export type CellImageSource = string | { uri: string; headers?: Record<string, string> };
+// What `require` returns for an image of the app is a number. A size in the source counts where the style has none.
+export type CellImageSource =
+  | string
+  | number
+  | { uri: string; headers?: Record<string, string>; width?: number; height?: number };
 
 // A condition can leave its place empty, as in React: `sold && cell.text('Sold')`.
 export type CellChild = CellNode | null | undefined | false;

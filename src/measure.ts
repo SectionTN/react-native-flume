@@ -1,4 +1,5 @@
 import { I18nManager, PixelRatio } from 'react-native';
+import { sendImages } from './images';
 import type { FlumeHost } from './store';
 import type { CellNode } from './types';
 
@@ -64,8 +65,11 @@ function measureRows(rows: Rows, indices: number[], width: number, heights: Map<
                 })
               : null,
           );
+    const trees = indices.map((index) => renderCell(items[index], index));
+    // After the rows are built, as one can require its image for the first time.
+    sendImages(host);
     const sizes = host.measureRows(
-      indices.map((index) => renderCell(items[index], index)),
+      trees,
       separators,
       rows.horizontal,
       rows.inverted,

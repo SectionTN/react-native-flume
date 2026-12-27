@@ -70,6 +70,9 @@ function said(props: CellStyle & CellAccessibilityProps, node: CellNode): CellNo
 function image(props: CellImageProps): CellNode {
   'worklet';
   const { source, resizeMode, tintColor, ...rest } = props;
+  // A size given as undefined is the layout's to find, as in React Native, and not the source's.
+  if ('width' in rest && rest.width == null) rest.width = 'auto';
+  if ('height' in rest && rest.height == null) rest.height = 'auto';
   const node = said(rest, { type: 'image', source });
   if (resizeMode !== undefined) node.resizeMode = resizeMode;
   if (tintColor !== undefined) node.tintColor = tintColor;

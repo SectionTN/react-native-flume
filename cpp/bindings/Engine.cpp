@@ -84,8 +84,22 @@ std::unique_ptr<RowMeasurer> Engine::rowMeasurer(float fontScale) {
 int Engine::createStore(int session) {
   std::lock_guard<std::mutex> lock(mutex_);
   int id = nextStoreId_++;
-  stores_[id] = std::make_shared<Store>(id, session);
+  auto store = std::make_shared<Store>(id, session);
+  if (auto it = sessions_.find(session); it != sessions_.end()) store->images = it->second.images;
+  stores_[id] = std::move(store);
   return id;
+}
+
+void Engine::addImage(int session, int number, AppImage image) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  auto it = sessions_.find(session);
+  if (it != sessions_.end()) it->second.images->add(number, std::move(image));
+}
+
+std::shared_ptr<const AppImages> Engine::imagesOf(int session) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  auto it = sessions_.find(session);
+  return it == sessions_.end() ? nullptr : it->second.images;
 }
 
 std::shared_ptr<Store> Engine::find(int storeId) {
@@ -397,8 +411,9 @@ void Engine::bindOnRuntime(jsi::Runtime& rt, int index) {
         slot.items.materialize(rt, store->list.keyAt(index), store->list.itemVersion(index), store->list.itemAt(index));
     jsi::Value result = slot.renderCellFn->call(rt, {jsi::Value(rt, item), jsi::Value(index)});
     std::vector<std::string> unknownKeys;
-    ParseResult parsed = parseTree(toValue(rt, result), &unknownKeys);
+    ParseResult parsed = parseTree(toValue(rt, result), &unknownKeys, store->images.get());
     for (const std::string& key : unknownKeys) report(1, "unknown style key: " + key);
+    for (const std::string& warning : parsed.warnings) report(1, warning);
     if (parsed.root == nullptr) {
       current_.error = "renderCell returned an invalid tree: " + parsed.error;
       return;
@@ -447,8 +462,9 @@ void Engine::composeOnRuntime(jsi::Runtime& rt, Store& store, int index) {
       jsi::Value result = slot.separatorCellFn->call(rt, {jsi::Value(rt, info)});
       if (!result.isNull() && !result.isUndefined()) {
         std::vector<std::string> unknownKeys;
-        ParseResult parsed = parseTree(toValue(rt, result), &unknownKeys);
+        ParseResult parsed = parseTree(toValue(rt, result), &unknownKeys, store.images.get());
         for (const std::string& key : unknownKeys) report(1, "unknown style key: " + key);
+        for (const std::string& warning : parsed.warnings) report(1, warning);
         if (parsed.root == nullptr) report(2, "renderSeparatorCell returned an invalid tree: " + parsed.error);
         if (parsed.root != nullptr) applyDirection(*parsed.root, shape.direction);
         separator = std::move(parsed.root);

@@ -203,6 +203,31 @@ TEST_CASE("a text leaves out its NUL characters") {
   CHECK(r.root->children[0]->text == "ab");
 }
 
+TEST_CASE("an image of the app comes by its number, with its size where the style has none") {
+  flume::AppImages images;
+  images.add(3, {"file:///app/star@2x.png", 24, 20});
+  auto image = [&](const flume::Value& source, const flume::Value& style) {
+    auto r = flume::parseTree(obj({{"type", V("view")}, {"children", arr({obj({{"type", V("image")}, {"source", source}, {"style", style}})})}}), nullptr, &images);
+    REQUIRE(r.root);
+    return std::pair(std::move(r.root->children[0]), r.warnings);
+  };
+  using Unit = flume::Dimension::Unit;
+  auto [own, none] = image(V(3), obj({}));
+  CHECK(own->imageUri == "file:///app/star@2x.png");
+  CHECK(own->style.width == flume::Dimension{Unit::Point, 24});
+  CHECK(own->style.height == flume::Dimension{Unit::Point, 20});
+  CHECK(none.empty());
+  auto [styled, _] = image(V(3), obj({{"width", V("50%")}}));
+  CHECK(styled->style.width == flume::Dimension{Unit::Percent, 50});
+  CHECK(styled->style.height == flume::Dimension{Unit::Point, 20});
+  auto [sized, __] = image(obj({{"uri", V("https://x.y/z.png")}, {"width", V(8)}, {"height", V(9)}}), obj({{"height", V(5)}}));
+  CHECK(sized->style.width == flume::Dimension{Unit::Point, 8});
+  CHECK(sized->style.height == flume::Dimension{Unit::Point, 5});
+  auto [unknown, warnings] = image(V(4), obj({}));
+  CHECK(unknown->imageUri.empty());
+  CHECK(warnings == std::vector<std::string>{"cell.image got 4, which is not an image of the app"});
+}
+
 TEST_CASE("hitSlop is one number, or one for some sides") {
   auto slop = [](const flume::Value& value) {
     return flume::parseTree(obj({{"type", V("pressable")}, {"id", V("a")}, {"hitSlop", value}})).root->hitSlop;

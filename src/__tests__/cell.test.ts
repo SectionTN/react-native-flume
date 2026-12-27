@@ -118,3 +118,9 @@ it('writes a number in a text as words', () => {
 it('takes a text the data does not have', () => {
   expect(cell.text(undefined as never).text).toBeUndefined();
 });
+
+it('leaves a size given as undefined to the layout, and one left out to the source', () => {
+  const fluid = cell.image({ source: 1, width: '100%', height: undefined, aspectRatio: 2 });
+  expect(fluid.style).toEqual({ width: '100%', height: 'auto', aspectRatio: 2 });
+  expect(cell.image({ source: 1, width: 10 }).style).toEqual({ width: 10 });
+});
