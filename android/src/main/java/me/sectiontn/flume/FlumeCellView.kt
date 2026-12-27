@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
+import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
@@ -92,11 +93,61 @@ class FlumeCellView(
 
   // A bind lays the root out at its own height, so the next measure stretches it again.
   fun apply(batch: FlumeBatch) {
+    moves.bound()
     tree.apply(batch)
     naturalHeightPx = tree.rootHeightPx
     naturalHeightDp = tree.rawHeightDp
     stretchedPx = 0
     requestLayout()
+  }
+
+  // The row's own box is this view's, whose size is the list's to set, so only what it draws moves.
+  private val moves = BoxMoves(object : BoxMoves.Boxes<View> {
+    override fun placed(block: (view: View, edges: IntArray) -> Unit) {
+      tree.frames { view, left, top, width, height -> block(view, intArrayOf(left, top, left + width, top + height)) }
+      block(this@FlumeCellView, intArrayOf(0, 0, tree.rootWidthPx, tree.rootHeightPx))
+    }
+
+    override fun leads(side: Int) = (side % 2 == 0) == horizontal
+
+    override fun draw(view: View, edges: IntArray) {
+      if (view === this@FlumeCellView) return drawRootAt(edges[2], edges[3])
+      // A layout, so an image, a native view and a React part fill the box on the way too.
+      view.layout(edges[0], edges[1], edges[2], edges[3])
+      transforms.place(view)
+      if (view is FlumePartBox) cutOnTheWay(view, edges)
+    }
+  })
+
+  // React has drawn a part at its new size already, which would cover the rows after it.
+  private fun cutOnTheWay(part: FlumePartBox, edges: IntArray) {
+    val arrived = moves.placeOf(part)?.contentEquals(edges) != false
+    part.clipBounds = if (arrived) null else Rect(0, 0, part.width, part.height)
+  }
+
+  // Around a layout that can change the row: noted before it, held after it. A ride of 0 is a row with nothing to move.
+  fun noteBoxes() {
+    if (isLaidOut) moves.note()
+  }
+
+  fun holdBoxes(moved: Boolean): Int = moves.hold(moved)
+
+  fun moveBoxes(ride: Int, at: Float) = moves.step(ride, at)
+
+  fun endBoxes(ride: Int) = moves.end(ride)
+
+  fun endBoxes() = moves.end()
+
+  // Where a view in the row is once its boxes have arrived.
+  fun placeIn(view: View): Point {
+    val place = Point()
+    var at = view
+    while (at !== this) {
+      val edges = moves.placeOf(at)
+      place.offset(edges?.get(0) ?: at.left, edges?.get(1) ?: at.top)
+      at = at.parent as? View ?: break
+    }
+    return place
   }
 
   private fun stretchTo(targetPx: Int) {
@@ -405,18 +456,40 @@ class FlumeCellView(
       (view as? FlumeNativeView)?.placeIfDue()
     }
     placeRootPaint()
+    moves.afterLayout()
   }
 
   // A grid tile with its own height or width paints that box inside a longer row or a wider column, as React Native.
-  private fun placeRootPaint() {
+  private fun placeRootPaint() = drawRootAt(tree.rootWidthPx, tree.rootHeightPx)
+
+  private var drawnWidthPx = 0
+  private var drawnHeightPx = 0
+  private var turnsElsewhere = false
+
+  private fun drawRootAt(widthPx: Int, heightPx: Int) {
+    if (drawnWidthPx != widthPx || drawnHeightPx != heightPx) invalidate()
+    drawnWidthPx = widthPx
+    drawnHeightPx = heightPx
     val bounds = rootPaint?.bounds
-    if (bounds != null && (bounds.right != tree.rootWidthPx || bounds.bottom != tree.rootHeightPx)) {
-      rootPaint?.setBounds(0, 0, tree.rootWidthPx, tree.rootHeightPx)
-    }
+    if (bounds != null && (bounds.right != widthPx || bounds.bottom != heightPx)) rootPaint?.setBounds(0, 0, widthPx, heightPx)
     invalidateOutline()
+    turnAt(widthPx - tree.rootWidthPx)
   }
 
-  override fun box() = RectF(0f, 0f, tree.rootWidthPx.toFloat(), tree.rootHeightPx.toFloat())
+  // A row of a mirrored list is turned around its middle, which is the middle of what it draws while its width changes.
+  private fun turnAt(widerPx: Int) {
+    if (scaleX >= 0 || (widerPx == 0 && !turnsElsewhere)) return
+    turnsElsewhere = true
+    pivotX = (width + widerPx) / 2f
+  }
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    // A pivot that was set once no longer follows the size.
+    if (turnsElsewhere) pivotX = w / 2f
+  }
+
+  override fun box() = RectF(0f, 0f, drawnWidthPx.toFloat(), drawnHeightPx.toFloat())
 
   override fun dispatchDraw(canvas: Canvas) {
     rootPaint?.draw(canvas)
