@@ -7,6 +7,7 @@
 #import "FLMTextView.h"
 
 #include <algorithm>
+#include <cmath>
 
 static BOOL FLMUniformRadii(const std::array<float, 4> &radii, CGFloat *radius)
 {
@@ -69,15 +70,100 @@ static NSString *const kFLMBorderLayer = @"FLMBorder";
 
 static NSString *const kFLMFillLayer = @"FLMFill";
 
-static CAShapeLayer *FLMShapeNamed(NSString *name, CALayer *layer)
+static __kindof CALayer *FLMLayerNamed(NSString *name, CALayer *layer)
 {
   for (CALayer *sublayer in layer.sublayers) {
     if ([sublayer.name isEqualToString:name]) {
-      return (CAShapeLayer *)sublayer;
+      return sublayer;
     }
   }
   return nil;
 }
+
+// Drawn once for all the boxes that look the same, as the bubbles of a chat do.
+static UIImage *FLMFillPicture(CGSize size, const std::array<float, 4> &radii, CGColorRef color)
+{
+  static NSCache<NSString *, UIImage *> *pictures;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    pictures = [NSCache new];
+    pictures.countLimit = 64;
+  });
+  UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+  NSMutableString *key = [NSMutableString stringWithFormat:@"%g %g %g %g %g %@", radii[0], radii[1], radii[2], radii[3],
+                                                           format.scale, CGColorSpaceGetName(CGColorGetColorSpace(color))];
+  for (size_t i = 0; i < CGColorGetNumberOfComponents(color); i++) {
+    [key appendFormat:@" %g", CGColorGetComponents(color)[i]];
+  }
+  UIImage *picture = [pictures objectForKey:key];
+  if (picture == nil) {
+    const std::array<float, 4> corners = radii;
+    picture = [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format]
+        imageWithActions:^(UIGraphicsImageRendererContext *context) {
+          [[UIColor colorWithCGColor:color] setFill];
+          [FLMRoundedPath(CGRectMake(0, 0, size.width, size.height), corners) fill];
+        }];
+    [pictures setObject:picture forKey:key];
+  }
+  return picture;
+}
+
+// A box with differing corners as a small picture whose middle stretches. Unlike a path it can take every animation of the box
+// along, also those of a box that changes its size again before the last change has ended.
+@interface FLMFillLayer : CALayer
+@property (nonatomic, strong) id color;  // a CGColor
+- (void)fit:(const std::array<float, 4> &)radii to:(CALayer *)box;
+@end
+
+@implementation FLMFillLayer {
+  std::array<float, 4> _drawn;
+  id _drawnColor;
+}
+
+- (id<CAAction>)actionForKey:(NSString *)event
+{
+  return nil;
+}
+
+- (void)fit:(const std::array<float, 4> &)radii to:(CALayer *)box
+{
+  self.anchorPoint = CGPointZero;
+  self.position = CGPointZero;
+  self.bounds = box.bounds;
+  for (NSString *key in self.animationKeys) {
+    if ([box animationForKey:key] == nil) {
+      [self removeAnimationForKey:key];
+    }
+  }
+  for (NSString *key in box.animationKeys) {
+    CAAnimation *animation = [box animationForKey:key];
+    if (![animation isKindOfClass:CAPropertyAnimation.class] ||
+        ![((CAPropertyAnimation *)animation).keyPath hasPrefix:@"bounds"]) {
+      continue;
+    }
+    CAAnimation *along = [animation copy];
+    along.delegate = nil;
+    [self addAnimation:along forKey:key];
+  }
+  const std::array<float, 4> fitting = FLMFittingRadii(radii, box.bounds.size);
+  if (_drawnColor != nil && fitting == _drawn && CFEqual((__bridge CFTypeRef)_drawnColor, (__bridge CFTypeRef)_color)) {
+    return;
+  }
+  _drawn = fitting;
+  _drawnColor = _color;
+  // Whole points around a middle of one, so the edges stay sharp.
+  const CGFloat left = std::ceil(std::max(fitting[0], fitting[3]));
+  const CGFloat right = std::ceil(std::max(fitting[1], fitting[2]));
+  const CGFloat top = std::ceil(std::max(fitting[0], fitting[1]));
+  const CGFloat bottom = std::ceil(std::max(fitting[2], fitting[3]));
+  const CGSize size = CGSizeMake(left + 1 + right, top + 1 + bottom);
+  UIImage *picture = FLMFillPicture(size, fitting, (__bridge CGColorRef)_color);
+  self.contents = (__bridge id)picture.CGImage;
+  self.contentsScale = picture.scale;
+  self.contentsCenter = CGRectMake(left / size.width, top / size.height, 1 / size.width, 1 / size.height);
+}
+
+@end
 
 // A box that draws nothing itself but its background and border, so what is inside it can show past its shape. The others
 // draw into their own layer or fill it, and only a mask rounds that.
@@ -91,9 +177,9 @@ void FLMSetRadii(UIView<FLMShaped> *view, const std::array<float, 4> &radii)
   CALayer *layer = view.layer;
   view.radii = radii;
   // The style has just given the layer its background, which the shape takes over while the corners stay different.
-  CAShapeLayer *fill = FLMShapeNamed(kFLMFillLayer, layer);
+  FLMFillLayer *fill = FLMLayerNamed(kFLMFillLayer, layer);
   CGFloat radius = 0;
-  CAShapeLayer *border = FLMShapeNamed(kFLMBorderLayer, layer);
+  CAShapeLayer *border = FLMLayerNamed(kFLMBorderLayer, layer);
   if (FLMUniformRadii(radii, &radius)) {
     [border removeFromSuperlayer];
     [fill removeFromSuperlayer];
@@ -108,7 +194,7 @@ void FLMSetRadii(UIView<FLMShaped> *view, const std::array<float, 4> &radii)
                                                   kCALayerMaxXMaxYCorner | kCALayerMinXMaxYCorner);
   } else {
     if (fill != nil) {
-      fill.fillColor = layer.backgroundColor;
+      fill.color = (__bridge id)layer.backgroundColor;
       layer.backgroundColor = nil;
     }
     layer.cornerRadius = 0;
@@ -134,7 +220,13 @@ void FLMSetRadii(UIView<FLMShaped> *view, const std::array<float, 4> &radii)
 
 void FLMSetPath(CAShapeLayer *shape, CGPathRef path, CALayer *box)
 {
-  CAAnimation *growing = [box animationForKey:@"bounds.size"] ?: [box animationForKey:@"bounds"];
+  // The newest one, when the box changed its size again before the last change has ended.
+  CAAnimation *growing = nil;
+  for (NSString *key in box.animationKeys) {
+    if ([key hasPrefix:@"bounds"]) {
+      growing = [box animationForKey:key];
+    }
+  }
   if (growing != nil && shape.path != nil && !CGPathEqualToPath(shape.path, path)) {
     // The same animation with another thing to move, so its spring or curve is the same too.
     CABasicAnimation *along = [growing isKindOfClass:CABasicAnimation.class] ? [growing copy] : [CABasicAnimation animation];
@@ -154,35 +246,36 @@ void FLMSetPath(CAShapeLayer *shape, CGPathRef path, CALayer *box)
 }
 
 // Gives a layer a shape that its corner radius cannot, or takes it away again.
-static void FLMShape(UIView<FLMShaped> *view, UIBezierPath *shape)
+static void FLMShape(UIView<FLMShaped> *view, BOOL shaped)
 {
   CALayer *layer = view.layer;
   const BOOL plain = FLMIsPlainBox(view);
-  CAShapeLayer *fill = FLMShapeNamed(kFLMFillLayer, layer);
-  if (plain && shape != nil && fill == nil && layer.backgroundColor != nil) {
-    fill = [CAShapeLayer layer];
+  FLMFillLayer *fill = FLMLayerNamed(kFLMFillLayer, layer);
+  if (plain && shaped && fill == nil && layer.backgroundColor != nil) {
+    fill = [FLMFillLayer layer];
     fill.name = kFLMFillLayer;
-    fill.fillColor = layer.backgroundColor;
+    fill.color = (__bridge id)layer.backgroundColor;
     // Under the border of one side, which is at -1, and all that is inside the box.
     fill.zPosition = -1024;
-    // Where the box is now, so one that also changes its size takes its background along from there.
-    fill.path = layer.presentationLayer == nil ? nil : FLMRoundedPath(layer.presentationLayer.bounds, view.radii).CGPath;
     [layer insertSublayer:fill atIndex:0];
     layer.backgroundColor = nil;
-  } else if (shape == nil && fill != nil) {
-    layer.backgroundColor = fill.fillColor;
+  } else if (!shaped && fill != nil) {
+    layer.backgroundColor = (__bridge CGColorRef)fill.color;
     [fill removeFromSuperlayer];
     fill = nil;
   }
-  if (fill != nil) {
-    FLMSetPath(fill, shape.CGPath, layer);
+  if (fill.color == nil) {
+    [fill removeFromSuperlayer];
+  } else {
+    [fill fit:view.radii to:layer];
   }
-  if (shape == nil || (plain && !view.clipsToBounds)) {
+  if (!shaped || (plain && !view.clipsToBounds)) {
     layer.mask = nil;
     return;
   }
-  CAShapeLayer *mask = [layer.mask isKindOfClass:CAShapeLayer.class] ? (CAShapeLayer *)layer.mask : [CAShapeLayer layer];
-  FLMSetPath(mask, shape.CGPath, layer);
+  FLMFillLayer *mask = [layer.mask isKindOfClass:FLMFillLayer.class] ? (FLMFillLayer *)layer.mask : [FLMFillLayer layer];
+  mask.color = (__bridge id)UIColor.blackColor.CGColor;
+  [mask fit:view.radii to:layer];
   layer.mask = mask;
 }
 
@@ -191,8 +284,8 @@ void FLMLayoutShape(UIView<FLMShaped> *view)
   const std::array<float, 4> radii = view.radii;
   CGFloat radius = 0;
   if (!FLMUniformRadii(radii, &radius)) {
-    FLMShape(view, FLMRoundedPath(view.bounds, radii));
-    CAShapeLayer *border = FLMShapeNamed(kFLMBorderLayer, view.layer);
+    FLMShape(view, YES);
+    CAShapeLayer *border = FLMLayerNamed(kFLMBorderLayer, view.layer);
     if (border != nil) {
       // The stroke's center line runs half its width inside the edge, on radii that much smaller.
       const CGFloat inset = border.lineWidth / 2;
@@ -207,7 +300,7 @@ void FLMLayoutShape(UIView<FLMShaped> *view)
     // would cut a shadow and a border of the layer, and those keep a smaller radius.
     const CGFloat half = std::min(view.bounds.size.width, view.bounds.size.height) / 2;
     const BOOL masked = radius > half && view.layer.shadowOpacity == 0 && view.layer.borderWidth == 0;
-    FLMShape(view, masked ? FLMRoundedPath(view.bounds, radii) : nil);
+    FLMShape(view, masked);
     view.layer.cornerRadius = masked ? 0 : std::min(radius, half);
   }
   [[FLMSideBorders of:view.layer] placeIn:view.bounds];
