@@ -668,3 +668,20 @@ TEST_CASE("a row's joined label goes while it holds a part, since only the platf
   rig.bind(rowOf({title}));
   CHECK(rootLabel(rig.batch) == "Title");
 }
+
+TEST_CASE("a row that is a pressable gives its id to the row's view, and another kind of row takes it back") {
+  const auto pressOf = [](const flume::OpBatch& batch) {
+    std::string id = "not sent";
+    for (const auto& op : decode(batch)) {
+      if (op.op == 7 && op.id == 0) id = batch.strings[op.ints[0]];
+    }
+    return id;
+  };
+  Rig rig;
+  rig.bind(obj({{"type", V("pressable")}, {"id", V("open")}}));
+  CHECK(pressOf(rig.batch) == "open");
+  rig.bind(obj({{"type", V("view")}}));
+  CHECK(pressOf(rig.batch) == "");
+  rig.bind(obj({{"type", V("view")}, {"testID", V("a")}}));
+  CHECK(pressOf(rig.batch) == "not sent");
+}

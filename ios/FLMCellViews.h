@@ -33,6 +33,10 @@ class FLMCellViews final : public flume::CellViews {
   bool hasParts() const { return parts_.count > 0; }
   NSArray<FLMPartBox *> *parts() const { return parts_.allObjects; }  // the places of React parts in the tree
 
+  // Of a cell.pressable that is the row itself, nil for another row.
+  NSString *rowPressId = nil;
+  CGFloat rowPressedOpacity = 1;
+
   FLMRowParts *rowParts = nil;  // the list's, before its first part
   FLMNativeSource *nativeSource = nil;  // the list's, before its first native view
   void (^onPress)(NSString *pressId, BOOL longPress) = nil;  // given to every pressable the tree creates

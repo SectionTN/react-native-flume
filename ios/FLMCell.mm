@@ -51,6 +51,17 @@
   _views->rowParts = rowParts;
 }
 
+- (NSString *)rowPressId
+{
+  return _views->rowPressId;
+}
+
+- (void)setHighlighted:(BOOL)highlighted
+{
+  [super setHighlighted:highlighted];
+  self.contentView.alpha = highlighted && self.rowPressId != nil ? _views->rowPressedOpacity : 1;
+}
+
 - (BOOL)hasParts
 {
   return _views->hasParts();

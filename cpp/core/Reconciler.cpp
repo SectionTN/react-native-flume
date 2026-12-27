@@ -138,6 +138,7 @@ void Reconciler::reconcile(Holder& holder, std::unique_ptr<Node> fresh, OpBatch&
   // The cell view is the root's box, so a root margin would only shrink the layout under an unchanged paint.
   clearParentLayout(fresh->style);
   const bool retyped = holder.root != nullptr && holder.root->type != fresh->type;
+  const bool wasPressable = retyped && holder.root->type == NodeType::Pressable;
   if (retyped) {
     unmount(*holder.root, out);
     holder.root.reset();
@@ -147,6 +148,7 @@ void Reconciler::reconcile(Holder& holder, std::unique_ptr<Node> fresh, OpBatch&
     // The root view outlives its node, so a new root type resets its paint, role and label even when none is set.
     if (retyped && !drawsBox(holder.root->type, holder.root->style)) emitViewStyle(*holder.root, out);
     if (retyped && !hasAccessibility(*holder.root)) emitAccessibility(holder, *holder.root, out);
+    if (wasPressable) out.pressable(0, "", 1);
     return;
   }
   reconcileNode(holder, *holder.root, *fresh, out);

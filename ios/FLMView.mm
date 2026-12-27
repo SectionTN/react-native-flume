@@ -2539,11 +2539,18 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   return FLMViewType(_storeId, _rows, static_cast<int>(path.item)) % 2 != 0;
 }
 
+- (NSString *)rowPressIdAt:(NSIndexPath *)path
+{
+  UICollectionViewCell *cell = [_collectionView cellForItemAtIndexPath:path];
+  NSString *pressId = [cell isKindOfClass:FLMCell.class] ? ((FLMCell *)cell).rowPressId : nil;
+  return pressId != nil ? pressId : @"";
+}
+
 - (void)collectionView:(UICollectionView *)collectionView didSelectItemAtIndexPath:(NSIndexPath *)indexPath
 {
   [collectionView deselectItemAtIndexPath:indexPath animated:NO];
   if (![self reactRowAt:indexPath]) {
-    [self emitPress:indexPath.item pressId:@"" longPress:NO];
+    [self emitPress:indexPath.item pressId:[self rowPressIdAt:indexPath] longPress:NO];
   }
 }
 
@@ -2554,7 +2561,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   NSIndexPath *path = [_collectionView indexPathForItemAtPoint:[recognizer locationInView:_collectionView]];
   if (path != nil && ![self reactRowAt:path]) {
-    [self emitPress:path.item pressId:@"" longPress:YES];
+    [self emitPress:path.item pressId:[self rowPressIdAt:path] longPress:YES];
   }
 }
 
