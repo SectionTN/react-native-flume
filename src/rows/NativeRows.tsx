@@ -146,59 +146,43 @@ const Mirror = ({ node }: { node: HostNode }): ReactNode => {
   return node.children.map(drawn);
 };
 
-type RowProps = {
-  at: string;
-  kind: string;
-  item: unknown;
-  index: number;
-  last: boolean;
+// What every row reads and no row gets as a prop: a development build of React compares props in depth, and data is long.
+type Shared = {
   data: unknown;
   extraData: unknown;
   render: Render;
   separator: unknown;
   horizontal: boolean;
 };
+type RowProps = {
+  at: string;
+  kind: string;
+  item: unknown;
+  index: number;
+  last: boolean;
+  shared: Shared;
+};
 
-const Drawn = ({
-  item,
-  index,
-  last,
-  data,
-  extraData,
-  render,
-  separator,
-  horizontal,
-}: RowProps): ReactNode => {
+const Drawn = ({ item, index, last, shared }: RowProps): ReactNode => {
+  const { data, extraData, render, separator, horizontal } = shared;
   const row = render({ item, index, target: 'Cell', extraData, data, separators: NO_SEPARATORS });
   if (!separator || last) return row;
   const line = createElement(
     separator as ComponentType<object>,
-    {
-      highlighted: false,
-      leadingItem: item,
-    } as object,
+    { highlighted: false, leadingItem: item } as object,
   );
   return horizontal ? <View style={SIDE}>{[row, line]}</View> : [row, line];
 };
 
-// Rendered again for the reasons a React row of the list is. New data alone is none.
-const RenderedRow = memo(
-  (props: RowProps) =>
-    createElement(
-      ROW,
-      { at: props.at, kind: props.kind },
-      <Boundary>
-        <Drawn {...props} />
-      </Boundary>,
-    ),
-  (a, b) =>
-    a.item === b.item &&
-    a.index === b.index &&
-    a.last === b.last &&
-    a.extraData === b.extraData &&
-    a.render === b.render &&
-    a.separator === b.separator &&
-    a.horizontal === b.horizontal,
+// Rendered again for the reasons a React row of the list is: its item, its place, or a new look. New data alone is none.
+const RenderedRow = memo((props: RowProps & { look: number }) =>
+  createElement(
+    ROW,
+    { at: props.at, kind: props.kind },
+    <Boundary>
+      <Drawn {...props} />
+    </Boundary>,
+  ),
 );
 
 export function nativeRows(List: ListOf) {
@@ -248,6 +232,9 @@ export function nativeRows(List: ListOf) {
       sent: [number, number];
       table: readonly Row<T>[];
       made: readonly unknown[];
+      shared: Shared;
+      // Counts the looks: renderItem, extraData, separators and direction.
+      look: number;
       stop: ReturnType<typeof setTimeout> | undefined;
       stopped: boolean;
     }>(undefined);
@@ -272,6 +259,8 @@ export function nativeRows(List: ListOf) {
         sent: [0, 0] as [number, number],
         table: plain,
         made: [] as readonly unknown[],
+        shared: {} as Shared,
+        look: 0,
         stop: undefined as ReturnType<typeof setTimeout> | undefined,
         stopped: false,
       };
@@ -296,11 +285,8 @@ export function nativeRows(List: ListOf) {
             item={item}
             index={index}
             last={index === data.length - 1}
-            data={data}
-            extraData={extraData}
-            render={renderItem as unknown as Render}
-            separator={ItemSeparatorComponent}
-            horizontal={props.horizontal === true}
+            shared={state.shared}
+            look={state.look}
           />,
         );
       }
@@ -371,7 +357,14 @@ export function nativeRows(List: ListOf) {
           if (index < state.from || index >= state.to) state.rows.delete(key);
         }
       }
+      if (state.made.length === 0 || [1, 2, 3, 4].some((at) => made[at] !== state.made[at]))
+        state.look++;
       state.made = made;
+      state.shared.data = data;
+      state.shared.extraData = extraData;
+      state.shared.render = renderItem as unknown as Render;
+      state.shared.separator = ItemSeparatorComponent;
+      state.shared.horizontal = props.horizontal === true;
       draw(state.from, Math.max(state.to, state.from + AT_ONCE));
       state.behind = true;
     } else if (state.changed.size > 0) take();

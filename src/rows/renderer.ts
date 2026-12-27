@@ -105,8 +105,8 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
     supportsPersistence: false,
     supportsHydration: false,
     supportsMicrotasks: false,
-    // The list's own renderer is the primary one, and each keeps its own values of a context.
-    isPrimaryRenderer: false,
+    // React keeps two values of each context, and React Native's renderer has the second one.
+    isPrimaryRenderer: true,
     noTimeout: -1,
     scheduleTimeout: setTimeout,
     cancelTimeout: clearTimeout,
