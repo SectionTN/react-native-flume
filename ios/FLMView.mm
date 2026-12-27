@@ -260,6 +260,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _itemAnimations;
   BOOL _horizontal;
   BOOL _rowsPressable;
+  BOOL _pressesById;  // of the pressable rows, only those with a press id of their own are
   BOOL _inverted;
   BOOL _everAttached;
   BOOL _openingArmed;  // the opening position waits for rows
@@ -570,6 +571,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                                              anchoring.animateAutoScrollToBottom};
   _itemAnimations = next.itemAnimations;
   _rowsPressable = next.rowsPressable;
+  _pressesById = next.pressesById;
   _collectionView.allowsSelection = _rowsPressable;
   _rowLongPress.enabled = _rowsPressable;
   [self updateScrollProps:next old:old];
@@ -2508,7 +2510,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   for (UIView *view = touch.view; view != nil && view != _collectionView; view = view.superview) {
     if ([view isKindOfClass:FLMPressableView.class] || [view isKindOfClass:FLMSlotCell.class] ||
-        (_rowsPressable && [view isKindOfClass:FLMCell.class])) {
+        (_rowsPressable && [view isKindOfClass:FLMCell.class] &&
+         (!_pressesById || ((FLMCell *)view).rowPressId != nil))) {
       return YES;
     }
   }
@@ -2523,14 +2526,19 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 }
 
 // A touch on an input or anything else React drew never gets here.
+- (BOOL)takesPressAt:(NSIndexPath *)path
+{
+  return !_pressesById || [self rowPressIdAt:path].length > 0;
+}
+
 - (BOOL)collectionView:(UICollectionView *)collectionView shouldHighlightItemAtIndexPath:(NSIndexPath *)indexPath
 {
-  return ![self swallowsTapsOn:nil];
+  return [self takesPressAt:indexPath] && ![self swallowsTapsOn:nil];
 }
 
 - (BOOL)collectionView:(UICollectionView *)collectionView shouldSelectItemAtIndexPath:(NSIndexPath *)indexPath
 {
-  return ![self swallowsTapsOn:nil];
+  return [self takesPressAt:indexPath] && ![self swallowsTapsOn:nil];
 }
 
 // A React row presses through its own React handlers, so it never emits a row press, as on Android.
@@ -2560,7 +2568,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     return;
   }
   NSIndexPath *path = [_collectionView indexPathForItemAtPoint:[recognizer locationInView:_collectionView]];
-  if (path != nil && ![self reactRowAt:path]) {
+  if (path != nil && ![self reactRowAt:path] && [self takesPressAt:path]) {
     [self emitPress:path.item pressId:[self rowPressIdAt:path] longPress:YES];
   }
 }

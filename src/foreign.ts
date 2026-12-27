@@ -131,6 +131,7 @@ export const OWN_KEYS = [
   'renderSeparatorCell',
   'renderItem',
   'reactCells',
+  'nativeRows',
   'keyExtractor',
   'getItemType',
   'extraData',
@@ -306,6 +307,7 @@ const INTERNAL_KEYS = [
   'nativePrefix',
   'separatorBreaks',
   'partOver',
+  'pressesById',
 ] as const satisfies readonly (keyof FlumeInternals)[];
 const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS, ...MISSING, ...INTERNAL_KEYS]);
 

@@ -51,6 +51,8 @@ import {
   settleProps,
 } from './props';
 import { layoutReader, type SentData, sentData } from './reading';
+import { canRunRows } from './rows/hooks';
+import { nativeRows } from './rows/NativeRows';
 import { createSeparatorLinks } from './separators';
 import {
   applySnapshot,
@@ -129,6 +131,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     nativeItem,
     nativePrefix,
     partOver,
+    pressesById,
     separatorBreaks,
   } = given as FlumeInternals<T>;
   const {
@@ -1085,6 +1088,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       ref={nativeRef}
       onScrollCommandEnd={endCommand}
       storeId={storeId}
+      pressesById={pressesById === true}
       expoApp={expoApp()}
       itemAnimations={itemAnimations}
       onCellPress={press(onPress)}
@@ -1183,4 +1187,20 @@ type FlumeComponent = {
   <T>(props: FlumeProps<T> & { ref?: Ref<FlumeRef<NoInfer<T>>> }): ReactElement;
 };
 
-export const Flume = forwardRef(FlumeInner) as FlumeComponent;
+const List = forwardRef(FlumeInner) as FlumeComponent;
+const NativeRows = nativeRows(List as never) as ComponentType<Record<string, unknown>>;
+
+// A wrapper around the list, or the list alone.
+function FlumeWithRows<T>(props: FlumeProps<T>, ref: Ref<FlumeRef<T>>): ReactElement {
+  const { nativeRows: on, renderItem, renderCell, CellRendererComponent } = props;
+  const runs =
+    on === true &&
+    canRunRows &&
+    renderItem != null &&
+    renderCell === undefined &&
+    !CellRendererComponent;
+  if (runs) return <NativeRows {...(props as Record<string, unknown>)} listRef={ref} />;
+  return createElement(List as ComponentType<object>, { ...props, ref } as object);
+}
+
+export const Flume = forwardRef(FlumeWithRows) as FlumeComponent;

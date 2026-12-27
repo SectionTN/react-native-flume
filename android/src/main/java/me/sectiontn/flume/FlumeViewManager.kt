@@ -514,6 +514,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
   @ReactProp(name = "keyboardShouldPersistTaps")
   override fun setKeyboardShouldPersistTaps(view: FlumeView, value: String?) = view.setKeyboardShouldPersistTaps(value)
 
+  @ReactProp(name = "pressesById")
+  override fun setPressesById(view: FlumeView, value: Boolean) {
+    view.pressesById = value
+  }
+
   @ReactProp(name = "rowsPressable")
   override fun setRowsPressable(view: FlumeView, value: Boolean) {
     view.rowsPressable = value

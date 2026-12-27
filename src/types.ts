@@ -423,6 +423,8 @@ export type FlumeOwnProps<T> = {
   renderItem?: ReactCell<T> | null;
   // React renderers by item type; they take precedence over renderCell.
   reactCells?: Record<string, ReactCell<T>>;
+  // Draws the rows of renderItem as cells where it can, from the same components. The others stay React rows.
+  nativeRows?: boolean;
   keyExtractor?: ((item: T, index: number) => string) | null;
   getItemType?: ((item: T, index: number) => string | number | null | undefined) | null;
   extraData?: unknown;
@@ -628,6 +630,8 @@ export type FlumeInternals<T = never> = {
   nativePrefix?: string;
   // Rows that draw no separator after them, ascending.
   separatorBreaks?: readonly number[];
+  // Only the rows that are a pressable themselves take presses.
+  pressesById?: boolean;
   // Gives a part of a row what its component takes.
   // biome-ignore lint/suspicious/noExplicitAny: each part is typed by the rows it is in
   partOver?: (component: ComponentType<any>) => ComponentType<CellPartProps<T>>;

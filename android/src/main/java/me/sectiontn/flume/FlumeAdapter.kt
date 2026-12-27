@@ -53,6 +53,7 @@ class FlumeAdapter(
     private set
   val parts = RowParts(slots, ::allocateHolderId)
   var rowsPressable = false
+  var pressesById = false
   var anchorConfig = AnchorConfig()
   // The end follow keeps the visual bottom itself, so anchoring's bottom autoscroll stays out of its way.
   var followsEnd = false
@@ -361,6 +362,7 @@ class FlumeAdapter(
     }
     val cell = FlumeCellView(context, measurer, natives, parts)
     cell.cellId = nextCellId++
+    cell.pressesById = pressesById
     cell.rowsPressable = rowsPressable
     orient(cell)
     val holder = Holder(cell)
@@ -415,6 +417,7 @@ class FlumeAdapter(
     val cell = holder.cell ?: return
     val index = rows.dataIndex(position).takeIf { it >= 0 } ?: return
     if (cell.horizontal != geometry.horizontal) orient(cell)
+    cell.pressesById = pressesById
     cell.rowsPressable = rowsPressable
     val start = if (BindStats.enabled) SystemClock.elapsedRealtimeNanos() else 0L
     val batch = FlumeJni.bind(storeId, cell.cellId, index, geometry.cellWidthDp(spans.of(position, geometry.numColumns)), geometry.cellHeightDp()) ?: return
