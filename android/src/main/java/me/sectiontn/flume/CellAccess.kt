@@ -13,8 +13,8 @@ import com.facebook.react.uimanager.ReactAccessibilityDelegate.Companion.setRole
 data class CellAccess(val testId: String?, val role: String?, val hint: String?, val state: Int, val accessible: Int) {
   val disabled get() = isTrue(0)
   val selected get() = isTrue(1)
-  // Null without a checked state. A mixed one is not checked, and is said in words.
-  val checked: Boolean? get() = if (at(2) == 0) null else at(2) == 2
+  // Null without one, and for a mixed one, which is said in words.
+  val checked: Boolean? get() = if (at(2) == 0 || mixed) null else at(2) == 2
   val mixed get() = at(2) == 3
   val busy get() = isTrue(3)
   val expanded: Boolean? get() = if (at(4) == 0) null else at(4) == 2

@@ -237,13 +237,36 @@ You can write `renderCell` inline. The rows are built again only when its code o
 
 | Builder | Description |
 | --- | --- |
-| `cell.view(style?, children?)` | Returns a box that lays out its children with flexbox. A child can be `null` or `false`, so a condition such as `sold && cell.text('Sold')` works as in React. |
-| `cell.text(text, style?, { allowFontScaling? }?)` | Returns a text that follows the system font size unless `allowFontScaling` is `false`. |
+| `cell.view(style?, children?, options?)` | Returns a box that lays out its children with flexbox. A child can be `null` or `false`, so a condition such as `sold && cell.text('Sold')` works as in React. |
+| `cell.text(text, style?, options?)` | Returns a text that follows the system font size unless `allowFontScaling` in the options is `false`. |
 | `cell.image({ source, resizeMode?, tintColor?, ...style })` | Returns an image loaded from `source`, a URL or `{ uri, headers }`. |
 | `cell.pressable({ id, pressedOpacity?, ...style }, children?)` | Returns a box that calls `onPress` and `onLongPress` with its `id` and fades to `pressedOpacity` (0.7) while pressed. |
 | `cell.native(name, props?, style?)` | Returns a native view that another library registered with React Native, such as a Lottie animation or an Expo gradient. See [Native views](#native-views). |
 | `cell.react(part, style?, children?)` | Returns a box that shows a React component, where `part` is what `cellPart(Component)` returned. See [React parts](#react-parts). |
 | `cell.spacer(size?)` | Returns an empty box `size` dp long, or one that fills the free space when `size` is left out. |
+
+### Accessibility
+
+Screen readers read the texts of a row, and a `cell.pressable` as a button. To say more, a cell takes React Native's `accessibilityLabel`, `accessibilityRole`, `accessibilityHint`, `accessibilityState` and `accessible`, and `testID` for tests:
+
+```tsx
+cell.pressable(
+  {
+    id: 'done',
+    padding: 8,
+    accessibilityRole: 'checkbox',
+    accessibilityLabel: 'Done',
+    accessibilityState: { checked: task.done },
+  },
+  [cell.text(task.done ? 'Done' : 'To do')]
+);
+```
+
+`cell.pressable` and `cell.image` take them with their other props. `cell.view` and `cell.text` take them as options, the last argument:
+
+```tsx
+cell.text('12', { fontSize: 14 }, { accessibilityLabel: '12 likes' });
+```
 
 ### React parts
 

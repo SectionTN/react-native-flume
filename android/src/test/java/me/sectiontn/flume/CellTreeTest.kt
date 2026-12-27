@@ -73,7 +73,7 @@ class CellTreeTest {
     assertEquals("All", label)
     assertEquals(CellAccess(null, "checkbox", "Picks every row", state, -1), access)
     assertEquals(listOf(false, true, false), listOf(access.disabled, access.selected, access.busy))
-    assertEquals(false, access.checked)
+    assertEquals(null, access.checked)
     assertEquals(true, access.mixed)
     assertEquals(true, access.expanded)
     assertEquals("all", views.created[0].pressId)
