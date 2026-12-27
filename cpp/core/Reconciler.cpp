@@ -110,10 +110,13 @@ void copyProps(Mounted& mounted, Node& fresh) {
 // What stands in for a React part is not read, since the part says what it is.
 void appendTexts(const Mounted& node, std::string& out) {
   if (node.separator || node.type == NodeType::React) return;
-  if (node.type == NodeType::Text && !node.text.empty()) {
+  // A view with a label reads as that, whatever is inside it.
+  const std::string& own = node.accessibilityLabel.empty() && node.type == NodeType::Text ? node.text : node.accessibilityLabel;
+  if (!own.empty()) {
     if (!out.empty()) out += ' ';
-    out += node.text;
+    out += own;
   }
+  if (!node.accessibilityLabel.empty()) return;
   for (const auto& child : node.children) appendTexts(*child, out);
 }
 
@@ -122,6 +125,13 @@ bool holdsPart(const Mounted& node) {
   return node.type == NodeType::React || std::any_of(node.children.begin(), node.children.end(), [](const auto& child) {
            return !child->separator && holdsPart(*child);
          });
+}
+
+// Whether something else in the node can be pressed.
+bool holdsControl(const Mounted& node) {
+  return std::any_of(node.children.begin(), node.children.end(), [](const auto& child) {
+    return !child->separator && (child->type == NodeType::Pressable || child->type == NodeType::React || holdsControl(*child));
+  });
 }
 
 }  // namespace
@@ -348,15 +358,19 @@ void Reconciler::emitContentOf(Mounted& node, OpBatch& out) {
   for (auto& child : node.children) emitContentOf(*child, out);
 }
 
-// Without an explicit label the cell reads as its texts in order; sent only when that string changes.
+// Without an explicit label the cell reads as its texts in order. A row that is one pressable is one element, as a
+// Pressable is, unless something else in it can be pressed too. Sent only when either changes.
 void Reconciler::emitRootLabel(Holder& holder, OpBatch& out) {
   const Mounted& root = *holder.root;
-  if (!root.accessibilityLabel.empty()) return;
-  std::string joined;
-  if (!holdsPart(root)) appendTexts(root, joined);
-  if (joined == holder.rootLabel) return;
-  holder.rootLabel = joined;
-  out.accessibility(0, joined, root.access, root.type == NodeType::Pressable);
+  std::string label = root.accessibilityLabel;
+  if (label.empty() && !holdsPart(root)) appendTexts(root, label);
+  const bool single = root.type == NodeType::Pressable && !root.access.accessible && !holdsControl(root);
+  if (label == holder.rootLabel && single == holder.rootIsSingle) return;
+  holder.rootLabel = label;
+  holder.rootIsSingle = single;
+  Access access = root.access;
+  if (single) access.accessible = true;
+  out.accessibility(0, label, access, root.type == NodeType::Pressable);
 }
 
 // A nested pressable without a label of its own reads as the texts inside it, as React Native's views do.
@@ -407,7 +421,8 @@ void Reconciler::emitAccessibility(Holder& holder, Mounted& node, OpBatch& out) 
   out.accessibility(node.viewId, node.accessibilityLabel, node.access, node.type == NodeType::Pressable);
   // The op carries the node's own label, empty when it derives one, so the derived one goes out again after layout.
   if (node.viewId == 0) {
-    holder.rootLabel.clear();
+    holder.rootLabel = node.accessibilityLabel;
+    holder.rootIsSingle = false;
   } else {
     node.derivedLabel.clear();
   }
@@ -420,6 +435,7 @@ void Reconciler::release(Holder& holder) {
   }
   holder.nextViewId = 1;
   holder.rootLabel.clear();
+  holder.rootIsSingle = false;
 }
 
 }  // namespace flume

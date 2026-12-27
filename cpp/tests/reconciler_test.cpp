@@ -217,7 +217,7 @@ TEST_CASE("a pressable without a label reads as the texts inside it") {
   Rig rig;
   rig.bind(row("Like"));
   CHECK(label(rig.batch) == "Like");
-  CHECK(firstOp(rig.batch, 8, 1).ints[2] == 1);
+  CHECK(rig.batch.strings[firstOp(rig.batch, 8, 1).ints[2]] == "button");
   rig.bind(row("Like"));
   CHECK_FALSE(label(rig.batch).has_value());
   rig.bind(row("Liked"));
@@ -295,6 +295,30 @@ TEST_CASE("a root testID change keeps the label derived from the texts") {
   REQUIRE(last.has_value());
   CHECK(pressable.batch.strings[last->ints[0]] == "hello");
   CHECK(pressable.batch.strings[last->ints[2]] == "button");
+}
+
+TEST_CASE("a row reads the labels of what is inside it, and a row that is one pressable is one element") {
+  auto last = [](const flume::OpBatch& batch) {
+    std::optional<DecodedOp> found;
+    for (const auto& op : decode(batch)) {
+      if (op.op == 8 && op.id == 0) found = op;
+    }
+    return found;
+  };
+  auto likes = obj({{"type", V("text")}, {"text", V("12")}, {"accessibilityLabel", V("12 likes")}});
+  auto photo = obj({{"type", V("image")}, {"source", V("https://x/a.png")}, {"accessibilityLabel", V("Photo of Ada")}});
+  auto button = obj({{"type", V("pressable")}, {"id", V("like")}});
+  Rig rig;
+  rig.bind(obj({{"type", V("pressable")}, {"id", V("row")}, {"children", arr({photo, textNode("Ada", 14, "#111"), likes})}}));
+  auto op = last(rig.batch);
+  REQUIRE(op.has_value());
+  CHECK(rig.batch.strings[op->ints[0]] == "Photo of Ada Ada 12 likes");
+  CHECK(op->ints[5] == 1);
+  // A button that comes into the row stays reachable.
+  rig.bind(obj({{"type", V("pressable")}, {"id", V("row")}, {"children", arr({photo, textNode("Ada", 14, "#111"), likes, button})}}));
+  op = last(rig.batch);
+  REQUIRE(op.has_value());
+  CHECK(op->ints[5] == -1);
 }
 
 TEST_CASE("a border change re-emits the view style") {

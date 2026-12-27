@@ -10,7 +10,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.accessibility.AccessibilityEvent
+import com.facebook.react.R
 import com.facebook.react.bridge.ReadableMap
+import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -281,10 +284,27 @@ class FlumeCellView(
     view.importantForAccessibility = when (access.accessible) {
       1 -> View.IMPORTANT_FOR_ACCESSIBILITY_YES
       0 -> View.IMPORTANT_FOR_ACCESSIBILITY_NO
-      else -> View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+      // Android leaves out a view inside the row that says something and takes no touch, unless it is told.
+      else -> if (view !== this && (access.saysMore || view.contentDescription != null)) View.IMPORTANT_FOR_ACCESSIBILITY_YES
+      else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
-    val says = access.testId != null || access.role != null || access.hint != null || access.state != 0
-    view.accessibilityDelegate = if (says) CellAccessDelegate(access) else null
+    // RecyclerView goes on asking the last delegate a row's own view had, so that one is replaced and never taken away.
+    view.accessibilityDelegate = if (access.saysMore || view === this) CellAccessDelegate(access) else null
+    announce(view, access)
+  }
+
+  // The state of each view that has one.
+  private val states = WeakHashMap<View, CellAccess>()
+
+  // TalkBack says the new state of the view it is on after an event, which React Native sends too.
+  @Suppress("DEPRECATION")
+  private fun announce(view: View, access: CellAccess) {
+    val before = if (access.state == 0) states.remove(view) else states.put(view, access)
+    if (before == null || before.state == access.state || !view.isAccessibilityFocused) return
+    if (before.selected && !access.selected) {
+      view.announceForAccessibility(context.getString(R.string.state_unselected_description))
+    }
+    view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
   }
 
   fun hasPressableAt(x: Int, y: Int): Boolean = findPressable(this, x, y)

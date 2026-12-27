@@ -13,7 +13,6 @@ namespace flume {
 
 enum class NodeType : uint8_t { View, Text, Image, Pressable, Native, React };
 
-// One parsed element from renderCell, before it is matched against a holder's mounted tree.
 // What a node tells a screen reader and a test, besides its label.
 struct Access {
   std::string testID;
@@ -24,6 +23,7 @@ struct Access {
   bool operator==(const Access&) const = default;
 };
 
+// One parsed element from renderCell, before it is matched against a holder's mounted tree.
 struct Node {
   NodeType type = NodeType::View;
   Style style;

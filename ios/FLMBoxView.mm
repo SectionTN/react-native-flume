@@ -151,17 +151,11 @@ void FLMLayoutShape(UIView<FLMShaped> *view)
 - (void)collectTexts:(UIView *)view into:(NSMutableArray<NSString *> *)texts
 {
   for (UIView *child in view.subviews) {
-    if ([child isKindOfClass:FLMTextView.class]) {
-      NSString *text = child.accessibilityLabel;
-      if (text.length > 0) {
-        [texts addObject:text];
-      }
-    } else if ([child isKindOfClass:FLMPartBox.class]) {
-      NSString *text = ((FLMPartBox *)child).view.accessibilityLabel;
-      if (text.length > 0) {
-        [texts addObject:text];
-      }
-    } else {
+    UIView *said = [child isKindOfClass:FLMPartBox.class] ? ((FLMPartBox *)child).view : child;
+    NSString *text = said.accessibilityLabel;
+    if (text.length > 0) {
+      [texts addObject:text];
+    } else if (said == child) {
       [self collectTexts:child into:texts];
     }
   }
