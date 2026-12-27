@@ -56,9 +56,9 @@ class FlumeCellView(
         }
       }
     }
-    setOnClickListener { onPress?.invoke(null, false) }
+    setOnClickListener { onPress?.invoke(rowPressId, false) }
     setOnLongClickListener {
-      onPress?.invoke(null, true)
+      onPress?.invoke(rowPressId, true)
       true
     }
     // Setting the listeners made the cell clickable; rowsPressable decides that.
@@ -224,6 +224,7 @@ class FlumeCellView(
     }
     view.elevation = elevationPx
     view.alpha = opacity
+    if (view === this) rowOpacity = opacity
     (view as? FlumePressable)?.baseOpacity = opacity
   }
 
@@ -249,7 +250,21 @@ class FlumeCellView(
     (view as? FlumeImageView)?.setInsets(leftPx.roundToInt(), topPx.roundToInt(), rightPx.roundToInt(), bottomPx.roundToInt())
   }
 
+  // Of a cell.pressable that is the row itself, whose presses this view takes.
+  private var rowPressId: String? = null
+  private var rowPressedOpacity = 1f
+  private var rowOpacity = 1f
+
+  override fun drawableStateChanged() {
+    super.drawableStateChanged()
+    if (rowPressId != null) alpha = if (isPressed) rowOpacity * rowPressedOpacity else rowOpacity
+  }
+
   override fun pressable(view: View, id: String, pressedOpacity: Float) {
+    if (view === this) {
+      rowPressId = id.ifEmpty { null }
+      rowPressedOpacity = pressedOpacity
+    }
     (view as? FlumePressable)?.let {
       it.pressId = id
       it.pressedOpacity = pressedOpacity

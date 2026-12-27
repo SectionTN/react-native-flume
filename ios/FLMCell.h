@@ -21,6 +21,8 @@
 
 - (BOOL)bindStore:(int)storeId index:(NSInteger)index width:(CGFloat)width height:(CGFloat)height horizontal:(BOOL)horizontal;
 @property (nonatomic, readonly) BOOL hasParts;
+// Of a cell.pressable that is the row itself, nil for another row.
+@property (nonatomic, readonly, copy) NSString *rowPressId;
 - (void)showPartsWithKey:(const std::string &)key index:(int)index;  // of the row it shows, after a bind
 - (void)releaseParts;  // out of the list, so React can let go of them
 

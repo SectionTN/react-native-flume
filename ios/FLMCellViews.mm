@@ -105,6 +105,7 @@ void FLMCellViews::removeAll()
   }
   [pending_ removeAllObjects];
   viewStyle(root(), flume::ViewStyleSpec{});
+  rowPressId = nil;
 }
 
 void FLMCellViews::withoutNativeViews(void (^block)(void))
@@ -189,6 +190,11 @@ void FLMCellViews::imageInsets(flume::ViewHandle handle, float left, float top, 
 void FLMCellViews::pressable(flume::ViewHandle handle, const std::string &pressId, float pressedOpacity)
 {
   UIView *view = FLMUIView(handle);
+  if (view == root_) {
+    rowPressId = pressId.empty() ? nil : @(pressId.c_str());
+    rowPressedOpacity = pressedOpacity;
+    return;
+  }
   if ([view isKindOfClass:FLMPressableView.class]) {
     FLMPressableView *pressable = (FLMPressableView *)view;
     pressable.pressId = @(pressId.c_str());
