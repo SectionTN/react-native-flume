@@ -126,7 +126,7 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
   if (const Value* style = value.get("style"); style != nullptr && style->kind() == Value::Kind::Object) {
     node->style = Style::fromValue(*style, unknownKeys);
   }
-  if (const std::string* text = stringAt(value, "text")) node->text = *text;
+  if (const std::string* text = stringAt(value, "text")) node->text = withoutNul(*text);
   if (const Value* scaling = value.get("allowFontScaling");
       scaling != nullptr && scaling->kind() == Value::Kind::Bool) {
     node->allowFontScaling = scaling->asBool();
@@ -171,6 +171,11 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
 }
 
 }  // namespace
+
+std::string withoutNul(std::string text) {
+  std::erase(text, '\0');
+  return text;
+}
 
 ParseResult parseTree(const Value& value, std::vector<std::string>* unknownKeys) {
   ParseResult result;
