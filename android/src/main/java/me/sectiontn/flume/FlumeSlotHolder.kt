@@ -27,6 +27,8 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
 
   init {
     visibility = INVISIBLE
+    // As React Native's views, which draw a shadow or a badge past their edges.
+    clipChildren = false
   }
 
   // The incoming holder can bind before the outgoing one recycles, so a view goes back to the bay only from its holder.
