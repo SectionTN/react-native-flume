@@ -179,6 +179,8 @@ describe('nativeRows', () => {
   });
 
   it('turns the first rows native when they are far away, and tells the app about the scroll', () => {
+    // As the list answers before its first layout.
+    view = { start: -1, end: -1 };
     const scrolled = vi.fn();
     const data = posts(60);
     const list = (
@@ -198,7 +200,7 @@ describe('nativeRows', () => {
       );
     };
     scroll(12);
-    expect(types()[0]).toBe('default');
+    expect(types().slice(0, 14)).toEqual(new Array(14).fill('default'));
     scroll(45);
     expect(types()[0]).toBe('native:default');
     expect(scrolled).toHaveBeenLastCalledWith({ index: 45, item: data[45], key: 'p45' });

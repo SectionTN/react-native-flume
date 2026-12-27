@@ -340,7 +340,9 @@ export function nativeRows(List: ListOf) {
       const now = handle.current?.getState();
       if (now === undefined) return;
       let turns = false;
-      for (let index = Math.max(0, now.start - AROUND); index <= now.end + AROUND; index++) {
+      // Before its first layout the list says it shows nothing.
+      const shown = now.end < 0 ? AT_ONCE : now.end + AROUND;
+      for (let index = Math.max(0, now.start - AROUND); index <= shown; index++) {
         const row = latest.current.table[index];
         if (row !== undefined && row.built === undefined) rows.seen.add(row.key);
       }
