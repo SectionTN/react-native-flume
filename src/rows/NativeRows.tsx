@@ -70,8 +70,20 @@ const TRIES = 3;
 // Prepared rows go to native in one update, unless the view is this close to the last ones it has.
 const CLOSE = 30;
 
-const createRoot = rowRenderer();
-export const canRunRows = createRoot !== null;
+const told = new Set<string>();
+
+// Made once, by the first list that asks. Null when the app does not have react-reconciler.
+let renderer: ReturnType<typeof rowRenderer> | undefined;
+export function canRunRows(): boolean {
+  if (renderer === undefined) renderer = rowRenderer();
+  if (renderer === null && isDev && !told.has('')) {
+    told.add('');
+    console.error(
+      '[Flume] nativeRows needs the package react-reconciler, in the version for your React: 0.33 for React 19.2. The rows stay React rows without it.',
+    );
+  }
+  return renderer !== null;
+}
 
 // What a handler written for React Native gets, as native tells only which row was pressed.
 const pressEvent = (target: HostNode) => ({
@@ -242,7 +254,7 @@ export function nativeRows(List: ListOf) {
     if (held.current === undefined) {
       const changed = new Set<HostNode>();
       const state = {
-        root: (createRoot as NonNullable<typeof createRoot>)((rows) => {
+        root: (renderer as NonNullable<typeof renderer>)((rows) => {
           for (const row of rows) changed.add(row);
           // A row whose own state changed.
           if (!state.rendering) again();
@@ -571,7 +583,6 @@ function prune<T>(
   }
 }
 
-const told = new Set<string>();
 function tell(why: string): void {
   if (!isDev || told.has(why)) return;
   told.add(why);

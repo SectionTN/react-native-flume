@@ -1196,10 +1196,10 @@ function FlumeWithRows<T>(props: FlumeProps<T>, ref: Ref<FlumeRef<T>>): ReactEle
   const { nativeRows: on, renderItem, renderCell, CellRendererComponent } = props;
   const runs =
     on === true &&
-    canRunRows &&
     renderItem != null &&
     renderCell === undefined &&
-    !CellRendererComponent;
+    !CellRendererComponent &&
+    canRunRows();
   if (runs) return <NativeRows {...(props as Record<string, unknown>)} listRef={ref} />;
   return createElement(List as ComponentType<object>, { ...props, ref } as object);
 }

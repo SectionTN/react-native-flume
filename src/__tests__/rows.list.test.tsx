@@ -68,7 +68,8 @@ vi.mock('react-native', async () => {
 vi.mock('../store', () => ({ isDev: false }));
 
 const { Image, Pressable, Text, TouchableOpacity, View } = await import('react-native');
-const { nativeRows } = await import('../rows/NativeRows');
+const { canRunRows, nativeRows } = await import('../rows/NativeRows');
+canRunRows();
 
 type Post = { id: string; title: string };
 type Row = { key: string; item: Post; index: number };
