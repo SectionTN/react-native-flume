@@ -54,19 +54,27 @@ export function rowsOf<T>(
   getItemType: TypeExtractor<T> | null | undefined,
   before: readonly Row<T>[],
 ): readonly Row<T>[] {
+  const keyOf = keyExtractor ?? defaultKey;
+  const kindOf = (item: T, index: number) => String(getItemType?.(item, index) ?? 'default');
+  const says = (old: Row<T> | undefined, item: T, index: number) =>
+    old !== undefined &&
+    old.item === item &&
+    old.key === String(keyOf(item, index)) &&
+    old.kind === kindOf(item, index);
+  // An inline keyExtractor or getItemType is new on every render and mostly says the same.
+  let index = 0;
+  while (index < data.length && says(before[index], data[index] as T, index)) index++;
+  if (index === data.length && index === before.length) return before;
   const seen = new Set<string>();
-  let same = before.length === data.length;
-  const rows = Array.from(data, (item, index): Row<T> => {
-    const key = String((keyExtractor ?? defaultKey)(item, index));
-    const kind = String(getItemType?.(item, index) ?? 'default');
+  return Array.from(data, (item, at): Row<T> => {
+    const key = String(keyOf(item, at));
     const twin = seen.has(key);
     seen.add(key);
-    const old = before[index];
-    if (old?.key === key && old.item === item && old.kind === kind && old.twin === twin) return old;
-    same = false;
-    return { key, item, index, kind, type: kind, twin };
+    const old = before[at];
+    if (says(old, item, at) && old?.twin === twin) return old;
+    const kind = kindOf(item, at);
+    return { key, item, index: at, kind, type: kind, twin };
   });
-  return same ? before : rows;
 }
 
 // A row whose component throws has no nodes, and shows its error where the list draws it with React.
