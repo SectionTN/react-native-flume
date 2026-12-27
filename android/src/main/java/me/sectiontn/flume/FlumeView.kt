@@ -1265,7 +1265,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val jump = if (landsAtEnd(requested.target)) requested.copy(target = JumpTarget.End, viewPosition = 1f, viewOffsetDp = 0.0) else requested
     slots.lend(jump.owner)
     val at = landingOf(jump) ?: return if (jump.command) landCommand() else Unit
-    if (jump.animated) reclaimOnIdle = true else reclaimOnLayout = true
+    if (!jump.animated) reclaimOnLayout = true
+    // The glide this one replaces goes idle first, which would take the slots back before their rows bind.
+    reclaimOnIdle = false
     if (jump.command || jump.follow) {
       landing = jump
       aimedAt = at
@@ -1273,6 +1275,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     // A glide that stopped while the jump waited for its rows leaves nothing to take over.
     if (!jump.takesOver || !gliding) glideClock.restart()
     startScroll(at, jump.animated, jump.viewPosition, jump.command, steers = jump.command || jump.follow)
+    if (jump.animated) reclaimOnIdle = true
     startFollowScroll(jump.target)
   }
 
@@ -2122,7 +2125,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
     applySeparator()
     applyDrawDistance()
     hookLayoutManager()
-    recycler.layoutManager = manager.views
+    slots.lendWhile { recycler.layoutManager = manager.views }
+    reclaimOnLayout = true
     kept?.let { manager.scrollToPositionWithOffset(it.firstVisiblePosition, it.firstVisibleOffsetPx) }
     adapter.configure(horizontal, numColumns, inverted, resolvedPaddingPx(), lanes())
     sticky.refresh(force = true)

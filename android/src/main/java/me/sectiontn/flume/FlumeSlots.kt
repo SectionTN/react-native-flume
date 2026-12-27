@@ -210,10 +210,22 @@ class FlumeSlots(private val host: FlumeView) {
     }
   }
 
+  private var lending = false
+
+  // The slots the holders let go of inside wait past the cap for the next binds of their keys, until a reclaim.
+  fun lendWhile(run: () -> Unit) {
+    lending = true
+    try {
+      run()
+    } finally {
+      lending = false
+    }
+  }
+
   private fun release(holder: FlumeSlotHolder) {
     val slot = holder.slot
     if (slot == 0) return
-    pool.release(holder.owner, slot)
+    if (lending) pool.lend(holder.owner) else pool.release(holder.owner, slot)
     if (holders[slot] === holder) holders.remove(slot)
     holder.slot = 0
   }
