@@ -213,16 +213,17 @@ class CellTreeTextTest {
 
   @Test
   fun aTextOpCarriesAllowFontScaling() {
-    val ints = intArrayOf(1, 1, 1, 0, 0, 5, 1, 0, 0xff000000.toInt(), 400, 0, -1, 0, 0, 0, 0)
-    tree.apply(batch(ints, floatArrayOf(14f, 100f, 0f, 0f, 0f, 0f, 0f), first = true, strings = arrayOf("hello")))
+    val ints = intArrayOf(1, 1, 1, 0, 0, 5, 1, 0, 0xff000000.toInt(), 400, 0, -1, 0, 0, 0, 0, 1)
+    tree.apply(batch(ints, floatArrayOf(14f, 100f, 0f, 0f, 0f, 0f, 0f), first = true, strings = arrayOf("hello", "runs")))
     val spec = views.created[0].text
     assertEquals("hello", spec?.text)
+    assertEquals("runs", spec?.runs)
     assertEquals(false, spec?.allowFontScaling)
   }
 
   @Test
   fun aTextOpCarriesItsInsetsInPx() {
-    val ints = intArrayOf(1, 1, 1, 0, 0, 5, 1, 0, 0xff000000.toInt(), 400, 0, -1, 0, 0, 0, 1)
+    val ints = intArrayOf(1, 1, 1, 0, 0, 5, 1, 0, 0xff000000.toInt(), 400, 0, -1, 0, 0, 0, 1, -1)
     tree.apply(batch(ints, floatArrayOf(14f, 100f, 0f, 0f, 13f, 5f, 7f), first = true, strings = arrayOf("hello")))
     assertEquals(listOf(26f, 10f, 14f), views.created[0].insetPx)
   }

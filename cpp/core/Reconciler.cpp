@@ -111,6 +111,7 @@ bool hasAccessibility(const Mounted& m) {
 void copyProps(Mounted& mounted, Node& fresh) {
   mounted.style = fresh.style;
   mounted.text = std::move(fresh.text);
+  mounted.runs = std::move(fresh.runs);
   mounted.allowFontScaling = fresh.allowFontScaling;
   mounted.imageUri = std::move(fresh.imageUri);
   mounted.resizeMode = fresh.resizeMode;
@@ -233,8 +234,9 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
       layout_.markTextDirty(mounted.yoga);
     }
   }
-  if (mounted.type == NodeType::Text && mounted.text != fresh.text) {
+  if (mounted.type == NodeType::Text && (mounted.text != fresh.text || mounted.runs != fresh.runs)) {
     mounted.text = std::move(fresh.text);
+    mounted.runs = std::move(fresh.runs);
     mounted.textDirty = true;
     layout_.markTextDirty(mounted.yoga);
   }
@@ -362,7 +364,7 @@ void Reconciler::emitContentOf(Mounted& node, OpBatch& out) {
                                                : std::max(0.f, YGNodeLayoutGetWidth(node.yoga) - insetLeft - insetRight);
     if (node.textDirty || maxWidth != node.emittedMaxWidth || insetLeft != node.emittedInsetLeft ||
         insetTop != node.emittedInsetTop || insetRight != node.emittedInsetRight) {
-      out.text(node.viewId, node.text, node.style, maxWidth, node.allowFontScaling, insetLeft, insetTop, insetRight);
+      out.text(node.viewId, node.text, node.runs, node.style, maxWidth, node.allowFontScaling, insetLeft, insetTop, insetRight);
       node.textDirty = false;
       node.emittedMaxWidth = maxWidth;
       node.emittedInsetLeft = insetLeft;

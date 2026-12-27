@@ -1,4 +1,5 @@
 #include <cmath>
+#include <utility>
 
 #include "doctest.h"
 
@@ -110,6 +111,75 @@ TEST_CASE("accessibility and test ids") {
   CHECK(r.root->access.testID == "row-1");
   CHECK(r.root->accessibilityLabel == "Row one");
   CHECK(r.root->access.accessible == false);
+}
+
+// The fields of each run.
+std::vector<std::vector<std::string>> runsOf(const std::string& runs) {
+  std::vector<std::vector<std::string>> out;
+  std::vector<std::string> run;
+  std::string field;
+  for (char c : runs) {
+    if (c == '\x1f') run.push_back(std::exchange(field, {}));
+    else if (c == '\x1e') out.push_back(std::exchange(run, {}));
+    else field += c;
+  }
+  return out;
+}
+
+TEST_CASE("a text of pieces is one text, and the pieces that look different are its runs") {
+  auto piece = [](const flume::Value& text, const flume::Value& style) { return obj({{"type", V("text")}, {"text", text}, {"style", style}}); };
+  auto r = flume::parseTree(obj({{"type", V("text")},
+                                 {"style", obj({{"fontSize", V(16)}, {"color", V("#112233")}, {"backgroundColor", V("#eeeeee")}})},
+                                 {"text", arr({V("Olé 🎉 "), piece(arr({V("Ada"), piece(V("!"), obj({{"color", V("#ff0000")}, {"backgroundColor", V("#00ff00")}}))}), obj({{"fontWeight", V("700")}})), V(" liked"),
+                                               piece(V(" it"), obj({{"fontSize", V(16)}}))})}}));
+  REQUIRE(r.root);
+  const flume::Node& text = *r.root->children[0];
+  CHECK(text.text == "Olé 🎉 Ada! liked it");
+  const auto runs = runsOf(text.runs);
+  // The emoji is two units long, and a piece that looks like the text around it is no run.
+  REQUIRE(runs.size() == 2);
+  CHECK(runs[0] == std::vector<std::string>{"7", "10", "16", "700", "0", "0", "0", std::to_string(0xFF112233u), "0", "0", "1", ""});
+  CHECK(runs[1] == std::vector<std::string>{"10", "11", "16", "700", "0", "0", "0", std::to_string(0xFFFF0000u), std::to_string(0xFF00FF00u), "0", "1", ""});
+  CHECK(flume::parseTree(obj({{"type", V("text")}, {"text", arr({V("a"), V("b")})}})).root->children[0]->runs.empty());
+}
+
+// The one run of a text whose only piece with a look of its own is this one.
+std::vector<std::string> runOf(const flume::Value& style, const flume::Value& outer = obj({})) {
+  auto r = flume::parseTree(obj({{"type", V("text")}, {"style", outer}, {"text", arr({V("a"), obj({{"type", V("text")}, {"text", V("b")}, {"style", style}})})}}));
+  const auto runs = runsOf(r.root->children[0]->runs);
+  return runs.empty() ? std::vector<std::string>{} : runs[0];
+}
+
+TEST_CASE("a piece has its own opacity, line height and font scaling") {
+  const auto faded = runOf(obj({{"opacity", V(0.5)}, {"color", V("#ff0000")}, {"backgroundColor", V("#00ff00")}}), obj({{"opacity", V(0.2)}}));
+  CHECK(faded[7] == std::to_string(0x80FF0000u));
+  CHECK(faded[8] == std::to_string(0x8000FF00u));
+  CHECK(runOf(obj({{"lineHeight", V(30)}}))[9] == "30");
+  auto r = flume::parseTree(obj({{"type", V("text")}, {"text", arr({V("a"), obj({{"type", V("text")}, {"text", V("b")}, {"allowFontScaling", V(false)}})})}}));
+  CHECK(runsOf(r.root->children[0]->runs)[0][10] == "0");
+}
+
+TEST_CASE("a size that is not a number leaves a piece as the text around it") {
+  const double nan = std::nan("");
+  CHECK(runOf(obj({{"fontSize", V(nan)}, {"letterSpacing", V(nan)}}), obj({{"fontSize", V(20)}})).empty());
+  CHECK(runOf(obj({{"fontWeight", V("700")}}), obj({{"fontSize", V(nan)}, {"letterSpacing", V(nan)}}))[2] == "14");
+}
+
+TEST_CASE("a piece keeps every digit of the size around it") {
+  CHECK(std::stof(runOf(obj({{"fontWeight", V("700")}}), obj({{"fontSize", V(32.0 / 3)}}))[2]) == static_cast<float>(32.0 / 3));
+}
+
+TEST_CASE("words next to each other with one look are one run") {
+  auto name = obj({{"type", V("text")}, {"style", obj({{"fontWeight", V("700")}})}, {"text", arr({V("Grace"), V(" "), V("Hopper")})}});
+  auto r = flume::parseTree(obj({{"type", V("text")}, {"text", arr({name, V(" liked it")})}}));
+  const auto runs = runsOf(r.root->children[0]->runs);
+  REQUIRE(runs.size() == 1);
+  CHECK(runs[0][1] == "12");
+}
+
+TEST_CASE("a text says so when a piece is not a text") {
+  auto image = obj({{"type", V("image")}, {"source", V("https://x.y/z.png")}});
+  CHECK(flume::parseTree(obj({{"type", V("text")}, {"text", arr({V("a"), image})}})).error == "a text can only hold words and other texts");
 }
 
 TEST_CASE("a style that is not a finite number counts as not set") {

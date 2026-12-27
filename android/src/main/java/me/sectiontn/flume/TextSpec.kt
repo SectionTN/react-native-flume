@@ -14,6 +14,8 @@ data class TextSpec(
   val maxWidthDp: Float,
   val numberOfLines: Int,
   val allowFontScaling: Boolean = true,
+  // The parts that look different, as cpp/core/TextRuns.h writes them.
+  val runs: String? = null,
 ) {
   // Of the text in its box: 0 is left, 0.5 the middle and 1 right.
   val side: Float get() = when (textAlign) {

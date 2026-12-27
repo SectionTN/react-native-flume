@@ -19,6 +19,7 @@ struct FLMTextStyle {
   int lines = 0;
   bool scaling = true;
   uint32_t color = 0xFF000000;
+  std::string runs;  // the parts that look different, as TextRuns.h writes them
 };
 
 FLMTextStyle FLMTextStyleOf(const flume::TextMeasureRequest &request);

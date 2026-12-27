@@ -16,12 +16,13 @@ class MeasureCache {
   void clear();
 
  private:
-  // A request that owns its two strings; the views in fields stay empty.
+  // A request that owns its strings; the views in fields stay empty.
   struct Key {
     explicit Key(const TextMeasureRequest& request);
     TextMeasureRequest view() const;
     std::string text;
     std::string fontFamily;
+    std::string runs;
     TextMeasureRequest fields;
   };
 

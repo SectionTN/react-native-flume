@@ -168,7 +168,8 @@ YGSize Layout::measureText(YGNodeConstRef node, float width, YGMeasureMode width
   TextMeasureRequest request{mounted->text,  s.fontSize,       s.fontWeight,
                              maxWidth,       s.numberOfLines,  s.fontFamily,
                              s.italic,       s.lineHeight.value_or(0), s.letterSpacing.value_or(0),
-                             static_cast<int>(s.textAlign), static_cast<int>(s.decoration), mounted->allowFontScaling};
+                             static_cast<int>(s.textAlign), static_cast<int>(s.decoration), mounted->allowFontScaling,
+                             mounted->runs};
   self->measureCalls++;
   if (const TextMetrics* hit = self->cache_.find(request)) {
     self->measureHits++;
