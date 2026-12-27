@@ -307,17 +307,18 @@ TEST_CASE("a row reads the labels of what is inside it, and a row that is one pr
   };
   auto likes = obj({{"type", V("text")}, {"text", V("12")}, {"accessibilityLabel", V("12 likes")}});
   auto photo = obj({{"type", V("image")}, {"source", V("https://x/a.png")}, {"accessibilityLabel", V("Photo of Ada")}});
-  auto button = obj({{"type", V("pressable")}, {"id", V("like")}});
+  auto button = obj({{"type", V("pressable")}, {"id", V("like")}, {"children", arr({textNode("Like", 14, "#111")})}});
   Rig rig;
   rig.bind(obj({{"type", V("pressable")}, {"id", V("row")}, {"children", arr({photo, textNode("Ada", 14, "#111"), likes})}}));
   auto op = last(rig.batch);
   REQUIRE(op.has_value());
   CHECK(rig.batch.strings[op->ints[0]] == "Photo of Ada, Ada, 12 likes");
   CHECK(op->ints[5] == 1);
-  // A button that comes into the row stays reachable.
+  // A button that comes into the row stays reachable, and says its own words.
   rig.bind(obj({{"type", V("pressable")}, {"id", V("row")}, {"children", arr({photo, textNode("Ada", 14, "#111"), likes, button})}}));
   op = last(rig.batch);
   REQUIRE(op.has_value());
+  CHECK(rig.batch.strings[op->ints[0]] == "Photo of Ada, Ada, 12 likes");
   CHECK(op->ints[5] == -1);
 }
 

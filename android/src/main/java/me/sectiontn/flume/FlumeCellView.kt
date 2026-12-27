@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.view.ViewCompat
 import com.facebook.react.R
 import com.facebook.react.bridge.ReadableMap
 import java.util.WeakHashMap
@@ -288,6 +289,8 @@ class FlumeCellView(
       else -> if (view !== this && (access.saysMore || view.contentDescription != null)) View.IMPORTANT_FOR_ACCESSIBILITY_YES
       else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
+    // As one stop with what is inside it, as accessible means in React Native.
+    ViewCompat.setScreenReaderFocusable(view, access.accessible == 1)
     // RecyclerView goes on asking the last delegate a row's own view had, so that one is replaced and never taken away.
     view.accessibilityDelegate = if (access.saysMore || view === this) CellAccessDelegate(access) else null
     announce(view, access)

@@ -118,7 +118,10 @@ void appendTexts(const Mounted& node, std::string& out) {
     out += own;
   }
   if (!node.accessibilityLabel.empty()) return;
-  for (const auto& child : node.children) appendTexts(*child, out);
+  // A button inside is a stop of its own.
+  for (const auto& child : node.children) {
+    if (child->type != NodeType::Pressable) appendTexts(*child, out);
+  }
 }
 
 // Only the platform knows what React drew, so what holds a part gets no joined label and reads as its views.
