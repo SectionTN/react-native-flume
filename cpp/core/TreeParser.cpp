@@ -60,12 +60,44 @@ void parseAccess(const Value& value, Access& access) {
   }
 }
 
-void parseSource(const Value& source, Node& node) {
+// What parsing a tree reads from and reports to.
+struct Parsing {
+  std::vector<std::string>* unknownKeys;
+  const AppImages* images;
+  std::string error;
+  std::vector<std::string> warnings;
+};
+
+// An image whose style has no size takes the one of its source, as React Native's Image does.
+void takeSize(Node& node, float width, float height) {
+  using Unit = Dimension::Unit;
+  if (width > 0 && node.style.width.unit == Unit::Undefined) node.style.width = {Unit::Point, width};
+  if (height > 0 && node.style.height.unit == Unit::Undefined) node.style.height = {Unit::Point, height};
+}
+
+float lengthAt(const Value& value, const char* key) {
+  const Value* v = value.get(key);
+  return v != nullptr && v->kind() == Value::Kind::Number ? static_cast<float>(v->asNumber()) : 0;
+}
+
+void parseSource(const Value& source, Node& node, Parsing& parsing) {
   if (source.kind() == Value::Kind::String) {
     node.imageUri = source.asString();
     return;
   }
+  if (source.kind() == Value::Kind::Number) {
+    const int number = static_cast<int>(source.asNumber());
+    auto image = parsing.images != nullptr ? parsing.images->find(number) : std::nullopt;
+    if (!image) {
+      parsing.warnings.push_back("cell.image got " + std::to_string(number) + ", which is not an image of the app");
+      return;
+    }
+    node.imageUri = std::move(image->uri);
+    takeSize(node, image->width, image->height);
+    return;
+  }
   if (const std::string* uri = stringAt(source, "uri")) node.imageUri = *uri;
+  takeSize(node, lengthAt(source, "width"), lengthAt(source, "height"));
   if (const Value* headers = source.get("headers"); headers != nullptr) {
     for (const auto& [name, value] : headers->asObject()) {
       if (value.kind() == Value::Kind::String) node.imageHeaders.emplace_back(name, value.asString());
@@ -94,7 +126,8 @@ bool parseNative(const Value& value, Node& node, std::string& error) {
   return true;
 }
 
-std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vector<std::string>* unknownKeys) {
+std::unique_ptr<Node> parseNode(const Value& value, Parsing& parsing) {
+  std::string& error = parsing.error;
   const std::string* type = stringAt(value, "type");
   if (type == nullptr) {
     error = "cell is not an element";
@@ -125,7 +158,7 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
     return nullptr;
   }
   if (const Value* style = value.get("style"); style != nullptr && style->kind() == Value::Kind::Object) {
-    node->style = Style::fromValue(*style, unknownKeys);
+    node->style = Style::fromValue(*style, parsing.unknownKeys);
   }
   if (const std::string* text = stringAt(value, "text")) node->text = withoutNul(*text);
   if (const Value* scaling = value.get("allowFontScaling");
@@ -133,7 +166,7 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
     node->allowFontScaling = scaling->asBool();
   }
   if (const Value* pieces = value.get("text"); pieces != nullptr && pieces->kind() == Value::Kind::Array) {
-    TextPieces flat = flatten(*pieces, node->style, node->allowFontScaling, error, unknownKeys);
+    TextPieces flat = flatten(*pieces, node->style, node->allowFontScaling, error, parsing.unknownKeys);
     if (!error.empty()) return nullptr;
     node->text = std::move(flat.text);
     node->runs = std::move(flat.runs);
@@ -146,7 +179,7 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
   if (const Value* slop = value.get("hitSlop"); slop != nullptr) parseHitSlop(*slop, *node);
   if (const std::string* label = stringAt(value, "accessibilityLabel")) node->accessibilityLabel = *label;
   parseAccess(value, node->access);
-  if (const Value* source = value.get("source"); source != nullptr) parseSource(*source, *node);
+  if (const Value* source = value.get("source"); source != nullptr) parseSource(*source, *node, parsing);
   // The element props win over the same keys given in the style.
   node->resizeMode = node->style.resizeMode.value_or(ResizeMode::Cover);
   if (const std::string* mode = stringAt(value, "resizeMode")) {
@@ -169,7 +202,7 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
         error = "child " + std::to_string(i) + " is not an element";
         return nullptr;
       }
-      auto child = parseNode(items[i], error, unknownKeys);
+      auto child = parseNode(items[i], parsing);
       if (child == nullptr) return nullptr;
       node->children.push_back(std::move(child));
     }
@@ -184,13 +217,16 @@ std::string withoutNul(std::string text) {
   return text;
 }
 
-ParseResult parseTree(const Value& value, std::vector<std::string>* unknownKeys) {
+ParseResult parseTree(const Value& value, std::vector<std::string>* unknownKeys, const AppImages* images) {
   ParseResult result;
   if (value.kind() != Value::Kind::Object) {
     result.error = "cell is not an element";
     return result;
   }
-  result.root = parseNode(value, result.error, unknownKeys);
+  Parsing parsing{unknownKeys, images, {}, {}};
+  result.root = parseNode(value, parsing);
+  result.error = std::move(parsing.error);
+  result.warnings = std::move(parsing.warnings);
   // The root is the cell's own view, a box, so anything that is not a box sits inside it.
   if (result.root != nullptr && result.root->type != NodeType::View && result.root->type != NodeType::Pressable) {
     auto cell = std::make_unique<Node>();

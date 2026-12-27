@@ -38,6 +38,9 @@ vi.mock('../specs/FlumeViewNativeComponent', () => ({
   },
 }));
 vi.mock('../specs/FlumeSlotViewNativeComponent', () => ({ default: 'FlumeSlotView' }));
+// What the app has required, by number.
+const required = vi.hoisted(() => [] as { uri: string; width?: number; height?: number }[]);
+
 vi.mock('react-native', () => ({
   Dimensions: { get: () => ({ width: 360, height: 400 }) },
   Keyboard: {
@@ -46,6 +49,7 @@ vi.mock('react-native', () => ({
     addListener: vi.fn(() => ({ remove: vi.fn() })),
   },
   I18nManager: { isRTL: false },
+  Image: { resolveAssetSource: (number: number) => required[number - 1] ?? null },
   PixelRatio: { getFontScale: () => 1 },
   View: 'View',
 }));
@@ -89,6 +93,7 @@ function installHost() {
   let next = 1;
   const host: FlumeHost = {
     install: () => {},
+    addImages: (images) => log.push(`images ${JSON.stringify(images)}`),
     setScheduler: () => {},
     createStore: () => {
       const id = next++;
@@ -130,6 +135,7 @@ function installHost() {
       return [data.length, data.length - 1];
     },
     setCell: (storeId) => {
+      log.push('cell');
       cells.push({ storeId, alive: alive.has(storeId) });
     },
     setSeparatorCell: (_storeId, separatorCell) => {
@@ -159,6 +165,7 @@ function installHost() {
       reporter = fn;
     },
     measureRows: (trees, separators, horizontal, _inverted, width, height) => {
+      log.push('measure');
       measures.push({ rows: trees.length, separators, horizontal, width, height });
       return trees.flatMap((tree) => [width, (tree as { style: { height: number } }).style.height]);
     },
@@ -708,6 +715,22 @@ describe('Flume props', () => {
       expect(native(tree).props.fitLength).toBe(60);
     });
 
+    it('tells native about an image its rows require as they are measured', async () => {
+      const { log } = installHost();
+      const { Flume } = await import('../Flume');
+      const drawn = () => {
+        if (required.length === 0) required.push({ uri: 'star', width: 24, height: 20 });
+        return { type: 'image', source: 1 } as const;
+      };
+      const list = createElement(Flume, { data: rows(40), renderCell: drawn, horizontal: true });
+      await mountMeasured(list, { width: 300, height: 0 });
+      expect(log.filter((line) => /^(images|measure)/.test(line)).slice(0, 2)).toEqual([
+        'images [[1,"star",24,20]]',
+        'measure',
+      ]);
+      required.length = 0;
+    });
+
     it('takes the height of its worklet rows when it is horizontal', async () => {
       const { measures } = installHost();
       const { Flume } = await import('../Flume');
@@ -1035,6 +1058,24 @@ describe('Flume props', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('tells native about a required image before the rows that show it', async () => {
+    const host = installHost();
+    const { Flume } = await import('../Flume');
+    required.push({ uri: 'star', width: 24, height: 20 });
+    const list = await mount(createElement(Flume, { data: [{ id: 'a', icon: 1 }], renderCell }));
+    const sent = host.log.filter((line) => /^(images|cell|data)/.test(line));
+    expect(sent).toEqual(['images [[1,"star",24,20]]', 'cell', 'data [0]']);
+    required.push({ uri: 'moon', width: 8, height: 8 });
+    await act(async () =>
+      list.update(createElement(Flume, { data: [{ id: 'a', icon: 2 }], renderCell })),
+    );
+    expect(host.log.filter((line) => /^(images|data)/.test(line)).slice(2)).toEqual([
+      'images [[2,"moon",8,8]]',
+      'data [0]',
+    ]);
+    required.length = 0;
+  });
+
   it('sends the number keys of a keyExtractor as text', async () => {
     const host = installHost();
     const { Flume } = await import('../Flume');
@@ -1182,6 +1223,18 @@ describe('Flume props', () => {
     expect(native.props.onRefresh).toBeUndefined();
     expect(native.props.onViewableItemsChanged).toBeUndefined();
     expect(native.props.onCellPress).toBeUndefined();
+  });
+
+  it('says where an image has to be required when a worklet tries to', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const host = installHost();
+    const { Flume } = await import('../Flume');
+    await mount(createElement(Flume, { data: [{ id: 'a' }], renderCell }));
+    host.report(2, "renderCell threw: Property 'require' doesn't exist");
+    expect(error).toHaveBeenCalledWith(
+      "[Flume] renderCell threw: Property 'require' doesn't exist. Call require outside the worklet and use what it returns inside.",
+    );
+    error.mockRestore();
   });
 
   it('registers a reporter in development', async () => {

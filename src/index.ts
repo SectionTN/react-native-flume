@@ -22,6 +22,7 @@ export type {
   CellAccessibilityProps,
   CellChild,
   CellImageProps,
+  CellImageSource,
   CellInfo,
   CellNode,
   CellPart,

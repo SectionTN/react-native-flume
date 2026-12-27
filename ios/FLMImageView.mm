@@ -1,5 +1,7 @@
 #import "FLMImageView.h"
 
+#import <React/RCTConvert.h>
+
 #import "FLMColor.h"
 #import "FLMImages.h"
 
@@ -89,7 +91,8 @@ static UIViewContentMode FLMContentMode(int resizeMode)
   _size = size;
   _resizeMode = spec.resizeMode;
   _content.image = nil;
-  NSURL *url = [NSURL URLWithString:uri];
+  // As React Native reads it: iOS 15 and 16 take no space or accent in a plain NSURL, and a path of the app can have both.
+  NSURL *url = uri.length > 0 ? [RCTConvert NSURL:uri] : nil;
   if (url == nil) {
     return;
   }
