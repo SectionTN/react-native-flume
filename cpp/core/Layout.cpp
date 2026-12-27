@@ -82,6 +82,8 @@ void Layout::applyStyle(YGNodeRef node, const Style& s) {
   YGNodeStyleSetDisplay(node, s.display.value_or(YGDisplayFlex));
   YGNodeStyleSetDirection(node, s.direction.value_or(YGDirectionInherit));
   YGNodeStyleSetBorder(node, YGEdgeAll, s.borderWidth.value_or(YGUndefined));
+  constexpr std::array sides{YGEdgeTop, YGEdgeRight, YGEdgeBottom, YGEdgeLeft};
+  for (size_t i = 0; i < sides.size(); i++) YGNodeStyleSetBorder(node, sides[i], s.sideWidths[i].value_or(YGUndefined));
   for (int i = 0; i <= YGEdgeAll; i++) {
     auto edge = static_cast<YGEdge>(i);
     setEdge(node, edge, s.padding[i], YGNodeStyleSetPadding, YGNodeStyleSetPaddingPercent, nullptr);

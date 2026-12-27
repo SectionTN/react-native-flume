@@ -25,7 +25,8 @@ enum class Op : int32_t {
   Move = 9,
   ImageInsets = 10,
   Native = 11,
-  Part = 12
+  Part = 12,
+  Sides = 13,
 };
 enum class ViewKind : int32_t { View = 0, Text = 1, Image = 2, Pressable = 3, Native = 4, React = 5 };
 using Headers = std::vector<std::pair<std::string, std::string>>;
@@ -43,6 +44,8 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // ImageInsets 10: ints [10, id]; floats [left, top, right, bottom], the padding and border around an image's bitmap
 // Native 11: ints [11, id, nameIdx, valueIdx], the props that changed as an object, null for one that is gone
 // Part 12: ints [12, id, part], once, as a place keeps its part for life
+// Sides 13, right after the ViewStyle of a box whose border differs by side. A ViewStyle alone takes it away.
+// ints [13, id, color of top, right, bottom, left]; floats [width of each, then the four radii of ViewStyle]
 struct OpBatch {
   std::vector<int32_t> ints;
   std::vector<float> floats;
@@ -60,6 +63,7 @@ struct OpBatch {
   void remove(int id);
   void frame(int id, float x, float y, float w, float h);
   void viewStyle(int id, const Style& s);
+  void sides(int id, const Style& s);
   void text(int id, const std::string& text, const Style& s, float maxWidth, bool allowFontScaling, float insetLeft,
             float insetTop, float insetRight);
   void image(int id, const std::string& uri, const Style& s, ResizeMode mode, std::optional<uint32_t> tint,

@@ -12,6 +12,7 @@
 #import "FLMPartBox.h"
 #import "FLMPressableView.h"
 #import "FLMRowParts.h"
+#import "FLMSideBorders.h"
 #import "FLMText.h"
 #import "FLMTextView.h"
 
@@ -198,6 +199,7 @@ static void FLMApplyStyle(UIView *plain, const flume::ViewStyleSpec &style)
   view.alpha = style.opacity;
   layer.borderWidth = style.borderWidth;
   layer.borderColor = style.borderWidth > 0 ? FLMColor(style.borderColor).CGColor : nil;
+  [[FLMSideBorders of:layer] removeFromSuperlayer];
   FLMSetRadii(view, style.radii);
   // React Native's iOS shadow: the color's alpha scales shadowOpacity.
   const CGFloat shadowAlpha = ((style.shadowColor >> 24) & 0xFF) / 255.0;
@@ -207,6 +209,22 @@ static void FLMApplyStyle(UIView *plain, const flume::ViewStyleSpec &style)
   layer.shadowOffset = CGSizeMake(style.shadowOffsetX, style.shadowOffsetY);
   view.opaqueShadow = ((style.backgroundColor >> 24) & 0xFF) == 0xFF;
   [view setNeedsLayout];
+}
+
+void FLMCellViews::sides(flume::ViewHandle handle, const flume::SidesSpec &sides)
+{
+  UIView *view = FLMUIView(handle);
+  if (![view conformsToProtocol:@protocol(FLMShaped)]) {
+    return;
+  }
+  FLMShow(view, ^{
+    FLMSideBorders *borders = [FLMSideBorders layer];
+    borders.sides = sides;
+    // Under what is inside the box, and over a native view, which fills it.
+    borders.zPosition = [view isKindOfClass:FLMNativeView.class] ? FLT_MAX : -1;
+    [view.layer addSublayer:borders];
+    [view setNeedsLayout];
+  });
 }
 
 void FLMCellViews::viewStyle(flume::ViewHandle handle, const flume::ViewStyleSpec &style)

@@ -94,6 +94,17 @@ void setColor(Style& s, const Value& v) {
   if (auto c = parseColor(v.asString())) s.*Field = *c;
 }
 
+template <size_t Side>
+void setSideWidth(Style& s, const Value& v) {
+  if (auto n = number(v)) s.sideWidths[Side] = *n;
+}
+
+template <size_t Side>
+void setSideColor(Style& s, const Value& v) {
+  if (v.kind() != Value::Kind::String) return;
+  if (auto c = parseColor(v.asString())) s.sideColors[Side] = *c;
+}
+
 template <size_t Corner>
 void setRadius(Style& s, const Value& v) {
   if (auto n = number(v)) s.borderRadii[Corner] = *n;
@@ -153,6 +164,14 @@ const std::unordered_map<std::string_view, Setter>& setters() {
       {"tintColor", setColor<&Style::tintColor>},
       {"opacity", setNumber<&Style::opacity>},
       {"borderWidth", setNumber<&Style::borderWidth>},
+      {"borderTopWidth", setSideWidth<0>},
+      {"borderRightWidth", setSideWidth<1>},
+      {"borderBottomWidth", setSideWidth<2>},
+      {"borderLeftWidth", setSideWidth<3>},
+      {"borderTopColor", setSideColor<0>},
+      {"borderRightColor", setSideColor<1>},
+      {"borderBottomColor", setSideColor<2>},
+      {"borderLeftColor", setSideColor<3>},
       {"shadowOpacity", setNumber<&Style::shadowOpacity>},
       {"shadowRadius", setNumber<&Style::shadowRadius>},
       {"elevation", setNumber<&Style::elevation>},

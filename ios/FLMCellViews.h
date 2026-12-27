@@ -20,6 +20,7 @@ class FLMCellViews final : public flume::CellViews {
   void removeAll() override;
   void frame(flume::ViewHandle view, float x, float y, float width, float height) override;
   void viewStyle(flume::ViewHandle view, const flume::ViewStyleSpec &style) override;
+  void sides(flume::ViewHandle view, const flume::SidesSpec &sides) override;
   void text(flume::ViewHandle view, const flume::TextSpec &text, float insetLeft, float insetTop, float insetRight) override;
   void image(flume::ViewHandle view, const flume::ImageSpec &image) override;
   void imageInsets(flume::ViewHandle view, float left, float top, float right, float bottom) override;

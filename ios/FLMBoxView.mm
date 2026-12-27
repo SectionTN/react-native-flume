@@ -1,6 +1,7 @@
 #import "FLMBoxView.h"
 
 #import "FLMPartBox.h"
+#import "FLMSideBorders.h"
 #import "FLMSlotView.h"
 #import "FLMTextView.h"
 
@@ -121,6 +122,7 @@ void FLMLayoutShape(UIView<FLMShaped> *view)
       [CATransaction commit];
     }
   }
+  [[FLMSideBorders of:view.layer] placeIn:view.bounds];
   if (view.layer.shadowOpacity > 0 && view.opaqueShadow) {
     view.layer.shadowPath = FLMRoundedPath(view.bounds, radii).CGPath;
   } else {
