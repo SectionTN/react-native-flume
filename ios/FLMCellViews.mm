@@ -87,7 +87,7 @@ static NSString *FLMSpokenState(const flume::Access &access, UIAccessibilityTrai
 }
 
 FLMCellViews::FLMCellViews(UIView *container)
-    : natives_([NSHashTable weakObjectsHashTable]), wide_([NSHashTable weakObjectsHashTable]), parts_([NSHashTable weakObjectsHashTable]), pending_([NSMutableSet set])
+    : natives_([NSHashTable weakObjectsHashTable]), parts_([NSHashTable weakObjectsHashTable]), pending_([NSMutableSet set])
 {
   FLMBoxView *root = [[FLMBoxView alloc] initWithFrame:container.bounds];
   [container addSubview:root];
@@ -163,6 +163,7 @@ void FLMCellViews::removeAll()
   }
   [pending_ removeAllObjects];
   viewStyle(root(), flume::ViewStyleSpec{});
+  clip(root(), false);
   accessibility(root(), std::nullopt, flume::Access{});
   rowPressId = nil;
 }
@@ -187,6 +188,11 @@ void FLMCellViews::frame(flume::ViewHandle handle, float x, float y, float width
     view.bounds = CGRectMake(0, 0, width, height);
     view.center = CGPointMake(x + width / 2, y + height / 2);
   });
+}
+
+void FLMCellViews::clip(flume::ViewHandle handle, bool clips)
+{
+  FLMUIView(handle).clipsToBounds = clips;
 }
 
 void FLMCellViews::transform(flume::ViewHandle handle, const flume::Matrix &m)
@@ -296,11 +302,6 @@ void FLMCellViews::pressable(flume::ViewHandle handle, const std::string &pressI
     pressable.pressId = @(pressId.c_str());
     pressable.pressedOpacity = pressedOpacity;
     pressable.hitSlop = UIEdgeInsetsMake(hitSlop[0], hitSlop[3], hitSlop[2], hitSlop[1]);
-    if (UIEdgeInsetsEqualToEdgeInsets(pressable.hitSlop, UIEdgeInsetsZero)) {
-      [wide_ removeObject:pressable];
-    } else {
-      [wide_ addObject:pressable];
-    }
   }
 }
 

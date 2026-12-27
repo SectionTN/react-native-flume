@@ -76,6 +76,7 @@ class FakeViews : public CellViews {
   }
   flume::Matrix lastTransform = flume::kIdentity;
   void transform(ViewHandle, const flume::Matrix& matrix) override { lastTransform = matrix; }
+  void clip(ViewHandle view, bool clips) override { log.push_back("clip " + name(view) + (clips ? " on" : " off")); }
   void sides(ViewHandle view, const SidesSpec& sides) override {
     log.push_back("sides " + name(view) + " " + number(sides.widths[0]) + " " + number(sides.widths[2]) + " " + std::to_string(sides.colors[2]) +
                   " " + number(sides.radii[3]));

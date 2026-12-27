@@ -127,6 +127,20 @@ TEST_CASE("a root with a transform has the size it has without one") {
   CHECK(size({{"height", V(30)}}, true, 100, 80)[4] == 30);
 }
 
+TEST_CASE("a text is never taller than the room its box has") {
+  FakeMeasurer fake;
+  flume::Layout layout(fake, 1);
+  int nextId = 1;
+  auto text = obj({{"type", V("text")}, {"text", V("aaaaaaaaaaaaaaaaaaaa")}, {"style", obj({{"fontSize", V(20)}})}});
+  auto parsed = flume::parseTree(obj({{"type", V("view")}, {"style", obj({{"height", V(48)}, {"justifyContent", V("center")}})}, {"children", arr({text})}}));
+  auto root = mount(layout, *parsed.root, nextId, true);
+  flume::OpBatch batch;
+  layout.layout(*root, 60, NAN);
+  layout.readFrames(*root, batch);
+  // Four lines of 24 in a box of 48.
+  CHECK(frameOf(batch, 1) == Frame{0, 0, 60, 48});
+}
+
 TEST_CASE("an unchanged layout emits no frames") {
   FakeMeasurer fake;
   flume::Layout layout(fake, 1);

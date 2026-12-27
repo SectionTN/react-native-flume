@@ -38,19 +38,8 @@ class FlumePartBox(context: Context, slots: FlumeSlots) : FlumeGroup(context) {
   private val built = true  // false while ViewGroup's constructor runs
 
   init {
-    clipChildren = false
     addView(holder)
     holder.onShown = { shown -> for (i in 0 until childCount - 1) getChildAt(i).visibility = if (shown) INVISIBLE else VISIBLE }
-  }
-
-  // What the part draws past its place shows, whatever boxes the row put it in.
-  override fun onAttachedToWindow() {
-    super.onAttachedToWindow()
-    var group = parent as? ViewGroup
-    while (group is FlumeGroup) {
-      group.clipChildren = false
-      group = group.parent as? ViewGroup
-    }
   }
 
   // Whether a point in the box is on what React drew.

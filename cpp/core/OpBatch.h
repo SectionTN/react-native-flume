@@ -28,6 +28,7 @@ enum class Op : int32_t {
   Part = 12,
   Sides = 13,
   Transform = 14,
+  Clip = 15,
 };
 enum class ViewKind : int32_t { View = 0, Text = 1, Image = 2, Pressable = 3, Native = 4, React = 5 };
 using Headers = std::vector<std::pair<std::string, std::string>>;
@@ -48,6 +49,7 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // Sides 13, right after the ViewStyle of a box whose border differs by side. A ViewStyle alone takes it away.
 // ints [13, id, color of top, right, bottom, left]; floats [width of each, then the four radii of ViewStyle]
 // Transform 14: ints [14, id]; floats [the 16 of Transform.h's Matrix], after layout, the identity for a view that lost its own
+// Clip 15: ints [15, id, whether the box cuts what is inside it at its border], for a box whose overflow is hidden or was
 struct OpBatch {
   std::vector<int32_t> ints;
   std::vector<float> floats;
@@ -67,6 +69,7 @@ struct OpBatch {
   void viewStyle(int id, const Style& s);
   void sides(int id, const Style& s);
   void transform(int id, const Matrix& matrix);
+  void clip(int id, bool clips);
   void text(int id, const std::string& text, const std::string& runs, const Style& s, float maxWidth, bool allowFontScaling, float insetLeft,
             float insetTop, float insetRight);
   void image(int id, const std::string& uri, const Style& s, ResizeMode mode, std::optional<uint32_t> tint,

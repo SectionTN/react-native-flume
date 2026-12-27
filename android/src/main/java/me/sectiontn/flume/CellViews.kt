@@ -28,6 +28,9 @@ interface CellViews<V : Any> {
   // A border that differs by side, of top, right, bottom and left. It follows the view's style, which takes the last one away.
   fun sides(view: V, colors: IntArray, widthsPx: FloatArray, radiiPx: FloatArray)
 
+  // Whether the box cuts what is inside it at its border.
+  fun clip(view: V, clips: Boolean)
+
   // The 4x4 matrix of cpp/core/Transform.h, in dp. The identity takes a transform away.
   fun transform(view: V, matrix: FloatArray)
 
