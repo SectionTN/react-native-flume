@@ -612,3 +612,59 @@ TEST_CASE("another native view at the same place is a new view, with or without 
     CHECK(nativeOp(rig.batch, 2) == std::pair<std::string, flume::Value>("Switch", obj({{"value", V(true)}})));
   }
 }
+
+namespace {
+
+flume::Value partNode(double part, flume::Value standIn = arr({})) {
+  return obj({{"type", V("react")}, {"part", V(part)}, {"style", obj({{"width", V(44)}, {"height", V(30)}})}, {"children", std::move(standIn)}});
+}
+
+int partOp(const flume::OpBatch& batch, int id) { return firstOp(batch, 12, id).ints[0]; }
+
+}  // namespace
+
+TEST_CASE("a react part mounts with its number and its place, and a rebind sends nothing") {
+  Rig rig;
+  rig.bind(rowOf({partNode(3)}));
+  CHECK(firstOp(rig.batch, 1, 1).ints[0] == static_cast<int>(flume::ViewKind::React));
+  CHECK(partOp(rig.batch, 1) == 3);
+  CHECK(frameOf(rig.batch, 1) == Frame{0, 0, 44, 30});
+  rig.bind(rowOf({partNode(3)}));
+  CHECK(opsOf(rig.batch).empty());
+}
+
+TEST_CASE("another part at the same place is a new view") {
+  Rig rig;
+  rig.bind(rowOf({partNode(3)}));
+  rig.bind(rowOf({partNode(4)}));
+  CHECK(partOp(rig.batch, 2) == 4);
+}
+
+TEST_CASE("what stands in for a part is laid out inside its place and left out of the row's label") {
+  Rig rig;
+  auto text = obj({{"type", V("text")}, {"text", V("...")}});
+  auto row = obj({{"type", V("pressable")}, {"id", V("row")}, {"children", arr({obj({{"type", V("text")}, {"text", V("Title")}}), partNode(3, arr({text}))})}});
+  rig.bind(row);
+  bool reads = false;
+  for (const auto& s : rig.batch.strings) reads = reads || s == "Title ...";
+  CHECK_FALSE(reads);
+  CHECK(firstOp(rig.batch, 1, 3).ints[1] == 2);
+}
+
+TEST_CASE("a row's joined label goes while it holds a part, since only the platform knows what React drew") {
+  auto rootLabel = [](const flume::OpBatch& batch) {
+    std::string label = "not sent";
+    for (const auto& op : decode(batch)) {
+      if (op.op == 8 && op.id == 0) label = op.ints[0] < 0 ? "" : batch.strings[op.ints[0]];
+    }
+    return label;
+  };
+  Rig rig;
+  const auto title = obj({{"type", V("text")}, {"text", V("Title")}});
+  rig.bind(rowOf({title}));
+  CHECK(rootLabel(rig.batch) == "Title");
+  rig.bind(rowOf({title, partNode(3)}));
+  CHECK(rootLabel(rig.batch) == "");
+  rig.bind(rowOf({title}));
+  CHECK(rootLabel(rig.batch) == "Title");
+}

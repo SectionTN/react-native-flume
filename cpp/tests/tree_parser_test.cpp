@@ -143,3 +143,25 @@ TEST_CASE("a native element drops its children") {
   REQUIRE(r.root);
   CHECK(r.root->children[0]->children.empty());
 }
+
+TEST_CASE("a react element keeps its part, its style and what stands in for it") {
+  const auto r = flume::parseTree(obj({{"type", V("view")},
+                                       {"children", arr({obj({{"type", V("react")},
+                                                              {"part", V(3.0)},
+                                                              {"style", obj({{"width", V(44)}})},
+                                                              {"children", arr({obj({{"type", V("view")}})})}})})}}));
+  REQUIRE(r.root != nullptr);
+  const auto& part = *r.root->children[0];
+  CHECK(part.type == flume::NodeType::React);
+  CHECK(part.part == 3);
+  CHECK(part.style.width.pointsOr(0) == 44.0f);
+  CHECK(part.children.size() == 1);
+}
+
+TEST_CASE("a react element needs a part, and a row that is one gets a view around it") {
+  CHECK(flume::parseTree(obj({{"type", V("react")}})).error == "react element without what cellPart returned");
+  const auto r = flume::parseTree(obj({{"type", V("react")}, {"part", V(3.0)}}));
+  REQUIRE(r.root != nullptr);
+  CHECK(r.root->type == flume::NodeType::View);
+  CHECK(r.root->children[0]->part == 3);
+}

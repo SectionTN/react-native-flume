@@ -23,9 +23,10 @@ enum class Op : int32_t {
   Accessibility = 8,
   Move = 9,
   ImageInsets = 10,
-  Native = 11
+  Native = 11,
+  Part = 12
 };
-enum class ViewKind : int32_t { View = 0, Text = 1, Image = 2, Pressable = 3, Native = 4 };
+enum class ViewKind : int32_t { View = 0, Text = 1, Image = 2, Pressable = 3, Native = 4, React = 5 };
 using Headers = std::vector<std::pair<std::string, std::string>>;
 
 // The view operations of one bind as typed arrays, so a platform applies them in one call. Units are dp.
@@ -40,6 +41,7 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // Move 9: ints [9, id, index]
 // ImageInsets 10: ints [10, id]; floats [left, top, right, bottom], the padding and border around an image's bitmap
 // Native 11: ints [11, id, nameIdx, valueIdx], the props that changed as an object, null for one that is gone
+// Part 12: ints [12, id, part], once, as a place keeps its part for life
 struct OpBatch {
   std::vector<int32_t> ints;
   std::vector<float> floats;
@@ -66,6 +68,7 @@ struct OpBatch {
   void move(int id, int index);
   void imageInsets(int id, float left, float top, float right, float bottom);
   void native(int id, const std::string& name, Value props);
+  void part(int id, int part);
   int opCount() const { return count_; }
   void clear();
 

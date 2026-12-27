@@ -30,6 +30,7 @@ struct Mounted {
   float pressedOpacity = 0.7f;
   std::string nativeName;
   Value nativeProps;
+  int part = 0;
   std::string key;
   std::string testID;
   std::string accessibilityLabel;

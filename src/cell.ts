@@ -2,6 +2,7 @@ import type {
   CellChild,
   CellImageProps,
   CellNode,
+  CellPart,
   CellPressableProps,
   CellStyle,
   CellTextOptions,
@@ -54,6 +55,15 @@ function native<P extends object = Record<string, unknown>>(
   return node;
 }
 
+// A place for a React component. The children stand in until React has rendered it.
+function react(part: CellPart, style?: CellStyle, children?: CellChild[]): CellNode {
+  'worklet';
+  const node: CellNode = { type: 'react', part: part.part };
+  if (style !== undefined) node.style = style;
+  if (children !== undefined) node.children = children;
+  return node;
+}
+
 function spacer(size?: number): CellNode {
   'worklet';
   return size === undefined
@@ -61,4 +71,4 @@ function spacer(size?: number): CellNode {
     : { type: 'view', style: { flexBasis: size } };
 }
 
-export const cell = Object.freeze({ view, text, image, pressable, native, spacer });
+export const cell = Object.freeze({ view, text, image, pressable, native, react, spacer });

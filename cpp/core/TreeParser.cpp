@@ -70,6 +70,14 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
   } else if (*type == "native") {
     node->type = NodeType::Native;
     if (!parseNative(value, *node, error)) return nullptr;
+  } else if (*type == "react") {
+    node->type = NodeType::React;
+    const Value* part = value.get("part");
+    if (part == nullptr || part->kind() != Value::Kind::Number) {
+      error = "react element without what cellPart returned";
+      return nullptr;
+    }
+    node->part = static_cast<int>(part->asNumber());
   } else {
     error = "unknown element type: " + *type;
     return nullptr;
@@ -104,7 +112,7 @@ std::unique_ptr<Node> parseNode(const Value& value, std::string& error, std::vec
     if (auto color = parseColor(*tint)) node->tintColor = *color;
   }
   // Text, image and native are leaves: Yoga refuses children under a node with a measure function.
-  bool container = node->type == NodeType::View || node->type == NodeType::Pressable;
+  bool container = node->type == NodeType::View || node->type == NodeType::Pressable || node->type == NodeType::React;
   if (const Value* children = value.get("children");
       container && children != nullptr && children->kind() == Value::Kind::Array) {
     const auto& items = children->asArray();
@@ -133,8 +141,8 @@ ParseResult parseTree(const Value& value, std::vector<std::string>* unknownKeys)
     return result;
   }
   result.root = parseNode(value, result.error, unknownKeys);
-  // The root is the cell's own view, so a native view sits inside it.
-  if (result.root != nullptr && result.root->type == NodeType::Native) {
+  // The root is the cell's own view, so a native view or a React part sits inside it.
+  if (result.root != nullptr && (result.root->type == NodeType::Native || result.root->type == NodeType::React)) {
     auto cell = std::make_unique<Node>();
     cell->children.push_back(std::move(result.root));
     result.root = std::move(cell);

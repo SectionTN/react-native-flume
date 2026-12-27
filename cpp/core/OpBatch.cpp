@@ -90,6 +90,11 @@ void OpBatch::native(int id, const std::string& name, Value props) {
   count_++;
 }
 
+void OpBatch::part(int id, int part) {
+  ints.insert(ints.end(), {code(Op::Part), id, part});
+  count_++;
+}
+
 void OpBatch::clear() {
   ints.clear();
   floats.clear();
