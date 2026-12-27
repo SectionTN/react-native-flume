@@ -96,10 +96,12 @@ function BenchList<T extends Item>({
         />
       );
     // The FlashList below moved to Flume by the import and the name.
+    case 'flume-rows':
     case 'flume-react':
       return (
         <Flume
           ref={attach}
+          nativeRows={impl === 'flume-rows'}
           data={data}
           renderItem={renderItem}
           ItemSeparatorComponent={separators ? FlashSeparator : undefined}
@@ -176,7 +178,7 @@ function BenchRun({
   separators,
   nonce,
 }: RunProps) {
-  const flume = impl === 'flume' || impl === 'flume-react';
+  const flume = impl === 'flume' || impl === 'flume-rows' || impl === 'flume-react';
   // Before the list's first commit: its setData layout effect runs before this component's effects.
   useState(() => {
     if (flume) unstable_setFlumeStats(true);

@@ -4,7 +4,7 @@ export const SENTINEL_RGB: readonly [number, number, number] = [255, 0, 255];
 export const READY_PREFIX = 'FlumeBench ready ';
 
 export type Scenario = 'chat' | 'feed';
-export type Impl = 'flume' | 'flume-react' | 'flashlist' | 'legendlist' | 'native';
+export type Impl = 'flume' | 'flume-rows' | 'flume-react' | 'flashlist' | 'legendlist' | 'native';
 export type BenchAction = 'none' | 'replace' | 'change500' | 'resetStats' | 'logStats' | 'jump';
 export type BenchParams = {
   scenario: Scenario;
@@ -21,8 +21,8 @@ export type BenchParams = {
 };
 
 export const IMPLS: Record<Scenario, readonly Impl[]> = {
-  chat: ['flume', 'flume-react', 'flashlist', 'legendlist', 'native'],
-  feed: ['flume', 'flume-react', 'flashlist', 'legendlist'],
+  chat: ['flume', 'flume-rows', 'flume-react', 'flashlist', 'legendlist', 'native'],
+  feed: ['flume', 'flume-rows', 'flume-react', 'flashlist', 'legendlist'],
 };
 
 export type ReadyInfo = {

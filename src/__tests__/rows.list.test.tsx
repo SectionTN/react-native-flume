@@ -3,7 +3,9 @@ import {
   createContext,
   type ReactElement,
   type ReactNode,
+  type Ref,
   useContext,
+  useImperativeHandle,
   useState,
 } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
@@ -34,11 +36,16 @@ type Given = {
   getItemType: (row: Row) => string;
   nativeItem: (row: Row) => CellNode | undefined;
   onPress: (info: { item: Row; id?: string }) => void;
+  ref: Ref<unknown>;
+  onFirstVisibleItemChanged: (info: { index: number; item: Row; key: string }) => void;
   partOver: (part: unknown) => ComponentType<{ item: Row; index: number }>;
 };
 let given: Given;
+// The rows in view, as the list's ref tells them.
+let view = { start: 0, end: 7 };
 const NativeRows = nativeRows(((props: Given) => {
   given = props;
+  useImperativeHandle(props.ref, () => ({ getState: () => view }));
   return null;
 }) as never) as ComponentType<Record<string, unknown>>;
 
@@ -54,6 +61,7 @@ const mount = (element: ReactElement) => {
 };
 
 beforeEach(() => {
+  view = { start: 0, end: 7 };
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
 
@@ -123,6 +131,69 @@ describe('nativeRows', () => {
     const Part = given.partOver(partComponent(part.part as number));
     const drawn = mount(<Part item={last} index={39} />);
     expect(drawn.root.findByType(Like)).toBeDefined();
+  });
+
+  it('turns the first rows native once the list has scrolled past them, and tells the app about the scroll', () => {
+    const Follow = () => {
+      useState(0);
+      return <Text>follow</Text>;
+    };
+    const renderItem = ({ item }: { item: Post }) => (
+      <View>
+        <Text>{item.title}</Text>
+        <Follow />
+      </View>
+    );
+    const scrolled = vi.fn();
+    const list = () => (
+      <NativeRows data={data} renderItem={renderItem} onFirstVisibleItemChanged={scrolled} />
+    );
+    const data = posts(60);
+    const tree = mount(list());
+    const measured = tree.root.find((node) => String(node.type) === 'View' && node.props.onLayout);
+    act(() => measured.props.onLayout({ nativeEvent: { layout: { width: 40, height: 20 } } }));
+    act(() => {
+      vi.runAllTimers();
+    });
+    expect(types()[0]).toBe('default');
+    view = { start: 40, end: 48 };
+    act(() =>
+      given.onFirstVisibleItemChanged({ index: 40, item: given.data[40] as Row, key: 'p40' }),
+    );
+    expect(new Set(types())).toEqual(new Set(['native:default']));
+    expect(scrolled).toHaveBeenCalledWith({ index: 40, item: data[40], key: 'p40' });
+    // The size is known now, so another list is native from its first row.
+    view = { start: 0, end: 7 };
+    mount(list());
+    expect(types()[0]).toBe('native:default');
+  });
+
+  it('leaves a renderItem with state of its own to React', () => {
+    const renderItem = ({ item }: { item: Post }) => {
+      const [open] = useState(false);
+      return <Text>{`${item.title} ${open}`}</Text>;
+    };
+    mount(<NativeRows data={posts(3)} renderItem={renderItem} />);
+    expect(types()).toEqual(['default', 'default', 'default']);
+  });
+
+  it('asks for a render when a later row is the first to read a context', () => {
+    const Ink = createContext('black');
+    const Late = () => <Text style={{ color: useContext(Ink) }}>late</Text>;
+    const renderItem = ({ item }: { item: Post }) => (item.id === 'p50' ? <Late /> : row({ item }));
+    mount(
+      <Ink.Provider value="blue">
+        <NativeRows data={posts(60)} renderItem={renderItem} />
+      </Ink.Provider>,
+    );
+    // Once up to the row that waits, and once more after the list has read the context.
+    for (let i = 0; i < 2; i++) {
+      act(() => {
+        vi.runAllTimers();
+      });
+    }
+    expect(given.nativeItem(given.data[50] as Row)).toMatchObject({ style: { color: 'blue' } });
+    expect(new Set(types())).toEqual(new Set(['native:default']));
   });
 
   it('sends a press to the handler of the row it was in', () => {

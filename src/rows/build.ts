@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { Image, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { CellChild, CellImageSource, CellNode, CellStyle } from '../types';
-import { NeedsReact, type ReadContext, type Run, rowRunner } from './hooks';
+import { NeedsReact, NeedsRender, type ReadContext, type Run, rowRunner } from './hooks';
 
 // Turns the element of a row into a cell tree. What a cell cannot show exactly becomes a React part with its real element.
 
@@ -146,6 +146,7 @@ export function rowBuilder(readContext: ReadContext, placePart: PlacePart) {
       return build();
     } catch (error) {
       provided = before;
+      if (error instanceof NeedsRender) throw error;
       row.parts.length = parts;
       row.presses.length = presses;
       return part(element, error);

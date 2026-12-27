@@ -15,6 +15,9 @@ export class NeedsReact {
   constructor(readonly why: string) {}
 }
 
+// Thrown by a context that can only be read while the list renders. The row waits for that.
+export class NeedsRender {}
+
 // Where React keeps the hooks of the component it renders. Undefined in a React this does not know, and rows stay with React then.
 const internals = ((): Internals | undefined => {
   const found = (React as unknown as Record<string, Internals | undefined>)[KEY];

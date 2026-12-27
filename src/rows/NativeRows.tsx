@@ -26,7 +26,7 @@ import type {
   ViewToken,
 } from '../types';
 import { type BuiltRow, rowBuilder } from './build';
-import type { ReadContext } from './hooks';
+import { NeedsRender, type ReadContext } from './hooks';
 
 // Draws the rows of renderItem as cells. JS runs the row's components ahead of time, and native gets the tree they make. A row that
 // needs React as a whole, or that is not built yet, is the React row it would be without this.
@@ -79,18 +79,18 @@ const sameTree = (a: unknown, b: unknown): boolean => {
 // The size a component had last, in any list, so the next list that shows it is native from its first row.
 const lastSizes = new WeakMap<object, Size>();
 
-// A context the list has not read yet can only be read while it renders.
-class NeedsRender {}
-
 class Rows<T> {
   readonly entries = new Map<string, Entry<T>>();
   readonly contexts = new Map<Context, unknown>();
   private readonly sizes = new Map<unknown, Size>();
   readonly own = new Map<string, Size>();
+  private readonly wanted = new Set<Context>();
   // Components whose size nobody knows, with an element of each to measure.
   readonly unknown = new Map<unknown, ReactElement>();
   readonly said = new Set<string>();
   round = 0;
+  // Counts the renders that read a context for a row that waited for it, after which the idle work goes on.
+  reads = 0;
   rendering = false;
   private unsized: unknown;
   private key = '';
@@ -98,7 +98,10 @@ class Rows<T> {
   private readonly build = rowBuilder(
     (context) => {
       if (!this.contexts.has(context)) {
-        if (!this.rendering) throw new NeedsRender();
+        if (!this.rendering) {
+          this.wanted.add(context);
+          throw new NeedsRender();
+        }
         this.contexts.set(context, use(context as never));
       }
       return this.contexts.get(context);
@@ -128,6 +131,9 @@ class Rows<T> {
   // Reads the contexts the rows asked for so far. Everything builds again when one has changed.
   readContexts(): boolean {
     let changed = false;
+    for (const context of this.wanted) this.contexts.set(context, use(context as never));
+    if (this.wanted.size > 0) this.reads++;
+    this.wanted.clear();
     for (const [context, before] of this.contexts) {
       const now = use(context as never);
       if (now === before) continue;
@@ -222,7 +228,8 @@ export function nativeRows(List: ListOf) {
         data,
         separators: NO_SEPARATORS,
       } as unknown as CellInfo<T>;
-      const element = renderItem?.(info) as ReactNode;
+      // As a component, since a renderItem may use hooks.
+      const element = createElement(Item, { render: renderItem as Render, info });
       if (!ItemSeparatorComponent || index === data.length - 1) return element;
       const Separator = ItemSeparatorComponent as ComponentType<object>;
       const separator = createElement(Separator, {
@@ -333,7 +340,7 @@ export function nativeRows(List: ListOf) {
       };
       timer = setTimeout(slice, 0);
       return () => clearTimeout(timer);
-    }, [data, built.round, built.measured]);
+    }, [data, built.round, built.measured, built.reads]);
 
     if (isDev) {
       for (const { why } of built.entries.values()) {
@@ -427,7 +434,14 @@ export function nativeRows(List: ListOf) {
       keyExtractor: (row: Row<T>) => row.key,
       getItemType: (row: Row<T>) =>
         `${row.built === undefined ? '' : NATIVE}${getItemType?.(row.item, row.index) ?? 'default'}`,
-      renderItem: ({ item: row }: CellInfo<Row<T>>) => elementOf(row.item, row.index)(),
+      renderItem: (info: CellInfo<Row<T>>) =>
+        renderItem?.({
+          ...info,
+          item: info.item.item,
+          index: info.item.index,
+          extraData,
+          data,
+        } as unknown as CellInfo<T>),
       renderCell: treeCell,
       onPress: press(false),
       onLongPress: press(true),
@@ -460,6 +474,11 @@ export function nativeRows(List: ListOf) {
     );
   };
 }
+
+type Render = (info: unknown) => ReactNode;
+
+const Item = ({ render, info }: { render: Render; info: unknown }): ReactNode => render(info);
+Item.displayName = 'renderItem';
 
 const NO_SEPARATORS = { highlight() {}, unhighlight() {}, updateProps() {} };
 
