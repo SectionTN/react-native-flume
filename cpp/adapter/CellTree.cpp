@@ -153,6 +153,11 @@ void CellTree::apply(const OpBatch& batch) {
         i += 4;
         break;
       }
+      case Op::Part: {
+        if (ViewHandle view = target(id)) views_.part(view, ints[i + 2]);
+        i += 3;
+        break;
+      }
       default:
         return;
     }

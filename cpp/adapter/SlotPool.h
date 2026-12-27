@@ -7,7 +7,14 @@
 
 namespace flume {
 
-enum SlotKind { kSlotRow = 0, kSlotHeader = 1, kSlotFooter = 2, kSlotEmpty = 3, kSlotSticky = 4 };
+enum SlotKind {
+  kSlotRow = 0,
+  kSlotHeader = 1,
+  kSlotFooter = 2,
+  kSlotEmpty = 3,
+  kSlotSticky = 4,
+  kSlotPart = 5,  // and up: a React part of a worklet row, by the number cellPart gave it
+};
 
 // The cells a slot may move between: one view type, in the list or pinned.
 struct SlotGroup {
@@ -23,6 +30,9 @@ struct SlotEntry {
   int index;
   bool bound;
   float minMain = 0;
+  // The place of a part in its row, 0 for the other kinds.
+  float placeWidth = 0;
+  float placeHeight = 0;
   bool operator==(const SlotEntry&) const = default;
 };
 
@@ -50,6 +60,8 @@ class SlotPool {
   // The owner's waiting slot leaves the pool and the pre-rendered one for the same key takes its place.
   bool replace(int owner, int waiting, int prerendered);
   void release(int owner, int slot);
+  // A row that stays on screen without the part it had: React unmounts it, as it does for an element that is gone.
+  void drop(int owner, int slot);
   // The owner's slots wait, ownerless, for the next binds of their key and group, as a jump's rows rendered ahead do.
   // A borrowed one goes back to its jump instead, and stays with its cell when the jump is the owner that lends.
   void lend(int owner);
@@ -60,6 +72,7 @@ class SlotPool {
   std::vector<int> slotsFor(int kind, const std::string& key) const;
   void setIndex(int slot, int index);
   void setMinMain(int slot, float minMain);
+  void setPlace(int slot, float width, float height);
   std::optional<int> ownerOf(int slot) const;
   std::optional<SlotGroup> groupOf(int slot) const;  // nullopt for a pre-rendered slot no bind adopted
   std::optional<SlotEntry> entry(int slot) const;
@@ -77,6 +90,8 @@ class SlotPool {
     int owner = 0;
     int reservedBy = 0;
     float minMain = 0;
+    float placeWidth = 0;
+    float placeHeight = 0;
   };
 
   static bool matches(const Slot& slot, const std::optional<SlotGroup>& group, int kind, const std::string& key);
@@ -84,7 +99,9 @@ class SlotPool {
   Slot* firstReserved(const SlotGroup& group, int kind, const std::string& key);
   Slot* firstIn(const std::vector<int>& queue, const std::optional<SlotGroup>& group, int kind, const std::string& key);
   void cache(std::vector<int>& queue, int slot);
-  void trim(std::vector<int>& queue);
+  void trim(std::vector<int>& queue, int added);
+  // The cap counts rows here, so a row with three parts waits as long as a row with one.
+  void trimParts(std::vector<int>& queue);
 
   int maxFree_;
   std::map<int, Slot> slots_;

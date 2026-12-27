@@ -1,6 +1,6 @@
 #import "FLMPressableView.h"
 
-#import "FLMTextView.h"
+#import "FLMPartBox.h"
 
 @implementation FLMPressableView {
   CGFloat _restingAlpha;
@@ -15,6 +15,7 @@
     UILongPressGestureRecognizer *longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self
                                                                                              action:@selector(longPressed:)];
     longPress.minimumPressDuration = 0.5;
+    longPress.delegate = self;
     [self addGestureRecognizer:longPress];
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
@@ -22,30 +23,9 @@
   return self;
 }
 
-// Without a label of its own a pressable reads as the texts inside it, as React Native's iOS views do.
-- (NSString *)accessibilityLabel
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch
 {
-  NSString *label = [super accessibilityLabel];
-  if (label != nil) {
-    return label;
-  }
-  NSMutableArray<NSString *> *texts = [NSMutableArray array];
-  [self collectTexts:self into:texts];
-  return texts.count > 0 ? [texts componentsJoinedByString:@" "] : nil;
-}
-
-- (void)collectTexts:(UIView *)view into:(NSMutableArray<NSString *> *)texts
-{
-  for (UIView *child in view.subviews) {
-    if ([child isKindOfClass:FLMTextView.class]) {
-      NSString *text = child.accessibilityLabel;
-      if (text.length > 0) {
-        [texts addObject:text];
-      }
-    } else {
-      [self collectTexts:child into:texts];
-    }
-  }
+  return !FLMTouchesPart(touch);
 }
 
 // A view style sets the resting alpha; the press dims from it and restores it.

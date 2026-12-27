@@ -19,7 +19,8 @@ bool SlotPool::matches(const Slot& slot, const std::optional<SlotGroup>& group, 
 }
 
 SlotEntry SlotPool::toEntry(const Slot& slot) {
-  return SlotEntry{slot.id, slot.kind, slot.key, slot.index, slot.owner != 0, slot.minMain};
+  return SlotEntry{slot.id, slot.kind, slot.key, slot.index, slot.owner != 0, slot.minMain,
+                   slot.placeWidth, slot.placeHeight};
 }
 
 SlotPool::Slot* SlotPool::firstIn(const std::vector<int>& queue, const std::optional<SlotGroup>& group, int kind,
@@ -42,7 +43,7 @@ void SlotPool::registerPrerendered(int slot, int kind, const std::string& key) {
   if (slots_.count(slot) > 0) return;
   if (!batchOpen_) {
     batchOpen_ = true;
-    trim(unadopted_);
+    trim(unadopted_, kSlotRow);
   }
   slots_.emplace(slot, Slot{slot, std::nullopt, kind, key});
   jsSeen_ = std::min(jsSeen_, slot);
@@ -105,6 +106,8 @@ bool SlotPool::replace(int owner, int waiting, int prerendered) {
   adopted.reservedBy = old->second.reservedBy;
   adopted.index = old->second.index;
   adopted.minMain = old->second.minMain;
+  adopted.placeWidth = old->second.placeWidth;
+  adopted.placeHeight = old->second.placeHeight;
   slots_.erase(old);
   erase(unadopted_, prerendered);
   dirty_ = true;
@@ -195,6 +198,14 @@ void SlotPool::setMinMain(int slot, float minMain) {
   dirty_ = true;
 }
 
+void SlotPool::setPlace(int slot, float width, float height) {
+  auto found = slots_.find(slot);
+  if (found == slots_.end() || (found->second.placeWidth == width && found->second.placeHeight == height)) return;
+  found->second.placeWidth = width;
+  found->second.placeHeight = height;
+  dirty_ = true;
+}
+
 std::optional<int> SlotPool::ownerOf(int slot) const {
   auto found = slots_.find(slot);
   if (found == slots_.end() || found->second.owner == 0) return std::nullopt;
@@ -223,10 +234,11 @@ std::vector<SlotEntry> SlotPool::snapshot() {
 void SlotPool::cache(std::vector<int>& queue, int slot) {
   if (std::find(queue.begin(), queue.end(), slot) == queue.end()) queue.push_back(slot);
   dirty_ = true;
-  trim(queue);
+  trim(queue, slots_.at(slot).kind);
 }
 
-void SlotPool::trim(std::vector<int>& queue) {
+void SlotPool::trim(std::vector<int>& queue, int added) {
+  if (added >= kSlotPart) return trimParts(queue);
   int headers = 0;
   int footers = 0;
   for (const auto& [id, slot] : slots_) {
@@ -236,7 +248,7 @@ void SlotPool::trim(std::vector<int>& queue) {
   // A shown header or footer stays mounted, as FlatList keeps it, while it is its kind's only slot.
   auto counted = [&](int id) {
     const int kind = slots_.at(id).kind;
-    return kind == kSlotHeader ? headers > 1 : kind == kSlotFooter ? footers > 1 : true;
+    return kind == kSlotHeader ? headers > 1 : kind == kSlotFooter ? footers > 1 : kind < kSlotPart;
   };
   while (std::count_if(queue.begin(), queue.end(), counted) > maxFree_) {
     const auto oldest = std::find_if(queue.begin(), queue.end(), counted);
@@ -247,6 +259,32 @@ void SlotPool::trim(std::vector<int>& queue) {
     queue.erase(oldest);
     dirty_ = true;
   }
+}
+
+void SlotPool::trimParts(std::vector<int>& queue) {
+  std::vector<std::string> keys;
+  for (int id : queue) {
+    const Slot& slot = slots_.at(id);
+    if (slot.kind >= kSlotPart && std::find(keys.begin(), keys.end(), slot.key) == keys.end()) keys.push_back(slot.key);
+  }
+  if (static_cast<int>(keys.size()) <= maxFree_) return;
+  const std::unordered_set<std::string> gone(keys.begin(), keys.end() - maxFree_);
+  queue.erase(std::remove_if(queue.begin(), queue.end(),
+                             [&](int id) {
+                               const Slot& slot = slots_.at(id);
+                               if (slot.kind < kSlotPart || gone.count(slot.key) == 0) return false;
+                               slots_.erase(id);
+                               return true;
+                             }),
+              queue.end());
+  dirty_ = true;
+}
+
+void SlotPool::drop(int owner, int slot) {
+  auto found = slots_.find(slot);
+  if (found == slots_.end() || owner == 0 || found->second.owner != owner) return;
+  slots_.erase(found);
+  dirty_ = true;
 }
 
 }  // namespace flume

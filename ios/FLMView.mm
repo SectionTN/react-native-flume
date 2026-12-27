@@ -19,6 +19,7 @@
 #import "FLMPressableView.h"
 #import "FLMRefresh.h"
 #import "FLMScrollEvents.h"
+#import "FLMRowParts.h"
 #import "FLMSlots.h"
 #import "FLMStoreListener.h"
 #import "FLMText.h"
@@ -242,6 +243,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _componentsMoved;  // a list component came or went while detached, so the next attach resets the rows
   FlumeViewShadowNode::ConcreteState::Shared _state;
   FLMNativeSource *_nativeSource;
+  FLMRowParts *_rowParts;
   BOOL _rightToLeft;  // worklet rows turn with the list, as React's rows do
   BOOL _mirrored;  // a horizontal list that starts at the right, mirrored whole as React Native's ScrollView is
   CGPoint _writtenOffset;
@@ -398,12 +400,21 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     self.contentView = _collectionView;
     _bay = [UIView new];
     _bay.hidden = YES;
+    _bay.accessibilityElementsHidden = YES;
     [self addSubview:_bay];
     _slots = [[FLMSlots alloc] initWithBay:_bay];
     _slots.viewHost = self;
     _slots.onRendered = ^(int slot) {
       [weakSelf slotRendered:slot];
     };
+    _rowParts = [[FLMRowParts alloc] initWithSlots:_slots
+        nextOwner:^int {
+          FLMView *view = weakSelf;
+          return view != nil ? ++view->_nextHolderId : 0;
+        }
+        onChange:^{
+          [weakSelf requestSlotsFlush];
+        }];
     [NSNotificationCenter.defaultCenter addObserver:self
                                            selector:@selector(contentSizeCategoryChanged:)
                                                name:UIContentSizeCategoryDidChangeNotification
@@ -1364,6 +1375,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       [_slots reindexCell:cell index:_rows.dataIndex(static_cast<int>(path.item))];
     }
   }
+  for (FLMPartBox *box in [_slots boxes]) {
+    UICollectionViewCell *cell = box.cell;
+    NSIndexPath *path = cell != nil ? [_collectionView indexPathForCell:cell] : nil;
+    if (path != nil) {
+      [_slots reindexCell:box index:_rows.dataIndex(static_cast<int>(path.item))];
+    }
+  }
   // The look-ahead's positions now hold other keys, or the same keys at other indices.
   _aheadRange.reset();
   [self requestSlotsFlush];
@@ -1425,6 +1443,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   const CGFloat cross = [_layout bindCrossLengthForItem:position];
   cell.nativeSource = _nativeSource;
+  cell.rowParts = _rowParts;
   cell.stretches = !_horizontal && _layoutConfig.lanes > 1 && !_layoutConfig.masonry;
   if ([cell bindStore:_storeId
                 index:_rows.dataIndex(position)
@@ -1434,6 +1453,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     _holders.insert(cell.holderId);
     // UIKit asks the layout nothing when a cell is as long as its estimate.
     [_layout confirmLength:cell.length forItem:position];
+    [self showPartsOf:cell position:position];
+  }
+}
+
+- (void)showPartsOf:(FLMCell *)cell position:(int)position
+{
+  const int index = position >= 0 && position < _rows.itemCount() ? _rows.dataIndex(position) : -1;
+  if (cell.hasParts && index >= 0) {
+    [cell showPartsWithKey:flume::Engine::instance().keyAt(_storeId, index) index:index];
   }
 }
 
@@ -1528,8 +1556,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   return _rows.position(entry->index);
 }
 
+// A part is as large as its place in the row, so its size moves nothing.
 - (void)slotViewDidResize:(FLMSlotView *)view
 {
+  if (view.kind >= flume::kSlotPart) {
+    return;
+  }
   [self applySlotSize:view position:[self positionOfSlot:view.slot]];
 }
 
@@ -1537,6 +1569,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)slotRendered:(int)slot
 {
   FLMSlotView *view = [_slots viewForSlot:slot];
+  if (view.kind >= flume::kSlotPart) {
+    // The next layout tells React where the part shows.
+    [_collectionView setNeedsLayout];
+    return;
+  }
   [self applySlotSize:view position:[self positionOfSlot:slot]];
   [self jumpSlotRendered:slot];
 }
@@ -1567,6 +1604,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if ([cell isKindOfClass:FLMSlotCell.class]) {
     const int position = static_cast<int>(indexPath.item);
     [self bindSlotCell:(FLMSlotCell *)cell position:position viewType:FLMViewType(_storeId, _rows, position)];
+  } else {
+    [self showPartsOf:(FLMCell *)cell position:static_cast<int>(indexPath.item)];
   }
 }
 
@@ -1576,6 +1615,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   if ([cell isKindOfClass:FLMSlotCell.class]) {
     [self releaseSlotCell:(FLMSlotCell *)cell];
+  } else {
+    [(FLMCell *)cell releaseParts];
   }
 }
 
@@ -1901,7 +1942,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 - (void)writeShadowOrigins
 {
   NSArray<FLMSlotCell *> *cells = [_slots cells];
-  if (_state == nullptr || cells.count == 0) {
+  NSArray<FLMPartBox *> *boxes = [_slots boxes];
+  if (_state == nullptr || (cells.count == 0 && boxes.count == 0)) {
     return;
   }
   // React measures on screen, where a mirrored list counts from its right edge.
@@ -1920,14 +1962,21 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       return next;
     });
   }
-  const CGPoint list = _collectionView.frame.origin;
   for (FLMSlotCell *cell in cells) {
-    FLMSlotView *view = cell.view;
-    if (view != nil && view.superview == cell.contentView) {
-      const CGRect frame = cell.frame;
-      const CGFloat x = _mirrored ? _collectionView.bounds.size.width - CGRectGetMaxX(frame) : frame.origin.x;
-      [view writeOrigin:CGPointMake(list.x + x, list.y + frame.origin.y)];
-    }
+    [self writeOriginOf:cell frame:cell.frame];
+  }
+  for (FLMPartBox *box in boxes) {
+    [self writeOriginOf:box frame:[_collectionView convertRect:box.bounds fromView:box]];
+  }
+}
+
+- (void)writeOriginOf:(id<FLMSlotHolder>)holder frame:(CGRect)frame
+{
+  FLMSlotView *view = holder.view;
+  if (view != nil && view.superview == holder.slotParent) {
+    const CGPoint list = _collectionView.frame.origin;
+    const CGFloat x = _mirrored ? _collectionView.bounds.size.width - CGRectGetMaxX(frame) : frame.origin.x;
+    [view writeOrigin:CGPointMake(list.x + x, list.y + frame.origin.y)];
   }
 }
 
@@ -2451,9 +2500,12 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
 }
 
-// A pressable keeps the keyboard in handled mode, a worklet row while the list has a press handler, a React row always (its slot decides in JS).
+// A pressable keeps the keyboard in handled mode, a worklet row while the list has a press handler, what React drew always (its slot decides in JS).
 - (BOOL)pressableAt:(UITouch *)touch
 {
+  if (FLMTouchesPart(touch)) {
+    return YES;
+  }
   for (UIView *view = touch.view; view != nil && view != _collectionView; view = view.superview) {
     if ([view isKindOfClass:FLMPressableView.class] || [view isKindOfClass:FLMSlotCell.class] ||
         (_rowsPressable && [view isKindOfClass:FLMCell.class])) {
@@ -2470,7 +2522,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       .swallow;
 }
 
-// Worklet cells hold no inputs.
+// A touch on an input or anything else React drew never gets here.
 - (BOOL)collectionView:(UICollectionView *)collectionView shouldHighlightItemAtIndexPath:(NSIndexPath *)indexPath
 {
   return ![self swallowsTapsOn:nil];
@@ -2509,6 +2561,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // A pressable inside the row handles its own long press.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch
 {
+  if (FLMTouchesPart(touch)) {
+    return NO;
+  }
   for (UIView *view = touch.view; view != nil && view != _collectionView; view = view.superview) {
     // A React row emits no row press, and a recognized long press would cancel its own controls' touches.
     if ([view isKindOfClass:FLMPressableView.class] || [view isKindOfClass:FLMSlotCell.class]) {

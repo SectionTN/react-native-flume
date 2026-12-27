@@ -1,5 +1,9 @@
 #import "FLMBoxView.h"
 
+#import "FLMPartBox.h"
+#import "FLMSlotView.h"
+#import "FLMTextView.h"
+
 #include <algorithm>
 
 static BOOL FLMUniformRadii(const std::array<float, 4> &radii, CGFloat *radius)
@@ -130,6 +134,37 @@ void FLMLayoutShape(UIView<FLMShaped> *view)
 {
   [super layoutSubviews];
   FLMLayoutShape(self);
+}
+
+// Without a label of its own a view VoiceOver stops at reads as the texts inside it, as React Native's iOS views do.
+- (NSString *)accessibilityLabel
+{
+  NSString *label = [super accessibilityLabel];
+  if (label != nil || !self.isAccessibilityElement) {
+    return label;
+  }
+  NSMutableArray<NSString *> *texts = [NSMutableArray array];
+  [self collectTexts:self into:texts];
+  return texts.count > 0 ? [texts componentsJoinedByString:@" "] : nil;
+}
+
+- (void)collectTexts:(UIView *)view into:(NSMutableArray<NSString *> *)texts
+{
+  for (UIView *child in view.subviews) {
+    if ([child isKindOfClass:FLMTextView.class]) {
+      NSString *text = child.accessibilityLabel;
+      if (text.length > 0) {
+        [texts addObject:text];
+      }
+    } else if ([child isKindOfClass:FLMPartBox.class]) {
+      NSString *text = ((FLMPartBox *)child).view.accessibilityLabel;
+      if (text.length > 0) {
+        [texts addObject:text];
+      }
+    } else {
+      [self collectTexts:child into:texts];
+    }
+  }
 }
 
 @end

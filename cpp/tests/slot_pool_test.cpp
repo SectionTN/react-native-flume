@@ -317,3 +317,44 @@ TEST_CASE("of two pre-rendered headers past the cap, the newer one stays") {
   pool.registerPrerendered(-3, kSlotRow, "a");
   CHECK(ids(pool.snapshot()) == std::vector<int>{-3, -2});
 }
+
+TEST_CASE("a part's place goes out with its slot, and the same place again changes nothing") {
+  SlotPool pool;
+  const int slot = pool.acquire(1, SlotGroup{-2}, kSlotPart, "a", 0);
+  pool.setPlace(slot, 64, 36);
+  const auto shown = pool.snapshot();
+  REQUIRE(shown.size() == 1);
+  CHECK(shown[0].placeWidth == 64);
+  CHECK(shown[0].placeHeight == 36);
+  pool.setPlace(slot, 64, 36);
+  CHECK_FALSE(pool.dirty());
+  pool.setPlace(slot, 64, 40);
+  CHECK(pool.dirty());
+}
+
+TEST_CASE("the parts of the last rows wait, whatever their number, and the rows have a cap of their own") {
+  SlotPool pool(1);
+  const SlotGroup parts{-2};
+  const auto wait = [&](int owner, SlotGroup group, int kind, const std::string& key) {
+    const int slot = pool.acquire(owner, group, kind, key, 0);
+    pool.release(owner, slot);
+    return slot;
+  };
+  const int row = wait(1, kList, kSlotRow, "a");
+  const int like = wait(2, parts, kSlotPart, "a");
+  const int share = wait(3, parts, kSlotPart + 1, "a");
+  CHECK(ids(pool.snapshot()) == std::vector<int>{row, like, share});
+  // Another part, so the ones of a row that nobody shows any more leave with it.
+  const int next = wait(4, parts, kSlotPart + 2, "b");
+  CHECK(ids(pool.snapshot()) == std::vector<int>{row, next});
+}
+
+TEST_CASE("a part its row no longer has is gone at once") {
+  SlotPool pool;
+  const int slot = pool.acquire(1, SlotGroup{-2}, kSlotPart, "a", 0);
+  pool.drop(2, slot);
+  CHECK(ids(pool.snapshot()) == std::vector<int>{slot});
+  pool.drop(1, slot);
+  CHECK(pool.dirty());
+  CHECK(pool.snapshot().empty());
+}

@@ -1,5 +1,7 @@
 #import "FLMSlots.h"
 
+#import "FLMPartBox.h"
+
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -10,7 +12,7 @@ using namespace facebook;
   UIView *_bay;
   NSMutableArray<UIView *> *_children;  // Fabric addresses its children by index here
   NSMutableDictionary<NSNumber *, FLMSlotView *> *_bySlot;
-  NSMapTable<NSNumber *, FLMSlotCell *> *_cells;  // the cell bound to each slot
+  NSMapTable<NSNumber *, id<FLMSlotHolder>> *_cells;  // the cell or the part's place bound to each slot
   flume::SlotPool _pool;
   BOOL _registered;
   CGFloat _sentCellWidth;
@@ -52,7 +54,7 @@ using namespace facebook;
     _registered = YES;
     [self adoptForWaitingCell:view];
   }
-  FLMSlotCell *cell = [_cells objectForKey:@(view.slot)];
+  id<FLMSlotHolder> cell = [_cells objectForKey:@(view.slot)];
   if (cell != nil) {
     [cell show:view];
   } else {
@@ -67,7 +69,7 @@ using namespace facebook;
 - (void)adoptForWaitingCell:(FLMSlotView *)view
 {
   const std::string key = view.itemKey.UTF8String;
-  for (FLMSlotCell *cell in _cells.objectEnumerator) {
+  for (id<FLMSlotHolder> cell in _cells.objectEnumerator) {
     const std::optional<flume::SlotEntry> waiting = _pool.entry(cell.slot);
     if (cell.slot <= 0 || _bySlot[@(cell.slot)] != nil || !waiting || waiting->kind != view.kind || waiting->key != key) {
       continue;
@@ -99,7 +101,7 @@ using namespace facebook;
     if (_bySlot[@(view.slot)] == view) {
       [_bySlot removeObjectForKey:@(view.slot)];
     }
-    FLMSlotCell *cell = [_cells objectForKey:@(view.slot)];
+    id<FLMSlotHolder> cell = [_cells objectForKey:@(view.slot)];
     if (cell.view == view) {
       [cell show:nil];
     }
@@ -114,7 +116,14 @@ using namespace facebook;
 
 - (nullable FLMSlotCell *)cellForSlot:(int)slot
 {
-  return [_cells objectForKey:@(slot)];
+  id holder = [_cells objectForKey:@(slot)];
+  return [holder isKindOfClass:FLMSlotCell.class] ? (FLMSlotCell *)holder : nil;
+}
+
+- (nullable FLMPartBox *)boxForSlot:(int)slot
+{
+  id holder = [_cells objectForKey:@(slot)];
+  return [holder isKindOfClass:FLMPartBox.class] ? (FLMPartBox *)holder : nil;
 }
 
 - (BOOL)takeRegisteredPrerendered
@@ -124,7 +133,7 @@ using namespace facebook;
   return registered;
 }
 
-- (void)bindCell:(FLMSlotCell *)cell group:(flume::SlotGroup)group kind:(int)kind key:(NSString *)key index:(int)index
+- (void)bindCell:(id<FLMSlotHolder>)cell group:(flume::SlotGroup)group kind:(int)kind key:(NSString *)key index:(int)index
 {
   const std::string itemKey = key.UTF8String;
   const std::optional<flume::SlotEntry> shown = cell.slot != 0 ? _pool.entry(cell.slot) : std::nullopt;
@@ -137,7 +146,13 @@ using namespace facebook;
   [cell show:_bySlot[@(slot)]];
 }
 
-- (void)releaseCell:(FLMSlotCell *)cell
+- (void)dropCell:(id<FLMSlotHolder>)cell
+{
+  _pool.drop(cell.owner, cell.slot);
+  [self releaseCell:cell];
+}
+
+- (void)releaseCell:(id<FLMSlotHolder>)cell
 {
   const int slot = cell.slot;
   if (slot == 0) {
@@ -152,16 +167,16 @@ using namespace facebook;
 }
 
 // The view goes back to the bay only from the cell that still holds it, since another cell may have taken it.
-- (void)park:(FLMSlotCell *)cell
+- (void)park:(id<FLMSlotHolder>)cell
 {
   FLMSlotView *view = cell.view;
-  if (view != nil && view.superview == cell.contentView) {
+  if (view != nil && view.superview == cell.slotParent) {
     [_bay addSubview:view];
   }
   [cell show:nil];
 }
 
-- (void)reindexCell:(FLMSlotCell *)cell index:(int)index
+- (void)reindexCell:(id<FLMSlotHolder>)cell index:(int)index
 {
   if (cell.slot != 0 && index >= 0) {
     _pool.setIndex(cell.slot, index);
@@ -170,7 +185,7 @@ using namespace facebook;
 
 - (void)detachAll
 {
-  for (FLMSlotCell *cell in [self cells]) {
+  for (id<FLMSlotHolder> cell in _cells.objectEnumerator.allObjects) {
     _pool.lend(cell.owner);
     [self park:cell];
     cell.slot = 0;
@@ -180,7 +195,23 @@ using namespace facebook;
 
 - (NSArray<FLMSlotCell *> *)cells
 {
-  return _cells.objectEnumerator.allObjects;
+  return [self holdersOfClass:FLMSlotCell.class];
+}
+
+- (NSArray<FLMPartBox *> *)boxes
+{
+  return [self holdersOfClass:FLMPartBox.class];
+}
+
+- (NSArray *)holdersOfClass:(Class)type
+{
+  NSMutableArray *holders = [NSMutableArray array];
+  for (id holder in _cells.objectEnumerator) {
+    if ([holder isKindOfClass:type]) {
+      [holders addObject:holder];
+    }
+  }
+  return holders;
 }
 
 - (void)flushTo:(const react::FlumeViewEventEmitter &)emitter cellWidth:(CGFloat)cellWidth width:(CGFloat)width
@@ -205,6 +236,8 @@ using namespace facebook;
       object.setProperty(runtime, "index", entry.index);
       object.setProperty(runtime, "bound", entry.bound);
       object.setProperty(runtime, "minMain", static_cast<double>(entry.minMain));
+      object.setProperty(runtime, "placeWidth", static_cast<double>(entry.placeWidth));
+      object.setProperty(runtime, "placeHeight", static_cast<double>(entry.placeHeight));
       slots.setValueAtIndex(runtime, i, object);
     }
     auto payload = jsi::Object(runtime);

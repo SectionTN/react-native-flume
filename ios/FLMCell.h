@@ -1,6 +1,9 @@
 #import "FLMRowCell.h"
 
+#include <string>
+
 @class FLMNativeSource;
+@class FLMRowParts;
 
 // A worklet cell: binds through the engine into its own view tree and sizes itself from the bound root.
 @interface FLMCell : FLMRowCell
@@ -8,6 +11,8 @@
 @property (nonatomic) int holderId;
 // The list's, which makes the native views of its rows.
 @property (nonatomic, strong) FLMNativeSource *nativeSource;
+// The list's, which shows the React parts of its rows.
+@property (nonatomic, strong) FLMRowParts *rowParts;
 // A grid cell: a root shorter than the cell is laid out again at the cell's length, as a FlatList row stretches it.
 @property (nonatomic) BOOL stretches;
 // The bound row's own length along the scroll axis.
@@ -15,5 +20,8 @@
 @property (nonatomic, copy) void (^onPress)(FLMCell *cell, NSString *pressId, BOOL longPress);
 
 - (BOOL)bindStore:(int)storeId index:(NSInteger)index width:(CGFloat)width height:(CGFloat)height horizontal:(BOOL)horizontal;
+@property (nonatomic, readonly) BOOL hasParts;
+- (void)showPartsWithKey:(const std::string &)key index:(int)index;  // of the row it shows, after a bind
+- (void)releaseParts;  // out of the list, so React can let go of them
 
 @end

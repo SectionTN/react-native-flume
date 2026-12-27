@@ -3,6 +3,8 @@
 #import "FLMBindStats.h"
 #import "FLMCellViews.h"
 #import "FLMLayoutAttributes.h"
+#import "FLMRowParts.h"
+#import "FLMSlotView.h"
 
 #include <cmath>
 #include <memory>
@@ -43,8 +45,52 @@
   _views->nativeSource = nativeSource;
 }
 
+- (void)setRowParts:(FLMRowParts *)rowParts
+{
+  _rowParts = rowParts;
+  _views->rowParts = rowParts;
+}
+
+- (BOOL)hasParts
+{
+  return _views->hasParts();
+}
+
+- (void)showPartsWithKey:(const std::string &)key index:(int)index
+{
+  for (FLMPartBox *box in _views->parts()) {
+    [_rowParts show:box key:key index:index];
+  }
+}
+
+- (void)releaseParts
+{
+  if (!self.hasParts) {
+    return;
+  }
+  for (FLMPartBox *box in _views->parts()) {
+    [_rowParts release:box];
+  }
+}
+
+// A control of a part takes touches past the part's box too, by its hitSlop, as in any React Native view.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
+{
+  if (self.hasParts && !self.hidden && self.userInteractionEnabled && [self pointInside:point withEvent:event]) {
+    for (FLMPartBox *box in _views->parts()) {
+      const CGPoint at = [self convertPoint:point toView:box];
+      UIView *hit = [box pointInside:at withEvent:event] ? nil : [box.view hitTest:[self convertPoint:point toView:box.view] withEvent:event];
+      if (hit != nil) {
+        return hit;
+      }
+    }
+  }
+  return [super hitTest:point withEvent:event];
+}
+
 - (void)prepareForReuse
 {
+  [self releaseParts];
   _views->withoutNativeViews(^{
     [super prepareForReuse];
   });
@@ -79,6 +125,11 @@
   }
   _tree->apply(_batch);
   [self placeRoot];
+  if (self.hasParts) {
+    for (FLMPartBox *box in _views->parts()) {
+      [_rowParts placeChanged:box];
+    }
+  }
   _stretched = target;
 }
 

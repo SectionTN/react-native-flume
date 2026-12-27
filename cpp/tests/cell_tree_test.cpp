@@ -63,6 +63,9 @@ class FakeViews : public CellViews {
     lastImage = i;
     log.push_back("image " + name(view));
   }
+  void part(ViewHandle view, int part) override {
+    log.push_back("part " + name(view) + " " + std::to_string(part));
+  }
   void native(ViewHandle view, const std::string& viewName, const Value& props) override {
     lastProps = props;
     log.push_back("native " + name(view) + " " + viewName);
@@ -285,4 +288,17 @@ TEST_CASE("an unknown op code stops the batch") {
   CellTree tree(views);
   tree.apply(batch);
   CHECK(views.log.empty());
+}
+
+TEST_CASE("a React part reaches its place, and the op after it still applies") {
+  OpBatch batch;
+  batch.create(1, ViewKind::React, 0, 0);
+  batch.part(1, 3);
+  batch.create(2, ViewKind::Pressable, 0, 1);
+  batch.pressable(2, "open", 0.5f);
+  FakeViews views;
+  CellTree tree(views);
+  tree.apply(batch);
+  CHECK(std::find(views.log.begin(), views.log.end(), "part v1 3") != views.log.end());
+  CHECK(views.log.back() == "pressable v2 open 0.5");
 }
