@@ -149,7 +149,11 @@ export type CellStyle = {
   ellipsizeMode?: 'tail';
 };
 
-export type CellImageSource = string | { uri: string; headers?: Record<string, string> };
+// What `require` returns for an image of the app is a number. A size in the source counts where the style has none.
+export type CellImageSource =
+  | string
+  | number
+  | { uri: string; headers?: Record<string, string>; width?: number; height?: number };
 
 // A condition can leave its place empty, as in React: `sold && cell.text('Sold')`.
 export type CellChild = CellNode | null | undefined | false;
@@ -158,7 +162,7 @@ export type CellNode = {
   type: 'view' | 'text' | 'image' | 'pressable' | 'native' | 'react';
   style?: CellStyle;
   children?: CellChild[];
-  text?: string;
+  text?: string | readonly CellTextPiece[];
   allowFontScaling?: boolean;
   source?: CellImageSource;
   resizeMode?: 'cover' | 'contain' | 'stretch' | 'center';
@@ -182,6 +186,11 @@ export type CellAccessibilityProps = {
   accessibilityHint?: string;
   accessibilityState?: AccessibilityState;
 };
+
+export type CellTextNode = CellNode & { type: 'text' };
+
+// A part of a text: words, or a cell.text with a look of its own, which keeps what it does not set from the text around it.
+export type CellTextPiece = string | number | CellTextNode | null | undefined | false;
 
 export type CellTextOptions = CellAccessibilityProps & { allowFontScaling?: boolean };
 

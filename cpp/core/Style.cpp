@@ -1,5 +1,6 @@
 #include "core/Style.h"
 
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -34,8 +35,9 @@ namespace {
 
 using Setter = void (*)(Style&, const Value&);
 
+// NaN and infinity count as not set, as in React Native.
 std::optional<float> number(const Value& v) {
-  if (v.kind() != Value::Kind::Number) return std::nullopt;
+  if (v.kind() != Value::Kind::Number || !std::isfinite(v.asNumber())) return std::nullopt;
   return static_cast<float>(v.asNumber());
 }
 
@@ -61,8 +63,8 @@ std::optional<YGAlign> alignValue(const Value& v) {
 }
 
 void setFontWeight(Style& s, const Value& v) {
-  if (v.kind() == Value::Kind::Number) {
-    s.fontWeight = static_cast<int>(v.asNumber());
+  if (auto n = number(v)) {
+    s.fontWeight = static_cast<int>(*n);
   } else if (v.kind() == Value::Kind::String) {
     const std::string& w = v.asString();
     if (w == "normal") s.fontWeight = 400;
@@ -296,16 +298,20 @@ const std::unordered_map<std::string_view, Setter>& setters() {
 
 Style Style::fromValue(const Value& object, std::vector<std::string>* unknownKeys) {
   Style style;
+  style.apply(object, unknownKeys);
+  return style;
+}
+
+void Style::apply(const Value& object, std::vector<std::string>* unknownKeys) {
   const auto& table = setters();
   for (const auto& [key, value] : object.asObject()) {
     auto it = table.find(key);
     if (it != table.end()) {
-      it->second(style, value);
+      it->second(*this, value);
     } else if (unknownKeys != nullptr) {
       unknownKeys->push_back(key);
     }
   }
-  return style;
 }
 
 }  // namespace flume

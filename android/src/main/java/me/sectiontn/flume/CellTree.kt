@@ -78,9 +78,10 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
             maxWidthDp = floats[f + 1],
             numberOfLines = ints[i + 5],
             allowFontScaling = ints[i + 10] == 1,
+            runs = if (ints[i + 11] >= 0) strings[ints[i + 11]] else null,
           )
           target(id)?.let { views.text(it, spec, ints[i + 3], floats[f + 4] * density, floats[f + 5] * density, floats[f + 6] * density) }
-          i += 11
+          i += 12
           f += 7
         }
         6 -> {

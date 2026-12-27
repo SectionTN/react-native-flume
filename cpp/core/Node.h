@@ -29,6 +29,7 @@ struct Node {
   NodeType type = NodeType::View;
   Style style;
   std::string text;
+  std::string runs;  // the parts of the text that look different, as TextRuns.h writes them, empty without any
   bool allowFontScaling = true;
   std::string imageUri;
   ResizeMode resizeMode = ResizeMode::Cover;

@@ -72,6 +72,8 @@ export type FlumeHost = {
   // The version of the data the rows are from, then the row's x, y, width and height from where the first one starts, which
   // are left out for no such row. Null before the first layout.
   readRow(storeId: number, index: number): readonly number[] | null;
+  // The number, address, width and height of images that ship with the app, for the cells that name one by its number.
+  addImages(images: readonly (readonly [number, string, number, number])[]): void;
   setReporter(reporter: (level: number, message: string) => void): void;
   // The width and height of each tree in turn, NaN for one that is no cell. Null when native cannot measure.
   measureRows(
@@ -103,7 +105,10 @@ export function getHost(): FlumeHost {
   // Native warnings and renderCell errors surface in LogBox during development only.
   if (isDev) {
     host.setReporter((level, message) => {
-      (level >= 2 ? console.error : console.warn)(`[Flume] ${message}`);
+      const hint = message.includes("'require' doesn't exist")
+        ? '. Call require outside the worklet and use what it returns inside.'
+        : '';
+      (level >= 2 ? console.error : console.warn)(`[Flume] ${message}${hint}`);
     });
   }
   // The worklet captures the host object by reference, so install() runs on the flume runtime under its lock.
@@ -127,6 +132,7 @@ export function getHost(): FlumeHost {
     measureRows: host.measureRows,
     readLayout: host.readLayout,
     readRow: host.readRow,
+    addImages: host.addImages,
   };
   return state.host;
 }

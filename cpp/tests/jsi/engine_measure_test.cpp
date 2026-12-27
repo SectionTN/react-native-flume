@@ -59,3 +59,15 @@ TEST_CASE("measureRows without a measurer gives null") {
   flume::Engine::instance().setRowMeasurers(nullptr);
   CHECK(side.measure("[], null, false, false, 100, NaN, 1") == "null");
 }
+
+TEST_CASE("addImages gives a runtime's cells the size of an image they name by number") {
+  const std::string row = "[{type: 'view', children: [{type: 'image', source: 1}]}], null, false, false, 100, NaN, 1";
+  {
+    MeasureSide side;
+    side.rig.eval("__flume.addImages([[1, 'file:///a.png', 30, 12]])");
+    CHECK(side.measure(row) == "[100,12]");
+  }
+  // A reload starts counting its images from 1 again.
+  MeasureSide reloaded;
+  CHECK(reloaded.measure(row) == "[100,0]");
+}

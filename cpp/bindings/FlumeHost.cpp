@@ -23,7 +23,7 @@ namespace {
 
 const char* const kNames[] = {"install", "setScheduler", "createStore", "releaseStore", "setData",
                               "setCell", "setSeparatorCell", "setCellKinds", "setStickyHeaderIndices",
-                              "setReporter", "measureRows", "readLayout", "readRow"};
+                              "setReporter", "measureRows", "readLayout", "readRow", "addImages"};
 
 std::vector<std::string> stringsOf(jsi::Runtime& rt, const jsi::Value& value) {
   std::vector<std::string> out;
@@ -70,13 +70,13 @@ std::vector<Value> valuesOf(jsi::Runtime& rt, const jsi::Value& value, Engine& e
   return out;
 }
 
-std::unique_ptr<Node> treeOf(jsi::Runtime& rt, const jsi::Value& value) {
+std::unique_ptr<Node> treeOf(jsi::Runtime& rt, const jsi::Value& value, const AppImages* images) {
   if (value.isNull() || value.isUndefined()) return nullptr;
-  return parseTree(toValue(rt, value)).root;
+  return parseTree(toValue(rt, value), nullptr, images).root;
 }
 
 // The width and height of each row, NaN for one that does not parse. With separators every row lays out composed.
-jsi::Value measureRows(jsi::Runtime& rt, RowMeasurer& measurer, const jsi::Value* args) {
+jsi::Value measureRows(jsi::Runtime& rt, RowMeasurer& measurer, const AppImages* images, const jsi::Value* args) {
   jsi::Array rows = args[0].asObject(rt).asArray(rt);
   std::optional<jsi::Array> separators;
   if (args[1].isObject()) separators = args[1].getObject(rt).asArray(rt);
@@ -89,10 +89,10 @@ jsi::Value measureRows(jsi::Runtime& rt, RowMeasurer& measurer, const jsi::Value
   jsi::Array out(rt, size * 2);
   for (size_t i = 0; i < size; i++) {
     RowMeasurer::Size measured{NAN, NAN};
-    std::unique_ptr<Node> row = treeOf(rt, rows.getValueAtIndex(rt, i));
+    std::unique_ptr<Node> row = treeOf(rt, rows.getValueAtIndex(rt, i), images);
     if (row != nullptr) {
       if (separators) {
-        row = composeRow(std::move(row), treeOf(rt, separators->getValueAtIndex(rt, i)), horizontal, inverted);
+        row = composeRow(std::move(row), treeOf(rt, separators->getValueAtIndex(rt, i), images), horizontal, inverted);
       } else if (rightToLeft && !horizontal) {
         row = placeOnRight(std::move(row));
       }
@@ -249,10 +249,12 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
   }
   if (name == "measureRows") {
     return hostFunction(rt, "measureRows", 8,
-                        [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
+                        [&engine, session = session_](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args,
+                                                      size_t count) {
                           if (count < 8) throw jsi::JSError(rt, "measureRows needs eight arguments");
                           auto measurer = engine.rowMeasurer(static_cast<float>(args[6].asNumber()));
-                          return measurer == nullptr ? jsi::Value::null() : measureRows(rt, *measurer, args);
+                          return measurer == nullptr ? jsi::Value::null()
+                                                     : measureRows(rt, *measurer, engine.imagesOf(session).get(), args);
                         });
   }
   // Both answer at once, null before the list's first layout, and end or start with the version of the data they are about.
@@ -279,6 +281,22 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
                           const double data = static_cast<double>(row->data);
                           if (!row->rect) return numbers(rt, {data});
                           return numbers(rt, {data, row->rect->x, row->rect->y, row->rect->width, row->rect->height});
+                        });
+  }
+  if (name == "addImages") {
+    return hostFunction(rt, "addImages", 1,
+                        [&engine, session = session_](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args,
+                                                      size_t count) {
+                          if (count < 1) throw jsi::JSError(rt, "addImages needs the images");
+                          jsi::Array images = args[0].asObject(rt).asArray(rt);
+                          for (size_t i = 0; i < images.size(rt); i++) {
+                            jsi::Array image = images.getValueAtIndex(rt, i).asObject(rt).asArray(rt);
+                            engine.addImage(session, static_cast<int>(image.getValueAtIndex(rt, 0).asNumber()),
+                                            {image.getValueAtIndex(rt, 1).asString(rt).utf8(rt),
+                                             static_cast<float>(image.getValueAtIndex(rt, 2).asNumber()),
+                                             static_cast<float>(image.getValueAtIndex(rt, 3).asNumber())});
+                          }
+                          return jsi::Value::undefined();
                         });
   }
   if (name == "setReporter") {

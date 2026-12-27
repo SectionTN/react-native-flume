@@ -14,24 +14,40 @@ const { Image, Pressable, RefreshControl, ScrollView, Text, View } = require('re
 const given = (props) =>
   Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined));
 
+// What a screen reader and a test get, which the builders take among their other props.
+const SAID = [
+  'testID',
+  'accessible',
+  'accessibilityLabel',
+  'accessibilityRole',
+  'accessibilityHint',
+  'accessibilityState',
+];
+const pick = (props, named) =>
+  Object.fromEntries(Object.entries(props).filter(([key]) => SAID.includes(key) === named));
+const said = (props) => pick(props, true);
+const styled = (props) => pick(props, false);
+
 const cell = Object.freeze({
-  view: (style, children) => ({ type: 'view', ...given({ style, children }) }),
-  text: (text, style, options) => ({
-    type: 'text',
-    text,
-    ...given({ style, allowFontScaling: options?.allowFontScaling }),
+  view: (style, children, options) => ({
+    ...options,
+    type: 'view',
+    ...given({ style, children }),
   }),
-  image: ({ source, resizeMode, tintColor, ...style }) => ({
+  text: (text, style, options) => ({ ...options, type: 'text', text, ...given({ style }) }),
+  image: ({ source, resizeMode, tintColor, ...rest }) => ({
+    ...said(rest),
     type: 'image',
     source,
-    style,
+    style: styled(rest),
     ...given({ resizeMode, tintColor }),
   }),
-  pressable: ({ id, pressedOpacity, ...style }, children) => ({
+  pressable: ({ id, pressedOpacity, hitSlop, ...rest }, children) => ({
+    ...said(rest),
     type: 'pressable',
     id,
-    style,
-    ...given({ pressedOpacity, children }),
+    style: styled(rest),
+    ...given({ pressedOpacity, hitSlop, children }),
   }),
   native: (name, props, style) => ({ type: 'native', name, ...given({ props, style }) }),
   react: ({ part }, style, children) => ({ type: 'react', part, ...given({ style, children }) }),
@@ -51,14 +67,24 @@ const cellPart = (component) => {
   return { part: components.indexOf(component) };
 };
 
+// The words of a text, and the texts inside it that look different. Native takes nothing else in a text.
+const pieces = (text, press, partProps) =>
+  [text].flat(Number.POSITIVE_INFINITY).map((piece) => {
+    if (!piece || typeof piece !== 'object') return piece;
+    if (piece.type !== 'text') {
+      throw new Error('[Flume] a text can only hold words and other texts');
+    }
+    return draw(piece, press, partProps);
+  });
+
 // A worklet cell's tree as the views native draws for it. A React part gets what its component takes.
 function draw(node, press, partProps) {
-  const { testID, accessibilityLabel, accessible, style } = node;
-  const props = { testID, accessibilityLabel, accessible, style };
+  const props = { ...said(node), style: node.style };
   const children = (node.children ?? []).map((child, index) =>
     createElement(Fragment, { key: index }, child ? draw(child, press, partProps) : null),
   );
-  if (node.type === 'text') return createElement(Text, props, node.text);
+  if (node.type === 'text')
+    return createElement(Text, props, ...pieces(node.text, press, partProps));
   if (node.type === 'image') {
     const source = typeof node.source === 'string' ? { uri: node.source } : node.source;
     return createElement(Image, { ...props, source, resizeMode: node.resizeMode });
@@ -67,7 +93,7 @@ function draw(node, press, partProps) {
     const handlers = press(node.id);
     return createElement(
       Pressable,
-      { ...props, ...handlers, accessibilityRole: 'button' },
+      { accessibilityRole: 'button', ...props, ...handlers, ...given({ hitSlop: node.hitSlop }) },
       children,
     );
   }

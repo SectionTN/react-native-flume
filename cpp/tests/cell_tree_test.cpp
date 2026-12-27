@@ -205,7 +205,7 @@ TEST_CASE("text and image ops decode their specs") {
   i.borderRadii = {6.f, 6.f, 0.f, 0.f};
   OpBatch batch;
   batch.create(1, ViewKind::Text, 0, 0);
-  batch.text(1, "Hi", t, 200, false, 3, 4, 5);
+  batch.text(1, "Hi", "runs", t, 200, false, 3, 4, 5);
   batch.create(2, ViewKind::Image, 0, 1);
   batch.image(2, "a.png", i, ResizeMode::Contain, 0xFF0000FFu, {{"A", "1"}, {"B", "2"}});
   FakeViews views;
@@ -239,11 +239,12 @@ TEST_CASE("text and image ops decode their specs") {
 TEST_CASE("a text without a family decodes an empty family") {
   OpBatch batch;
   batch.create(1, ViewKind::Text, 0, 0);
-  batch.text(1, "Hi", Style{}, 100, true, 0, 0, 0);
+  batch.text(1, "Hi", "", Style{}, 100, true, 0, 0, 0);
   FakeViews views;
   CellTree tree(views);
   tree.apply(batch);
   CHECK(views.lastText.fontFamily.empty());
+  CHECK(views.lastText.runs.empty());
   CHECK(views.lastText.allowFontScaling);
 }
 

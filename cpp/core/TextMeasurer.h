@@ -23,6 +23,7 @@ struct TextMeasureRequest {
   int textAlign;   // TextAlign
   int decoration;  // 1 underline, 2 line-through
   bool allowFontScaling = true;  // false keeps the sizes in dp whatever the font scale
+  std::string_view runs{};       // the parts that look different, as TextRuns.h writes them
 };
 
 // Implemented per platform with the same text layout the platform draws, so measured and drawn text agree.

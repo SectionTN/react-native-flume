@@ -312,7 +312,7 @@ describe('nativeRows', () => {
       p3: <Broken />,
       p4: (
         <Text>
-          one <Text style={{ fontWeight: '700' }}>two</Text>
+          one <Text onPress={() => {}}>two</Text>
         </Text>
       ),
       p6: <Pressable disabled onPress={() => {}} />,
@@ -322,7 +322,11 @@ describe('nativeRows', () => {
     mount(<NativeRows data={posts(8)} renderItem={({ item }: { item: Post }) => rows[item.id]} />);
     idle();
     expect(types()).toEqual([
-      ...new Array(5).fill('default'),
+      'default',
+      'native:default',
+      'default',
+      'default',
+      'default',
       'native:default',
       'native:default',
       'native:default',
@@ -333,6 +337,41 @@ describe('nativeRows', () => {
       accessibilityState: { disabled: true },
     });
     expect(tree(5)).toEqual({ type: 'image', source: 'https://a.b/c.png', style: { width: 4 } });
+    expect(tree(1)).toMatchObject({ type: 'image', source: 'assets_logo' });
+  });
+
+  it('keeps the texts inside a text that look different', () => {
+    const rows: Record<string, ReactNode> = {
+      p0: (
+        <Text style={{ fontSize: 16 }}>
+          <Text style={{ fontWeight: '700' }}>Ada</Text> liked <Text>your</Text> {2} posts
+        </Text>
+      ),
+      p1: (
+        <Text style={{ textTransform: 'uppercase' }}>
+          a <Text style={{ color: 'red' }}>b</Text>{' '}
+          <Text style={{ textTransform: 'lowercase' }}>C</Text>
+        </Text>
+      ),
+    };
+    mount(<NativeRows data={posts(2)} renderItem={({ item }: { item: Post }) => rows[item.id]} />);
+    idle();
+    expect(types()).toEqual(['native:default', 'native:default']);
+    const words = (index: number) => {
+      const { text } = tree(index) as CellNode;
+      return (text as (string | CellNode)[]).reduce<unknown[]>((parts, piece) => {
+        const last = parts.at(-1);
+        if (typeof piece === 'string' && typeof last === 'string')
+          parts.splice(-1, 1, last + piece);
+        else parts.push(piece);
+        return parts;
+      }, []);
+    };
+    expect(words(0)).toEqual([
+      { type: 'text', text: ['Ada'], style: { fontWeight: '700' } },
+      ' liked your 2 posts',
+    ]);
+    expect(words(1)).toEqual(['A ', { type: 'text', text: ['B'], style: { color: 'red' } }, ' c']);
   });
 
   it('keeps the state of a row that opens something a cell cannot show', () => {
@@ -485,7 +524,7 @@ describe('nativeRows', () => {
   const said = (index: number): string => {
     const texts: string[] = [];
     const walk = (node?: CellNode) => {
-      if (node?.text !== undefined) texts.push(node.text);
+      if (node?.text !== undefined) texts.push(node.text as string);
       for (const child of node?.children ?? []) walk(child as CellNode);
     };
     walk(tree(index));

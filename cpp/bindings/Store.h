@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "bindings/ItemCache.h"
+#include "core/AppImages.h"
 #include "core/Holder.h"
 #include "core/KeyDiff.h"
 #include "core/Layout.h"
@@ -58,6 +59,7 @@ class Store : public std::enable_shared_from_this<Store> {
   ~Store();  // frees the holders' trees before the layout, on whichever thread drops the last reference
   const int id;
   const int session;  // the React runtime that created it, see Engine::beginSession
+  std::shared_ptr<const AppImages> images;  // that runtime's, set before anything else sees the store
 
   ListStore list;
 

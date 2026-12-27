@@ -5,7 +5,7 @@ import {
   TouchableHighlight,
   TouchableOpacity,
 } from 'react-native';
-import type { CellChild, CellImageSource, CellNode, CellStyle } from '../types';
+import type { CellChild, CellImageSource, CellNode, CellStyle, CellTextPiece } from '../types';
 import { FAILED, type HostNode, type TextNode } from './renderer';
 
 // The cell tree of a row's nodes, as React Native's own components give them to a renderer.
@@ -110,23 +110,33 @@ function common(props: Props, kind: string, known: readonly string[]): Props {
 
 const shown = (node: HostNode) => node.children.filter((child) => child.hidden !== true);
 
-// The texts of a Text. One inside it that looks different, takes a press or has a name of its own needs React.
-function textOf(node: HostNode | TextNode): string {
-  if ('text' in node) return node.text;
-  if (node.type !== 'RCTVirtualText' && node.type !== 'RCTText') {
-    throw new NeedsViews('a view inside Text');
-  }
-  return shown(node)
-    .map((child) => {
-      if ('text' in child) return child.text;
-      const { overflow: _hidden, ...style } = flatten(child.props.style);
-      const own = child.props.onClick || Object.keys(style).length > 0;
-      if (own || Object.keys(common(child.props, 'Text inside Text', TEXT_PROPS)).length > 0) {
-        throw new NeedsViews('a Text with its own style, press or name inside Text');
-      }
-      return textOf(child);
-    })
-    .join('');
+const cased = (words: string, how: unknown) =>
+  how === 'uppercase' ? words.toUpperCase() : how === 'lowercase' ? words.toLowerCase() : words;
+
+// Each platform has its own idea of capitalize.
+function caseOf(style: Props, around?: unknown): unknown {
+  if (style.textTransform === 'capitalize') throw new NeedsViews('textTransform capitalize');
+  return style.textTransform ?? around;
+}
+
+// The words of a Text, and the texts inside it that look different. One that takes a press or has a name of its own needs React.
+function piecesOf(node: HostNode, how: unknown): CellTextPiece[] {
+  return shown(node).flatMap((child): CellTextPiece[] => {
+    if ('text' in child) return [cased(child.text, how)];
+    if (child.type !== 'RCTVirtualText' && child.type !== 'RCTText') {
+      throw new NeedsViews('a view inside Text');
+    }
+    if (
+      child.props.onClick ||
+      Object.keys(common(child.props, 'Text inside Text', TEXT_PROPS)).length > 0
+    ) {
+      throw new NeedsViews('a Text with its own press or name inside Text');
+    }
+    const pieces = piecesOf(child, caseOf(flatten(child.props.style), how));
+    const style = styleOf(child.props.style, true);
+    if (Object.keys(style).length === 0) return pieces;
+    return [{ type: 'text', text: pieces, style }];
+  });
 }
 
 type Press = { props: Props; pressedOpacity: number };
@@ -218,18 +228,11 @@ export function treeOf(row: HostNode): Built {
       if (numberOfLines && ellipsizeMode !== undefined && ellipsizeMode !== 'tail') {
         throw new NeedsViews('ellipsizeMode on Text');
       }
-      const how = flatten(props.style).textTransform;
-      // Each platform has its own idea of it.
-      if (how === 'capitalize') throw new NeedsViews('textTransform capitalize');
-      const words = textOf(node);
+      const pieces = piecesOf(node, caseOf(flatten(props.style)));
+      const plain = pieces.every((piece) => typeof piece === 'string');
       const text = {
         type: 'text',
-        text:
-          how === 'uppercase'
-            ? words.toUpperCase()
-            : how === 'lowercase'
-              ? words.toLowerCase()
-              : words,
+        text: plain ? pieces.join('') : pieces,
         ...(allowFontScaling === false ? { allowFontScaling } : undefined),
       };
       const said = common(props, 'Text', TEXT_PROPS);
@@ -278,9 +281,7 @@ function imageOf(props: Props): CellNode {
   if (source?.method || source?.body || source?.cache)
     throw new NeedsViews('a request of an Image');
   const uri = source?.uri;
-  if (typeof uri !== 'string' || !/^(https?|file|content|data):/.test(uri)) {
-    throw new NeedsViews('an image from the app itself');
-  }
+  if (typeof uri !== 'string' || uri === '') throw new NeedsViews('an Image without an address');
   const {
     resizeMode: styled,
     objectFit,

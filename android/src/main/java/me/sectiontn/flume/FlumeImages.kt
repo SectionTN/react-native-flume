@@ -3,7 +3,6 @@ package me.sectiontn.flume
 import android.content.Context
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
-import android.net.Uri
 import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.drawee.drawable.ScalingUtils
 import com.facebook.drawee.generic.GenericDraweeHierarchy
@@ -14,6 +13,7 @@ import com.facebook.imagepipeline.common.ResizeOptions
 import com.facebook.imagepipeline.request.ImageRequestBuilder
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.modules.fresco.ReactNetworkImageRequest
+import com.facebook.react.views.imagehelper.ImageSource
 
 // The bitmap fills the padding, set to the content insets, so a border draws beside it as in React Native's iOS Image.
 class FlumeImageView(context: Context, hierarchy: GenericDraweeHierarchy) : SimpleDraweeView(context, hierarchy) {
@@ -48,7 +48,8 @@ object FlumeImages {
     hierarchy.setActualImageColorFilter(spec.tintColor?.let { PorterDuffColorFilter(it, PorterDuff.Mode.SRC_IN) })
     val r = spec.radiiPx
     hierarchy.roundingParams = if (r.any { it > 0f }) RoundingParams.fromCornersRadii(r[0], r[1], r[2], r[3]) else null
-    val builder = ImageRequestBuilder.newBuilderWithSource(Uri.parse(spec.uri))
+    // A release build names an image of the app by its drawable, without a scheme, which React Native's own class resolves.
+    val builder = ImageRequestBuilder.newBuilderWithSource(ImageSource(view.context, spec.uri).uri)
     if (spec.widthPx > 0 && spec.heightPx > 0) builder.resizeOptions = ResizeOptions(spec.widthPx, spec.heightPx)
     // Headers ride on React Native's own request type, which its Fresco fetcher reads.
     val request = if (spec.headers.isEmpty()) builder.build()

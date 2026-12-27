@@ -21,6 +21,7 @@ struct Mounted {
   NodeType type = NodeType::View;
   Style style;
   std::string text;
+  std::string runs;
   bool allowFontScaling = true;
   std::string imageUri;
   ResizeMode resizeMode = ResizeMode::Cover;

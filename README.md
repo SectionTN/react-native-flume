@@ -238,12 +238,21 @@ You can write `renderCell` inline. The rows are built again only when its code o
 | Builder | Description |
 | --- | --- |
 | `cell.view(style?, children?, options?)` | Returns a box that lays out its children with flexbox. A child can be `null` or `false`, so a condition such as `sold && cell.text('Sold')` works as in React. |
-| `cell.text(text, style?, options?)` | Returns a text that follows the system font size unless `allowFontScaling` in the options is `false`. |
-| `cell.image({ source, resizeMode?, tintColor?, ...style })` | Returns an image loaded from `source`, a URL or `{ uri, headers }`. |
+| `cell.text(text, style?, options?)` | Returns a text that follows the system font size unless `allowFontScaling` in the options is `false`. `text` is a string or a number, or an array when some words look different. |
+| `cell.image({ source, resizeMode?, tintColor?, ...style })` | Returns an image loaded from `source`, which is a URL, `{ uri, headers }`, or an image of the app from `require`. Call `require` outside `renderCell`, because it does not work inside a worklet. An image takes the size of its source where the style gives none: its own for an image of the app, or the `width` and `height` next to `uri`. |
 | `cell.pressable({ id, pressedOpacity?, hitSlop?, ...style }, children?)` | Returns a box that calls `onPress` and `onLongPress` with its `id` and fades to `pressedOpacity` (0.7) while pressed. `hitSlop` lets it take touches that many dp past its edges, inside its row. It is a number, or `{ top, right, bottom, left }`. |
 | `cell.native(name, props?, style?)` | Returns a native view that another library registered with React Native, such as a Lottie animation or an Expo gradient. See [Native views](#native-views). |
 | `cell.react(part, style?, children?)` | Returns a box that shows a React component, where `part` is what `cellPart(Component)` returned. See [React parts](#react-parts). |
 | `cell.spacer(size?)` | Returns an empty box `size` dp long, or one that fills the free space when `size` is left out. |
+
+To make a word bold or give it another color, pass an array with a `cell.text` for that word. It keeps the font, size and color of the text around it unless its own style changes them:
+
+```tsx
+cell.text(
+  [cell.text(like.name, { fontWeight: '700' }), ' liked your post'],
+  { fontSize: 16, color: '#111111' }
+);
+```
 
 ### Accessibility
 

@@ -22,6 +22,7 @@ vi.mock('react-native', () => ({
   Dimensions: { get: () => ({ width: 360, height: 800 }) },
   Keyboard: { addListener: () => ({ remove() {} }) },
   I18nManager: { isRTL: false },
+  Image: { resolveAssetSource: () => null },
   PixelRatio: { getFontScale: () => 1 },
   Platform: { OS: 'ios' },
   View: 'View',

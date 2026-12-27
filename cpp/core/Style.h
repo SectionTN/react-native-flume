@@ -60,6 +60,8 @@ struct Style {
 
   // Unknown keys and values that do not parse are skipped; unknown keys are collected when a vector is given.
   static Style fromValue(const Value& object, std::vector<std::string>* unknownKeys = nullptr);
+  // Sets what the object names and keeps the rest.
+  void apply(const Value& object, std::vector<std::string>* unknownKeys = nullptr);
 
   bool operator==(const Style&) const = default;
 };
