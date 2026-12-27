@@ -42,6 +42,10 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
     if (!state.isPreLayout) focusPin?.passBegan()
     hold.rowFor(state)?.let { (position, offset) -> super.scrollToPositionWithOffset(position, offset) }
     super.onLayoutChildren(recycler, state)
+    hold.rowInstead()?.let { (position, offset) ->
+      super.scrollToPositionWithOffset(position, offset)
+      super.onLayoutChildren(recycler, state)
+    }
     settle(recycler, state)
     hold.laidOut()
   }
@@ -78,10 +82,16 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
 
   // Each scroll step lays out the rows it brings in, whose lengths the offset model then takes.
   override fun scrollVerticallyBy(dy: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
-    super.scrollVerticallyBy(dy, recycler, state).also { onScrolledBy?.invoke() }
+    super.scrollVerticallyBy(dy, recycler, state).also {
+      if (dy != 0) hold.towardStart = dy < 0
+      onScrolledBy?.invoke()
+    }
 
   override fun scrollHorizontallyBy(dx: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
-    super.scrollHorizontallyBy(dx, recycler, state).also { onScrolledBy?.invoke() }
+    super.scrollHorizontallyBy(dx, recycler, state).also {
+      if (dx != 0) hold.towardStart = dx < 0
+      onScrolledBy?.invoke()
+    }
 
   // The model's exact offsets, which scroll events, edges, pull to refresh and the scroll bars read.
   override fun computeVerticalScrollOffset(state: RecyclerView.State): Int = offsets.live()?.offsetPx() ?: super.computeVerticalScrollOffset(state)
@@ -116,6 +126,10 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
     if (!state.isPreLayout) focusPin?.passBegan()
     hold.rowFor(state)?.let { (position, offset) -> super.scrollToPositionWithOffset(position, offset) }
     super.onLayoutChildren(recycler, state)
+    hold.rowInstead()?.let { (position, offset) ->
+      super.scrollToPositionWithOffset(position, offset)
+      super.onLayoutChildren(recycler, state)
+    }
     settle(recycler, state)
     hold.laidOut()
   }
@@ -160,10 +174,16 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
 
   // Each scroll step lays out the rows it brings in, whose lengths the offset model then takes.
   override fun scrollVerticallyBy(dy: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
-    super.scrollVerticallyBy(dy, recycler, state).also { onScrolledBy?.invoke() }
+    super.scrollVerticallyBy(dy, recycler, state).also {
+      if (dy != 0) hold.towardStart = dy < 0
+      onScrolledBy?.invoke()
+    }
 
   override fun scrollHorizontallyBy(dx: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
-    super.scrollHorizontallyBy(dx, recycler, state).also { onScrolledBy?.invoke() }
+    super.scrollHorizontallyBy(dx, recycler, state).also {
+      if (dx != 0) hold.towardStart = dx < 0
+      onScrolledBy?.invoke()
+    }
 
   // The model's exact offsets, which scroll events, edges, pull to refresh and the scroll bars read.
   override fun computeVerticalScrollOffset(state: RecyclerView.State): Int = offsets.live()?.offsetPx() ?: super.computeVerticalScrollOffset(state)

@@ -95,6 +95,8 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
 @property (nonatomic, copy, nullable) CGFloat (^measureItem)(NSInteger index);  // a worklet row's length, negative for a React row
 // The edge an opening or a jump rests on until its React rows render, whose lengths then never move the list off it.
 @property (nonatomic, copy, nullable) std::optional<flume::VisualEdge> (^edgeToHold)();
+// Whether a row can take a new length for the user to read: not while the list scrolls to its start, where rows load late.
+@property (nonatomic, copy, nullable) BOOL (^readsOn)(void);
 // Whether the list follows its end when this row's length changes, so the offset lands on the new content end.
 @property (nonatomic, copy, nullable) BOOL (^followsLengthAt)(NSInteger index);
 // Whether the list follows its end through a viewport change, so a resize, an inset or a reshape keeps that end.

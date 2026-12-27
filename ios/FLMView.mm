@@ -234,6 +234,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   NSInteger _batches;  // the batches UIKit still animates
   BOOL _scrolledInBatch;  // the end of the batch tells about it
   CGFloat _toldToEnd;  // from the offset to the content's end as of the last scroll, NAN before one
+  CGFloat _scrolledTo;  // the offset the last scroll outside a layout pass came to
+  BOOL _towardStart;  // and its direction
   NSMapTable<FLMCell *, NSNumber *> *_rebinds;  // the cells of changed rows while others come and go, each with its row's next position
   BOOL _updating;  // while a batch applies, which moves the offset with its rows
   BOOL _reclaimSlots;  // slots lent around a reload go back to the pool after the next layout pass
@@ -370,6 +372,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     }];
     _layout.followsLengthAt = ^BOOL(NSInteger index) {
       return [weakSelf followsLengthAt:index];
+    };
+    _layout.readsOn = ^BOOL {
+      FLMView *view = weakSelf;
+      return view != nil && !(view->_towardStart && [view isMoving]);
     };
     _layout.edgeToHold = ^std::optional<flume::VisualEdge> {
       FLMView *view = weakSelf;
@@ -1803,10 +1809,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const CGRect bounds = _collectionView.bounds;
   const UIEdgeInsets inset = _collectionView.adjustedContentInset;
   _visibleEnd = _horizontal ? CGRectGetMaxX(bounds) - inset.right : CGRectGetMaxY(bounds) - inset.bottom;
+  const CGFloat offset = _horizontal ? bounds.origin.x : bounds.origin.y;
   // Any scroll takes the list off its point, UIKit's own for a screen reader too.
   if (!_collectionView.layingOut && !_updating) {
     _snapPoint.reset();
+    _towardStart = offset < _scrolledTo;
   }
+  _scrolledTo = offset;
   // Before the event, whose handler can ask where the list is.
   if (_attached && !_updating && !_layout.reloadPending) {
     [_layout showWindow];
@@ -1990,11 +1999,14 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   [self keepSnapPoint];
   [self restFollow];
   // A press starts only at rest, so the shadow tree learns where React rows show only then.
-  const BOOL moving =
-      _collectionView.isDragging || _collectionView.isDecelerating || _pendingTarget.has_value() || _glide.running();
-  if (!moving || !_collectionView.scrollEnabled) {
+  if (![self isMoving] || !_collectionView.scrollEnabled) {
     [self writeShadowOrigins];
   }
+}
+
+- (BOOL)isMoving
+{
+  return _collectionView.isDragging || _collectionView.isDecelerating || _pendingTarget.has_value() || _glide.running();
 }
 
 // React rows within drawDistance past each visible edge render ahead, so a fling never reaches one still rendering.

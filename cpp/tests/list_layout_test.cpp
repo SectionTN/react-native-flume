@@ -623,6 +623,36 @@ TEST_CASE("a row cut by the top edge is not the anchor, so it grows out of sight
   CHECK(layout.setLength(2, 150, layout.anchorAt(250, 1000), 1000).anchorMoved == 50);
 }
 
+TEST_CASE("a cut row stays at its start while it fills half of the viewport before and after a new length") {
+  ListLayout layout = measured(10, 100);
+  layout.setLength(2, 600, 0, 500);
+  // From 200 to 800. 250 points of it are in view at 550, and 240 at 560.
+  CHECK(layout.readingMove(2, 700, 550, 500) == 0);
+  CHECK_FALSE(layout.readingMove(2, 700, 560, 500));
+  CHECK(layout.readingMove(2, 580, 520, 500) == 0);
+  CHECK_FALSE(layout.readingMove(2, 560, 520, 500));
+  // Not cut: its start is in view, or it is above the viewport.
+  CHECK_FALSE(layout.readingMove(2, 700, 200, 500));
+  CHECK_FALSE(layout.readingMove(2, 700, 800, 500));
+  CHECK_FALSE(layout.readingMove(4, 700, 550, 500));
+}
+
+TEST_CASE("a row over the whole viewport that gets short goes to the start of the viewport") {
+  ListLayout layout = measured(10, 100);
+  layout.setLength(2, 6000, 0, 500);
+  CHECK(layout.readingMove(2, 5000, 3000, 500) == 0);
+  CHECK(layout.readingMove(2, 100, 3000, 500) == 200 - 3000);
+}
+
+TEST_CASE("inverted: a long row that the bottom edge cuts leaves the rows above it in place") {
+  ListLayout layout = inverted(10, 100);
+  layout.setLength(2, 600, 0, 500);
+  // The viewport ends 350 above the end of the content, where row 2 goes from 200 to 800.
+  const double start = layout.contentLength(500) - 850;
+  CHECK_FALSE(layout.readingMove(2, 700, start, 500));
+  CHECK(layout.anchorFor(2, start, 500) == 3);
+}
+
 TEST_CASE("inverted: a row cut by the bottom edge is not the anchor, so it grows out of sight") {
   ListLayout layout = inverted(20, 100);
   CHECK(layout.anchorAt(950, 1000) == 1);
