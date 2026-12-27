@@ -169,6 +169,12 @@ TEST_CASE("a piece keeps every digit of the size around it") {
   CHECK(std::stof(runOf(obj({{"fontWeight", V("700")}}), obj({{"fontSize", V(32.0 / 3)}}))[2]) == static_cast<float>(32.0 / 3));
 }
 
+TEST_CASE("a font name with a separator in it stays in its field") {
+  const auto run = runOf(obj({{"fontFamily", flume::Value(std::string("In\x1f\x1e\0ter", 8))}}));
+  REQUIRE(run.size() == 12);
+  CHECK(run[11] == "Inter");
+}
+
 TEST_CASE("words next to each other with one look are one run") {
   auto name = obj({{"type", V("text")}, {"style", obj({{"fontWeight", V("700")}})}, {"text", arr({V("Grace"), V(" "), V("Hopper")})}});
   auto r = flume::parseTree(obj({{"type", V("text")}, {"text", arr({name, V(" liked it")})}}));

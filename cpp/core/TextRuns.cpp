@@ -49,6 +49,12 @@ uint32_t faded(uint32_t color, float opacity) {
   return (static_cast<uint32_t>(std::lround(alpha)) << 24) | (color & 0x00FFFFFFu);
 }
 
+// A name from an app's data cannot end its field or the run early.
+std::string familyName(std::string name) {
+  std::erase_if(name, [](char c) { return c == kFieldEnd || c == kRunEnd || c == '\0'; });
+  return name;
+}
+
 std::string written(const std::vector<Run>& runs) {
   std::string out;
   for (const auto& [from, to, look] : runs) {
@@ -59,7 +65,7 @@ std::string written(const std::vector<Run>& runs) {
           std::string(s.italic ? "1" : "0"), number(s.letterSpacing.value_or(0)), std::to_string(static_cast<int>(s.decoration)),
           std::to_string(faded(s.color.value_or(0xFF000000u), opacity)),
           std::to_string(faded(s.backgroundColor.value_or(0), opacity)), number(s.lineHeight.value_or(0)),
-          std::string(look.scaling ? "1" : "0"), s.fontFamily}) {
+          std::string(look.scaling ? "1" : "0"), familyName(s.fontFamily)}) {
       out += field;
       out += kFieldEnd;
     }
