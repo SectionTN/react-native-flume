@@ -145,7 +145,7 @@ void FLMLayoutShape(UIView<FLMShaped> *view)
   }
   NSMutableArray<NSString *> *texts = [NSMutableArray array];
   [self collectTexts:self into:texts];
-  return texts.count > 0 ? [texts componentsJoinedByString:@" "] : nil;
+  return texts.count > 0 ? [texts componentsJoinedByString:@", "] : nil;
 }
 
 - (void)collectTexts:(UIView *)view into:(NSMutableArray<NSString *> *)texts

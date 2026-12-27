@@ -258,7 +258,7 @@ TEST_CASE("the root label joins the texts in order") {
   Rig rig;
   rig.bind(chatCell());
   auto op = firstOp(rig.batch, 8, 0);
-  CHECK(rig.batch.strings[op.ints[0]] == "hello 9:41");
+  CHECK(rig.batch.strings[op.ints[0]] == "hello, 9:41");
   rig.bind(chatCell());
   auto ops = opsOf(rig.batch);
   CHECK(std::count(ops.begin(), ops.end(), 8) == 0);
@@ -312,7 +312,7 @@ TEST_CASE("a row reads the labels of what is inside it, and a row that is one pr
   rig.bind(obj({{"type", V("pressable")}, {"id", V("row")}, {"children", arr({photo, textNode("Ada", 14, "#111"), likes})}}));
   auto op = last(rig.batch);
   REQUIRE(op.has_value());
-  CHECK(rig.batch.strings[op->ints[0]] == "Photo of Ada Ada 12 likes");
+  CHECK(rig.batch.strings[op->ints[0]] == "Photo of Ada, Ada, 12 likes");
   CHECK(op->ints[5] == 1);
   // A button that comes into the row stays reachable.
   rig.bind(obj({{"type", V("pressable")}, {"id", V("row")}, {"children", arr({photo, textNode("Ada", 14, "#111"), likes, button})}}));

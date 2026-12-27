@@ -113,7 +113,8 @@ void appendTexts(const Mounted& node, std::string& out) {
   // A view with a label reads as that, whatever is inside it.
   const std::string& own = node.accessibilityLabel.empty() && node.type == NodeType::Text ? node.text : node.accessibilityLabel;
   if (!own.empty()) {
-    if (!out.empty()) out += ' ';
+    // With a pause between them, as React Native joins them.
+    if (!out.empty()) out += ", ";
     out += own;
   }
   if (!node.accessibilityLabel.empty()) return;
