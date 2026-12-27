@@ -229,7 +229,7 @@ TEST_CASE("a text op carries the font options") {
   rig.bind(obj({{"type", V("text")}, {"text", V("a")}, {"allowFontScaling", V(false)},
                 {"style", obj({{"fontFamily", V("Inter")}, {"fontStyle", V("italic")}, {"lineHeight", V(20)},
                                {"letterSpacing", V(0.5)}, {"textAlign", V("center")}, {"textDecorationLine", V("underline line-through")}})}}));
-  auto op = textOp(rig.batch, 0);
+  auto op = textOp(rig.batch, 1);
   CHECK(rig.batch.strings[op.ints[4]] == "Inter");
   CHECK(op.ints[5] == 1);
   CHECK(op.ints[6] == 3);
@@ -504,7 +504,7 @@ TEST_CASE("a keyed child whose type changes remounts") {
 TEST_CASE("a text scales with the font by default") {
   Rig rig;
   rig.bind(obj({{"type", V("text")}, {"text", V("a")}}));
-  CHECK(textOp(rig.batch, 0).ints[8] == 1);
+  CHECK(textOp(rig.batch, 1).ints[8] == 1);
 }
 
 TEST_CASE("a text op carries the leading padding and border insets") {

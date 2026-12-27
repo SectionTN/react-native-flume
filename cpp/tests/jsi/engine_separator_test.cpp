@@ -102,9 +102,9 @@ TEST_CASE("an inverted row shape puts the separator before the row") {
   int id = separatedStore(side, listener, 3, "0, 0, 0");
   flume::Engine::instance().setRowShape(id, {false, true, 1});
   auto out = bound(id, 0);
-  // The separator is created first: view 1 at the top, the row view 2 under it.
+  // The separator is created first: its box 1 at the top with the text 2 in it, the row view 3 under it.
   auto divider = frameOf(out, 1);
-  auto row = frameOf(out, 2);
+  auto row = frameOf(out, 3);
   REQUIRE(divider);
   REQUIRE(row);
   CHECK((*divider)[1] == 0);
