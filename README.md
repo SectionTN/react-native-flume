@@ -242,7 +242,61 @@ You can write `renderCell` inline. The rows are built again only when its code o
 | `cell.image({ source, resizeMode?, tintColor?, ...style })` | Returns an image loaded from `source`, a URL or `{ uri, headers }`. |
 | `cell.pressable({ id, pressedOpacity?, ...style }, children?)` | Returns a box that calls `onPress` and `onLongPress` with its `id` and fades to `pressedOpacity` (0.7) while pressed. |
 | `cell.native(name, props?, style?)` | Returns a native view that another library registered with React Native, such as a Lottie animation or an Expo gradient. See [Native views](#native-views). |
+| `cell.react(part, style?, children?)` | Returns a box that shows a React component, where `part` is what `cellPart(Component)` returned. See [React parts](#react-parts). |
 | `cell.spacer(size?)` | Returns an empty box `size` dp long, or one that fills the free space when `size` is left out. |
+
+### React parts
+
+`cell.react` shows a React component inside a worklet row, such as a like button with its own state. The rest of the row still draws without React.
+
+```tsx
+import { useState } from 'react';
+import { Button } from 'react-native';
+import { type CellPartProps, cell, cellPart, Flume } from 'react-native-flume';
+
+type Post = { id: string; title: string };
+
+function Like({ item }: CellPartProps<Post>) {
+  const [liked, setLiked] = useState(false);
+  return (
+    <Button
+      title={liked ? 'Liked' : 'Like'}
+      accessibilityLabel={`Like ${item.title}`}
+      onPress={() => setLiked(!liked)}
+    />
+  );
+}
+
+const LikePart = cellPart(Like);
+
+export function Feed({ posts }: { posts: Post[] }) {
+  return (
+    <Flume
+      data={posts}
+      keyExtractor={(post) => post.id}
+      renderCell={(post) => {
+        'worklet';
+        return cell.view({ flexDirection: 'row', alignItems: 'center', padding: 16 }, [
+          cell.text(post.title, { flex: 1 }),
+          cell.react(LikePart, { width: 88, height: 40 }, [
+            cell.view({ flex: 1, borderRadius: 8, backgroundColor: '#e9ecef' }),
+          ]),
+        ]);
+      }}
+      style={{ flex: 1, backgroundColor: '#ffffff' }}
+    />
+  );
+}
+```
+
+- The component gets the row's `item`, its `index` and the list's `extraData`, typed as `CellPartProps`. Pass anything else it needs from your screen through `extraData` or a React context.
+- In a [`SectionList`](#sectionlist) the component also gets the `section`. Type its props as `SectionCellPartProps`, where `item` and `index` can be missing, because a part of a section's header or footer doesn't get them.
+- The component doesn't set the size of its box, so give the box a width and a height in `style`.
+- The children show until React has rendered the component. A fast scroll can bring a row into view before that, and nothing in the row moves when the component appears.
+- A tap on the component goes to the component. A tap next to it, inside its box, presses the row.
+- On iOS, VoiceOver reads a `cell.pressable` as one element, so it can't reach a part inside it. React Native's `Pressable` does the same with a button inside it.
+- Call `cellPart` next to the component, outside the one that renders the list. A component created on every render starts over each time.
+- The component unmounts when its row is far out of view, so keep state that has to last in your data. On Android, a pinned row is a second copy of the row, and its parts have their own state.
 
 ### Native views
 
@@ -273,7 +327,7 @@ function postCell(post: { title: string }): CellNode {
 - The defaults of the React component don't apply, so pass every prop the view needs. Without `speed: 1`, for example, a Lottie animation doesn't play on iOS.
 - Colors are numbers. Call React Native's `processColor('red')` outside the worklet and use the result in it.
 - The view doesn't size itself, so give it a width and a height in `style`.
-- The view is for display. It doesn't send events, and tapping it presses the row. For a view people interact with, use a React row through `reactCells`.
+- The view is for display. It doesn't send events, and tapping it presses the row. For a view people interact with, use a [React part](#react-parts).
 - When rows show different native views, return a different type for each from `getItemType`. The list then reuses each view instead of making a new one.
 - On iOS, the library's view has to support the New Architecture.
 - Views from `@expo/ui` don't show, because they only draw inside its `Host`.
@@ -496,6 +550,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
   - [x] Lottie and other libraries' views
   - [x] Views from Expo modules, such as gradients, blurs and images
   - [x] Rows, grids and horizontal lists that follow right-to-left apps
+  - [x] React components inside worklet rows
 - [ ] 0.4: A compiler that runs your `renderItem` on the UI thread
 - [ ] 0.5: Faster rows and no flash when the list changes
 - [ ] 0.6: Web
