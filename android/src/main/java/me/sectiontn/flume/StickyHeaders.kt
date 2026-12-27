@@ -114,7 +114,7 @@ class StickyHeaderHost(
   private val hiding = HiddenHeader()
 
   // While an input in a pinned header has the focus, they stay.
-  fun hasFocusInPinned(): Boolean = listHeader.hasFocus() || reactPinned.hasFocus()
+  fun hasFocusInPinned(): Boolean = listHeader.hasFocus() || reactPinned.hasFocus() || pinnedView.hasFocus()
 
   fun scrolled(deltaPx: Int, fromStartPx: Int, byUser: Boolean) {
     if (!hidesOnScroll) return
@@ -164,8 +164,10 @@ class StickyHeaderHost(
   // The list's header is drawn over a sticky row that a next one pushes under it.
   private fun reactAt(x: Float, y: Float): FlumeSlotHolder? = listOf(listHeader, reactPinned).firstOrNull { drawnAt(it, x, y) }
 
-  fun textInputAt(x: Float, y: Float): Boolean =
-    reactAt(x, y)?.let { TextInputHit.at(it, x - it.left - it.translationX, y - it.top - it.translationY) } == true
+  fun textInputAt(x: Float, y: Float): Boolean {
+    val at = reactAt(x, y) ?: pinnedView.takeIf { it.hasParts && drawnAt(it, x, y) } ?: return false
+    return TextInputHit.at(at, x - at.left - at.translationX, y - at.top - at.translationY)
+  }
 
   // A React copy handles its own taps; a worklet copy does where it is pressable.
   fun pressableAt(x: Float, y: Float): Boolean {
@@ -211,6 +213,7 @@ class StickyHeaderHost(
     }
     if (view.isReactRow(result.index)) {
       pinnedView.visibility = View.GONE
+      pinnedView.releaseParts()
       if (!pinReact(result.index, horizontal)) return
       result = StickyResolver.resolve(indices, frames, count, lm.reversed, pinnedLength) ?: return hide()
       translate(reactPinned, horizontal, linePx + result.translation)
@@ -277,6 +280,7 @@ class StickyHeaderHost(
     val dataIndex = view.rows.dataIndex(index).takeIf { it >= 0 } ?: return false
     val batch = FlumeJni.bind(view.storeId, holderId, dataIndex, geometry.cellWidthDp(geometry.numColumns), geometry.cellHeightDp()) ?: return false
     pinnedView.apply(batch)
+    if (pinnedView.hasParts) pinnedView.bindParts(FlumeJni.keyAt(view.storeId, dataIndex), dataIndex)
     pinnedIndex = index
     pinnedLength = if (horizontal) pinnedView.rootWidthPx else pinnedView.rootHeightPx
     layoutCopy(pinnedView, horizontal)
@@ -342,6 +346,7 @@ class StickyHeaderHost(
 
   private fun hide() {
     pinnedView.visibility = View.GONE
+    pinnedView.releaseParts()
     view.slots.show(reactPinned, 0)
     pinnedIndex = -1
     pinnedLength = 0

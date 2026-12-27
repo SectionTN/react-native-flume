@@ -241,4 +241,27 @@ class SlotPoolTest {
     pool.register(-3, SlotKinds.ROW, "a")
     assertEquals(listOf(-3, -2), pool.snapshot().map { it.slot })
   }
+
+  @Test
+  fun thePartsOfTheLastRowsWaitWhateverTheirNumber() {
+    val pool = SlotPool(maxFree = 1)
+    val parts = SlotGroup(-2)
+    fun wait(owner: Int, group: SlotGroup, kind: Int, key: String) = pool.acquire(owner, group, kind, key, 0).also { pool.release(owner, it) }
+    val row = wait(1, list, SlotKinds.ROW, "a")
+    val like = wait(2, parts, SlotKinds.PART, "a")
+    val share = wait(3, parts, SlotKinds.PART + 1, "a")
+    assertEquals(listOf(row, like, share), pool.snapshot().map { it.slot })
+    val next = wait(4, parts, SlotKinds.PART + 2, "b")
+    assertEquals(listOf(row, next), pool.snapshot().map { it.slot })
+  }
+
+  @Test
+  fun aPartItsRowNoLongerHasIsGoneAtOnce() {
+    val pool = SlotPool()
+    val slot = pool.acquire(1, SlotGroup(-2), SlotKinds.PART, "a", 0)
+    pool.drop(2, slot)
+    assertEquals(listOf(slot), pool.snapshot().map { it.slot })
+    pool.drop(1, slot)
+    assertEquals(emptyList<Int>(), pool.snapshot().map { it.slot })
+  }
 }

@@ -305,6 +305,7 @@ const INTERNAL_KEYS = [
   'nativeItem',
   'nativePrefix',
   'separatorBreaks',
+  'partOver',
 ] as const satisfies readonly (keyof FlumeInternals)[];
 const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS, ...MISSING, ...INTERNAL_KEYS]);
 

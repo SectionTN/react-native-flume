@@ -27,13 +27,14 @@ import { createSerializable } from 'react-native-worklets';
 import { cellKinds, itemComponentCell, type ResolvedCell, resolveCell } from './cells';
 import { createScrollCommands } from './commands';
 import { type DataState, diffData, itemOf, type NativeItems, typeOf } from './data';
-import { FlumeSlot } from './FlumeSlot';
+import { FlumePart, FlumeSlot } from './FlumeSlot';
 import { contentLength, type Fit, fitLengthOf } from './fit';
 import { hostProps, missingProps, unneededProps } from './foreign';
 import { useKeyboardEvent } from './keyboard';
 import { itemAtOffset, type Lengths, meanLength, type RowShape, useLengths } from './lengths';
 import { MAX_ROWS, measureFirst, sizeOf } from './measure';
 import { openingOf, openingWindow, screenRows, stacksFromBottom } from './opening';
+import { partComponent } from './parts';
 import {
   ascendingIndices,
   borderOf,
@@ -55,6 +56,7 @@ import {
   applySnapshot,
   fillsColumn,
   gridCellWidth,
+  PART_KIND,
   prerender,
   type SlotEntry,
   SlotKind,
@@ -126,6 +128,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     indexFree = false,
     nativeItem,
     nativePrefix,
+    partOver,
     separatorBreaks,
   } = given as FlumeInternals<T>;
   const {
@@ -801,6 +804,31 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     | ReactElement
     | null;
   const cells = entries.map((entry) => {
+    if (entry.kind >= PART_KIND) {
+      // A part that waits for a row the data no longer has unmounts. One in a row that animates out is still bound.
+      if (!entry.bound && !next.index.has(entry.key)) return null;
+      const part = partComponent(entry.kind - PART_KIND);
+      // Without both it is hidden on purpose, by display none.
+      if (entry.placeWidth > 0 !== entry.placeHeight > 0) {
+        const name = part?.displayName || part?.name || 'a component';
+        warn(`cell.react has no width or no height for ${name}, give it both in its style`);
+      }
+      return (
+        <FlumePart
+          key={entry.slot}
+          slot={entry.slot}
+          kind={entry.kind}
+          itemKey={entry.key}
+          index={next.index.get(entry.key) ?? entry.index}
+          width={entry.placeWidth}
+          height={entry.placeHeight}
+          item={itemOf(next, entry.key)}
+          render={part && partOver ? (partOver(part) as typeof part) : part}
+          extraData={extraData}
+          keyboardTaps={keyboardShouldPersistTaps ?? 'never'}
+        />
+      );
+    }
     const type = typeOf(next, entry.key);
     const resolved = type === undefined ? undefined : resolveCell(type, latest.current);
     const row = entry.kind === SlotKind.row || entry.kind === SlotKind.sticky;

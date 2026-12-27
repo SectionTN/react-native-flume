@@ -40,6 +40,8 @@ export type SlotsEvent = Readonly<{
     index: CodegenTypes.Int32;
     bound: boolean;
     minMain: CodegenTypes.Double;
+    placeWidth: CodegenTypes.Double;
+    placeHeight: CodegenTypes.Double;
   }[];
   jsSeen: CodegenTypes.Int32;
   cellWidth: CodegenTypes.Double;

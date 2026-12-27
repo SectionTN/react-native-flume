@@ -1,9 +1,12 @@
 package me.sectiontn.flume
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
@@ -15,7 +18,13 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 // One holder's view tree, kept across binds and updated from the engine's op batches through CellTree.
-class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer, private val natives: NativeViews) : FlumeGroup(context), CellViews<View> {
+class FlumeCellView(
+  context: Context,
+  private val measurer: FlumeTextMeasurer,
+  private val natives: NativeViews,
+  private val parts: RowParts,
+  private val pinned: Boolean = false,
+) : FlumeGroup(context), CellViews<View> {
   private val density = context.resources.displayMetrics.density
   private val tree = CellTree(this, density)
   var cellId = 0
@@ -89,7 +98,61 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer, p
     val batch = FlumeJni.relayout(storeId, cellId, if (targetPx > 0) targetPx / density else Float.NaN) ?: return
     tree.apply(batch)
     stretchedPx = targetPx
+    showParts()
   }
+
+  private var boxes = 0
+  private var partKey: String? = null
+  private var partIndex = -1
+  val hasParts: Boolean get() = boxes > 0
+
+  // After a bind, with the row it shows now.
+  fun bindParts(key: String, index: Int) {
+    partKey = key
+    partIndex = index
+    showParts()
+  }
+
+  private fun showParts() {
+    val key = partKey ?: return
+    if (hasParts) tree.frames { view, _, _, width, height -> (view as? FlumePartBox)?.let { parts.show(it, key, partIndex, width / density, height / density, pinned) } }
+  }
+
+  fun moveParts(index: Int) {
+    if (!hasParts || index < 0) return
+    partIndex = index
+    showParts()
+  }
+
+  // Out of the list, so React can let go of them. The next bind asks again.
+  fun releaseParts() {
+    partKey = null
+    if (hasParts) eachPart { parts.release(it) }
+  }
+
+  // JS presses a control of a part past the part's box too, by its hitSlop, and the row must not take that press as well.
+  private var pastBox = false
+
+  override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) pastBox = hasParts && touchesPartPastItsBox(event.x, event.y)
+    return pastBox || super.onInterceptTouchEvent(event)
+  }
+
+  @SuppressLint("ClickableViewAccessibility")
+  override fun onTouchEvent(event: MotionEvent): Boolean = pastBox || super.onTouchEvent(event)
+
+  private fun touchesPartPastItsBox(x: Float, y: Float): Boolean {
+    var hit = false
+    val place = Rect()
+    eachPart { box ->
+      place.set(0, 0, box.width, box.height)
+      offsetDescendantRectToMyCoords(box, place)
+      if (!place.contains(x.toInt(), y.toInt()) && box.touchesPart(x - place.left, y - place.top)) hit = true
+    }
+    return hit
+  }
+
+  fun eachPart(run: (FlumePartBox) -> Unit) = tree.frames { view, _, _, _, _ -> (view as? FlumePartBox)?.let(run) }
 
   override fun create(kind: Int): View = when (kind) {
     1 -> FlumeTextView(context)
@@ -102,23 +165,30 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer, p
       }
     }
     4 -> natives.create(context)
+    5 -> parts.create(context).also { boxes++ }
     else -> FlumeGroup(context)
   }
 
   override fun add(parent: View, child: View, index: Int) {
     val group = parent as? ViewGroup ?: return
-    group.addView(child, min(index, group.childCount))
+    if (group is FlumePartBox) group.addStandIn(child, index) else group.addView(child, min(index, group.childCount))
   }
 
   override fun remove(parent: View, child: View) {
     (parent as? ViewGroup)?.removeView(child)
     (child as? FlumeNativeView)?.let { natives.drop(it) }
+    (child as? FlumePartBox)?.let { dropPart(it) }
+  }
+
+  private fun dropPart(box: FlumePartBox) {
+    parts.drop(box)
+    boxes--
   }
 
   override fun move(parent: View, child: View, index: Int) {
     val group = parent as? ViewGroup ?: return
     group.removeView(child)
-    group.addView(child, min(index, group.childCount))
+    if (group is FlumePartBox) group.addStandIn(child, index) else group.addView(child, min(index, group.childCount))
   }
 
   override fun removeAll() {
@@ -131,6 +201,7 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer, p
   private fun dropIn(group: ViewGroup) {
     for (i in 0 until group.childCount) {
       val child = group.getChildAt(i)
+      if (child is FlumePartBox) dropPart(child)
       if (child is FlumeNativeView) natives.drop(child) else if (child is FlumeGroup) dropIn(child)
     }
   }
@@ -189,6 +260,10 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer, p
     (view as? FlumeNativeView)?.show(name, props)
   }
 
+  override fun part(view: View, part: Int) {
+    (view as? FlumePartBox)?.part = part
+  }
+
   override fun accessibility(view: View, label: String?, testId: String?, role: Int, accessible: Int) {
     view.contentDescription = label
     view.tag = testId
@@ -211,6 +286,7 @@ class FlumeCellView(context: Context, private val measurer: FlumeTextMeasurer, p
       val child = group.getChildAt(i)
       if (x < child.left || x >= child.right || y < child.top || y >= child.bottom) continue
       if (child is FlumePressable) return true
+      if (child is FlumePartBox && child.touchesPart((x - child.left).toFloat(), (y - child.top).toFloat())) return true
       if (child is ViewGroup && findPressable(child, x - child.left, y - child.top)) return true
     }
     return false

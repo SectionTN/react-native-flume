@@ -65,6 +65,8 @@ class FlumeSlots(private val host: FlumeView) {
         holder.refresh()
       }
       if (measured.kind == SlotKinds.HEADER) onHeaderMeasured?.invoke(measured)
+      // A part shows without a layout pass of the list, which writes the places of the others.
+      if (measured.kind >= SlotKinds.PART) host.requestOrigins()
       onRendered?.invoke(measured.slot)
       replaced.remove(measured.slot)?.let { onRendered?.invoke(it) }
     }
@@ -94,6 +96,12 @@ class FlumeSlots(private val host: FlumeView) {
     flush()
   }
 
+  fun bindPart(holder: FlumeSlotHolder, group: SlotGroup, kind: Int, key: String, index: Int, widthDp: Float, heightDp: Float) {
+    bind(holder, group, kind, key, index, 0)
+    pool.setPlace(holder.slot, widthDp, heightDp)
+    flush()
+  }
+
   // Any holder with the kind's slot, one RecyclerView keeps off screen included.
   fun holderOf(kind: Int): FlumeSlotHolder? = holders.values.firstOrNull { pool.entry(it.slot)?.kind == kind }
 
@@ -102,6 +110,12 @@ class FlumeSlots(private val host: FlumeView) {
     recycle(holder)
     holder.stand = shower
     holder.refresh()
+  }
+
+  // The row that shows it no longer has the part.
+  fun drop(holder: FlumeSlotHolder) {
+    pool.drop(holder.owner, holder.slot)
+    recycle(holder)
   }
 
   fun recycle(holder: FlumeSlotHolder) {
@@ -274,6 +288,8 @@ class FlumeSlotsEvent(
               putInt("index", entry.index)
               putBoolean("bound", entry.bound)
               putDouble("minMain", entry.minMainDp.toDouble())
+              putDouble("placeWidth", entry.placeWidthDp.toDouble())
+              putDouble("placeHeight", entry.placeHeightDp.toDouble())
             },
           )
         }

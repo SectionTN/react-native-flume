@@ -16,7 +16,13 @@ import { Keyboard, View } from 'react-native';
 import type { SeparatorLinks } from './separators';
 import { SlotKind, type SlotLayout, slotStyle } from './slots';
 import FlumeSlotViewNativeComponent from './specs/FlumeSlotViewNativeComponent';
-import type { CellRendererProps, ReactCell, SeparatorProps, Separators } from './types';
+import type {
+  CellPartProps,
+  CellRendererProps,
+  ReactCell,
+  SeparatorProps,
+  Separators,
+} from './types';
 
 type FlumeSlotProps = {
   slot: number;
@@ -162,8 +168,7 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
     ],
   );
   const holdView = useCallback((view: unknown) => hold(slot, view), [hold, slot]);
-  const entry = { slot, kind, key: itemKey, index: rowIndex, bound: true, minMain };
-  const style = slotStyle(entry, shown.columns ?? columns, layout, inFlow);
+  const style = slotStyle({ kind, minMain }, shown.columns ?? columns, layout, inFlow);
   if (style === null) return null;
   const handled = keyboardTaps === 'handled';
   let content: ReactNode = element;
@@ -213,6 +218,45 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
       onResponderRelease={handled ? closeKeyboard : undefined}
     >
       {content}
+    </FlumeSlotViewNativeComponent>
+  );
+});
+
+type FlumePartProps = {
+  slot: number;
+  kind: number;
+  itemKey: string;
+  index: number;
+  width: number;
+  height: number;
+  item: unknown;
+  render: ComponentType<CellPartProps<unknown>> | undefined;
+  extraData: unknown;
+  keyboardTaps: 'always' | 'never' | 'handled';
+};
+
+// One React part of a worklet row, as large as its place there. A press beside its content goes to the row.
+export const FlumePart = memo(function FlumePart(props: FlumePartProps): ReactElement | null {
+  const { slot, kind, itemKey, index, width, height, item, render, extraData } = props;
+  const handled = props.keyboardTaps === 'handled';
+  // A row that left the data keeps what its part showed while it animates out.
+  const last = useRef(item);
+  useLayoutEffect(() => {
+    if (item !== undefined) last.current = item;
+  });
+  const shown = item === undefined ? last.current : item;
+  if (render === undefined || shown === undefined || width <= 0 || height <= 0) return null;
+  return (
+    <FlumeSlotViewNativeComponent
+      slot={slot}
+      itemKey={itemKey}
+      kind={kind}
+      pointerEvents="box-none"
+      style={{ position: 'absolute', width, height }}
+      onStartShouldSetResponder={handled ? claimsTap : undefined}
+      onResponderRelease={handled ? closeKeyboard : undefined}
+    >
+      {createElement(render, { item: shown, index, extraData })}
     </FlumeSlotViewNativeComponent>
   );
 });

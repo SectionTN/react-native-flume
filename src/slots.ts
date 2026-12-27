@@ -2,6 +2,8 @@ import type { ViewStyle } from 'react-native';
 
 // Mirrors SlotKinds on the native side, number for number.
 export const SlotKind = { row: 0, header: 1, footer: 2, empty: 3, sticky: 4 } as const;
+// A React part of a worklet row has this kind and the number cellPart gave it on top.
+export const PART_KIND = 5;
 
 export type SlotEntry = {
   slot: number;
@@ -10,6 +12,9 @@ export type SlotEntry = {
   index: number;
   bound: boolean;
   minMain: number;
+  // The place of a React part in its row, 0 for the other kinds.
+  placeWidth: number;
+  placeHeight: number;
 };
 
 export type SlotLayout = {
@@ -25,7 +30,7 @@ export type SlotLayout = {
 // null while that width is unknown. The holder places it along the main axis; the empty row gets a minimum length.
 // In the flow it spans the same cross axis, and its length or height counts in the size of the list.
 export function slotStyle(
-  entry: SlotEntry,
+  entry: Pick<SlotEntry, 'kind' | 'minMain'>,
   columns: number,
   layout: SlotLayout,
   inFlow = false,
@@ -208,7 +213,16 @@ export function prerender(args: PrerenderArgs): SlotEntry[] {
   const window = [...shown].sort((a, b) => a - b);
   const out: SlotEntry[] = [];
   const add = (kind: number, key: string, index: number) =>
-    out.push({ slot: nextId - out.length, kind, key, index, bound: true, minMain: 0 });
+    out.push({
+      slot: nextId - out.length,
+      kind,
+      key,
+      index,
+      bound: true,
+      minMain: 0,
+      placeWidth: 0,
+      placeHeight: 0,
+    });
   if (header && !hasHeader && (args.pinsHeader || keys.length === 0 || window[0] === 0))
     add(SlotKind.header, 'header', -1);
   for (const index of window) {
