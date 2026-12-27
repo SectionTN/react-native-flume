@@ -29,5 +29,8 @@ interface CellViews<V : Any> {
   // The props that changed, null for one that is gone.
   fun native(view: V, name: String, props: ReadableMap)
 
+  // A place keeps its part for life.
+  fun part(view: V, part: Int)
+
   fun accessibility(view: V, label: String?, testId: String?, role: Int, accessible: Int)
 }

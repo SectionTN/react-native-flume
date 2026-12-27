@@ -2,6 +2,7 @@ package me.sectiontn.flume
 
 import android.content.Context
 import com.facebook.react.module.annotations.ReactModule
+import com.facebook.react.uimanager.PointerEvents
 import com.facebook.react.uimanager.ReactStylesDiffMap
 import com.facebook.react.uimanager.StateWrapper
 import com.facebook.react.uimanager.ThemedReactContext
@@ -86,6 +87,8 @@ class FlumeSlotViewManager : ViewGroupManager<FlumeSlotView>(), FlumeSlotViewMan
   @ReactProp(name = "kind")
   override fun setKind(view: FlumeSlotView, value: Int) {
     view.kind = value
+    // A press beside what a part draws goes to the row.
+    view.pointerEvents = if (value >= SlotKinds.PART) PointerEvents.BOX_NONE else PointerEvents.AUTO
   }
 
   companion object {

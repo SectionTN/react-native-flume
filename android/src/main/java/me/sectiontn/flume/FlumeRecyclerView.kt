@@ -437,9 +437,10 @@ class FlumeRecyclerView(context: Context) :
   private fun imeVisible(): Boolean? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) rootWindowInsets?.isVisible(WindowInsets.Type.ime()) else null
 
-  // Worklet cells hold no inputs, so only a React row can.
+  // A worklet row holds inputs in its React parts only.
   private fun textInputAt(x: Float, y: Float): Boolean {
-    val child = findChildViewUnder(x, y) as? FlumeSlotHolder ?: return false
+    val child = findChildViewUnder(x, y) as? ViewGroup ?: return false
+    if (child !is FlumeSlotHolder && (child as? FlumeCellView)?.hasParts != true) return false
     return TextInputHit.at(child, inRow(child, x), y - child.top - child.translationY)
   }
 

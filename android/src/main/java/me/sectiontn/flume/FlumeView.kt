@@ -82,7 +82,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private var gaps: GapDecoration? = null
   private val sticky = StickyHeaderHost(
     this,
-    FlumeCellView(context, measurer, natives),
+    FlumeCellView(context, measurer, natives, adapter.parts, pinned = true),
     adapter.allocateHolderId(),
     FlumeSlotHolder(context, slots.parking).apply { owner = adapter.allocateHolderId() },
     FlumeSlotHolder(context, slots.parking).apply { owner = adapter.allocateHolderId() },
@@ -915,10 +915,26 @@ class FlumeView(context: Context) : FrameLayout(context) {
       val view = holder.view?.takeIf { it.measured && it.parent === holder } ?: continue
       origins.writeSlot(view, left + if (recycler.mirrored) recycler.width - holder.right else holder.left, top + holder.top)
     }
+    for (i in 0 until recycler.childCount) {
+      val cell = recycler.getChildAt(i) as? FlumeCellView ?: continue
+      if (cell.hasParts) writePartOrigins(cell, left + if (recycler.mirrored) recycler.width - cell.right else cell.left, top + cell.top)
+    }
+    if (sticky.pinnedView.hasParts && sticky.pinnedView.visibility == VISIBLE) sticky.pinnedView.let {
+      writePartOrigins(it, it.left + it.translationX.roundToInt(), it.top + it.translationY.roundToInt())
+    }
     for (pinned in arrayOf(sticky.reactPinned, sticky.listHeader)) {
       val view = pinned.view?.takeIf { it.measured && pinned.visibility == VISIBLE } ?: continue
       origins.writeSlot(view, pinned.left + pinned.translationX.roundToInt(), pinned.top + pinned.translationY.roundToInt())
     }
+  }
+
+  private val partPlace = Rect()
+
+  private fun writePartOrigins(cell: FlumeCellView, leftPx: Int, topPx: Int) = cell.eachPart { box ->
+    val view = box.holder.view?.takeIf { it.measured } ?: return@eachPart
+    partPlace.set(0, 0, 0, 0)
+    cell.offsetDescendantRectToMyCoords(box, partPlace)
+    origins.writeSlot(view, leftPx + partPlace.left, topPx + partPlace.top)
   }
 
   // The model takes its geometry before the store's rows, so their estimates are in px.

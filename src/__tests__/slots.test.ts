@@ -17,7 +17,16 @@ const layout = {
   lanes: { insetStart: 0, insetEnd: 0, gap: 0 },
   cellWidth: -1,
 };
-const row = { slot: 1, kind: SlotKind.row, key: 'a', index: 0, bound: true, minMain: 0 };
+const row = {
+  slot: 1,
+  kind: SlotKind.row,
+  key: 'a',
+  index: 0,
+  bound: true,
+  minMain: 0,
+  placeWidth: 0,
+  placeHeight: 0,
+};
 
 describe('slotStyle', () => {
   it('spans the padded width in a single column', () => {
@@ -212,7 +221,16 @@ describe('prerender', () => {
       nextId: -5,
     });
     expect(out).toEqual([
-      { slot: -5, kind: SlotKind.row, key: 'n', index: 0, bound: true, minMain: 0 },
+      {
+        slot: -5,
+        kind: SlotKind.row,
+        key: 'n',
+        index: 0,
+        bound: true,
+        minMain: 0,
+        placeWidth: 0,
+        placeHeight: 0,
+      },
     ]);
   });
 
@@ -286,7 +304,18 @@ describe('prerender', () => {
 
 describe('applySnapshot', () => {
   it('keeps a pre-rendered slot until native has registered it', () => {
-    const pending = [{ slot: -1, kind: SlotKind.row, key: 'a', index: 0, bound: true, minMain: 0 }];
+    const pending = [
+      {
+        slot: -1,
+        kind: SlotKind.row,
+        key: 'a',
+        index: 0,
+        bound: true,
+        minMain: 0,
+        placeWidth: 0,
+        placeHeight: 0,
+      },
+    ];
     const table = { ...blank, pending };
     expect(
       applySnapshot(table, { slots: [], jsSeen: 0, cellWidth: 360, width: 720 }).pending,

@@ -51,6 +51,7 @@ class FlumeAdapter(
   // Its rows that take more than one column, each index followed by its columns.
   var wideRows = IntArray(0)
     private set
+  val parts = RowParts(slots, ::allocateHolderId)
   var rowsPressable = false
   var anchorConfig = AnchorConfig()
   // The end follow keeps the visual bottom itself, so anchoring's bottom autoscroll stays out of its way.
@@ -230,6 +231,7 @@ class FlumeAdapter(
     for (i in 0 until recycler.childCount) {
       val holder = recycler.getChildViewHolder(recycler.getChildAt(i)) as? Holder ?: continue
       holder.slot?.let { slots.reindex(it, rows.dataIndex(holder.bindingAdapterPosition)) }
+      holder.cell?.moveParts(rows.dataIndex(holder.bindingAdapterPosition))
     }
   }
 
@@ -357,7 +359,7 @@ class FlumeAdapter(
       orient(slot)
       return Holder(slot)
     }
-    val cell = FlumeCellView(context, measurer, natives)
+    val cell = FlumeCellView(context, measurer, natives, parts)
     cell.cellId = nextCellId++
     cell.rowsPressable = rowsPressable
     orient(cell)
@@ -418,16 +420,19 @@ class FlumeAdapter(
     val batch = FlumeJni.bind(storeId, cell.cellId, index, geometry.cellWidthDp(spans.of(position, geometry.numColumns)), geometry.cellHeightDp()) ?: return
     cell.storeId = storeId
     cell.apply(batch)
+    if (cell.hasParts) cell.bindParts(FlumeJni.keyAt(storeId, index), index)
     batch.stats?.let { BindStats.record(SystemClock.elapsedRealtimeNanos() - start, it) }
   }
 
   override fun onViewRecycled(holder: Holder) {
     holder.slot?.let { slots.recycle(it) }
+    holder.cell?.releaseParts()
   }
 
   // A cached holder comes back at a shifted position without a rebind.
   override fun onViewAttachedToWindow(holder: Holder) {
     holder.slot?.let { slots.reindex(it, rows.dataIndex(holder.bindingAdapterPosition)) }
+    holder.cell?.moveParts(rows.dataIndex(holder.bindingAdapterPosition))
   }
 
   // A focused input keeps a React holder out of the pool otherwise; its slot stays mounted in the bay.

@@ -34,6 +34,7 @@ import { isDev } from './store';
 import type {
   CellInfo,
   CellNode,
+  CellPartProps,
   CellRendererProps,
   FlumeInternals,
   FlumeProps,
@@ -123,6 +124,14 @@ export type SectionPressInfo<ItemT, SectionT = DefaultSectionT> = {
   section: SectionListData<ItemT, SectionT>;
   part: 'header' | 'footer';
   id?: string;
+};
+
+// What a React part of a worklet row gets. In a section's header or footer there is no item.
+export type SectionCellPartProps<ItemT, SectionT = DefaultSectionT> = {
+  section: SectionListData<ItemT, SectionT>;
+  item?: ItemT;
+  index?: number;
+  extraData?: unknown;
 };
 
 // What counts or names flat rows has no meaning over sections.
@@ -592,6 +601,7 @@ function SectionListInner<ItemT, SectionT>(
     nativePrefix: mixed ? NATIVE : undefined,
     // Native lines run between the items of a section, as ItemSeparatorComponent does.
     separatorBreaks: table.breaks,
+    partOver,
   };
   return createElement(Flume<Row>, {
     ...(list as Omit<FlumeProps<Row>, 'data'>),
@@ -621,6 +631,29 @@ function SectionListInner<ItemT, SectionT>(
         onViewableItemsChanged: watched(pair.onViewableItemsChanged),
       })),
   });
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: a row of any list's items and sections
+type AnyRow = SectionRow<any, any>;
+// By component, so a part keeps its state from one render of the list to the next.
+const partOverRow = new WeakMap<object, ComponentType<CellPartProps<AnyRow>>>();
+
+// biome-ignore lint/suspicious/noExplicitAny: each part is typed by the rows it is in
+function partOver(Part: ComponentType<any>): ComponentType<CellPartProps<AnyRow>> {
+  let over = partOverRow.get(Part);
+  if (over === undefined) {
+    over = ({ item: row, extraData }) =>
+      row.kind === 'item'
+        ? createElement(Part, {
+            item: row.item,
+            index: row.index,
+            section: row.section,
+            extraData,
+          })
+        : createElement(Part, { section: row.section, extraData });
+    partOverRow.set(Part, over);
+  }
+  return over;
 }
 
 // Before the type of an item, so none can be the one of the headers or the footers.

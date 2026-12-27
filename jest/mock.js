@@ -34,18 +34,29 @@ const cell = Object.freeze({
     ...given({ pressedOpacity, children }),
   }),
   native: (name, props, style) => ({ type: 'native', name, ...given({ props, style }) }),
+  react: ({ part }, style, children) => ({ type: 'react', part, ...given({ style, children }) }),
   spacer: (size) => ({
     type: 'view',
     style: size === undefined ? { flex: 1 } : { flexBasis: size },
   }),
 });
 
-// A worklet cell's tree as the views native draws for it.
-function draw(node, press) {
+// The components given to cellPart, by the number a cell knows them by.
+const components = [];
+const cellPart = (component) => {
+  if (component == null) {
+    throw new Error(`[Flume] cellPart needs a React component and got ${component}`);
+  }
+  if (!components.includes(component)) components.push(component);
+  return { part: components.indexOf(component) };
+};
+
+// A worklet cell's tree as the views native draws for it. A React part gets what its component takes.
+function draw(node, press, partProps) {
   const { testID, accessibilityLabel, accessible, style } = node;
   const props = { testID, accessibilityLabel, accessible, style };
   const children = (node.children ?? []).map((child, index) =>
-    createElement(Fragment, { key: index }, child ? draw(child, press) : null),
+    createElement(Fragment, { key: index }, child ? draw(child, press, partProps) : null),
   );
   if (node.type === 'text') return createElement(Text, props, node.text);
   if (node.type === 'image') {
@@ -59,6 +70,10 @@ function draw(node, press) {
       { ...props, ...handlers, accessibilityRole: 'button' },
       children,
     );
+  }
+  // Rendered at once, so what stands in for it never shows.
+  if (node.type === 'react') {
+    return createElement(View, props, createElement(components[node.part], partProps));
   }
   // As a host element of that name, so a test finds it by type and reads its props.
   if (node.type === 'native') return createElement(node.name, { ...node.props, ...given(props) });
@@ -194,6 +209,7 @@ const Flume = forwardRef(function Flume(props, ref) {
     scrollViewRef: _scrollViewRef,
     refScrollView: _refScrollView,
     onLoad: _onLoad,
+    partOf,
     ...list
   } = props;
   const data = Array.from(items || []);
@@ -209,13 +225,14 @@ const Flume = forwardRef(function Flume(props, ref) {
         onPress: onPress && (() => onPress({ item, index, id })),
         onLongPress: onLongPress && (() => onLongPress({ item, index, id })),
       });
-      const cellTree = draw(renderCell(item, index), press);
+      const partProps = { ...(partOf ? partOf(item) : { item, index }), extraData };
+      const cellTree = draw(renderCell(item, index), press, partProps);
       const separator = last ? null : renderSeparatorCell?.({ leadingItem: item, trailingItem });
       return createElement(
         Fragment,
         { key },
         onPress || onLongPress ? createElement(Pressable, press(undefined), cellTree) : cellTree,
-        separator && draw(separator, press),
+        separator && draw(separator, press, partProps),
       );
     }
     const content = createElement(
@@ -363,6 +380,8 @@ const SectionList = forwardRef(function SectionList(props, ref) {
     keyExtractor: (row) => row.key,
     getItemType: (row) => (row.cell ? 'cell' : 'react'),
     renderCell: (row) => row.cell(),
+    // A part of a header or a footer gets the section alone.
+    partOf: (row) => row.item ?? { section: row.section.section },
     reactCells: { react: (info) => info.item.draw(info) },
     // Between the items of a section. The next item is missing when React draws it, as in the native list.
     renderSeparatorCell:
@@ -388,6 +407,7 @@ const SectionList = forwardRef(function SectionList(props, ref) {
 
 module.exports = {
   cell,
+  cellPart,
   Flume,
   SectionList,
   unstable_logFlumeStats: nothing,

@@ -15,6 +15,7 @@ class FakeView(val kind: Int) {
   var imageInsetsPx: List<Float>? = null
   var pressId: String? = null
   var native: Pair<String, ReadableMap>? = null
+  var part = -1
 }
 
 class FakeViews : CellViews<FakeView> {
@@ -41,6 +42,7 @@ class FakeViews : CellViews<FakeView> {
   }
   override fun pressable(view: FakeView, id: String, pressedOpacity: Float) { view.pressId = id }
   override fun native(view: FakeView, name: String, props: ReadableMap) { view.native = name to props }
+  override fun part(view: FakeView, part: Int) { view.part = part }
   override fun accessibility(view: FakeView, label: String?, testId: String?, role: Int, accessible: Int) = Unit
 }
 
@@ -66,6 +68,21 @@ class CellTreeTest {
     assertEquals(4, views.created[0].kind)
     assertEquals("Lottie", views.created[0].native?.first)
     assertSame(props, views.created[0].native?.second)
+    assertEquals("after", views.created[1].pressId)
+  }
+
+  @Test
+  fun aReactPartReachesItsPlaceAndTheOpAfterItStillApplies() {
+    tree.apply(
+      batch(
+        intArrayOf(1, 1, 5, 0, 0, 12, 1, 3, 1, 2, 3, 0, 1, 7, 2, 0),
+        floatArrayOf(0.5f),
+        first = true,
+        strings = arrayOf("after"),
+      ),
+    )
+    assertEquals(5, views.created[0].kind)
+    assertEquals(3, views.created[0].part)
     assertEquals("after", views.created[1].pressId)
   }
 

@@ -126,6 +126,10 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
           if (props != null) target(id)?.let { views.native(it, strings[ints[i + 2]], props) }
           i += 4
         }
+        12 -> {
+          target(id)?.let { views.part(it, ints[i + 2]) }
+          i += 3
+        }
         else -> return rootHeightPx
       }
     }

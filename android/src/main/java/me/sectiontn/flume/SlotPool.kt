@@ -6,6 +6,8 @@ object SlotKinds {
   const val FOOTER = 2
   const val EMPTY = 3
   const val STICKY = 4
+  // And up: a React part of a worklet row, by the number cellPart gave it.
+  const val PART = 5
 }
 
 // The holders a slot may move between: one view type, in the list or pinned.
@@ -18,6 +20,9 @@ data class SlotEntry(
   val index: Int,
   val bound: Boolean,
   val minMainDp: Float = 0f,
+  // The place of a part in its row, 0 for the other kinds.
+  val placeWidthDp: Float = 0f,
+  val placeHeightDp: Float = 0f,
 )
 
 // The slot a React row asks for when it binds: its holders' group, its kind, its key and its data index.
@@ -31,6 +36,8 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
     var owner = 0
     var reservedBy = 0
     var minMainDp = 0f
+    var placeWidthDp = 0f
+    var placeHeightDp = 0f
   }
 
   private val slots = HashMap<Int, Slot>()
@@ -53,7 +60,7 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
     if (slots.containsKey(slot)) return
     if (!batchOpen) {
       batchOpen = true
-      trim(unadopted)
+      trim(unadopted, SlotKinds.ROW)
     }
     slots[slot] = Slot(slot, null, kind, key)
     jsSeen = minOf(jsSeen, slot)
@@ -104,6 +111,8 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
     next.reservedBy = old.reservedBy
     next.index = old.index
     next.minMainDp = old.minMainDp
+    next.placeWidthDp = old.placeWidthDp
+    next.placeHeightDp = old.placeHeightDp
     dirty = true
     return true
   }
@@ -139,6 +148,13 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
     for (slot in waiting) cache(free, slot)
   }
 
+  // A row that stays on screen without the part it had: React unmounts it, as it does for an element that is gone.
+  fun drop(owner: Int, slot: Int) {
+    if (owner == 0 || slots[slot]?.owner != owner) return
+    slots.remove(slot)
+    dirty = true
+  }
+
   fun slotsFor(kind: Int, key: String): List<Int> = slots.values.filter { it.kind == kind && it.key == key }.map { it.id }
 
   fun setIndex(slot: Int, index: Int) {
@@ -152,6 +168,14 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
     val entry = slots[slot] ?: return
     if (entry.minMainDp == dp) return
     entry.minMainDp = dp
+    dirty = true
+  }
+
+  fun setPlace(slot: Int, widthDp: Float, heightDp: Float) {
+    val entry = slots[slot] ?: return
+    if (entry.placeWidthDp == widthDp && entry.placeHeightDp == heightDp) return
+    entry.placeWidthDp = widthDp
+    entry.placeHeightDp = heightDp
     dirty = true
   }
 
@@ -171,10 +195,11 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
   private fun cache(queue: LinkedHashSet<Int>, slot: Int) {
     queue.add(slot)
     dirty = true
-    trim(queue)
+    trim(queue, slots.getValue(slot).kind)
   }
 
-  private fun trim(queue: LinkedHashSet<Int>) {
+  private fun trim(queue: LinkedHashSet<Int>, added: Int) {
+    if (added >= SlotKinds.PART) return trimParts(queue)
     var headers = slots.values.count { it.kind == SlotKinds.HEADER }
     var footers = slots.values.count { it.kind == SlotKinds.FOOTER }
     while (queue.count { counted(it, headers, footers) } > maxFree) {
@@ -189,18 +214,31 @@ class SlotPool(private val maxFree: Int = MAX_FREE) {
     }
   }
 
+  // The cap counts rows here, so a row with three parts waits as long as a row with one.
+  private fun trimParts(queue: LinkedHashSet<Int>) {
+    val parts = queue.filter { slots.getValue(it).kind >= SlotKinds.PART }
+    val keys = parts.map { slots.getValue(it).key }.distinct()
+    val gone = keys.dropLast(maxFree).toSet()
+    for (id in parts) {
+      if (slots.getValue(id).key !in gone) continue
+      queue.remove(id)
+      slots.remove(id)
+      dirty = true
+    }
+  }
+
   // A shown header or footer stays mounted, as FlatList keeps it, while it is its kind's only slot.
   private fun counted(id: Int, headers: Int, footers: Int) =
     when (slots.getValue(id).kind) {
       SlotKinds.HEADER -> headers > 1
       SlotKinds.FOOTER -> footers > 1
-      else -> true
+      else -> slots.getValue(id).kind < SlotKinds.PART
     }
 
   private fun Slot.matches(group: SlotGroup?, kind: Int, key: String) =
     this.group == group && this.kind == kind && this.key == key
 
-  private fun Slot.toEntry() = SlotEntry(id, kind, key, index, bound = owner != 0, minMainDp = minMainDp)
+  private fun Slot.toEntry() = SlotEntry(id, kind, key, index, bound = owner != 0, minMainDp, placeWidthDp, placeHeightDp)
 
   companion object {
     const val MAX_FREE = 20

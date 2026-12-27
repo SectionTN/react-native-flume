@@ -78,6 +78,7 @@ async function mount(props: Partial<Props>) {
   });
   const mounted = tree as ReactTestRenderer;
   return {
+    tree: mounted,
     view: () => mounted.root.find((node) => String(node.type) === 'FlumeView').props,
     sizer: () => mounted.root.findAll((node) => String(node.type) === 'View')[0]?.props.style,
     drawn: () =>
@@ -367,5 +368,49 @@ describe('SectionList with worklet cells', () => {
     expect(said).toContain(
       '[Flume] renderSectionHeader is ignored when renderSectionHeaderCell is given',
     );
+  });
+});
+
+describe('React parts in a section list', () => {
+  type PartProps = { item?: Item; index?: number; section: Section };
+  const Like = ({ item, index, section }: PartProps) =>
+    createElement('Like', { id: item?.id, index, title: section.title });
+
+  it('get the item and its section, and keep their view from one render to the next', async () => {
+    const { tree, update } = await mount({
+      sections: [{ key: 'a', title: 'A', data: [{ id: '1' }, { id: '2' }] }],
+      renderCell: (() => ({ type: 'view' })) as Props['renderCell'],
+      renderSectionHeaderCell: (() => ({ type: 'view' })) as Props['renderSectionHeaderCell'],
+    });
+    const { cellPart } = await import('../parts');
+    const like = cellPart(Like);
+    const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
+    const keys = (setData.mock.calls[0] as unknown[]).find(Array.isArray) as string[];
+    const slot = (id: number, index: number) => ({
+      slot: id,
+      kind: 5 + like.part,
+      key: keys[index],
+      index,
+      bound: true,
+      minMain: 0,
+      placeWidth: 44,
+      placeHeight: 30,
+    });
+    await act(async () =>
+      native().props.onSlotsChanged({
+        nativeEvent: { slots: [slot(1, 0), slot(2, 2)], jsSeen: 0, cellWidth: -1, width: -1 },
+      }),
+    );
+    expect(native().props.partOver).toBeUndefined();
+    const likes = () => tree.root.findAll((node) => String(node.type) === 'Like');
+    expect(likes().map((like) => like.props)).toEqual([
+      { id: undefined, index: undefined, title: 'A' },
+      { id: '2', index: 1, title: 'A' },
+    ]);
+    const before = likes()[1]?.parent?.instance;
+    const mountedAs = likes()[1]?.parent?.type;
+    await act(async () => update({ extraData: 1 }));
+    expect(likes()[1]?.parent?.type).toBe(mountedAs);
+    expect(likes()[1]?.parent?.instance).toBe(before);
   });
 });

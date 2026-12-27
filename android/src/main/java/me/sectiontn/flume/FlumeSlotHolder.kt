@@ -18,6 +18,7 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
   private var own: FlumeSlotView? = null
   val view: FlumeSlotView? get() = stand?.view ?: own
   var onReady: (() -> Unit)? = null
+  var onShown: ((Boolean) -> Unit)? = null
   private var touch = PointerEvents.NONE
   private var shown = false
 
@@ -54,6 +55,7 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
     visibility = if (shown) VISIBLE else INVISIBLE
     touch = if (shown) PointerEvents.BOX_NONE else PointerEvents.NONE
     requestLayout()
+    if (shown != wasShown) onShown?.invoke(shown)
     if (shown && !wasShown) onReady?.invoke()
   }
 

@@ -205,6 +205,8 @@ type Entry = {
   index: number;
   bound: boolean;
   minMain: number;
+  placeWidth: number;
+  placeHeight: number;
 };
 
 const rowEntry = (slot: number, key: string, index: number): Entry => ({
@@ -214,6 +216,8 @@ const rowEntry = (slot: number, key: string, index: number): Entry => ({
   index,
   bound: true,
   minMain: 0,
+  placeWidth: 0,
+  placeHeight: 0,
 });
 
 // Delivers a native slot table the way the host's onSlotsChanged event does; React Native releases the pooled
@@ -1236,6 +1240,92 @@ describe('Flume cell kinds', () => {
   });
 });
 
+describe('Flume React parts', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+  // The slot of a part, whose kinds start at 5.
+  const slotOf = (part: { part: number }, slot: number, key: string, index: number): Entry => ({
+    ...rowEntry(slot, key, index),
+    kind: 5 + part.part,
+    placeWidth: 44,
+    placeHeight: 30,
+  });
+  const Like = ({ item, index }: { item: unknown; index: number }) =>
+    createElement('Like', { id: (item as { id: string }).id, index });
+  const Badge = () => createElement('Badge');
+  const drawn = (tree: ReactTestRenderer, type: string) =>
+    tree.root.findAll((node) => String(node.type) === type);
+
+  it('draws a part at the size of its place, with its item', async () => {
+    installHost();
+    const { Flume, cellPart } = await import('../index');
+    const like = cellPart(Like);
+    const list = (data: { id: string }[]) => createElement(Flume, { data, renderCell } as never);
+    const tree = await mount(list([{ id: 'a' }, { id: 'b' }]));
+    await sendSlots(tree, [slotOf(like, 1, 'b', 1)]);
+    const [view] = slotViews(tree, 1);
+    expect(view?.props.style).toEqual({ position: 'absolute', width: 44, height: 30 });
+    expect(view?.props.pointerEvents).toBe('box-none');
+    expect(drawn(tree, 'Like')[0]?.props).toEqual({ id: 'b', index: 1 });
+    // The row that left keeps its part while native still shows it.
+    await act(async () => tree.update(list([{ id: 'a' }])));
+    expect(drawn(tree, 'Like')[0]?.props.id).toBe('b');
+  });
+
+  it('gives each component a number of its own, and the same one each time', async () => {
+    installHost();
+    const { Flume, cellPart } = await import('../index');
+    const like = cellPart(Like);
+    const badge = cellPart(Badge);
+    expect(cellPart(Like)).toBe(like);
+    expect(badge.part).not.toBe(like.part);
+    expect(() => cellPart(undefined as never)).toThrow('cellPart needs a React component');
+    const tree = await mount(createElement(Flume, { data: [{ id: 'a' }], renderCell } as never));
+    await sendSlots(tree, [slotOf(like, 1, 'a', 0), slotOf(badge, 2, 'a', 0)]);
+    expect(drawn(tree, 'Like')).toHaveLength(1);
+    expect(slotViews(tree, 2)[0]?.findAll((node) => String(node.type) === 'Badge')).toHaveLength(1);
+  });
+
+  it('closes the keyboard for a tap on plain content of a part in handled mode', async () => {
+    installHost();
+    const { Flume, cellPart } = await import('../index');
+    const like = cellPart(Like);
+    const list = (keyboardShouldPersistTaps: string) =>
+      createElement(Flume, {
+        data: [{ id: 'a' }],
+        renderCell,
+        keyboardShouldPersistTaps,
+      } as never);
+    const tree = await mount(list('never'));
+    await sendSlots(tree, [slotOf(like, 1, 'a', 0)]);
+    expect(slotViews(tree, 1)[0]?.props.onResponderRelease).toBeUndefined();
+    await act(async () => tree.update(list('handled')));
+    expect(slotViews(tree, 1)[0]?.props.onResponderRelease).toBeTypeOf('function');
+  });
+
+  it('unmounts a waiting part once its row left the data', async () => {
+    installHost();
+    const { Flume, cellPart } = await import('../index');
+    const like = cellPart(Like);
+    const list = (data: { id: string }[]) => createElement(Flume, { data, renderCell } as never);
+    const tree = await mount(list([{ id: 'a' }, { id: 'b' }]));
+    await sendSlots(tree, [{ ...slotOf(like, 1, 'b', 1), bound: false }]);
+    expect(drawn(tree, 'Like')).toHaveLength(1);
+    await act(async () => tree.update(list([{ id: 'a' }])));
+    expect(drawn(tree, 'Like')).toHaveLength(0);
+  });
+
+  it('draws nothing for a place without a size', async () => {
+    installHost();
+    const { Flume, cellPart } = await import('../index');
+    const like = cellPart(Like);
+    const tree = await mount(createElement(Flume, { data: [{ id: 'a' }], renderCell } as never));
+    await sendSlots(tree, [{ ...slotOf(like, 1, 'a', 0), placeWidth: 0 }]);
+    expect(drawn(tree, 'FlumeSlotView')).toHaveLength(0);
+  });
+});
+
 describe('Flume React cells', () => {
   beforeEach(() => {
     vi.resetModules();
@@ -1353,6 +1443,8 @@ describe('Flume React cells', () => {
       index: -1,
       bound: true,
       minMain: 0,
+      placeWidth: 0,
+      placeHeight: 0,
     });
     await sendSlots(tree, [entry(1, 1, 'header'), entry(2, 2, 'footer')]);
     const ofKind = (kind: number) =>
@@ -2682,6 +2774,8 @@ describe('Flume component styles', () => {
     index: -1,
     bound: true,
     minMain: 0,
+    placeWidth: 0,
+    placeHeight: 0,
   });
   const slotOf = (tree: ReactTestRenderer, kind: number) =>
     tree.root.findAll((node) => String(node.type) === 'FlumeSlotView' && node.props.kind === kind);

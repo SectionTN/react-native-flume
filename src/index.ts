@@ -1,7 +1,9 @@
 export { cell } from './cell';
 export { Flume } from './Flume';
+export { cellPart } from './parts';
 export {
   type SectionBase,
+  type SectionCellPartProps,
   type SectionHead,
   SectionList,
   type SectionListData,
@@ -21,6 +23,8 @@ export type {
   CellImageProps,
   CellInfo,
   CellNode,
+  CellPart,
+  CellPartProps,
   CellPressableProps,
   CellRendererProps,
   CellStyle,
