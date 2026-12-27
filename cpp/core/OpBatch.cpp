@@ -10,7 +10,11 @@ int32_t code(Op op) { return static_cast<int32_t>(op); }
 int32_t color(std::optional<uint32_t> c, uint32_t fallback) { return static_cast<int32_t>(c.value_or(fallback)); }
 float radius(const Style& s, size_t corner) { return s.borderRadii[corner].value_or(0); }
 // React Native's iOS Image rounds the bitmap at the box radius less the border, whatever the padding.
-float bitmapRadius(const Style& s, size_t corner) { return std::max(0.f, radius(s, corner) - s.borderWidth.value_or(0)); }
+float sideWidth(const Style& s, size_t side) { return std::max(0.f, s.sideWidths[side].value_or(s.borderWidth.value_or(0))); }
+// A corner sits between the side with its number and the one before it.
+float bitmapRadius(const Style& s, size_t corner) {
+  return std::max(0.f, radius(s, corner) - std::max(sideWidth(s, corner), sideWidth(s, (corner + 3) % 4)));
+}
 
 }  // namespace
 
@@ -27,6 +31,14 @@ void OpBatch::remove(int id) {
 void OpBatch::frame(int id, float x, float y, float w, float h) {
   ints.insert(ints.end(), {code(Op::Frame), id});
   floats.insert(floats.end(), {x, y, w, h});
+  count_++;
+}
+
+void OpBatch::sides(int id, const Style& s) {
+  ints.insert(ints.end(), {code(Op::Sides), id});
+  for (size_t i = 0; i < 4; i++) ints.push_back(color(s.sideColors[i], s.borderColor.value_or(0xFF000000u)));
+  for (size_t i = 0; i < 4; i++) floats.push_back(sideWidth(s, i));
+  for (size_t i = 0; i < 4; i++) floats.push_back(radius(s, i));
   count_++;
 }
 

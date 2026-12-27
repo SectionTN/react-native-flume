@@ -26,6 +26,8 @@ void applyTo(Node& node, const ReadingDirection& direction, bool rightToLeft) {
     if (rightToLeft) {
       std::swap(style.borderRadii[0], style.borderRadii[1]);
       std::swap(style.borderRadii[2], style.borderRadii[3]);
+      std::swap(style.sideWidths[1], style.sideWidths[3]);
+      std::swap(style.sideColors[1], style.sideColors[3]);
     }
   }
   if (node.type == NodeType::Text) {

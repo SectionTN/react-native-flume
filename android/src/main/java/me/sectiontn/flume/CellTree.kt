@@ -127,6 +127,12 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
           if (props != null) target(id)?.let { views.native(it, strings[ints[i + 2]], props) }
           i += 4
         }
+        13 -> {
+          fun px(at: Int) = FloatArray(4) { floats[f + at + it] * density }
+          target(id)?.let { views.sides(it, IntArray(4) { side -> ints[i + 2 + side] }, px(0), px(4)) }
+          i += 6
+          f += 8
+        }
         12 -> {
           target(id)?.let { views.part(it, ints[i + 2]) }
           i += 3

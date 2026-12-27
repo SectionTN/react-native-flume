@@ -22,8 +22,26 @@ bool anyRadius(const Style& s) {
   return std::any_of(s.borderRadii.begin(), s.borderRadii.end(), [](const auto& r) { return r.has_value(); });
 }
 
+bool hasSides(const Style& s) {
+  return std::any_of(s.sideWidths.begin(), s.sideWidths.end(), [](const auto& w) { return w.has_value(); }) ||
+         std::any_of(s.sideColors.begin(), s.sideColors.end(), [](const auto& c) { return c.has_value(); });
+}
+
+// The style with one border for the whole box when its sides turn out equal, and without a border when they differ.
+Style boxOf(const Style& style, bool& differs) {
+  Style box = style;
+  differs = false;
+  if (!hasSides(style)) return box;
+  const auto width = [&](size_t i) { return style.sideWidths[i].value_or(style.borderWidth.value_or(0)); };
+  const auto color = [&](size_t i) { return style.sideColors[i].value_or(style.borderColor.value_or(0xFF000000u)); };
+  for (size_t i = 1; i < 4; i++) differs = differs || width(i) != width(0) || color(i) != color(0);
+  box.borderWidth = differs ? 0 : width(0);
+  box.borderColor = color(0);
+  return box;
+}
+
 bool hasPaint(const Style& s) {
-  return s.backgroundColor.has_value() || s.opacity.has_value() || s.borderWidth.has_value() ||
+  return hasSides(s) || s.backgroundColor.has_value() || s.opacity.has_value() || s.borderWidth.has_value() ||
          s.borderColor.has_value() || s.elevation.has_value() || s.shadowColor.has_value() ||
          s.shadowOpacity.has_value() || s.shadowRadius.has_value() || s.shadowOffset.has_value();
 }
@@ -35,7 +53,8 @@ bool drawsBox(NodeType type, const Style& s) {
 
 bool visualChanged(const Style& a, const Style& b) {
   return a.backgroundColor != b.backgroundColor || a.opacity != b.opacity || a.borderRadii != b.borderRadii ||
-         a.borderWidth != b.borderWidth || a.borderColor != b.borderColor || a.elevation != b.elevation ||
+         a.borderWidth != b.borderWidth || a.borderColor != b.borderColor || a.sideWidths != b.sideWidths ||
+         a.sideColors != b.sideColors || a.elevation != b.elevation ||
          a.shadowColor != b.shadowColor || a.shadowOpacity != b.shadowOpacity || a.shadowRadius != b.shadowRadius ||
          a.shadowOffset != b.shadowOffset;
 }
@@ -48,7 +67,8 @@ bool textStyleChanged(const Style& a, const Style& b) {
 }
 
 bool imageStyleChanged(const Style& a, const Style& b) {
-  return a.width != b.width || a.height != b.height || a.borderRadii != b.borderRadii || a.borderWidth != b.borderWidth;
+  return a.width != b.width || a.height != b.height || a.borderRadii != b.borderRadii || a.borderWidth != b.borderWidth ||
+         a.sideWidths != b.sideWidths;
 }
 
 bool imageChanged(const Mounted& m, const Node& n) {
@@ -397,15 +417,13 @@ void Reconciler::emitPressableLabels(Mounted& node, OpBatch& out) {
   for (auto& child : node.children) emitPressableLabels(*child, out);
 }
 
-// An image without paint draws no box, so its box keeps no radii and the bitmap's own radii alone round it.
 void Reconciler::emitViewStyle(const Mounted& node, OpBatch& out) {
-  if (node.type == NodeType::Image && !hasPaint(node.style)) {
-    Style bare = node.style;
-    bare.borderRadii = {};
-    out.viewStyle(node.viewId, bare);
-    return;
-  }
-  out.viewStyle(node.viewId, node.style);
+  bool differs = false;
+  Style box = boxOf(node.style, differs);
+  // An image without paint draws no box, so its box keeps no radii and the bitmap's own radii alone round it.
+  if (node.type == NodeType::Image && !hasPaint(node.style)) box.borderRadii = {};
+  out.viewStyle(node.viewId, box);
+  if (differs) out.sides(node.viewId, node.style);
 }
 
 void Reconciler::emitImage(const Mounted& node, OpBatch& out) {

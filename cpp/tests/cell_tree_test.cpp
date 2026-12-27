@@ -74,6 +74,10 @@ class FakeViews : public CellViews {
     log.push_back("insets " + name(view) + " " + number(left) + " " + number(top) + " " + number(right) + " " +
                   number(bottom));
   }
+  void sides(ViewHandle view, const SidesSpec& sides) override {
+    log.push_back("sides " + name(view) + " " + number(sides.widths[0]) + " " + number(sides.widths[2]) + " " + std::to_string(sides.colors[2]) +
+                  " " + number(sides.radii[3]));
+  }
   void pressable(ViewHandle view, const std::string& pressId, float pressedOpacity, const std::array<float, 4>& slop) override {
     std::string past;
     if (slop != std::array<float, 4>{}) past = " slop " + number(slop[0]) + " " + number(slop[1]) + " " + number(slop[2]) + " " + number(slop[3]);
@@ -241,6 +245,23 @@ TEST_CASE("a text without a family decodes an empty family") {
   tree.apply(batch);
   CHECK(views.lastText.fontFamily.empty());
   CHECK(views.lastText.allowFontScaling);
+}
+
+TEST_CASE("a border that differs by side reaches its view, and the op after it still applies") {
+  Style style;
+  style.borderWidth = 1;
+  style.sideWidths[2] = 3;
+  style.sideColors[2] = 7;
+  style.borderRadii[3] = 5;
+  OpBatch batch;
+  batch.create(1, ViewKind::Pressable, 0, 0);
+  batch.sides(1, style);
+  batch.pressable(1, "after", 0.5f);
+  FakeViews views;
+  CellTree tree(views);
+  tree.apply(batch);
+  CHECK(views.log[views.log.size() - 2] == "sides v1 1 3 7 5");
+  CHECK(views.log.back() == "pressable v1 after 0.5");
 }
 
 TEST_CASE("pressables and accessibility reach their views") {

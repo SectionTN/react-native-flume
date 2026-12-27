@@ -45,6 +45,9 @@ struct Style {
   std::optional<float> opacity, borderWidth, shadowOpacity, shadowRadius, elevation;
   std::optional<std::pair<float, float>> shadowOffset;
   std::array<std::optional<float>, 4> borderRadii;  // topLeft, topRight, bottomRight, bottomLeft
+  // Of one side: top, right, bottom and left. Without one a side has borderWidth and borderColor.
+  std::array<std::optional<float>, 4> sideWidths;
+  std::array<std::optional<uint32_t>, 4> sideColors;
   std::optional<ResizeMode> resizeMode;
   float fontSize = 14;
   int fontWeight = 0;  // unset, which is 400

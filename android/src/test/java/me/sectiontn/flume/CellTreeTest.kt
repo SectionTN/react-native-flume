@@ -10,6 +10,7 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class FakeView(val kind: Int) {
+  var sides: Triple<List<Int>, List<Float>, List<Float>>? = null
   val children = mutableListOf<FakeView>()
   var text: TextSpec? = null
   var insetPx: List<Float>? = null
@@ -40,6 +41,9 @@ class FakeViews : CellViews<FakeView> {
   override fun image(view: FakeView, spec: ImageSpec) = Unit
   override fun imageInsets(view: FakeView, leftPx: Float, topPx: Float, rightPx: Float, bottomPx: Float) {
     view.imageInsetsPx = listOf(leftPx, topPx, rightPx, bottomPx)
+  }
+  override fun sides(view: FakeView, colors: IntArray, widthsPx: FloatArray, radiiPx: FloatArray) {
+    view.sides = Triple(colors.toList(), widthsPx.toList(), radiiPx.toList())
   }
   override fun pressable(view: FakeView, id: String, pressedOpacity: Float, slop: Rect) { view.pressId = id }
   override fun native(view: FakeView, name: String, props: ReadableMap) { view.native = name to props }
@@ -111,6 +115,23 @@ class CellTreeTest {
     assertEquals(5, views.created[0].kind)
     assertEquals(3, views.created[0].part)
     assertEquals("after", views.created[1].pressId)
+  }
+
+  @Test
+  fun aBorderThatDiffersBySideArrivesInPixelsAndTheOpAfterItStillApplies() {
+    tree.apply(
+      batch(
+        intArrayOf(1, 1, 3, 0, 0, 13, 1, 11, 12, 13, 14, 7, 1, 0),
+        floatArrayOf(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f, 0.5f, 0f, 0f, 0f, 0f),
+        first = true,
+        strings = arrayOf("after"),
+      ),
+    )
+    val (colors, widths, radii) = views.created[0].sides!!
+    assertEquals(listOf(11, 12, 13, 14), colors)
+    assertEquals(listOf(0f, 2f, 4f, 6f), widths)
+    assertEquals(listOf(8f, 10f, 12f, 14f), radii)
+    assertEquals("after", views.created[0].pressId)
   }
 
   @Test

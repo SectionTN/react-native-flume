@@ -123,6 +123,14 @@ export type CellStyle = {
   borderBottomRightRadius?: number;
   borderWidth?: number;
   borderColor?: string;
+  borderTopWidth?: number;
+  borderRightWidth?: number;
+  borderBottomWidth?: number;
+  borderLeftWidth?: number;
+  borderTopColor?: string;
+  borderRightColor?: string;
+  borderBottomColor?: string;
+  borderLeftColor?: string;
   shadowColor?: string;
   shadowOpacity?: number;
   shadowRadius?: number;

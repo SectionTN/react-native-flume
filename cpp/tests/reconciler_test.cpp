@@ -322,6 +322,30 @@ TEST_CASE("a row reads the labels of what is inside it, and a row that is one pr
   CHECK(op->ints[5] == -1);
 }
 
+TEST_CASE("a border on one side takes room there, and goes away with its style") {
+  auto row = [](const char* key, double width) {
+    return obj({{"type", V("view")}, {"style", obj({{"padding", V(4)}, {key, V(width)}})}, {"children", arr({textNode("a", 14, "#111")})}});
+  };
+  auto count = [](const flume::OpBatch& batch) {
+    const auto ops = decode(batch);
+    return std::count_if(ops.begin(), ops.end(), [](const auto& op) { return op.op == 13; });
+  };
+  Rig rig;
+  rig.bind(row("borderBottomWidth", 3));
+  auto op = firstOp(rig.batch, 13, 0);
+  CHECK(std::vector<float>(op.floats.begin(), op.floats.begin() + 4) == std::vector<float>{0, 0, 3, 0});
+  CHECK(firstOp(rig.batch, 4, 0).floats[5] == 0);
+  const float tall = rig.batch.rootHeight;
+  rig.bind(row("borderWidth", 1));
+  CHECK(count(rig.batch) == 0);
+  CHECK(firstOp(rig.batch, 4, 0).floats[5] == 1);
+  CHECK(tall - rig.batch.rootHeight == 1);
+  // Four sides that say the same are one border.
+  rig.bind(obj({{"type", V("view")}, {"style", obj({{"borderWidth", V(2)}, {"borderTopWidth", V(2)}, {"borderLeftColor", V("#000")}})}}));
+  CHECK(count(rig.batch) == 0);
+  CHECK(firstOp(rig.batch, 4, 0).floats[5] == 2);
+}
+
 TEST_CASE("a border change re-emits the view style") {
   Rig rig;
   rig.bind(rowCell(imageNode("u"), {}, "#fff"));

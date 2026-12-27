@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.MotionEvent
 import android.view.TouchDelegate
@@ -45,7 +46,7 @@ class FlumeCellView(
     }
 
   // The root's box, background and border: drawn in its Yoga frame, which can be smaller than the cell.
-  private var rootPaint: GradientDrawable? = null
+  private var rootPaint: Drawable? = null
 
   init {
     outlineProvider = object : ViewOutlineProvider() {
@@ -197,9 +198,12 @@ class FlumeCellView(
     if (group is FlumePartBox) group.addStandIn(child, index) else group.addView(child, min(index, group.childCount))
   }
 
+  // The row's own view stays, so it lets go of the last row's look and words too.
   override fun removeAll() {
     dropNativeViews()
     removeAllViews()
+    viewStyle(this, 0, 0, 1f, FloatArray(4), 0f, 0f)
+    accessibility(this, null, CellAccess(null, null, null, 0, -1))
   }
 
   fun dropNativeViews() = dropIn(this)
@@ -232,6 +236,18 @@ class FlumeCellView(
     view.alpha = opacity
     if (view === this) rowOpacity = opacity
     (view as? FlumePressable)?.baseOpacity = opacity
+  }
+
+  override fun sides(view: View, colors: IntArray, widthsPx: FloatArray, radiiPx: FloatArray) {
+    if (view === this) {
+      rootPaint = SideBorders(rootPaint, colors, widthsPx, radiiPx)
+      placeRootPaint()
+      invalidate()
+    } else if (view is FlumeNativeView) {
+      view.foreground = SideBorders(null, colors, widthsPx, radiiPx)
+    } else {
+      view.background = SideBorders(view.background, colors, widthsPx, radiiPx)
+    }
   }
 
   private fun shape(radiiPx: FloatArray, borderWidthPx: Float, borderColor: Int) = GradientDrawable().apply {
