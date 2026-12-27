@@ -15,13 +15,11 @@ std::unique_ptr<Node> composeRow(std::unique_ptr<Node> row, std::unique_ptr<Node
   }
   root->pressId = std::move(row->pressId);
   root->pressedOpacity = row->pressedOpacity;
-  root->testID = std::move(row->testID);
   root->accessibilityLabel = std::move(row->accessibilityLabel);
-  root->accessible = row->accessible;
+  root->access = std::move(row->access);
   row->pressId.clear();
-  row->testID.clear();
   row->accessibilityLabel.clear();
-  row->accessible.reset();
+  row->access = {};
   clearParentLayout(row->style);
   // Stretched to a grid row's length, an auto-length row grows like a FlatList row child and the line stays at the end.
   root->style.justifyContent = YGJustifySpaceBetween;

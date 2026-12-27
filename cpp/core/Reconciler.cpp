@@ -80,12 +80,12 @@ bool pressableChanged(const Mounted& m, const Node& n) {
 }
 
 bool accessibilityChanged(const Mounted& m, const Node& n) {
-  return m.accessibilityLabel != n.accessibilityLabel || m.testID != n.testID || m.accessible != n.accessible;
+  return m.accessibilityLabel != n.accessibilityLabel || m.access != n.access;
 }
 
 // A pressable is always exposed as a button; other nodes only when something is set.
 bool hasAccessibility(const Mounted& m) {
-  return m.type == NodeType::Pressable || !m.accessibilityLabel.empty() || !m.testID.empty() || m.accessible.has_value();
+  return m.type == NodeType::Pressable || !m.accessibilityLabel.empty() || m.access != Access{};
 }
 
 void copyProps(Mounted& mounted, Node& fresh) {
@@ -102,9 +102,8 @@ void copyProps(Mounted& mounted, Node& fresh) {
   mounted.part = fresh.part;
   mounted.nativeProps = std::move(fresh.nativeProps);
   mounted.key = std::move(fresh.key);
-  mounted.testID = std::move(fresh.testID);
   mounted.accessibilityLabel = std::move(fresh.accessibilityLabel);
-  mounted.accessible = fresh.accessible;
+  mounted.access = std::move(fresh.access);
   mounted.separator = fresh.separator;
 }
 
@@ -226,8 +225,7 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
   if (mounted.type == NodeType::Native) updateNative(mounted, fresh, out);
   if (accessibilityChanged(mounted, fresh)) {
     mounted.accessibilityLabel = std::move(fresh.accessibilityLabel);
-    mounted.testID = std::move(fresh.testID);
-    mounted.accessible = fresh.accessible;
+    mounted.access = std::move(fresh.access);
     emitAccessibility(holder, mounted, out);
   }
   mounted.key = std::move(fresh.key);
@@ -358,7 +356,7 @@ void Reconciler::emitRootLabel(Holder& holder, OpBatch& out) {
   if (!holdsPart(root)) appendTexts(root, joined);
   if (joined == holder.rootLabel) return;
   holder.rootLabel = joined;
-  out.accessibility(0, joined, root.testID, root.type == NodeType::Pressable ? 1 : 0, root.accessible);
+  out.accessibility(0, joined, root.access, root.type == NodeType::Pressable);
 }
 
 // A nested pressable without a label of its own reads as the texts inside it, as React Native's views do.
@@ -373,7 +371,7 @@ void Reconciler::emitPressableLabels(Mounted& node, OpBatch& out) {
     }
     if (joined != node.derivedLabel) {
       node.derivedLabel = joined;
-      out.accessibility(node.viewId, joined, node.testID, 1, node.accessible);
+      out.accessibility(node.viewId, joined, node.access, true);
     }
   }
   for (auto& child : node.children) emitPressableLabels(*child, out);
@@ -406,8 +404,7 @@ void Reconciler::updateNative(Mounted& node, Node& fresh, OpBatch& out) {
 }
 
 void Reconciler::emitAccessibility(Holder& holder, Mounted& node, OpBatch& out) {
-  out.accessibility(node.viewId, node.accessibilityLabel, node.testID, node.type == NodeType::Pressable ? 1 : 0,
-                    node.accessible);
+  out.accessibility(node.viewId, node.accessibilityLabel, node.access, node.type == NodeType::Pressable);
   // The op carries the node's own label, empty when it derives one, so the derived one goes out again after layout.
   if (node.viewId == 0) {
     holder.rootLabel.clear();

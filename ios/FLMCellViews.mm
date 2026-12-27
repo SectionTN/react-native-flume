@@ -1,6 +1,9 @@
 #import "FLMCellViews.h"
 
+#import <React/RCTConversions.h>
+#import <React/RCTLocalizedString.h>
 #import <React/RCTUtils.h>
+#import <react/renderer/components/view/accessibilityPropsConversions.h>
 
 #import "FLMBoxView.h"
 #import "FLMColor.h"
@@ -26,6 +29,60 @@ static void FLMShow(UIView *view, void (^change)(void))
   } else {
     change();
   }
+}
+
+// The value of one state as Access packs it: 0 unset, 1 false, 2 true, 3 mixed.
+static int FLMState(const flume::Access &access, int index)
+{
+  return access.state >> (2 * index) & 3;
+}
+
+static UIAccessibilityTraits FLMTraits(const flume::Access &access)
+{
+  facebook::react::AccessibilityTraits traits = facebook::react::AccessibilityTraits::None;
+  facebook::react::fromString(access.role, traits);
+  UIAccessibilityTraits result = RCTUIAccessibilityTraitsFromAccessibilityTraits(traits);
+  if (FLMState(access, 0) == 2) {
+    result |= UIAccessibilityTraitNotEnabled;
+  }
+  if (FLMState(access, 1) == 2) {
+    result |= UIAccessibilityTraitSelected;
+  }
+  return result;
+}
+
+// iOS has no trait for these, so React Native says them in words, and a cell says the same.
+static NSString *FLMSpokenState(const flume::Access &access, UIAccessibilityTraits traits)
+{
+  const int checked = FLMState(access, 2);
+  if ((traits & AccessibilityTraitSwitch) == AccessibilityTraitSwitch && (checked == 1 || checked == 2)) {
+    return checked == 2 ? @"1" : @"0";
+  }
+  NSMutableArray<NSString *> *words = [NSMutableArray array];
+  if (access.role == "checkbox") {
+    [words addObject:RCTLocalizedString("checkbox", "checkable interactive control")];
+  }
+  if (access.role == "radio") {
+    [words addObject:RCTLocalizedString(
+                         "radio button",
+                         "a checkable input that when associated with other radio buttons, only one of which can be checked at a time")];
+  }
+  if (checked == 2) {
+    [words addObject:RCTLocalizedString("checked", "a checkbox, radio button, or other widget which is checked")];
+  }
+  if (checked == 1) {
+    [words addObject:RCTLocalizedString("unchecked", "a checkbox, radio button, or other widget which is unchecked")];
+  }
+  if (checked == 3) {
+    [words addObject:RCTLocalizedString("mixed", "a checkbox, radio button, or other widget which is both checked and unchecked")];
+  }
+  if (FLMState(access, 4) == 2) {
+    [words addObject:RCTLocalizedString("expanded", "a menu, dialog, accordian panel, or other widget which is expanded")];
+  }
+  if (FLMState(access, 3) == 2) {
+    [words addObject:RCTLocalizedString("busy", "an element currently being updated or modified")];
+  }
+  return words.count > 0 ? [words componentsJoinedByString:@", "] : nil;
 }
 
 FLMCellViews::FLMCellViews(UIView *container)
@@ -218,23 +275,15 @@ void FLMCellViews::part(flume::ViewHandle handle, int part)
   }
 }
 
-void FLMCellViews::accessibility(flume::ViewHandle handle, const std::optional<std::string> &label,
-                                 const std::optional<std::string> &testID, int role, int accessible)
+void FLMCellViews::accessibility(flume::ViewHandle handle, const std::optional<std::string> &label, const flume::Access &access)
 {
   UIView *view = FLMUIView(handle);
   view.accessibilityLabel = label ? @(label->c_str()) : nil;
-  view.accessibilityIdentifier = testID ? @(testID->c_str()) : nil;
-  // A reused view drops the role of the node it showed before.
-  if (role == 1) {
-    view.accessibilityTraits |= UIAccessibilityTraitButton;
-  } else {
-    view.accessibilityTraits &= ~UIAccessibilityTraitButton;
-  }
+  view.accessibilityIdentifier = access.testID.empty() ? nil : @(access.testID.c_str());
+  view.accessibilityHint = access.hint.empty() ? nil : @(access.hint.c_str());
+  view.accessibilityTraits = FLMTraits(access) | ([view isKindOfClass:FLMTextView.class] ? UIAccessibilityTraitStaticText : 0);
+  view.accessibilityValue = FLMSpokenState(access, view.accessibilityTraits);
   // Without accessible a reused view goes back to its own default, as Android's AUTO does.
-  if (accessible == 0 || accessible == 1) {
-    view.isAccessibilityElement = accessible == 1;
-  } else {
-    view.isAccessibilityElement =
-        [view isKindOfClass:[FLMPressableView class]] || [view isKindOfClass:[FLMTextView class]];
-  }
+  view.isAccessibilityElement = access.accessible.value_or(
+      [view isKindOfClass:[FLMPressableView class]] || [view isKindOfClass:[FLMTextView class]]);
 }

@@ -133,12 +133,13 @@ void CellTree::apply(const OpBatch& batch) {
       case Op::Accessibility: {
         if (ViewHandle view = target(id)) {
           std::optional<std::string> label;
-          std::optional<std::string> testID;
           if (ints[i + 2] >= 0) label = strings[ints[i + 2]];
-          if (ints[i + 3] >= 0) testID = strings[ints[i + 3]];
-          views_.accessibility(view, label, testID, ints[i + 4], ints[i + 5]);
+          const auto word = [&](size_t at) { return ints[at] >= 0 ? strings[ints[at]] : std::string(); };
+          Access access{.testID = word(i + 3), .role = word(i + 4), .hint = word(i + 5), .state = ints[i + 6]};
+          if (ints[i + 7] >= 0) access.accessible = ints[i + 7] == 1;
+          views_.accessibility(view, label, access);
         }
-        i += 6;
+        i += 8;
         break;
       }
       case Op::Move: {

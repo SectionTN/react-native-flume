@@ -66,10 +66,11 @@ void OpBatch::pressable(int id, const std::string& pressId, float pressedOpacity
   count_++;
 }
 
-void OpBatch::accessibility(int id, const std::string& label, const std::string& testID, int role,
-                            std::optional<bool> accessible) {
-  ints.insert(ints.end(), {code(Op::Accessibility), id, addStringOrNone(label), addStringOrNone(testID), role,
-                           accessible ? (*accessible ? 1 : 0) : -1});
+void OpBatch::accessibility(int id, const std::string& label, const Access& access, bool pressable) {
+  const std::string role = access.role.empty() && pressable ? "button" : access.role;
+  const int accessible = access.accessible ? (*access.accessible ? 1 : 0) : -1;
+  ints.insert(ints.end(), {code(Op::Accessibility), id, addStringOrNone(label), addStringOrNone(access.testID),
+                           addStringOrNone(role), addStringOrNone(access.hint), access.state, accessible});
   count_++;
 }
 

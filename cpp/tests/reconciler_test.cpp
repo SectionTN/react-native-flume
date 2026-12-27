@@ -286,7 +286,7 @@ TEST_CASE("a root testID change keeps the label derived from the texts") {
   REQUIRE(last.has_value());
   CHECK(rig.batch.strings[last->ints[0]] == "hello");
   CHECK(rig.batch.strings[last->ints[1]] == "b");
-  CHECK(last->ints[2] == 0);
+  CHECK(last->ints[2] == -1);
 
   Rig pressable;
   pressable.bind(row("pressable", "a"));
@@ -294,7 +294,7 @@ TEST_CASE("a root testID change keeps the label derived from the texts") {
   last = lastRootOp(pressable.batch);
   REQUIRE(last.has_value());
   CHECK(pressable.batch.strings[last->ints[0]] == "hello");
-  CHECK(last->ints[2] == 1);
+  CHECK(pressable.batch.strings[last->ints[2]] == "button");
 }
 
 TEST_CASE("a border change re-emits the view style") {
@@ -521,18 +521,18 @@ TEST_CASE("a text op carries the leading padding and border insets") {
   CHECK(op->floats[5] == 5.0f);
 }
 
-TEST_CASE("a holder rebound from a pressable root to a plain root sends role 0 for the root") {
+TEST_CASE("a holder rebound from a pressable root to a plain root sends no role for the root") {
   auto root = [](const char* type, const char* text) {
     return obj({{"type", V(type)}, {"id", V("row")}, {"children", arr({textNode(text, 14, "#111")})}});
   };
   Rig rig;
   rig.bind(root("pressable", "Open"));
-  CHECK(firstOp(rig.batch, 8, 0).ints[2] == 1);
+  CHECK(rig.batch.strings[firstOp(rig.batch, 8, 0).ints[2]] == "button");
   rig.bind(root("view", "Borders"));
-  CHECK(firstOp(rig.batch, 8, 0).ints[2] == 0);
+  CHECK(firstOp(rig.batch, 8, 0).ints[2] == -1);
   rig.bind(root("pressable", "Same"));
   rig.bind(root("view", "Same"));
-  CHECK(firstOp(rig.batch, 8, 0).ints[2] == 0);
+  CHECK(firstOp(rig.batch, 8, 0).ints[2] == -1);
 }
 
 TEST_CASE("a holder rebound from a painted pressable root to a plain root clears the root's paint") {

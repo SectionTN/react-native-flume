@@ -10,8 +10,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
-import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.Button
 import com.facebook.react.bridge.ReadableMap
 import kotlin.math.max
 import kotlin.math.min
@@ -237,8 +235,7 @@ class FlumeCellView(
   override fun text(view: View, spec: TextSpec, color: Int, insetLeftPx: Float, insetTopPx: Float, insetRightPx: Float) {
     (view as? FlumeTextView)?.let {
       it.set(measurer.layoutFor(spec), spec.side, color, insetLeftPx, insetTopPx, insetRightPx)
-      // A custom-drawn text exposes nothing by itself; the description is what TalkBack names a pressable from.
-      it.contentDescription = spec.text
+      it.words = spec.text
     }
   }
 
@@ -279,19 +276,15 @@ class FlumeCellView(
     (view as? FlumePartBox)?.part = part
   }
 
-  override fun accessibility(view: View, label: String?, testId: String?, role: Int, accessible: Int) {
-    view.contentDescription = label
-    view.tag = testId
-    view.importantForAccessibility = when (accessible) {
+  override fun accessibility(view: View, label: String?, access: CellAccess) {
+    if (view is FlumeTextView) view.say(label, access) else view.contentDescription = access.described(label, context)
+    view.importantForAccessibility = when (access.accessible) {
       1 -> View.IMPORTANT_FOR_ACCESSIBILITY_YES
       0 -> View.IMPORTANT_FOR_ACCESSIBILITY_NO
       else -> View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
-    view.accessibilityDelegate = when {
-      role == 1 -> ButtonDelegate
-      testId != null -> TestIdDelegate
-      else -> null
-    }
+    val says = access.testId != null || access.role != null || access.hint != null || access.state != 0
+    view.accessibilityDelegate = if (says) CellAccessDelegate(access) else null
   }
 
   fun hasPressableAt(x: Int, y: Int): Boolean = findPressable(this, x, y)
@@ -342,23 +335,6 @@ class FlumeCellView(
   override fun dispatchDraw(canvas: Canvas) {
     rootPaint?.draw(canvas)
     super.dispatchDraw(canvas)
-  }
-
-  // UiAutomator tools read a testID as the node's resource id, where React Native puts it too.
-  private open class IdDelegate : View.AccessibilityDelegate() {
-    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-      super.onInitializeAccessibilityNodeInfo(host, info)
-      (host.tag as? String)?.let { info.viewIdResourceName = it }
-    }
-  }
-
-  private object TestIdDelegate : IdDelegate()
-
-  private object ButtonDelegate : IdDelegate() {
-    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-      super.onInitializeAccessibilityNodeInfo(host, info)
-      info.className = Button::class.java.name
-    }
   }
 }
 

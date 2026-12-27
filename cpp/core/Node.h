@@ -14,6 +14,16 @@ namespace flume {
 enum class NodeType : uint8_t { View, Text, Image, Pressable, Native, React };
 
 // One parsed element from renderCell, before it is matched against a holder's mounted tree.
+// What a node tells a screen reader and a test, besides its label.
+struct Access {
+  std::string testID;
+  std::string role;  // React Native's name, empty for the one its kind has
+  std::string hint;
+  int state = 0;  // two bits each for disabled, selected, checked, busy and expanded: 0 unset, 1 false, 2 true, 3 mixed
+  std::optional<bool> accessible;
+  bool operator==(const Access&) const = default;
+};
+
 struct Node {
   NodeType type = NodeType::View;
   Style style;
@@ -29,9 +39,8 @@ struct Node {
   Value nativeProps;       // an object without nulls
   int part = 0;            // the React part that takes this place, whose children stand in until it has rendered
   std::string key;
-  std::string testID;
   std::string accessibilityLabel;
-  std::optional<bool> accessible;
+  Access access;
   bool separator = false;  // the separator half of a composed row, left out of the row's label
   std::vector<std::unique_ptr<Node>> children;  // view, pressable and react only
 };

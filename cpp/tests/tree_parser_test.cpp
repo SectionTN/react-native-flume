@@ -105,9 +105,20 @@ TEST_CASE("a text or an image that is the whole row sits in a box, which can dra
 TEST_CASE("accessibility and test ids") {
   auto r = flume::parseTree(obj({{"type", V("view")}, {"testID", V("row-1")}, {"accessibilityLabel", V("Row one")}, {"accessible", V(false)}}));
   REQUIRE(r.root);
-  CHECK(r.root->testID == "row-1");
+  CHECK(r.root->access.testID == "row-1");
   CHECK(r.root->accessibilityLabel == "Row one");
-  CHECK(r.root->accessible == false);
+  CHECK(r.root->access.accessible == false);
+}
+
+TEST_CASE("a role, a hint and a state") {
+  auto r = flume::parseTree(obj({{"type", V("view")},
+                                 {"accessibilityRole", V("checkbox")},
+                                 {"accessibilityHint", V("Marks it as done")},
+                                 {"accessibilityState", obj({{"disabled", V(false)}, {"selected", V(true)}, {"checked", V("mixed")}})}}));
+  REQUIRE(r.root);
+  CHECK(r.root->access.role == "checkbox");
+  CHECK(r.root->access.hint == "Marks it as done");
+  CHECK(r.root->access.state == (1 | 2 << 2 | 3 << 4));
 }
 
 TEST_CASE("a native element keeps its name and props, apart from its style") {

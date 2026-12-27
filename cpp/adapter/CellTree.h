@@ -73,8 +73,7 @@ class CellViews {
   virtual void native(ViewHandle view, const std::string& name, const Value& props) = 0;
   // A place keeps its part for life.
   virtual void part(ViewHandle view, int part) = 0;
-  virtual void accessibility(ViewHandle view, const std::optional<std::string>& label,
-                             const std::optional<std::string>& testID, int role, int accessible) = 0;
+  virtual void accessibility(ViewHandle view, const std::optional<std::string>& label, const Access& access) = 0;
 };
 
 // Applies op batches to a cell's views in process; units are points, which equal the core's dp.
