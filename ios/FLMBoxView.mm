@@ -80,6 +80,32 @@ static __kindof CALayer *FLMLayerNamed(NSString *name, CALayer *layer)
   return nil;
 }
 
+BOOL FLMChangesSize(CALayer *layer)
+{
+  for (NSString *key in layer.animationKeys) {
+    if ([key hasPrefix:@"bounds"]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
+void FLMFollowSize(CALayer *layer, CALayer *box)
+{
+  for (NSString *key in layer.animationKeys) {
+    if ([key hasPrefix:@"bounds"] && [box animationForKey:key] == nil) {
+      [layer removeAnimationForKey:key];
+    }
+  }
+  for (NSString *key in box.animationKeys) {
+    if ([key hasPrefix:@"bounds"]) {
+      CAAnimation *along = [[box animationForKey:key] copy];
+      along.delegate = nil;
+      [layer addAnimation:along forKey:key];
+    }
+  }
+}
+
 // Drawn once for all the boxes that look the same, as the bubbles of a chat do.
 static UIImage *FLMFillPicture(CGSize size, const std::array<float, 4> &radii, CGColorRef color)
 {
@@ -130,21 +156,7 @@ static UIImage *FLMFillPicture(CGSize size, const std::array<float, 4> &radii, C
   self.anchorPoint = CGPointZero;
   self.position = CGPointZero;
   self.bounds = box.bounds;
-  for (NSString *key in self.animationKeys) {
-    if ([box animationForKey:key] == nil) {
-      [self removeAnimationForKey:key];
-    }
-  }
-  for (NSString *key in box.animationKeys) {
-    CAAnimation *animation = [box animationForKey:key];
-    if (![animation isKindOfClass:CAPropertyAnimation.class] ||
-        ![((CAPropertyAnimation *)animation).keyPath hasPrefix:@"bounds"]) {
-      continue;
-    }
-    CAAnimation *along = [animation copy];
-    along.delegate = nil;
-    [self addAnimation:along forKey:key];
-  }
+  FLMFollowSize(self, box);
   const std::array<float, 4> fitting = FLMFittingRadii(radii, box.bounds.size);
   if (_drawnColor != nil && fitting == _drawn && CFEqual((__bridge CFTypeRef)_drawnColor, (__bridge CFTypeRef)_color)) {
     return;

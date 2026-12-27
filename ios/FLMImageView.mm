@@ -56,6 +56,7 @@ static UIViewContentMode FLMContentMode(int resizeMode)
     _content = [[FLMImageContentView alloc] initWithFrame:self.bounds];
     _content.clipsToBounds = YES;
     _content.contentMode = UIViewContentModeScaleAspectFill;
+    _content.layer.anchorPoint = CGPointZero;
     [self addSubview:_content];
   }
   return self;
@@ -87,10 +88,13 @@ static UIViewContentMode FLMContentMode(int resizeMode)
     _cancel();
     _cancel = nil;
   }
+  // The same picture at another size stays until the new one is there.
+  if (![uri isEqualToString:_uri]) {
+    _content.image = nil;
+  }
   _uri = uri;
   _size = size;
   _resizeMode = spec.resizeMode;
-  _content.image = nil;
   // As React Native reads it: iOS 15 and 16 take no space or accent in a plain NSURL, and a path of the app can have both.
   NSURL *url = uri.length > 0 ? [RCTConvert NSURL:uri] : nil;
   if (url == nil) {
@@ -118,7 +122,10 @@ static UIViewContentMode FLMContentMode(int resizeMode)
 - (void)layoutSubviews
 {
   [super layoutSubviews];
-  _content.frame = UIEdgeInsetsInsetRect(self.bounds, _insets);
+  [UIView performWithoutAnimation:^{
+    self->_content.frame = UIEdgeInsetsInsetRect(self.bounds, self->_insets);
+  }];
+  FLMFollowSize(_content.layer, self.layer);
   FLMLayoutShape(self);
 }
 

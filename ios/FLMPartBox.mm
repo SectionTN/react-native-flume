@@ -1,5 +1,6 @@
 #import "FLMPartBox.h"
 
+#import "FLMBoxView.h"
 #import "FLMSlotView.h"
 
 BOOL FLMTouchesPart(UITouch *touch)
@@ -13,7 +14,9 @@ BOOL FLMTouchesPart(UITouch *touch)
   return NO;
 }
 
-@implementation FLMPartBox
+@implementation FLMPartBox {
+  BOOL _cut;  // not by its style, only while it grows
+}
 
 @synthesize owner = _owner;
 @synthesize slot = _slot;
@@ -42,6 +45,29 @@ BOOL FLMTouchesPart(UITouch *touch)
   }
   for (UIView *child in self.subviews) {
     child.hidden = view != nil && child != view;
+  }
+}
+
+// React has drawn a part at its new size already, which would cover the rows after it while the box grows.
+- (void)layoutSubviews
+{
+  [super layoutSubviews];
+  [self cutOnTheWay];
+}
+
+- (void)cutOnTheWay
+{
+  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:_cmd object:nil];
+  const BOOL moves = FLMChangesSize(self.layer);
+  if (moves && !self.clipsToBounds) {
+    _cut = YES;
+    self.clipsToBounds = YES;
+  } else if (!moves && _cut) {
+    _cut = NO;
+    self.clipsToBounds = NO;
+  }
+  if (moves) {
+    [self performSelector:_cmd withObject:nil afterDelay:0.1];
   }
 }
 
