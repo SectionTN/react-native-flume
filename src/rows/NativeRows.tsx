@@ -76,13 +76,16 @@ const sameTree = (a: unknown, b: unknown): boolean => {
   );
 };
 
+// The size a component had last, in any list, so the next list that shows it is native from its first row.
+const lastSizes = new WeakMap<object, Size>();
+
 // A context the list has not read yet can only be read while it renders.
 class NeedsRender {}
 
 class Rows<T> {
   readonly entries = new Map<string, Entry<T>>();
   readonly contexts = new Map<Context, unknown>();
-  readonly sizes = new Map<unknown, Size>();
+  private readonly sizes = new Map<unknown, Size>();
   readonly own = new Map<string, Size>();
   // Components whose size nobody knows, with an element of each to measure.
   readonly unknown = new Map<unknown, ReactElement>();
@@ -101,11 +104,26 @@ class Rows<T> {
       return this.contexts.get(context);
     },
     (at, component) => {
-      const size = this.own.get(`${this.key} ${at}`) ?? this.sizes.get(component);
+      const size = this.own.get(`${this.key} ${at}`) ?? this.sizeOf(component);
       if (size === undefined) this.unsized = component;
       return { type: 'react', part: PLACES[at]?.part ?? 0, style: size ?? { width: 0, height: 0 } };
     },
   );
+
+  get measured(): number {
+    return this.sizes.size;
+  }
+
+  sizeOf(component: unknown): Size | undefined {
+    const known = this.sizes.get(component);
+    if (known !== undefined || typeof component === 'string') return known;
+    return lastSizes.get(component as object);
+  }
+
+  setSize(component: unknown, size: Size): void {
+    this.sizes.set(component, size);
+    if (typeof component !== 'string') lastSizes.set(component as object, size);
+  }
 
   // Reads the contexts the rows asked for so far. Everything builds again when one has changed.
   readContexts(): boolean {
@@ -146,7 +164,8 @@ class Rows<T> {
     }
     if (this.unsized !== undefined) {
       for (const part of row.parts) {
-        if (!this.sizes.has(part.component)) this.unknown.set(part.component, part.element);
+        if (this.sizeOf(part.component) === undefined)
+          this.unknown.set(part.component, part.element);
       }
       this.entries.set(key, { row: { key, item, index }, round: this.round });
       return true;
@@ -249,9 +268,11 @@ export function nativeRows(List: ListOf) {
     }
 
     const shown = useRef(new Map<string, boolean>());
+    const kept = useRef<number[]>([]);
     // biome-ignore lint/correctness/useExhaustiveDependencies: the rows live in a ref that version stands for
     const table = useMemo(() => {
       void version;
+      kept.current = [];
       return data.map((item, index): Row<T> => {
         const key = keyOf(item, index);
         const row = built.entries.get(key)?.row;
@@ -261,6 +282,7 @@ export function nativeRows(List: ListOf) {
           shown.current.get(key) === false &&
           index >= start &&
           index < end;
+        if (keeps) kept.current.push(index);
         if (row === undefined || keeps) return { key, item, index };
         return row.item === item && row.index === index ? row : { ...row, item, index };
       });
@@ -268,6 +290,19 @@ export function nativeRows(List: ListOf) {
     useEffect(() => {
       shown.current = new Map(table.map((row) => [row.key, row.built !== undefined]));
     }, [table]);
+
+    // The React rows that were in view turn native once the list has scrolled past them.
+    const passed = (info: { item: Row<T>; index: number } | null) => {
+      (props.onFirstVisibleItemChanged as ((info: unknown) => void) | undefined)?.(
+        info && { ...info, item: info.item.item },
+      );
+      const [from, to] = [
+        (handle.current?.getState().start ?? 0) - AROUND,
+        (handle.current?.getState().end ?? 0) + AROUND,
+      ];
+      if (kept.current.length > 0 && kept.current.every((index) => index < from || index > to))
+        again();
+    };
 
     // The other rows, a slice at a time, so a press or an update never waits for all of them.
     const next = useRef({ data, keyOf, elementOf, isStale });
@@ -298,7 +333,7 @@ export function nativeRows(List: ListOf) {
       };
       timer = setTimeout(slice, 0);
       return () => clearTimeout(timer);
-    }, [data, built.round, built.sizes.size]);
+    }, [data, built.round, built.measured]);
 
     if (isDev) {
       for (const { why } of built.entries.values()) {
@@ -319,7 +354,7 @@ export function nativeRows(List: ListOf) {
             if (part === undefined) return null;
             const onLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
               const name = `${row.key} ${at}`;
-              const known = built.own.get(name) ?? built.sizes.get(part.component);
+              const known = built.own.get(name) ?? built.sizeOf(part.component);
               const moved = (a: number, b: number) => Math.abs(a - b) > 0.5;
               if (
                 known !== undefined &&
@@ -398,6 +433,7 @@ export function nativeRows(List: ListOf) {
       onLongPress: press(true),
       onViewableItemsChanged:
         props.onViewableItemsChanged && viewable(props.onViewableItemsChanged as never),
+      onFirstVisibleItemChanged: passed,
       nativeItem: treeOf,
       nativePrefix: NATIVE,
       partOver,
@@ -408,10 +444,10 @@ export function nativeRows(List: ListOf) {
         {createElement(List as ComponentType<typeof inner>, inner)}
         {unknown !== undefined && (
           <Measure
-            key={built.sizes.size}
+            key={built.measured}
             element={unknown[1]}
             onSize={({ width, height }) => {
-              built.sizes.set(unknown[0], { width, height });
+              built.setSize(unknown[0], { width, height });
               built.unknown.delete(unknown[0]);
               for (const entry of built.entries.values()) {
                 if (entry.row.built === undefined && entry.why === undefined) entry.round = -1;
