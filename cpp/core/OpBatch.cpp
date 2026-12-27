@@ -42,6 +42,12 @@ void OpBatch::sides(int id, const Style& s) {
   count_++;
 }
 
+void OpBatch::transform(int id, const Matrix& matrix) {
+  ints.insert(ints.end(), {code(Op::Transform), id});
+  floats.insert(floats.end(), matrix.begin(), matrix.end());
+  count_++;
+}
+
 void OpBatch::viewStyle(int id, const Style& s) {
   ints.insert(ints.end(), {code(Op::ViewStyle), id, color(s.backgroundColor, 0), color(s.borderColor, 0xFF000000u),
                            color(s.shadowColor, 0xFF000000u)});

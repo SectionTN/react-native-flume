@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.MotionEvent
@@ -31,6 +32,7 @@ class FlumeCellView(
 ) : FlumeGroup(context), CellViews<View> {
   private val density = context.resources.displayMetrics.density
   private val tree = CellTree(this, density)
+  private val transforms = CellTransform(density)
   var cellId = 0
   var horizontal = false
 
@@ -183,6 +185,7 @@ class FlumeCellView(
 
   override fun remove(parent: View, child: View) {
     (parent as? ViewGroup)?.removeView(child)
+    transforms.forget(child)
     (child as? FlumeNativeView)?.let { natives.drop(it) }
     (child as? FlumePartBox)?.let { dropPart(it) }
   }
@@ -202,6 +205,7 @@ class FlumeCellView(
   override fun removeAll() {
     dropNativeViews()
     removeAllViews()
+    transforms.forgetAll()
     viewStyle(this, 0, 0, 1f, FloatArray(4), 0f, 0f)
     accessibility(this, null, CellAccess(null, null, null, 0, -1))
   }
@@ -237,6 +241,8 @@ class FlumeCellView(
     if (view === this) rowOpacity = opacity
     (view as? FlumePressable)?.baseOpacity = opacity
   }
+
+  override fun transform(view: View, matrix: FloatArray) = transforms.apply(view, matrix)
 
   override fun sides(view: View, colors: IntArray, widthsPx: FloatArray, radiiPx: FloatArray) {
     if (view === this) {
@@ -340,21 +346,31 @@ class FlumeCellView(
     tree.frames { view, _, _, _, _ ->
       val slop = (view as? FlumePressable)?.slop ?: return@frames
       if (slop.left == 0 && slop.top == 0 && slop.right == 0 && slop.bottom == 0) return@frames
-      val place = Rect(0, 0, view.width, view.height)
-      offsetDescendantRectToMyCoords(view, place)
-      place.set(place.left - slop.left, place.top - slop.top, place.right + slop.right, place.bottom + slop.bottom)
-      if (place.contains(x, y)) near = TouchDelegate(place, view)
+      val at = pointIn(view, x, y) ?: return@frames
+      if (at[0] < -slop.left || at[0] >= view.width + slop.right || at[1] < -slop.top || at[1] >= view.height + slop.bottom) return@frames
+      val reach = RectF(-slop.left.toFloat(), -slop.top.toFloat(), (view.width + slop.right).toFloat(), (view.height + slop.bottom).toFloat())
+      CellTransform.toAncestor(view, this, reach)
+      near = TouchDelegate(Rect().also { reach.roundOut(it) }, view)
     }
     return near
+  }
+
+  // A point of this cell in the space of a view in it, or null when a view on the way is drawn at no size.
+  private fun pointIn(view: View, x: Int, y: Int): FloatArray? {
+    val parent = view.parent as? View ?: return null
+    val at = if (parent === this) floatArrayOf(x.toFloat(), y.toFloat()) else pointIn(parent, x, y) ?: return null
+    return at.takeIf { CellTransform.into(view, it) }
   }
 
   private fun findPressable(group: ViewGroup, x: Int, y: Int): Boolean {
     for (i in 0 until group.childCount) {
       val child = group.getChildAt(i)
-      if (x < child.left || x >= child.right || y < child.top || y >= child.bottom) continue
+      val at = floatArrayOf(x.toFloat(), y.toFloat())
+      if (!CellTransform.into(child, at)) continue
+      if (at[0] < 0 || at[0] >= child.width || at[1] < 0 || at[1] >= child.height) continue
       if (child is FlumePressable) return true
-      if (child is FlumePartBox && child.touchesPart((x - child.left).toFloat(), (y - child.top).toFloat())) return true
-      if (child is ViewGroup && findPressable(child, x - child.left, y - child.top)) return true
+      if (child is FlumePartBox && child.touchesPart(at[0], at[1])) return true
+      if (child is ViewGroup && findPressable(child, at[0].toInt(), at[1].toInt())) return true
     }
     return false
   }
@@ -377,6 +393,7 @@ class FlumeCellView(
     tree.frames { view, left, top, width, height ->
       view.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
       view.layout(left, top, left + width, top + height)
+      transforms.place(view)
       (view as? FlumeNativeView)?.placeIfDue()
     }
     placeRootPaint()

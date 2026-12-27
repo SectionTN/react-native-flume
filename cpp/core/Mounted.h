@@ -47,6 +47,8 @@ struct Mounted {
   float emittedInsetTop = 0;
   float emittedInsetRight = 0;
   std::array<float, 4> emittedImageInsets{};  // the left, top, right and bottom the last ImageInsets op carried
+  bool transformed = false;    // a Transform op gave its view more than the identity
+  Matrix emittedTransform = kIdentity;
   bool textDirty = false;      // set by the reconciler, cleared when the Text op is emitted after layout
   std::array<float, 4> lastFrame{NAN, NAN, NAN, NAN};  // the last Frame op sent; Yoga flags the root every pass
   std::array<float, 2> lastLayoutSize{NAN, NAN};  // the root's last constraints; another size re-measures every text
