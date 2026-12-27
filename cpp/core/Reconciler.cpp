@@ -51,6 +51,11 @@ bool drawsBox(NodeType type, const Style& s) {
   return hasPaint(s) || (type != NodeType::Image && anyRadius(s));
 }
 
+// A box alone holds others to cut.
+bool clips(NodeType type, const Style& s) {
+  return (type == NodeType::View || type == NodeType::Pressable || type == NodeType::React) && s.overflow == YGOverflowHidden;
+}
+
 bool visualChanged(const Style& a, const Style& b) {
   return a.backgroundColor != b.backgroundColor || a.opacity != b.opacity || a.borderRadii != b.borderRadii ||
          a.borderWidth != b.borderWidth || a.borderColor != b.borderColor || a.sideWidths != b.sideWidths ||
@@ -174,6 +179,7 @@ void Reconciler::reconcile(Holder& holder, std::unique_ptr<Node> fresh, OpBatch&
   clearParentLayout(fresh->style);
   const bool retyped = holder.root != nullptr && holder.root->type != fresh->type;
   const bool wasPressable = retyped && holder.root->type == NodeType::Pressable;
+  const bool wasClipping = retyped && clips(holder.root->type, holder.root->style);
   if (retyped) {
     unmount(*holder.root, out);
     holder.root.reset();
@@ -184,6 +190,7 @@ void Reconciler::reconcile(Holder& holder, std::unique_ptr<Node> fresh, OpBatch&
     if (retyped && !drawsBox(holder.root->type, holder.root->style)) emitViewStyle(*holder.root, out);
     if (retyped && !hasAccessibility(*holder.root)) emitAccessibility(holder, *holder.root, out);
     if (wasPressable) out.pressable(0, "", 1);
+    if (wasClipping && !clips(holder.root->type, holder.root->style)) out.clip(0, false);
     return;
   }
   reconcileNode(holder, *holder.root, *fresh, out);
@@ -199,6 +206,7 @@ std::unique_ptr<Mounted> Reconciler::mountNew(Holder& holder, Node& fresh, int v
   layout_.applyStyle(mounted->yoga, mounted->style);
   if (viewId != 0) out.create(viewId, kindOf(mounted->type), parentId, index);
   if (drawsBox(mounted->type, mounted->style)) emitViewStyle(*mounted, out);
+  if (clips(mounted->type, mounted->style)) out.clip(viewId, true);
   if (mounted->type == NodeType::Image) emitImage(*mounted, out);
   if (mounted->type == NodeType::Pressable) emitPressable(*mounted, out);
   if (mounted->type == NodeType::Native) out.native(viewId, mounted->nativeName, mounted->nativeProps);
@@ -226,9 +234,11 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
         (mounted.style.width != fresh.style.width || mounted.style.height != fresh.style.height)) {
       mounted.measuredMaxWidth = 0;
     }
+    const bool clipped = clips(mounted.type, mounted.style);
     mounted.style = fresh.style;
     layout_.applyStyle(mounted.yoga, mounted.style);
     if (visual) emitViewStyle(mounted, out);
+    if (clips(mounted.type, mounted.style) != clipped) out.clip(mounted.viewId, !clipped);
     if (mounted.type == NodeType::Text && textStyle) {
       mounted.textDirty = true;
       layout_.markTextDirty(mounted.yoga);
@@ -381,6 +391,16 @@ void Reconciler::emitContentOf(Mounted& node, OpBatch& out) {
     if (insets != node.emittedImageInsets) {
       out.imageInsets(node.viewId, insets[0], insets[1], insets[2], insets[3]);
       node.emittedImageInsets = insets;
+    }
+  }
+  // After layout, as a percent and the origin are of the box's size.
+  if (node.style.transform || node.transformed) {
+    const Matrix matrix = matrixOf(node.style.transform.value_or(TransformSteps{}), node.style.transformOrigin, YGNodeLayoutGetWidth(node.yoga),
+                                   YGNodeLayoutGetHeight(node.yoga));
+    if (matrix != node.emittedTransform) {
+      out.transform(node.viewId, matrix);
+      node.emittedTransform = matrix;
+      node.transformed = matrix != kIdentity;
     }
   }
   for (auto& child : node.children) emitContentOf(*child, out);

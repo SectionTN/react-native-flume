@@ -21,6 +21,8 @@ class FLMCellViews final : public flume::CellViews {
   void frame(flume::ViewHandle view, float x, float y, float width, float height) override;
   void viewStyle(flume::ViewHandle view, const flume::ViewStyleSpec &style) override;
   void sides(flume::ViewHandle view, const flume::SidesSpec &sides) override;
+  void clip(flume::ViewHandle view, bool clips) override;
+  void transform(flume::ViewHandle view, const flume::Matrix &matrix) override;
   void text(flume::ViewHandle view, const flume::TextSpec &text, float insetLeft, float insetTop, float insetRight) override;
   void image(flume::ViewHandle view, const flume::ImageSpec &image) override;
   void imageInsets(flume::ViewHandle view, float left, float top, float right, float bottom) override;
@@ -33,7 +35,6 @@ class FLMCellViews final : public flume::CellViews {
   void withoutNativeViews(void (^block)(void));  // runs the block with the native views out of the cell
 
   bool hasParts() const { return parts_.count > 0; }
-  NSArray<FLMPressableView *> *wide() const { return wide_.allObjects; }  // the pressables that take a touch past their box
   NSArray<FLMPartBox *> *parts() const { return parts_.allObjects; }  // the places of React parts in the tree
 
   // Of a cell.pressable that is the row itself, nil for another row.
@@ -47,7 +48,6 @@ class FLMCellViews final : public flume::CellViews {
  private:
   __weak UIView *root_;
   NSHashTable *natives_;  // the FLMNativeViews in the tree, weak
-  NSHashTable<FLMPressableView *> *wide_;     // the pressables with a hitSlop, weak too
   NSHashTable<FLMPartBox *> *parts_;  // weak too
   NSMutableSet<UIView *> *pending_;  // created views not yet in the tree, kept alive until added
 };

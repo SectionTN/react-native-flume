@@ -1,5 +1,7 @@
 #include "core/TreeParser.h"
 
+#include <utility>
+
 #include "core/Color.h"
 #include "core/TextRuns.h"
 
@@ -212,6 +214,25 @@ std::unique_ptr<Node> parseNode(const Value& value, Parsing& parsing) {
 
 }  // namespace
 
+namespace {
+
+// A cell whose one box is laid out as the root it was: as long as the cell, and without what a parent does with its child.
+std::unique_ptr<Node> cellAround(std::unique_ptr<Node> root) {
+  auto cell = std::make_unique<Node>();
+  if (root->type == NodeType::View) {
+    cell->accessibilityLabel = std::exchange(root->accessibilityLabel, {});
+    cell->access = std::exchange(root->access, {});
+  }
+  clearParentLayout(root->style);
+  const Dimension::Unit height = root->style.height.unit;
+  const bool own = height == Dimension::Unit::Point || height == Dimension::Unit::Percent;
+  if (!own && !root->style.aspectRatio) root->style.flexGrow = 1;
+  cell->children.push_back(std::move(root));
+  return cell;
+}
+
+}  // namespace
+
 std::string withoutNul(std::string text) {
   std::erase(text, '\0');
   return text;
@@ -227,11 +248,16 @@ ParseResult parseTree(const Value& value, std::vector<std::string>* unknownKeys,
   result.root = parseNode(value, parsing);
   result.error = std::move(parsing.error);
   result.warnings = std::move(parsing.warnings);
-  // The root is the cell's own view, a box, so anything that is not a box sits inside it.
-  if (result.root != nullptr && result.root->type != NodeType::View && result.root->type != NodeType::Pressable) {
-    auto cell = std::make_unique<Node>();
-    cell->children.push_back(std::move(result.root));
-    result.root = std::move(cell);
+  // The root is the cell's own view, a box that the list moves, so anything that is not a box sits in it. So does one with a
+  // transform, also an empty one, or the row would be built again when its steps come and go.
+  if (result.root != nullptr) {
+    const bool box = result.root->type == NodeType::View || result.root->type == NodeType::Pressable;
+    if (box && result.root->style.transform) result.root = cellAround(std::move(result.root));
+    else if (!box) {
+      auto cell = std::make_unique<Node>();
+      cell->children.push_back(std::move(result.root));
+      result.root = std::move(cell);
+    }
   }
   return result;
 }

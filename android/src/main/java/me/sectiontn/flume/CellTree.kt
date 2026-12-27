@@ -134,6 +134,15 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
           i += 6
           f += 8
         }
+        15 -> {
+          target(id)?.let { views.clip(it, ints[i + 2] == 1) }
+          i += 3
+        }
+        14 -> {
+          target(id)?.let { views.transform(it, FloatArray(16) { at -> floats[f + at] }) }
+          i += 2
+          f += 16
+        }
         12 -> {
           target(id)?.let { views.part(it, ints[i + 2]) }
           i += 3

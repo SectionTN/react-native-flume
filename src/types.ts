@@ -116,6 +116,8 @@ export type CellStyle = {
   direction?: 'inherit' | 'ltr' | 'rtl';
   backgroundColor?: string;
   opacity?: number;
+  transform?: ViewStyle['transform'];
+  transformOrigin?: ViewStyle['transformOrigin'];
   borderRadius?: number;
   borderTopLeftRadius?: number;
   borderTopRightRadius?: number;

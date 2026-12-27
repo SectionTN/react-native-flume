@@ -21,8 +21,7 @@ class SideBorders(
   widthsPx: FloatArray,
   private val radiiPx: FloatArray,
 ) : Drawable() {
-  // Whole pixels, as a border around the whole box has, and never less than one.
-  private val widths = FloatArray(4) { if (widthsPx[it] > 0f) max(1f, round(widthsPx[it])) else 0f }
+  private val widths = whole(widthsPx)
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val ring = Path()
   private val shares = Array(4) { Path() }
@@ -33,17 +32,11 @@ class SideBorders(
     box?.bounds = bounds
     val outer = RectF(bounds)
     val inner = RectF(outer.left + widths[3], outer.top + widths[0], outer.right - widths[1], outer.bottom - widths[2])
-    // All corners shrink together until two of them fit on a side, as the box under it draws them.
-    val fits = (0..3).minOf {
-      val both = radiiPx[it] + radiiPx[(it + 1) % 4]
-      if (both > 0f) min(1f, (if (it % 2 == 0) outer.width() else outer.height()) / both) else 1f
-    }
-    val radii = FloatArray(4) { radiiPx[it] * fits }
+    val radii = BoxCorners.fitting(radiiPx, outer.width(), outer.height())
     ring.reset()
     ring.fillType = Path.FillType.EVEN_ODD
     ring.addRoundRect(outer, cornersOf(radii), Path.Direction.CW)
-    // Inside, a corner is rounder along the thinner of its two sides, as in CSS.
-    if (inner.width() > 0f && inner.height() > 0f) ring.addRoundRect(inner, innerCorners(radii), Path.Direction.CW)
+    if (inner.width() > 0f && inner.height() > 0f) ring.addRoundRect(inner, BoxCorners.inside(radii, widths), Path.Direction.CW)
     share(outer)
   }
 
@@ -62,12 +55,6 @@ class SideBorders(
     shares[1].quad(box.right, box.top, box.right, box.bottom, box.right - right * r, box.bottom - bottom * r, box.right - right * r, box.top + top * r)
     shares[2].quad(box.right, box.bottom, box.left, box.bottom, box.left + left * b, box.bottom - bottom * b, box.right - right * b, box.bottom - bottom * b)
     shares[3].quad(box.left, box.bottom, box.left, box.top, box.left + left * l, box.top + top * l, box.left + left * l, box.bottom - bottom * l)
-  }
-
-  private fun innerCorners(radii: FloatArray): FloatArray {
-    // Each corner as x and y, less the width of the side it runs into.
-    val besides = intArrayOf(3, 0, 1, 0, 1, 2, 3, 2)
-    return FloatArray(8) { max(0f, radii[it / 2] - widths[besides[it]]) }
   }
 
   private fun Path.quad(vararg at: Float) {
@@ -104,4 +91,9 @@ class SideBorders(
 
   @Deprecated("Deprecated in Java")
   override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+  companion object {
+    // Whole pixels, as a border around the whole box has, and never less than one.
+    fun whole(widthsPx: FloatArray) = FloatArray(4) { if (widthsPx[it] > 0f) max(1f, round(widthsPx[it])) else 0f }
+  }
 }

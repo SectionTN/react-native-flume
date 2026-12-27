@@ -362,6 +362,73 @@ TEST_CASE("a new look for a piece of a text measures and sends the text again") 
   CHECK(std::none_of(ops.begin(), ops.end(), [](const auto& each) { return each.op == 5; }));
 }
 
+TEST_CASE("a root whose transform comes and goes keeps its views") {
+  auto row = [](const flume::Value& transform) {
+    return obj({{"type", V("view")}, {"style", obj({{"transform", transform}})}, {"children", arr({obj({{"type", V("text")}, {"text", V("a")}})})}});
+  };
+  Rig rig;
+  rig.bind(row(arr({})));
+  rig.bind(row(arr({obj({{"scale", V(0.95)}})})));
+  const auto ops = decode(rig.batch);
+  CHECK(std::count_if(ops.begin(), ops.end(), [](const auto& op) { return op.op == 1 || op.op == 2; }) == 0);
+  CHECK(std::count_if(ops.begin(), ops.end(), [](const auto& op) { return op.op == 14; }) == 1);
+}
+
+TEST_CASE("a box says when its overflow is hidden, and when it is not any more") {
+  auto row = [](const char* type, const char* overflow) {
+    return obj({{"type", V(type)}, {"style", obj({{"overflow", V(overflow)}})}, {"children", arr({obj({{"type", V("text")}, {"text", V("a")}, {"style", obj({{"overflow", V("hidden")}})}})})}});
+  };
+  auto clips = [](Rig& rig) {
+    std::vector<std::pair<int, int>> out;
+    for (const auto& op : decode(rig.batch)) {
+      if (op.op == 15) out.emplace_back(op.id, op.ints[0]);
+    }
+    return out;
+  };
+  using Sent = std::vector<std::pair<int, int>>;
+  Rig rig;
+  rig.bind(row("view", "hidden"));
+  CHECK(clips(rig) == Sent{{0, 1}});
+  rig.bind(row("view", "hidden"));
+  CHECK(clips(rig).empty());
+  rig.bind(row("view", "visible"));
+  CHECK(clips(rig) == Sent{{0, 0}});
+  rig.bind(row("view", "hidden"));
+  // A root of another type takes the same view.
+  rig.bind(row("pressable", "visible"));
+  CHECK(clips(rig) == Sent{{0, 0}});
+}
+
+TEST_CASE("a transform is sent with its box, again when the size it depends on changes, and once when it goes") {
+  auto row = [](const flume::Value& transform, double width) {
+    return obj({{"type", V("view")}, {"children", arr({obj({{"type", V("view")}, {"style", obj({{"width", V(width)}, {"height", V(10)}, {"transform", transform}})}})})}});
+  };
+  auto sent = [](Rig& rig) {
+    std::vector<flume::Matrix> out;
+    for (const auto& op : decode(rig.batch)) {
+      if (op.op != 14) continue;
+      flume::Matrix m;
+      std::copy(op.floats.begin(), op.floats.end(), m.begin());
+      out.push_back(m);
+    }
+    return out;
+  };
+  const auto half = arr({obj({{"translateX", V("50%")}})});
+  Rig rig;
+  rig.bind(row(half, 40));
+  REQUIRE(sent(rig).size() == 1);
+  CHECK(sent(rig)[0][12] == 20);
+  rig.bind(row(half, 40));
+  CHECK(sent(rig).empty());
+  rig.bind(row(half, 60));
+  REQUIRE(sent(rig).size() == 1);
+  CHECK(sent(rig)[0][12] == 30);
+  rig.bind(row(flume::Value(), 60));
+  CHECK(sent(rig) == std::vector<flume::Matrix>{flume::kIdentity});
+  rig.bind(row(flume::Value(), 60));
+  CHECK(sent(rig).empty());
+}
+
 TEST_CASE("a border change re-emits the view style") {
   Rig rig;
   rig.bind(rowCell(imageNode("u"), {}, "#fff"));

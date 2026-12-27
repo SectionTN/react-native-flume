@@ -87,7 +87,7 @@ static NSString *FLMSpokenState(const flume::Access &access, UIAccessibilityTrai
 }
 
 FLMCellViews::FLMCellViews(UIView *container)
-    : natives_([NSHashTable weakObjectsHashTable]), wide_([NSHashTable weakObjectsHashTable]), parts_([NSHashTable weakObjectsHashTable]), pending_([NSMutableSet set])
+    : natives_([NSHashTable weakObjectsHashTable]), parts_([NSHashTable weakObjectsHashTable]), pending_([NSMutableSet set])
 {
   FLMBoxView *root = [[FLMBoxView alloc] initWithFrame:container.bounds];
   [container addSubview:root];
@@ -163,6 +163,7 @@ void FLMCellViews::removeAll()
   }
   [pending_ removeAllObjects];
   viewStyle(root(), flume::ViewStyleSpec{});
+  clip(root(), false);
   accessibility(root(), std::nullopt, flume::Access{});
   rowPressId = nil;
 }
@@ -183,8 +184,30 @@ void FLMCellViews::frame(flume::ViewHandle handle, float x, float y, float width
 {
   UIView *view = FLMUIView(handle);
   FLMShow(view, ^{
-    view.frame = CGRectMake(x, y, width, height);
+    // A view with a transform has no frame to set, only the box the transform starts from.
+    view.bounds = CGRectMake(0, 0, width, height);
+    view.center = CGPointMake(x + width / 2, y + height / 2);
   });
+}
+
+void FLMCellViews::clip(flume::ViewHandle handle, bool clips)
+{
+  FLMUIView(handle).clipsToBounds = clips;
+}
+
+void FLMCellViews::transform(flume::ViewHandle handle, const flume::Matrix &m)
+{
+  UIView *view = FLMUIView(handle);
+  const CATransform3D transform = {m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]};
+  void (^change)(void) = ^{
+    view.layer.transform = transform;
+  };
+  // A view that has not been on screen yet starts with its transform, also inside a batch's animation.
+  if (view.layer.presentationLayer == nil) {
+    [UIView performWithoutAnimation:change];
+  } else {
+    change();
+  }
 }
 
 static void FLMApplyStyle(UIView *plain, const flume::ViewStyleSpec &style)
@@ -279,11 +302,6 @@ void FLMCellViews::pressable(flume::ViewHandle handle, const std::string &pressI
     pressable.pressId = @(pressId.c_str());
     pressable.pressedOpacity = pressedOpacity;
     pressable.hitSlop = UIEdgeInsetsMake(hitSlop[0], hitSlop[3], hitSlop[2], hitSlop[1]);
-    if (UIEdgeInsetsEqualToEdgeInsets(pressable.hitSlop, UIEdgeInsetsZero)) {
-      [wide_ removeObject:pressable];
-    } else {
-      [wide_ addObject:pressable];
-    }
   }
 }
 

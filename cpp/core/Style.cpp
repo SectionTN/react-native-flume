@@ -165,6 +165,8 @@ const std::unordered_map<std::string_view, Setter>& setters() {
       {"shadowColor", setColor<&Style::shadowColor>},
       {"tintColor", setColor<&Style::tintColor>},
       {"opacity", setNumber<&Style::opacity>},
+      {"transform", [](Style& s, const Value& v) { s.transform = transformFrom(v); }},
+      {"transformOrigin", [](Style& s, const Value& v) { s.transformOrigin = transformOriginFrom(v); }},
       {"borderWidth", setNumber<&Style::borderWidth>},
       {"borderTopWidth", setSideWidth<0>},
       {"borderRightWidth", setSideWidth<1>},

@@ -85,6 +85,26 @@
   }
 }
 
+// The topmost pressable drawn at a point of the cell, or that takes it by its hitSlop. UIKit stops at the edge of a view for
+// what is inside it, and only a box that cuts there does here.
+static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
+{
+  for (UIView *child in view.subviews.reverseObjectEnumerator) {
+    const CGPoint at = [cell convertPoint:point toView:child];
+    if (child.hidden || ![child isKindOfClass:FLMBoxView.class] || (child.clipsToBounds && !CGRectContainsPoint(child.bounds, at))) {
+      continue;
+    }
+    UIView *inside = FLMPressableNear(child, cell, point);
+    if (inside != nil) {
+      return inside;
+    }
+    if ([child isKindOfClass:FLMPressableView.class] && [(FLMPressableView *)child takesTouchAt:at]) {
+      return child;
+    }
+  }
+  return nil;
+}
+
 // A control of a part takes touches past the part's box too, by its hitSlop, as in any React Native view.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
 {
@@ -104,12 +124,7 @@
       return hit;
     }
   }
-  for (FLMPressableView *wide in hit == nil ? @[] : _views->wide()) {
-    if ([wide isDescendantOfView:self] && [wide takesTouchAt:[self convertPoint:point toView:wide]]) {
-      return wide;
-    }
-  }
-  return hit;
+  return hit == nil ? nil : FLMPressableNear(self.contentView, self, point) ?: hit;
 }
 
 - (void)prepareForReuse

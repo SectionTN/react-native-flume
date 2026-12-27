@@ -47,6 +47,8 @@ class FlumeTextView(context: Context) : View(context) {
   }
 
   override fun onDraw(canvas: Canvas) {
+    // Its box cuts a text, as React Native's does, and the box around it does not.
+    canvas.clipRect(0, 0, width, height)
     val current = layout ?: return
     current.paint.color = color
     canvas.save()
