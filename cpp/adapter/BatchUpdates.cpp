@@ -42,6 +42,9 @@ BatchUpdates toBatchUpdates(const ListOps& ops, int previousCount, bool reloadPe
   }
   std::sort(batch.deletes.begin(), batch.deletes.end());
   batch.reconfigures = rebound(ops);
+  for (int next : batch.reconfigures) {
+    if (next < static_cast<int>(order.size()) && order[next].previous >= 0) batch.rebinds.emplace_back(order[next].previous, next);
+  }
   return batch;
 }
 
