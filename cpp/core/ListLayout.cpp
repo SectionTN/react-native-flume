@@ -150,6 +150,25 @@ LengthChange ListLayout::setLengths(std::span<const std::pair<int, float>> lengt
   return LengthChange{moved, contentLength(viewportLength) - contentBefore};
 }
 
+LengthChange ListLayout::changeWith(std::span<const std::pair<int, float>> lengths, int anchor, float viewportLength) const {
+  double total = 0;
+  double moved = 0;
+  for (const auto& [index, length] : lengths) {
+    if (index < 0 || index >= count()) continue;
+    const double change = static_cast<double>(length) - items_[index].length;
+    total += change;
+    // Inverted rows run up from item 0, and the anchor's bottom edge moves with its own length.
+    if (config_.inverted ? index >= anchor : config_.stackFromEnd ? index <= anchor : index < anchor) moved += change;
+  }
+  const bool fills = ownLength() >= viewportLength && ownLength() + total >= viewportLength;
+  if (config_.lanes == 1 && fills && !growsFooter() && config_.emptyIndex < 0) {
+    return LengthChange{anchor >= 0 && anchor < count() ? moved : 0, total};
+  }
+  // A grid row is as long as its longest item, and short content is placed anew.
+  ListLayout after = *this;
+  return after.setLengths(lengths, anchor, viewportLength);
+}
+
 bool ListLayout::record(int index, float length, bool ahead) {
   Item& item = items_[index];
   const int event = ahead ? event_ + 1 : event_;

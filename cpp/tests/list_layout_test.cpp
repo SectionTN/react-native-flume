@@ -1,5 +1,7 @@
 #include "doctest.h"
 
+#include <random>
+
 #include "core/ListLayout.h"
 #include "core/KeyDiff.h"
 #include "core/ListRows.h"
@@ -1682,4 +1684,33 @@ TEST_CASE("a list that comes back at its old size expects no card to change") {
   layout.catchUp(5, 7);
   CHECK(length(layout, 0) == 300);
   CHECK(length(layout, 15) == 300);
+}
+
+TEST_CASE("the move that new lengths would make is the one they make") {
+  std::mt19937 random(7);
+  const auto pick = [&](int from, int to) { return std::uniform_int_distribution<int>(from, to)(random); };
+  for (int round = 0; round < 400; round++) {
+    ListLayoutConfig config;
+    config.inverted = round % 2 == 1;
+    config.stackFromEnd = round % 4 == 2;
+    config.lanes = round % 5 == 0 ? 2 : 1;
+    config.masonry = round % 10 == 0;
+    config.separator = round % 3 == 0 ? 1 : 0;
+    config.mainGap = static_cast<float>(pick(0, 12));
+    config.paddingStart = static_cast<float>(pick(0, 30));
+    config.paddingEnd = static_cast<float>(pick(0, 30));
+    const int count = pick(1, 40);
+    ListLayout layout = list(count, config);
+    for (int i = 0; i < count; i++) layout.setLength(i, static_cast<float>(pick(20, 200)), -1);
+    std::vector<std::pair<int, float>> lengths;
+    for (int i = 0; i < count; i++) {
+      if (pick(0, 5) == 0) lengths.emplace_back(i, static_cast<float>(pick(20, 200)));
+    }
+    const int anchor = pick(0, count - 1);
+    const LengthChange told = layout.changeWith(lengths, anchor, 800);
+    const LengthChange made = layout.setLengths(lengths, anchor, 800);
+    CAPTURE(round);
+    CHECK(told.anchorMoved == doctest::Approx(made.anchorMoved));
+    CHECK(told.contentMoved == doctest::Approx(made.contentMoved));
+  }
 }

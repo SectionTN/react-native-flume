@@ -67,6 +67,11 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
                        spans:(flume::LaneSpans)spans
                       sticky:(std::vector<int>)sticky
                       breaks:(std::vector<int>)breaks;
+// After prepareForOps, for an animated batch that only changes rows: measures the changed ones it can show, at its spans. Where the
+// batch would move the offset, the rows and the offset move together first, as UIKit drops a row at once that leaves with the offset.
+- (void)measureChangedRowsWithSpans:(const flume::LaneSpans &)spans;
+@property (nonatomic, readonly) BOOL leads;  // the rows and the offset are ahead of that batch, in a pass that nobody is told about
+- (void)placeChangedRows;  // inside that batch, after applyOps: their new lengths, so UIKit moves the rows after them with it
 - (void)invalidateLengths;  // for a new size, which can change every row
 - (void)keepRows;  // when the data changed and none of them moved
 - (void)measureAgain;  // for rows that come back as they were
