@@ -35,7 +35,7 @@ import {
   rowRenderer,
   type TextNode,
 } from './renderer';
-import { type Built, NeedsViews, treeOf } from './tree';
+import { type Built, NeedsViews, sameValue, treeOf } from './tree';
 
 // Draws the rows of renderItem as cells. React runs the rows around the view in a renderer that makes no views, and native gets the
 // tree of each. A row a cell cannot show is the React row it would be without this.
@@ -67,6 +67,8 @@ const MOVED = 25;
 const FAR = 24;
 // Rows of one type to try before the type is left to React.
 const TRIES = 3;
+// Prepared rows go to native in one update, unless the view is this close to the last ones it has.
+const CLOSE = 30;
 
 const createRoot = rowRenderer();
 export const canRunRows = createRoot !== null;
@@ -80,17 +82,6 @@ const pressEvent = (target: HostNode) => ({
   stopPropagation() {},
   persist() {},
 });
-
-const sameTree = (a: unknown, b: unknown): boolean => {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  return keys.every((key) =>
-    sameTree((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
-  );
-};
 
 // The contexts provided above this component. They do not reach another renderer, so the list hands them over.
 class Above extends Component<{ children: (contexts: readonly AnyContext[]) => ReactNode }> {
@@ -241,8 +232,12 @@ export function nativeRows(List: ListOf) {
       behind: boolean;
       from: number;
       to: number;
+      // The from and to of the rows native has.
+      sent: [number, number];
       table: readonly Row<T>[];
       made: readonly unknown[];
+      stop: ReturnType<typeof setTimeout> | undefined;
+      stopped: boolean;
     }>(undefined);
     if (held.current === undefined) {
       const changed = new Set<HostNode>();
@@ -262,8 +257,11 @@ export function nativeRows(List: ListOf) {
         behind: false,
         from: 0,
         to: AT_ONCE,
+        sent: [0, 0] as [number, number],
         table: plain,
         made: [] as readonly unknown[],
+        stop: undefined as ReturnType<typeof setTimeout> | undefined,
+        stopped: false,
       };
       held.current = state;
     }
@@ -316,7 +314,7 @@ export function nativeRows(List: ListOf) {
         const row = { key, item: undefined as T, index: -1, type: '' };
         try {
           const built = treeOf(node);
-          if (before?.built !== undefined && sameTree(before.built.tree, built.tree)) {
+          if (before?.built !== undefined && sameValue(before.built.tree, built.tree)) {
             // Only its handlers are new, which a press finds through the nodes.
             before.built.presses = built.presses;
             continue;
@@ -352,6 +350,15 @@ export function nativeRows(List: ListOf) {
       made.length !== state.made.length || made.some((value, at) => value !== state.made[at]);
     if (isNew) {
       if (state.made[0] !== plain) prune(state, plain);
+      // The rows React no longer runs have the old look.
+      if (
+        made.length !== state.made.length ||
+        made.some((value, at) => at > 0 && value !== state.made[at])
+      ) {
+        for (const { key, index } of state.rows.values()) {
+          if (index < state.from || index >= state.to) state.rows.delete(key);
+        }
+      }
       state.made = made;
       draw(state.from, Math.max(state.to, state.from + AT_ONCE));
       state.behind = true;
@@ -361,16 +368,20 @@ export function nativeRows(List: ListOf) {
       state.behind = false;
       const table = plain.slice();
       let differs = state.table.length !== table.length;
+      state.sent = [state.from, state.to];
       for (let index = state.from; index < state.to; index++) {
         const row = plain[index] as Row<T>;
         const own = state.rows.get(row.key);
-        if (own === undefined || state.shown.has(row.key)) continue;
+        if (own === undefined) continue;
         if (own.item !== row.item || own.index !== index || own.type === '') {
           const { built, nodes } = own;
           const type = built === undefined ? row.type : NATIVE + row.type;
           state.rows.set(row.key, { ...row, type, built, nodes });
         }
-        table[index] = state.rows.get(row.key) as Row<T>;
+      }
+      // A cell that React no longer runs keeps what it showed last.
+      for (const own of state.rows.values()) {
+        if (plain[own.index]?.key === own.key && !state.shown.has(own.key)) table[own.index] = own;
       }
       for (let index = 0; !differs && index < table.length; index++)
         differs = table[index] !== state.table[index];
@@ -419,7 +430,12 @@ export function nativeRows(List: ListOf) {
       const [low, high] = near ? [first, last + 1] : [state.from, state.to];
       draw(low < from ? from : next(low, from), high > to ? to : next(high, to));
       state.behind = true;
-      again();
+      const [sentFrom, sentTo] = state.sent;
+      const done = state.from === from && state.to === to;
+      const needed =
+        (state.from < sentFrom && first - sentFrom < CLOSE) ||
+        (state.to > sentTo && sentTo - last < CLOSE);
+      if (done || near || needed) again();
       timer.current = setTimeout(() => extend.current(), 0);
     };
     // biome-ignore lint/correctness/useExhaustiveDependencies: new data can have more rows around the view
@@ -427,13 +443,22 @@ export function nativeRows(List: ListOf) {
       timer.current = setTimeout(() => extend.current(), 0);
       return () => clearTimeout(timer.current);
     }, [plain]);
-    useEffect(
-      () => () => {
+    // StrictMode and a hidden Activity clean up a list that stays, so the rows stop a moment later, and start again when it returns.
+    useEffect(() => {
+      clearTimeout(state.stop);
+      if (state.stopped) {
+        state.stopped = false;
+        again();
+      }
+      return () => {
         clearTimeout(timer.current);
-        state.root.unmount();
-      },
-      [state],
-    );
+        state.stop = setTimeout(() => {
+          state.stopped = true;
+          state.made = [];
+          state.root.unmount();
+        }, 0);
+      };
+    }, [state]);
 
     useImperativeHandle(listRef, () => {
       const inner = handle.current as FlumeRef<Row<T>>;
@@ -521,11 +546,23 @@ export function nativeRows(List: ListOf) {
 
 // Forgets the rows the data no longer has.
 function prune<T>(
-  state: { rows: Map<string, Row<T>>; refused: Set<string>; shown: Map<string, number> },
+  state: {
+    rows: Map<string, Row<T>>;
+    refused: Set<string>;
+    shown: Map<string, number>;
+    from: number;
+    to: number;
+  },
   plain: readonly Row<T>[],
 ) {
   const places = new Map(plain.map((row) => [row.key, row.index]));
-  for (const key of state.rows.keys()) if (!places.has(key)) state.rows.delete(key);
+  for (const [key, row] of state.rows) {
+    const index = places.get(key);
+    const runs = index !== undefined && index >= state.from && index < state.to;
+    // React draws the ones it runs again. Another cell has only the item it was drawn for.
+    if (index === undefined || (!runs && plain[index]?.item !== row.item)) state.rows.delete(key);
+    else if (!runs && index !== row.index) state.rows.set(key, { ...row, index });
+  }
   for (const key of state.refused) if (!places.has(key)) state.refused.delete(key);
   for (const key of state.shown.keys()) {
     const at = places.get(key);

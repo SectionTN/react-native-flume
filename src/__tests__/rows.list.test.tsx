@@ -22,11 +22,36 @@ const flatten = (style: unknown): object =>
 // As React Native's components reach a renderer: views by their native names, a press through onClick.
 vi.mock('react-native', async () => {
   const { createElement, useRef: ref } = await import('react');
-  const Pressable = ({ onPress, onLongPress: _long, ...rest }: Record<string, unknown>) => {
+  // Every prop of the real one, most of them empty.
+  const Pressable = ({
+    onPress,
+    onLongPress: _long,
+    disabled,
+    style,
+    ...rest
+  }: Record<string, unknown>) => {
     const latest = ref(onPress);
     latest.current = onPress;
-    const onClick = () => (latest.current as (() => void) | undefined)?.();
-    return createElement('RCTView', { ...rest, accessible: true, onClick });
+    const nothing = undefined;
+    return createElement('RCTView', {
+      ...rest,
+      style: typeof style === 'function' ? style({ pressed: false }) : style,
+      accessible: true,
+      accessibilityViewIsModal: nothing,
+      accessibilityLiveRegion: nothing,
+      accessibilityState: {
+        busy: nothing,
+        checked: nothing,
+        disabled,
+        expanded: nothing,
+        selected: nothing,
+      },
+      accessibilityValue: { max: nothing, min: nothing, now: nothing, text: nothing },
+      focusable: true,
+      collapsable: false,
+      onClick: () => (latest.current as (() => void) | undefined)?.(),
+      onResponderGrant() {},
+    });
   };
   return {
     Image: 'RCTImageView',
@@ -34,12 +59,15 @@ vi.mock('react-native', async () => {
     processColor: (color: unknown) => `processed ${color}`,
     StyleSheet: { flatten },
     Text: 'RCTText',
+    TouchableHighlight: () => null,
+    TouchableOpacity: ({ activeOpacity: _faded, ...rest }: Record<string, unknown>) =>
+      createElement(Pressable, rest),
     View: 'RCTView',
   };
 });
 vi.mock('../store', () => ({ isDev: false }));
 
-const { Image, Pressable, Text, View } = await import('react-native');
+const { Image, Pressable, Text, TouchableOpacity, View } = await import('react-native');
 const { nativeRows } = await import('../rows/NativeRows');
 
 type Post = { id: string; title: string };
@@ -113,7 +141,31 @@ describe('nativeRows', () => {
     scroll(300);
     expect(types()[320]).toBe('native:default');
     expect(types()[390]).toBe('native:default');
-    expect(types()[0]).toBe('default');
+    expect(types()[0]).toBe('native:default');
+    expect(types()[150]).toBe('default');
+  });
+
+  it('drops the cells React no longer runs once their look or their item is old', () => {
+    const data = posts(500);
+    const word = (text: string) => <NativeRows data={data} extraData={text} renderItem={row} />;
+    const mounted = mount(word('a'));
+    view = { start: 0, end: 8 };
+    idle();
+    scroll(300);
+    const edited = data.map((post) => (post.id === 'p3' ? { ...post, title: 'New' } : post));
+    act(() => mounted.update(<NativeRows data={edited} extraData="a" renderItem={row} />));
+    expect([types()[2], types()[3]]).toEqual(['native:default', 'default']);
+    act(() => mounted.update(<NativeRows data={edited} extraData="b" renderItem={row} />));
+    expect([types()[2], types()[320]]).toEqual(['default', 'native:default']);
+  });
+
+  it('sends the rows it prepares to native in few updates', () => {
+    mount(<NativeRows data={posts(500)} renderItem={row} />);
+    view = { start: 0, end: 8 };
+    idle();
+    renders = 0;
+    scroll(26);
+    expect(renders).toBe(1);
   });
 
   it('runs rows with state, refs, effects and a store, and sends only the row that changed', () => {
@@ -257,11 +309,18 @@ describe('nativeRows', () => {
           one <Text style={{ fontWeight: '700' }}>two</Text>
         </Text>
       ),
+      p6: <Pressable disabled onPress={() => {}} />,
+      p7: <View accessibilityState={{ selected: true }} />,
       p5: <Image source={[{ uri: 'https://a.b/c.png' }] as never} style={{ width: 4 }} />,
     };
-    mount(<NativeRows data={posts(6)} renderItem={({ item }: { item: Post }) => rows[item.id]} />);
+    mount(<NativeRows data={posts(8)} renderItem={({ item }: { item: Post }) => rows[item.id]} />);
     idle();
-    expect(types()).toEqual([...new Array(5).fill('default'), 'native:default']);
+    expect(types()).toEqual([
+      ...new Array(5).fill('default'),
+      'native:default',
+      'default',
+      'default',
+    ]);
     expect(tree(5)).toEqual({ type: 'image', source: 'https://a.b/c.png', style: { width: 4 } });
   });
 
@@ -361,6 +420,44 @@ describe('nativeRows', () => {
     act(() => given.onLongPress({ item: given.data[1] as Row, index: 1, id: '0' }));
     expect(open).toHaveBeenCalledWith('new', 'p2');
     expect(hold).toHaveBeenCalledWith('new', 'p1');
+  });
+
+  it('keeps the look of a pressed row, and leaves one a cell cannot show to React', () => {
+    const rows: Record<string, ReactNode> = {
+      p0: <TouchableOpacity onPress={() => {}} />,
+      p1: <TouchableOpacity activeOpacity={0.6} onPress={() => {}} />,
+      p2: (
+        <Pressable onPress={() => {}} style={({ pressed }) => ({ opacity: pressed ? 0.4 : 0.8 })} />
+      ),
+      p3: <Pressable onPress={() => {}} style={({ pressed }) => ({ width: pressed ? 4 : 8 })} />,
+    };
+    mount(<NativeRows data={posts(4)} renderItem={({ item }: { item: Post }) => rows[item.id]} />);
+    const pressed = [0, 1, 2].map(
+      (index) => (tree(index) as { pressedOpacity?: number }).pressedOpacity,
+    );
+    expect(pressed).toEqual([0.2, 0.6, 0.5]);
+    expect(types()[3]).toBe('default');
+  });
+
+  it('keeps its rows alive in StrictMode', () => {
+    const Count = () => {
+      const [n, set] = useState(0);
+      return (
+        <Pressable onPress={() => set(n + 1)}>
+          <Text>{n}</Text>
+        </Pressable>
+      );
+    };
+    const renderItem = () => <Count />;
+    mount(
+      <StrictMode>
+        <NativeRows data={posts(2)} renderItem={renderItem} />
+      </StrictMode>,
+    );
+    idle();
+    act(() => given.onPress({ item: given.data[1] as Row, index: 1, id: '0' }));
+    idle();
+    expect((tree(1)?.children?.[0] as CellNode | undefined)?.text).toBe('1');
   });
 
   it('stops the rows when the list goes', () => {

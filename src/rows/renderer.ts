@@ -33,6 +33,8 @@ type Reconciler = {
 };
 
 const nothing = () => null;
+// React wants one that is not null.
+const HOST_CONTEXT = {};
 const noop = () => {};
 const no = () => false;
 
@@ -108,7 +110,7 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
     noTimeout: -1,
     scheduleTimeout: setTimeout,
     cancelTimeout: clearTimeout,
-    getRootHostContext: nothing,
+    getRootHostContext: () => HOST_CONTEXT,
     getChildHostContext: (context: unknown) => context,
     getPublicInstance: (node: HostNode | TextNode) => (isText(node) ? node : viewOf(node)),
     prepareForCommit: nothing,

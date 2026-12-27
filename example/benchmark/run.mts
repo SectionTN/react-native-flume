@@ -71,7 +71,7 @@ const { values } = parseArgs({
 });
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const isFlume = (impl: Impl) => impl === 'flume' || impl === 'flume-rows' || impl === 'flume-react';
+const isFlume = (impl: Impl) => impl.startsWith('flume');
 const label = (c: Config) =>
   `${c.scenario} ${c.impl} load=${c.load ? 'on' : 'off'} count=${c.count}${c.separators ? ' separators' : ''}`;
 
