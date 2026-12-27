@@ -170,6 +170,10 @@ class ListLayout {
   // What stays in place while an item takes a new length: the item itself when it was empty and the content starts with it at
   // that edge, so it grows into view.
   int anchorFor(int index, double viewportStart, float viewportLength) const;
+  // For a row that the start of the viewport cuts and that takes this length: how far the list scrolls with it when it is what
+  // the user reads. Not at all while it fills half of the viewport or more, before and after. To its start when it covered the
+  // rest of the viewport and got shorter than that. Nothing when the rows after it stay in place instead.
+  std::optional<double> readingMove(int index, float length, double viewportStart, float viewportLength) const;
   // The edge that stays in place, its bottom when inverted or stacking from the end, in content coordinates.
   double anchorEdgeOf(int index, float viewportLength) const;
   std::vector<int> itemsIn(double start, double end, float viewportLength) const;
