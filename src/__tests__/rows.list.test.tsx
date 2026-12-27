@@ -6,8 +6,11 @@ import {
   type Ref,
   StrictMode,
   useContext,
+  useEffect,
   useImperativeHandle,
+  useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,36 +19,47 @@ import type { CellNode } from '../types';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const flatten = (style: unknown): object =>
   Array.isArray(style) ? Object.assign({}, ...style.map(flatten)) : ((style || {}) as object);
-vi.mock('react-native', () => ({
-  Image: 'Image',
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: object) => styles, flatten },
-  Text: 'Text',
-  TouchableOpacity: 'TouchableOpacity',
-  View: 'View',
-}));
+// As React Native's components reach a renderer: views by their native names, a press through onClick.
+vi.mock('react-native', async () => {
+  const { createElement, useRef: ref } = await import('react');
+  const Pressable = ({ onPress, onLongPress: _long, ...rest }: Record<string, unknown>) => {
+    const latest = ref(onPress);
+    latest.current = onPress;
+    const onClick = () => (latest.current as (() => void) | undefined)?.();
+    return createElement('RCTView', { ...rest, accessible: true, onClick });
+  };
+  return {
+    Image: 'RCTImageView',
+    Pressable,
+    processColor: (color: unknown) => `processed ${color}`,
+    StyleSheet: { flatten },
+    Text: 'RCTText',
+    View: 'RCTView',
+  };
+});
 vi.mock('../store', () => ({ isDev: false }));
 
-const { Pressable, Text, View } = await import('react-native');
+const { Image, Pressable, Text, View } = await import('react-native');
 const { nativeRows } = await import('../rows/NativeRows');
-const { partComponent } = await import('../parts');
 
 type Post = { id: string; title: string };
-type Row = { key: string; item: Post; built?: { tree: CellNode } };
+type Row = { key: string; item: Post; index: number };
 type Given = {
   data: Row[];
   getItemType: (row: Row) => string;
   nativeItem: (row: Row) => CellNode | undefined;
-  onPress: (info: { item: Row; id?: string }) => void;
+  onPress: (info: { item: Row; index: number; id?: string }) => void;
+  onLongPress: (info: { item: Row; index: number; id?: string }) => void;
   ref: Ref<unknown>;
   onFirstVisibleItemChanged: (info: { index: number; item: Row; key: string }) => void;
-  partOver: (part: unknown) => ComponentType<{ item: Row; index: number }>;
 };
 let given: Given;
+let renders = 0;
 // The rows in view, as the list's ref tells them.
-let view = { start: 0, end: 7 };
+let view = { start: -1, end: -1 };
 const NativeRows = nativeRows(((props: Given) => {
   given = props;
+  renders++;
   useImperativeHandle(props.ref, () => ({ getState: () => view }));
   return null;
 }) as never) as ComponentType<Record<string, unknown>>;
@@ -53,215 +67,249 @@ const NativeRows = nativeRows(((props: Given) => {
 const posts = (count: number): Post[] =>
   Array.from({ length: count }, (_, i) => ({ id: `p${i}`, title: `Post ${i}` }));
 const types = () => given.data.map((row) => given.getItemType(row));
+const tree = (index: number) => given.nativeItem(given.data[index] as Row);
+const texts = () => given.data.map((row) => given.nativeItem(row)?.text);
 const mount = (element: ReactElement) => {
-  let tree: ReactTestRenderer | undefined;
+  let mounted: ReactTestRenderer | undefined;
   act(() => {
-    tree = create(element);
+    mounted = create(element);
   });
-  return tree as ReactTestRenderer;
+  return mounted as ReactTestRenderer;
+};
+// Every step the list takes while idle.
+const idle = () => {
+  for (let i = 0; i < 30; i++) {
+    act(() => {
+      vi.runOnlyPendingTimers();
+    });
+  }
+};
+const scroll = (start: number) => {
+  view = { start, end: start + 8 };
+  const row = given.data[start] as Row;
+  act(() => given.onFirstVisibleItemChanged({ index: start, item: row, key: row.key }));
+  idle();
 };
 
 beforeEach(() => {
-  view = { start: 0, end: 7 };
+  view = { start: -1, end: -1 };
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
 
-// Answers the hidden samples of a component: their width comes from the view that fills the rest of a 4000 wide row.
-const measure = (tree: ReactTestRenderer, ...sizes: [width: number, height: number][]) => {
-  const views = tree.root.findAll((node) => String(node.type) === 'View' && node.props.onLayout);
-  act(() => {
-    for (const [at, view] of views.entries()) {
-      const [width, height] = sizes[Math.floor(at / 2) % sizes.length] as [number, number];
-      view.props.onLayout({ nativeEvent: { layout: { width: 4000 - width, height } } });
-    }
-  });
-};
-const idle = () =>
-  act(() => {
-    vi.runAllTimers();
-  });
-const all = (type: string) => expect(new Set(types())).toEqual(new Set([type]));
-
 describe('nativeRows', () => {
   const row = ({ item }: { item: Post }): ReactNode => <Text>{item.title}</Text>;
-  // A part with state of its own, another component in each test since sizes are kept for good.
-  const partRow =
-    (Part: ComponentType) =>
-    ({ item }: { item: Post }) => (
-      <View>
-        <Text>{item.title}</Text>
-        <Part />
-      </View>
-    );
-  const partOf = () => () => {
-    useState(0);
-    return <Text>part</Text>;
-  };
 
-  it('gives native a tree for the rows of the first screen, and for the others when idle', () => {
-    mount(<NativeRows data={posts(200)} renderItem={row} />);
+  it('has the rows of the first screen before native sees the list, and the ones around it when idle', () => {
+    renders = 0;
+    mount(<NativeRows data={posts(500)} renderItem={row} />);
+    expect(renders).toBe(1);
     expect(types().filter((type) => type === 'native:default')).toHaveLength(14);
-    expect(given.nativeItem(given.data[0] as Row)).toEqual({
-      type: 'text',
-      text: 'Post 0',
-      style: {},
-    });
+    expect(tree(0)).toEqual({ type: 'text', text: 'Post 0', style: {} });
+    view = { start: 0, end: 8 };
     idle();
-    all('native:default');
-    expect(given.nativeItem(given.data[199] as Row)).toMatchObject({ text: 'Post 199' });
-  });
-
-  it('builds around the view only, and goes on when the list has moved', () => {
-    mount(<NativeRows data={posts(5000)} renderItem={row} />);
-    idle();
-    expect(types()[290]).toBe('native:default');
-    expect(types()[900]).toBe('default');
-    view = { start: 800, end: 808 };
-    act(() =>
-      given.onFirstVisibleItemChanged({ index: 800, item: given.data[800] as Row, key: 'p800' }),
-    );
-    idle();
-    expect(types()[900]).toBe('native:default');
-  });
-
-  it('never shows a row built for another context, and sends a tree again only when it differs', () => {
-    const Ink = createContext('black');
-    const Title = ({ children }: { children: ReactNode }) => (
-      <Text style={{ color: useContext(Ink) }}>{children}</Text>
-    );
-    const data = posts(60);
-    const renderItem = ({ item }: { item: Post }) =>
-      item.id === 'p1' ? row({ item }) : <Title>{item.title}</Title>;
-    const list = (ink: string) => (
-      <Ink.Provider value={ink}>
-        <NativeRows data={data} renderItem={renderItem} />
-      </Ink.Provider>
-    );
-    const tree = mount(list('black'));
-    idle();
-    const before = given.data.map(given.nativeItem);
-    act(() => tree.update(list('white')));
-    const colors = given.data.map(
-      (one) => (given.nativeItem(one)?.style as { color?: string } | undefined)?.color,
-    );
-    expect(colors[0]).toBe('white');
-    expect(colors).not.toContain('black');
-    expect(types()[59]).toBe('default');
-    expect(given.nativeItem(given.data[1] as Row)).toBe(before[1]);
-    idle();
-    all('native:default');
-  });
-
-  it('draws a part once some of its component measured the same', () => {
-    const Like = partOf();
-    const tree = mount(<NativeRows data={posts(40)} renderItem={partRow(Like)} />);
-    all('default');
-    measure(tree, [40, 20]);
-    idle();
-    // The rows in view keep React, and with it their state.
+    expect(types()[100]).toBe('native:default');
+    expect(types()[300]).toBe('default');
+    scroll(300);
+    expect(types()[300]).toBe('native:default');
+    expect(types()[390]).toBe('native:default');
     expect(types()[0]).toBe('default');
-    const last = given.data[39] as Row;
-    const part = given.nativeItem(last)?.children?.[1] as CellNode;
-    expect(part).toMatchObject({ type: 'react', style: { width: 40, height: 20 } });
-    const Part = given.partOver(partComponent(part.part as number));
-    expect(mount(<Part item={last} index={39} />).root.findByType(Like)).toBeDefined();
   });
 
-  it('leaves the rows of a component whose size differs, or that stretches, to React', () => {
-    const differs = mount(<NativeRows data={posts(40)} renderItem={partRow(partOf())} />);
-    measure(differs, [40, 20], [60, 20], [40, 20]);
-    idle();
-    all('default');
-    const stretches = mount(<NativeRows data={posts(40)} renderItem={partRow(partOf())} />);
-    measure(stretches, [2000, 20]);
-    idle();
-    all('default');
-  });
-
-  it('turns the first rows native when they are far away, and tells the app about the scroll', () => {
-    // As the list answers before its first layout.
-    view = { start: -1, end: -1 };
-    const scrolled = vi.fn();
-    const data = posts(60);
-    const list = (
-      <NativeRows data={data} renderItem={partRow(partOf())} onFirstVisibleItemChanged={scrolled} />
-    );
-    const tree = mount(list);
-    measure(tree, [40, 20]);
-    idle();
-    const scroll = (start: number) => {
-      view = { start, end: start + 8 };
-      act(() =>
-        given.onFirstVisibleItemChanged({
-          index: start,
-          item: given.data[start] as Row,
-          key: `p${start}`,
-        }),
+  it('runs rows with state, refs, effects and a store, and sends only the row that changed', () => {
+    const listeners = new Set<() => void>();
+    let online = 'off';
+    const store = (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    };
+    const Like = ({ id }: { id: string }) => {
+      const [likes, setLikes] = useState(0);
+      const seen = useRef(false);
+      const [ready, setReady] = useState(false);
+      useEffect(() => setReady(true), []);
+      const state = useSyncExternalStore(store, () => online);
+      seen.current = true;
+      return (
+        <Pressable onPress={() => setLikes((n) => n + 1)}>
+          <Text>
+            {id} {likes} {String(ready)} {state}
+          </Text>
+        </Pressable>
       );
     };
-    scroll(12);
-    expect(types().slice(0, 14)).toEqual(new Array(14).fill('default'));
-    scroll(45);
-    expect(types()[0]).toBe('native:default');
-    expect(scrolled).toHaveBeenLastCalledWith({ index: 45, item: data[45], key: 'p45' });
+    const renderItem = ({ item }: { item: Post }) => (
+      <View>
+        <Like id={item.id} />
+      </View>
+    );
+    mount(<NativeRows data={posts(3)} renderItem={renderItem} />);
+    idle();
+    const text = (index: number) => tree(index)?.children?.[0] as CellNode;
+    expect((text(1).children?.[0] as CellNode | undefined)?.text).toBe('p1 0 true off');
+    const before = given.data.map(given.nativeItem);
+    act(() => given.onPress({ item: given.data[1] as Row, index: 1, id: '0' }));
+    idle();
+    expect((text(1).children?.[0] as CellNode | undefined)?.text).toBe('p1 1 true off');
+    expect([tree(0) === before[0], tree(2) === before[2]]).toEqual([true, true]);
+    online = 'on';
+    act(() => {
+      for (const listener of listeners) listener();
+    });
+    idle();
+    expect((text(2).children?.[0] as CellNode | undefined)?.text).toBe('p2 0 true on');
   });
 
-  it('works the same in StrictMode, and with a renderItem that is new on every render', () => {
-    const list = (title: string) => (
+  it('gives every prepared row the contexts above the list, in the render that changes them', () => {
+    const Ink = createContext('black');
+    const Size = createContext(1);
+    const renderItem = ({ item }: { item: Post }) => <Title>{item.title}</Title>;
+    const Title = ({ children }: { children: ReactNode }) => (
+      <Text style={{ color: useContext(Ink), fontSize: useContext(Size) }}>{children}</Text>
+    );
+    const data = posts(60);
+    const list = (ink: string) => (
+      <Ink.Provider value={ink}>
+        <Size.Provider value={20}>
+          <NativeRows data={data} renderItem={renderItem} />
+        </Size.Provider>
+      </Ink.Provider>
+    );
+    const mounted = mount(list('black'));
+    view = { start: 0, end: 8 };
+    idle();
+    renders = 0;
+    act(() => mounted.update(list('white')));
+    expect(renders).toBe(1);
+    const colors = given.data.map((one) => given.nativeItem(one)?.style);
+    expect(new Set(colors.map((style) => JSON.stringify(style)))).toEqual(
+      new Set(['{"color":"white","fontSize":20}']),
+    );
+  });
+
+  it('follows its data, and a renderItem that is new on every render', () => {
+    const list = (data: Post[], word: string) => (
       <StrictMode>
         <NativeRows
           data={data}
-          renderItem={({ item }: { item: Post }) => <Text>{title + item.title}</Text>}
+          renderItem={({ item }: { item: Post }) => <Text>{word + item.title}</Text>}
         />
       </StrictMode>
     );
-    const data = posts(40);
-    const tree = mount(list('a '));
+    const data = posts(3);
+    const mounted = mount(list(data, ''));
     idle();
-    all('native:default');
-    act(() => tree.update(list('b ')));
-    idle();
-    all('native:default');
-    expect(given.nativeItem(given.data[39] as Row)).toMatchObject({ text: 'b Post 39' });
+    expect(texts()).toEqual(['Post 0', 'Post 1', 'Post 2']);
+    act(() => mounted.update(list([{ id: 'n', title: 'New' }, ...data.slice(1)], 'a ')));
+    expect(texts()).toEqual(['a New', 'a Post 1', 'a Post 2']);
+    const table = given.data;
+    act(() =>
+      mounted.update(
+        list(
+          given.data.map((one) => one.item),
+          'a ',
+        ),
+      ),
+    );
+    expect(given.data.map(given.nativeItem)).toEqual(table.map(given.nativeItem));
   });
 
-  it('leaves a renderItem with state of its own to React', () => {
-    const renderItem = ({ item }: { item: Post }) => {
-      const [open] = useState(false);
-      return <Text>{`${item.title} ${open}`}</Text>;
+  it('keeps the state of a row that moves, and of the ones around the view', () => {
+    const Count = () => {
+      const [n, set] = useState(0);
+      return (
+        <Pressable onPress={() => set(n + 1)}>
+          <Text>{n}</Text>
+        </Pressable>
+      );
     };
-    mount(<NativeRows data={posts(3)} renderItem={renderItem} />);
-    expect(types()).toEqual(['default', 'default', 'default']);
-  });
-
-  it('asks for a render when a later row is the first to read a context', () => {
-    const Ink = createContext('black');
-    const Late = () => <Text style={{ color: useContext(Ink) }}>late</Text>;
-    const renderItem = ({ item }: { item: Post }) => (item.id === 'p50' ? <Late /> : row({ item }));
-    mount(
-      <Ink.Provider value="blue">
-        <NativeRows data={posts(60)} renderItem={renderItem} />
-      </Ink.Provider>,
+    const renderItem = () => <Count />;
+    const data = posts(400);
+    const mounted = mount(<NativeRows data={data} renderItem={renderItem} />);
+    view = { start: 0, end: 8 };
+    idle();
+    const count = (index: number) => (tree(index)?.children?.[0] as CellNode | undefined)?.text;
+    act(() => given.onPress({ item: given.data[2] as Row, index: 2, id: '0' }));
+    idle();
+    expect(count(2)).toBe('1');
+    act(() =>
+      mounted.update(
+        <NativeRows data={[data[2], data[0], data[1], ...data.slice(3)]} renderItem={renderItem} />,
+      ),
     );
-    // Once up to the row that waits, and once more after the list has read the context.
-    for (let i = 0; i < 2; i++) {
-      act(() => {
-        vi.runAllTimers();
-      });
-    }
-    expect(given.nativeItem(given.data[50] as Row)).toMatchObject({ style: { color: 'blue' } });
-    expect(new Set(types())).toEqual(new Set(['native:default']));
+    expect([count(0), count(2)]).toEqual(['1', '0']);
+    scroll(60);
+    scroll(0);
+    expect(count(0)).toBe('1');
   });
 
-  it('sends a press to the handler of the row it was in', () => {
+  it('leaves to React what a cell cannot show, and a row that throws', () => {
+    const Broken = () => {
+      throw new Error('no data');
+    };
+    const rows: Record<string, ReactNode> = {
+      p0: <Text style={{ transform: [] } as object}>turned</Text>,
+      p1: <Image source={{ uri: 'assets_logo' }} />,
+      p2: <View onLayout={() => {}} />,
+      p3: <Broken />,
+      p4: (
+        <Text>
+          one <Text style={{ fontWeight: '700' }}>two</Text>
+        </Text>
+      ),
+      p5: <Image source={[{ uri: 'https://a.b/c.png' }] as never} style={{ width: 4 }} />,
+    };
+    mount(<NativeRows data={posts(6)} renderItem={({ item }: { item: Post }) => rows[item.id]} />);
+    idle();
+    expect(types()).toEqual([...new Array(5).fill('default'), 'native:default']);
+    expect(tree(5)).toEqual({ type: 'image', source: 'https://a.b/c.png', style: { width: 4 } });
+  });
+
+  it('shows another view a library registered as a native view', () => {
+    const Gradient = 'BVLinearGradient' as unknown as ComponentType<object>;
+    const renderItem = () => (
+      <Gradient {...{ startColor: 'red', angle: 4, style: { height: 8 } }} />
+    );
+    mount(<NativeRows data={posts(1)} renderItem={renderItem} />);
+    expect(tree(0)).toEqual({
+      type: 'native',
+      name: 'BVLinearGradient',
+      props: { startColor: 'processed red', angle: 4 },
+      style: { height: 8 },
+    });
+  });
+
+  it('sends a press and a long press to the newest handler of the row they were in', () => {
     const open = vi.fn();
-    const renderItem = ({ item }: { item: Post }) => (
-      <Pressable onPress={() => open(item.id)}>
-        <Text>{item.title}</Text>
-      </Pressable>
+    const hold = vi.fn();
+    const list = (word: string) => (
+      <NativeRows
+        data={data}
+        renderItem={({ item }: { item: Post }) => (
+          <Pressable onPress={() => open(word, item.id)} onLongPress={() => hold(word, item.id)}>
+            <Text>{item.title}</Text>
+          </Pressable>
+        )}
+      />
     );
-    mount(<NativeRows data={posts(3)} renderItem={renderItem} />);
-    given.onPress({ item: given.data[2] as Row, id: '0' });
-    expect(open).toHaveBeenCalledWith('p2');
+    const data = posts(3);
+    const mounted = mount(list('old'));
+    act(() => mounted.update(list('new')));
+    act(() => given.onPress({ item: given.data[2] as Row, index: 2, id: '0' }));
+    act(() => given.onLongPress({ item: given.data[1] as Row, index: 1, id: '0' }));
+    expect(open).toHaveBeenCalledWith('new', 'p2');
+    expect(hold).toHaveBeenCalledWith('new', 'p1');
+  });
+
+  it('stops the rows when the list goes', () => {
+    const gone = vi.fn();
+    const Watched = () => {
+      useEffect(() => gone, []);
+      return <Text>watched</Text>;
+    };
+    const mounted = mount(<NativeRows data={posts(2)} renderItem={() => <Watched />} />);
+    idle();
+    act(() => mounted.unmount());
+    idle();
+    expect(gone).toHaveBeenCalledTimes(2);
   });
 });

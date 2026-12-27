@@ -51,8 +51,7 @@ import {
   settleProps,
 } from './props';
 import { layoutReader, type SentData, sentData } from './reading';
-import { canRunRows } from './rows/hooks';
-import { nativeRows } from './rows/NativeRows';
+import { canRunRows, nativeRows } from './rows/NativeRows';
 import { createSeparatorLinks } from './separators';
 import {
   applySnapshot,

@@ -1,7 +1,9 @@
 import {
+  Component,
   type ComponentType,
+  type Context,
   createElement,
-  Fragment,
+  memo,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -12,73 +14,52 @@ import {
   useReducer,
   useRef,
 } from 'react';
-import { type LayoutChangeEvent, View } from 'react-native';
+import { View } from 'react-native';
 import { defaultKey } from '../data';
-import { cellPart } from '../parts';
 import { isDev } from '../store';
 import type {
   CellInfo,
   CellNode,
-  CellPartProps,
   FlumeInternals,
   FlumeProps,
   FlumeRef,
   PressInfo,
   ViewToken,
 } from '../types';
-import { type BuiltRow, rowBuilder } from './build';
-import { NeedsRender, type ReadContext } from './hooks';
+import { FAILED, type Fiber, type HostNode, ROW, type RowRoot, rowRenderer } from './renderer';
+import { type Built, NeedsViews, treeOf } from './tree';
 
-// Draws the rows of renderItem as cells. JS runs the row's components ahead of time, and native gets the tree they make. A row that
-// needs React as a whole, or that is not built for what it shows now, is the React row it would be without this.
+// Draws the rows of renderItem as cells. React runs the rows around the view in a renderer that makes no views, and native gets the
+// tree of each. A row a cell cannot show is the React row it would be without this.
 
-type Size = { width: number; height: number };
-type Context = Parameters<ReadContext>[0];
-type Row<T> = { key: string; item: T; index: number; built?: BuiltRow | undefined };
-type Entry<T> = { row: Row<T>; round: number; look: number; readsIndex: boolean; why?: string };
+type Row<T> = { key: string; item: T; index: number; type: string; built?: Built };
+type AnyContext = Context<unknown>;
 type Render = (info: unknown) => ReactNode;
 type ListOf = <T>(
   props: FlumeProps<T> & FlumeInternals<T> & { ref?: Ref<FlumeRef<T>> },
 ) => ReactElement;
 
 const NATIVE = 'native:';
-// Rows built while the list renders: about a screen at first, then the ones around the rows in view.
+// Rows on each side of the view that React keeps rendered, as many as FlatList's ten screens hold.
+const AHEAD = 100;
+// Rows rendered before the first frame, and with each later step while idle.
 const AT_ONCE = 14;
-const AROUND = 4;
-// Rows built ahead on each side of the view, in slices that hold the JS thread for this long.
-const AHEAD = 300;
-const SLICE_MS = 4;
-// How far the list scrolls before it builds around where it is.
-const MOVED = 100;
-// A React row that was on screen turns native this far out of view, where React has let go of its state anyway.
-const FAR = 24;
-// A row with more parts than this is mostly React and stays a React row.
-const MAX_PARTS = 6;
-// A component is a part when this many of it have one size.
-const SAMPLES = 3;
-// The probe's width in dp. A part that takes a good share of it stretches with its row.
-const PROBE = 4000;
+const STEP = 20;
+// How far the list scrolls before the rendered rows move with it.
+const MOVED = 25;
 
-const partAt = new WeakMap<object, number>();
-const PLACES = Array.from({ length: MAX_PARTS }, (_, at) => {
-  const Place = () => null;
-  partAt.set(Place, at);
-  return cellPart(Place);
-});
+const createRoot = rowRenderer();
+export const canRunRows = createRoot !== null;
 
-// What a component measures, for every list. Null for one whose size differs or that stretches, whose rows stay with React.
-const sizes = new WeakMap<object, Size | null>();
-
-// What a handler written for React Native gets, as native tells only which pressable it was.
-const pressEvent = () => ({
+// What a handler written for React Native gets, as native tells only which row was pressed.
+const pressEvent = (target: HostNode) => ({
+  currentTarget: target,
+  target,
   nativeEvent: {},
   preventDefault() {},
   stopPropagation() {},
   persist() {},
 });
-
-const differs = (a: Size, b: Size) =>
-  Math.abs(a.width - b.width) > 0.5 || Math.abs(a.height - b.height) > 0.5;
 
 const sameTree = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
@@ -91,327 +72,297 @@ const sameTree = (a: unknown, b: unknown): boolean => {
   );
 };
 
-class Rows<T> {
-  readonly entries = new Map<string, Entry<T>>();
-  readonly contexts = new Map<Context, unknown>();
-  // Components nobody has measured, each with some of its elements.
-  readonly unmeasured = new Map<object, ReactElement[]>();
-  // The keys of React rows that were on screen, whose state a cell would lose.
-  readonly seen = new Set<string>();
-  readonly said = new Set<string>();
-  // A round for each change of what rows are made of. A look for each change that surely shows, a context or extraData.
-  round = 0;
-  look = 0;
-  reads = 0;
-  probes = 0;
-  rendering = false;
-  // The row in the middle of what was built last.
-  center = 0;
-  private readonly wanted = new Set<Context>();
-  private missing: object | null | undefined;
+// The contexts provided above this component. They do not reach another renderer, so the list hands them over.
+class Above extends Component<{ children: (contexts: readonly AnyContext[]) => ReactNode }> {
+  private contexts: AnyContext[] | undefined;
 
-  private readonly build = rowBuilder(
-    (context) => {
-      if (!this.contexts.has(context)) {
-        if (!this.rendering) {
-          this.wanted.add(context);
-          throw new NeedsRender();
-        }
-        this.contexts.set(context, use(context as never));
+  override render(): ReactNode {
+    if (this.contexts === undefined) {
+      const found = new Set<AnyContext>();
+      const self = (this as unknown as { _reactInternals?: Fiber })._reactInternals;
+      for (let at = self?.return ?? null; at !== null; at = at.return) {
+        const type = at.type as { $$typeof?: symbol } | null;
+        if (type?.$$typeof === Symbol.for('react.context'))
+          found.add(type as unknown as AnyContext);
       }
-      return this.contexts.get(context);
-    },
-    (at, component) => {
-      const size = sizes.get(component as object);
-      if (size === null) this.missing = null;
-      else if (size === undefined && this.missing !== null) this.missing = component as object;
-      return { type: 'react', part: PLACES[at]?.part ?? 0, style: size ?? { width: 0, height: 0 } };
-    },
-  );
-
-  // Reads the contexts the rows asked for so far, and tells whether one has changed.
-  readContexts(): boolean {
-    let changed = false;
-    for (const context of this.wanted) this.contexts.set(context, use(context as never));
-    if (this.wanted.size > 0) this.reads++;
-    this.wanted.clear();
-    for (const [context, before] of this.contexts) {
-      const now = use(context as never);
-      if (now === before) continue;
-      this.contexts.set(context, now);
-      changed = true;
+      this.contexts = [...found];
     }
-    return changed;
-  }
-
-  // The row made of what the list has now.
-  isFresh(key: string, item: T, index: number): boolean {
-    const entry = this.entries.get(key);
-    return entry !== undefined && entry.round === this.round && this.shows(entry, item, index);
-  }
-
-  // Whether an entry is right for a row to show. A new renderItem alone leaves it, as it usually draws the same.
-  shows(entry: Entry<T>, item: T, index: number): boolean {
-    const { row, look, readsIndex } = entry;
-    return look === this.look && row.item === item && (row.index === index || !readsIndex);
-  }
-
-  // Builds a row. False while it waits for a context that only a render can read.
-  update(key: string, item: T, index: number, element: (read: () => void) => ReactNode): boolean {
-    let readsIndex = false;
-    this.missing = undefined;
-    let built: ReturnType<typeof this.build>;
-    try {
-      built = this.build(
-        element(() => {
-          readsIndex = true;
-        }),
-      );
-    } catch (error) {
-      if (error instanceof NeedsRender) return false;
-      throw error;
-    }
-    const entry: Entry<T> = {
-      row: { key, item, index },
-      round: this.round,
-      look: this.look,
-      readsIndex,
-    };
-    if ('why' in built) entry.why = built.why;
-    else if (built.row.parts.length > MAX_PARTS) entry.why = 'it has too many React parts';
-    else if (this.missing === null) entry.why = 'a part in it has no size of its own';
-    else if (this.missing !== undefined) this.sample(built.row);
-    else {
-      const last = this.entries.get(key)?.row.built;
-      // The same tree goes to native once. Its parts and presses can still be new.
-      if (last !== undefined && sameTree(last.tree, built.row.tree)) built.row.tree = last.tree;
-      entry.row.built = built.row;
-    }
-    this.entries.set(key, entry);
-    return true;
-  }
-
-  private sample(row: BuiltRow): void {
-    for (const { component, element } of row.parts) {
-      if (sizes.has(component as object)) continue;
-      const some = this.unmeasured.get(component as object) ?? [];
-      if (some.length < SAMPLES) some.push(element);
-      this.unmeasured.set(component as object, some);
-    }
-  }
-
-  // Takes what a component's samples measured. Its rows build again.
-  measured(component: object, found: readonly Size[]): void {
-    const [first] = found;
-    const one = first !== undefined && found.every((size) => !differs(size, first));
-    sizes.set(component, one && first.width < PROBE / 4 ? first : null);
-    this.unmeasured.delete(component);
-    this.probes++;
-    this.round++;
+    return this.props.children(this.contexts);
   }
 }
 
-// Draws some elements of a component out of sight, each in a wide row next to a view that fills what it leaves.
-function Probe({
-  elements,
-  onSizes,
-}: {
-  elements: ReactElement[];
-  onSizes: (sizes: Size[]) => void;
-}) {
-  const found = useRef<Partial<Size>[]>(elements.map(() => ({})));
-  const take = (at: number, side: Partial<Size>) => {
-    Object.assign(found.current[at] as Partial<Size>, side);
-    const all = found.current;
-    if (all.every((size) => size.width !== undefined && size.height !== undefined))
-      onSizes(all as Size[]);
-  };
-  return (
-    <View
-      style={styles.probes}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      {elements.map((element, at) => (
-        <View
-          // biome-ignore lint/suspicious/noArrayIndexKey: the samples never change places
-          key={at}
-          style={styles.probe}
-          onLayout={({ nativeEvent }: LayoutChangeEvent) =>
-            take(at, { height: nativeEvent.layout.height })
-          }
-        >
-          {element}
-          <View
-            style={styles.rest}
-            onLayout={({ nativeEvent }: LayoutChangeEvent) =>
-              take(at, { width: PROBE - nativeEvent.layout.width })
-            }
-          />
-        </View>
-      ))}
-    </View>
-  );
+// A row whose component throws has no nodes, and shows its error where the list draws it with React.
+class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  override render(): ReactNode {
+    return this.state.failed ? createElement(FAILED) : this.props.children;
+  }
 }
+
+type RowProps = {
+  at: string;
+  item: unknown;
+  index: number;
+  last: boolean;
+  data: unknown;
+  extraData: unknown;
+  render: Render;
+  separator: unknown;
+  horizontal: boolean;
+};
+
+const Drawn = ({
+  item,
+  index,
+  last,
+  data,
+  extraData,
+  render,
+  separator,
+  horizontal,
+}: RowProps): ReactNode => {
+  const row = render({ item, index, target: 'Cell', extraData, data, separators: NO_SEPARATORS });
+  if (!separator || last) return row;
+  const line = createElement(
+    separator as ComponentType<object>,
+    {
+      highlighted: false,
+      leadingItem: item,
+    } as object,
+  );
+  return horizontal ? <View style={SIDE}>{[row, line]}</View> : [row, line];
+};
+
+// Rendered again for the reasons a React row of the list is. New data alone is none.
+const RenderedRow = memo(
+  (props: RowProps) =>
+    createElement(
+      ROW,
+      { at: props.at },
+      <Boundary>
+        <Drawn {...props} />
+      </Boundary>,
+    ),
+  (a, b) =>
+    a.item === b.item &&
+    a.index === b.index &&
+    a.last === b.last &&
+    a.extraData === b.extraData &&
+    a.render === b.render &&
+    a.separator === b.separator &&
+    a.horizontal === b.horizontal,
+);
 
 export function nativeRows(List: ListOf) {
-  return function NativeRows<T>(
-    props: FlumeProps<T> & { listRef?: Ref<FlumeRef<T>> },
+  function Rows<T>(
+    props: FlumeProps<T> & { listRef?: Ref<FlumeRef<T>>; contexts: readonly AnyContext[] },
   ): ReactElement {
-    const { listRef, nativeRows: _on, ...list } = props;
-    const { renderItem, extraData, getItemType, ItemSeparatorComponent, horizontal } = props;
-    const keyOf = (props.keyExtractor ?? defaultKey) as (item: T, index: number) => string;
-    const data = (props.data ?? []) as readonly T[];
+    const { listRef, contexts, nativeRows: _on, ...list } = props;
+    const { renderItem, extraData, getItemType, keyExtractor, ItemSeparatorComponent } = props;
+    const data = (props.data ?? NO_DATA) as readonly T[];
+    const values = contexts.map((context) => use(context));
     const handle = useRef<FlumeRef<Row<T>>>(null);
-    const held = useRef<Rows<T>>(undefined);
-    held.current ??= new Rows<T>();
-    const rows = held.current;
-    const [version, again] = useReducer((n: number) => n + 1, 0);
+    const [, again] = useReducer((n: number) => n + 1, 0);
 
-    const elementOf =
-      (item: T, index: number) =>
-      (read: () => void): ReactNode => {
-        const info = {
-          item,
-          get index() {
-            read();
-            return index;
-          },
-          target: 'Cell',
-          extraData,
-          data,
-          separators: NO_SEPARATORS,
-        };
-        // As a component, since a renderItem may use hooks.
-        const element = createElement(Item, { render: renderItem as unknown as Render, info });
-        if (!ItemSeparatorComponent || index === data.length - 1) return element;
-        const Separator = ItemSeparatorComponent as ComponentType<object>;
-        const separator = createElement(Separator, {
-          highlighted: false,
-          leadingItem: item,
-        } as object);
-        return horizontal
-          ? createElement(View, { style: styles.side }, element, separator)
-          : createElement(Fragment, null, element, separator);
-      };
-
-    // What every row is made of. A change of any of it starts a new round.
-    const made = useRef<{ from: readonly unknown[]; extraData: unknown }>({ from: [], extraData });
-    const from = [renderItem, ItemSeparatorComponent, horizontal];
-    const looksNew = rows.readContexts() || made.current.extraData !== extraData;
-    if (looksNew) rows.look++;
-    if (looksNew || from.some((value, at) => value !== made.current.from[at])) {
-      made.current = { from, extraData };
-      rows.round++;
-    }
-
-    const state = handle.current?.getState();
-    const first = Math.max(0, state?.start ?? 0);
-    const last = Math.max(first, state?.end ?? 0);
-    rows.rendering = true;
-    try {
-      const end = Math.min(data.length, Math.max(first + AT_ONCE, last + AROUND + 1));
-      for (let index = Math.max(0, first - AROUND); index < end; index++) {
-        const item = data[index] as T;
-        const key = keyOf(item, index);
-        if (!rows.isFresh(key, item, index)) rows.update(key, item, index, elementOf(item, index));
-      }
-    } finally {
-      rows.rendering = false;
-    }
-
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the rows live in a ref that version stands for
-    const table = useMemo(
+    // The rows as React rows, whose keys and types only new data changes.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a new function for the same data gives the same keys
+    const plain = useMemo(
       () =>
-        data.map((item, index): Row<T> => {
-          const key = keyOf(item, index);
-          const entry = rows.entries.get(key);
-          if (entry === undefined || !rows.shows(entry, item, index)) return { key, item, index };
-          const near = index >= first - FAR && index <= last + FAR;
-          if (near && rows.seen.has(key)) return { key, item, index };
-          return entry.row.index === index ? entry.row : { ...entry.row, index };
-        }),
-      [data, version, rows.round],
+        data.map(
+          (item, index): Row<T> => ({
+            key: String((keyExtractor ?? defaultKey)(item, index)),
+            item,
+            index,
+            type: String(getItemType?.(item, index) ?? 'default'),
+          }),
+        ),
+      [data],
     );
 
-    // Marks the React rows the list shows, and goes on building when it has come far enough.
-    const watch = () => {
-      const now = handle.current?.getState();
-      if (now === undefined) return;
-      let turns = false;
-      // Before its first layout the list says it shows nothing.
-      const shown = now.end < 0 ? AT_ONCE : now.end + AROUND;
-      for (let index = Math.max(0, now.start - AROUND); index <= shown; index++) {
-        const row = latest.current.table[index];
-        if (row !== undefined && row.built === undefined) rows.seen.add(row.key);
+    const held = useRef<{
+      root: RowRoot;
+      changed: Set<HostNode>;
+      rendering: boolean;
+      // On its way to the rows it should have around the view.
+      extends: boolean;
+      // By key: the row as native has it, and the rows a cell cannot show with the item they had.
+      rows: Map<string, Row<T>>;
+      refused: Map<string, unknown>;
+      from: number;
+      to: number;
+      table: readonly Row<T>[];
+      made: readonly unknown[];
+    }>(undefined);
+    if (held.current === undefined) {
+      const changed = new Set<HostNode>();
+      const state = {
+        root: (createRoot as NonNullable<typeof createRoot>)((rows) => {
+          for (const row of rows) changed.add(row);
+          // A row whose own state changed.
+          if (!state.rendering) again();
+        }),
+        changed,
+        rendering: false,
+        extends: false,
+        rows: new Map<string, Row<T>>(),
+        refused: new Map<string, unknown>(),
+        from: 0,
+        to: AT_ONCE,
+        table: plain,
+        made: [] as readonly unknown[],
+      };
+      held.current = state;
+    }
+    const state = held.current;
+
+    // Renders the rows from..to now, and takes the trees of the ones that changed. True when native has to hear of it.
+    const draw = (from: number, to: number): boolean => {
+      state.from = Math.max(0, from);
+      state.to = Math.min(plain.length, to);
+      const elements: ReactNode[] = [];
+      for (let index = state.from; index < state.to; index++) {
+        const { key, item } = plain[index] as Row<T>;
+        if (state.refused.has(key) && state.refused.get(key) === item) continue;
+        elements.push(
+          <RenderedRow
+            key={key}
+            at={key}
+            item={item}
+            index={index}
+            last={index === data.length - 1}
+            data={data}
+            extraData={extraData}
+            render={renderItem as unknown as Render}
+            separator={ItemSeparatorComponent}
+            horizontal={props.horizontal === true}
+          />,
+        );
       }
-      for (const key of rows.seen) {
-        const index = rows.entries.get(key)?.row.index ?? -1;
-        if (index >= now.start - FAR && index <= now.end + FAR) continue;
-        rows.seen.delete(key);
-        turns = true;
+      state.rendering = true;
+      try {
+        state.root.render(
+          contexts.reduceRight<ReactNode>(
+            (inside, context, at) => createElement(context, { value: values[at] }, inside),
+            elements,
+          ),
+        );
+      } finally {
+        state.rendering = false;
       }
-      const middle = Math.round((now.start + now.end) / 2);
-      if (turns || Math.abs(middle - rows.center) > MOVED) again();
+      return take();
     };
 
-    // The other rows around the view, a slice at a time, so a press or an update never waits for them.
-    const latest = useRef({ data, keyOf, elementOf, table });
-    latest.current = { data, keyOf, elementOf, table };
-    const center = Math.round((first + last) / 2 / MOVED) * MOVED;
-    // biome-ignore lint/correctness/useExhaustiveDependencies: each of these starts the work over
-    useEffect(() => {
-      rows.center = center;
-      let step = 0;
-      let fresh = 0;
-      let timer: ReturnType<typeof setTimeout>;
-      const slice = () => {
-        const now = latest.current;
-        const until = performance.now() + SLICE_MS;
-        while (step < 2 * AHEAD && performance.now() < until) {
-          // Outwards from the view: 0, 1, -1, 2, -2.
-          const index = center + (step % 2 === 0 ? -step / 2 : (step + 1) / 2);
-          step++;
-          const item = now.data[index];
-          if (index < 0 || index >= now.data.length) continue;
-          const key = now.keyOf(item as T, index);
-          if (rows.isFresh(key, item as T, index)) continue;
-          if (!rows.update(key, item as T, index, now.elementOf(item as T, index))) return again();
-          fresh++;
+    const take = (): boolean => {
+      let changed = false;
+      for (const node of state.changed) {
+        const key = node.props.at as string;
+        if (!state.root.rows.has(node)) continue;
+        const before = state.rows.get(key)?.built;
+        try {
+          const built = treeOf(node);
+          if (before !== undefined && sameTree(before.tree, built.tree)) {
+            // Only its handlers are new, which a press finds through the nodes.
+            before.presses = built.presses;
+            continue;
+          }
+          state.rows.set(key, { key, item: undefined as T, index: -1, type: '', built });
+        } catch (error) {
+          if (!(error instanceof NeedsViews)) throw error;
+          tell(error.why);
+          state.rows.delete(key);
+          state.refused.set(key, undefined);
         }
-        if (step >= 2 * AHEAD) {
-          if (fresh > 0) again();
-        } else timer = setTimeout(slice, 0);
-      };
-      timer = setTimeout(slice, 0);
-      return () => clearTimeout(timer);
-    }, [data, rows.round, rows.reads, center]);
-
-    useEffect(() => {
-      watch();
-      const keys = new Set(table.map((row) => row.key));
-      for (const key of rows.entries.keys()) if (!keys.has(key)) rows.entries.delete(key);
-      if (!isDev) return;
-      for (const { why } of rows.entries.values()) {
-        if (why === undefined || rows.said.has(why)) continue;
-        rows.said.add(why);
-        console.log(`[Flume] nativeRows: rows stay with React, ${why}`);
+        changed = true;
       }
-    });
+      state.changed.clear();
+      return changed;
+    };
 
-    const partOver = useMemo(() => {
-      const drawn = new Map<unknown, ComponentType<CellPartProps<Row<T>>>>();
-      return (place: ComponentType<never>) => {
-        let Part = drawn.get(place);
-        if (Part === undefined) {
-          const at = partAt.get(place) as number;
-          Part = ({ item: row }) => row.built?.parts[at]?.element ?? null;
-          drawn.set(place, Part);
+    // The rows in view and around it follow the list's inputs in the same render, so no row ever shows an old one.
+    const made = [
+      plain,
+      renderItem,
+      extraData,
+      ItemSeparatorComponent,
+      props.horizontal,
+      ...values,
+    ];
+    const isNew =
+      made.length !== state.made.length || made.some((value, at) => value !== state.made[at]);
+    let changed = false;
+    if (isNew) {
+      if (state.made[0] !== plain) prune(state, plain);
+      if (state.made[1] !== renderItem || state.made[2] !== extraData) state.refused.clear();
+      state.made = made;
+      changed = draw(state.from, Math.max(state.to, state.from + AT_ONCE));
+    } else if (state.changed.size > 0) changed = take();
+
+    if (isNew || changed) {
+      const table = plain.slice();
+      let differs = state.table.length !== table.length;
+      for (let index = state.from; index < state.to; index++) {
+        const row = plain[index] as Row<T>;
+        const own = state.rows.get(row.key);
+        if (own?.built === undefined) continue;
+        if (own.item !== row.item || own.index !== index || own.type === '') {
+          state.rows.set(row.key, { ...row, type: NATIVE + row.type, built: own.built });
         }
-        return Part;
-      };
-    }, []);
+        table[index] = state.rows.get(row.key) as Row<T>;
+      }
+      for (let index = 0; !differs && index < table.length; index++)
+        differs = table[index] !== state.table[index];
+      if (differs) state.table = table;
+    }
+    const table = state.table;
+
+    // The other rows around the view, a step at a time while idle, and again when the list has come far enough.
+    const latest = useRef({ draw, plain });
+    latest.current = { draw, plain };
+    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const extend = useRef(() => {});
+    extend.current = () => {
+      clearTimeout(timer.current);
+      const view = handle.current?.getState();
+      const first = Math.max(0, view?.start ?? 0);
+      const last = Math.max(first, view?.end ?? 0);
+      const from = Math.max(0, first - AHEAD);
+      const to = Math.min(plain.length, last + AHEAD);
+      const there = from === state.from && to === state.to;
+      const close = Math.abs(from - state.from) < MOVED && Math.abs(to - state.to) < MOVED;
+      if (there || (close && !state.extends)) {
+        state.extends = false;
+        return;
+      }
+      state.extends = true;
+      // A step on each side, towards the rows it should have. The ones too far behind go with it.
+      const next = (now: number, wanted: number) =>
+        now < wanted ? Math.min(wanted, now + STEP) : Math.max(wanted, now - STEP);
+      const near = first > state.to || last < state.from;
+      const [low, high] = near ? [first, last + 1] : [state.from, state.to];
+      const changedNow = latest.current.draw(
+        low < from ? from : next(low, from),
+        high > to ? to : next(high, to),
+      );
+      if (changedNow || near) again();
+      timer.current = setTimeout(() => extend.current(), 0);
+    };
+    // biome-ignore lint/correctness/useExhaustiveDependencies: new data can have more rows around the view
+    useEffect(() => {
+      timer.current = setTimeout(() => extend.current(), 0);
+      return () => clearTimeout(timer.current);
+    }, [plain]);
+    useEffect(
+      () => () => {
+        clearTimeout(timer.current);
+        state.root.unmount();
+      },
+      [state],
+    );
 
     useImperativeHandle(listRef, () => {
       const inner = handle.current as FlumeRef<Row<T>>;
@@ -432,10 +383,15 @@ export function nativeRows(List: ListOf) {
         | ((info: PressInfo<T>) => void)
         | undefined;
       return ({ item: row, id }: PressInfo<Row<T>>) => {
-        const own = id === undefined ? undefined : row.built?.presses[Number(id)];
-        const handler = long ? own?.onLongPress : own?.onPress;
-        if (handler !== undefined) (handler as (event: unknown) => void)(pressEvent());
-        else if (id === undefined) given?.({ item: row.item, index: row.index, id: undefined });
+        if (id === undefined) return given?.({ item: row.item, index: row.index, id });
+        const node = state.rows.get(row.key)?.built?.presses[Number(id)];
+        if (node === undefined) return;
+        const event = pressEvent(node);
+        if (!long) return (node.props.onClick as (event: unknown) => void)(event);
+        for (let at = node.fiber.return; at !== null; at = at.return) {
+          const handler = typeof at.type === 'string' ? undefined : at.memoizedProps?.onLongPress;
+          if (typeof handler === 'function') return handler(event);
+        }
       };
     };
     type Viewable = { viewableItems: ViewToken[]; changed: ViewToken[] };
@@ -445,35 +401,22 @@ export function nativeRows(List: ListOf) {
       handler({ ...info, viewableItems: own(info.viewableItems), changed: own(info.changed) });
     };
 
-    const [unmeasured] = rows.unmeasured;
     const inner = {
       ...list,
       ref: handle,
       data: table,
       ItemSeparatorComponent: undefined,
       keyExtractor: rowKey,
-      getItemType: (row: Row<T>) =>
-        `${row.built === undefined ? '' : NATIVE}${getItemType?.(row.item, row.index) ?? 'default'}`,
+      getItemType: rowType,
       renderItem: (info: CellInfo<Row<T>>) => {
         const { item, index } = info.item;
-        const element = renderItem?.({ ...info, item, index, data } as unknown as CellInfo<T>);
-        if (!ItemSeparatorComponent || index === data.length - 1) return element;
-        const Separator = ItemSeparatorComponent as ComponentType<object>;
-        const separator = createElement(Separator, {
-          highlighted: false,
-          leadingItem: item,
-        } as object);
-        return horizontal ? (
-          <View style={styles.side}>
-            {element}
-            {separator}
-          </View>
-        ) : (
-          <>
-            {element}
-            {separator}
-          </>
+        const row = renderItem?.({ ...info, item, index, data } as unknown as CellInfo<T>);
+        if (!ItemSeparatorComponent || index === data.length - 1) return row;
+        const line = createElement(
+          ItemSeparatorComponent as ComponentType<object>,
+          { leadingItem: item } as object,
         );
+        return <View style={props.horizontal ? SIDE : undefined}>{[row, line]}</View>;
       },
       renderCell: treeCell,
       onPress: press(false),
@@ -483,48 +426,53 @@ export function nativeRows(List: ListOf) {
       onFirstVisibleItemChanged: (info: { item: Row<T> }) => {
         const given = props.onFirstVisibleItemChanged as ((info: unknown) => void) | undefined;
         given?.({ ...info, item: info.item.item });
-        watch();
+        extend.current();
       },
-      nativeItem: treeOf,
+      nativeItem: rowTree,
       nativePrefix: NATIVE,
-      partOver,
       pressesById: true,
       itemsAreTrees: props.renderSeparatorCell == null,
     } as unknown as FlumeProps<Row<T>> & FlumeInternals<Row<T>>;
+    return createElement(List as ComponentType<typeof inner>, inner);
+  }
+
+  return function NativeRows(props: Record<string, unknown>): ReactElement {
     return (
-      <>
-        {createElement(List as ComponentType<typeof inner>, inner)}
-        {unmeasured !== undefined && (
-          <Probe
-            key={rows.probes}
-            elements={unmeasured[1]}
-            onSizes={(found) => {
-              rows.measured(unmeasured[0], found);
-              again();
-            }}
-          />
-        )}
-      </>
+      <Above>
+        {(contexts) =>
+          createElement(Rows as ComponentType<object>, { ...props, contexts } as object)
+        }
+      </Above>
     );
   };
 }
 
-const Item = ({ render, info }: { render: Render; info: unknown }): ReactNode => render(info);
-Item.displayName = 'renderItem';
+// Forgets the rows the data no longer has.
+function prune<T>(
+  state: { rows: Map<string, Row<T>>; refused: Map<string, unknown> },
+  plain: readonly Row<T>[],
+) {
+  const keys = new Set(plain.map((row) => row.key));
+  for (const key of state.rows.keys()) if (!keys.has(key)) state.rows.delete(key);
+  state.refused.clear();
+}
 
+const told = new Set<string>();
+function tell(why: string): void {
+  if (!isDev || told.has(why)) return;
+  told.add(why);
+  console.log(`[Flume] nativeRows: a row stays with React, ${why}`);
+}
+
+const NO_DATA: readonly never[] = [];
 const NO_SEPARATORS = { highlight() {}, unhighlight() {}, updateProps() {} };
+const SIDE = { flexDirection: 'row' } as const;
 
 const rowKey = (row: Row<unknown>) => row.key;
-const treeOf = (row: Row<unknown>) => row.built?.tree;
+const rowType = (row: Row<unknown>) => row.type;
+const rowTree = (row: Row<unknown>) => row.built?.tree;
 
 const treeCell = (tree: CellNode) => {
   'worklet';
   return tree;
 };
-
-const styles = {
-  probes: { position: 'absolute', opacity: 0, left: 0, top: 0 },
-  probe: { width: PROBE, flexDirection: 'row', alignItems: 'flex-start' },
-  rest: { flex: 1 },
-  side: { flexDirection: 'row' },
-} as const;
