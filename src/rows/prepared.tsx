@@ -91,16 +91,19 @@ export function rowsOf<T>(
   });
 }
 
-// A row whose component throws has no nodes, and shows its error where the list draws it with React.
-class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
+const WAITS = createElement(FAILED, { why: 'its component waits for data' });
 
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
+// A row whose component throws has no nodes, and shows its error where the list draws it with React.
+class Boundary extends Component<{ children: ReactNode }, { why: string | null }> {
+  override state = { why: null as string | null };
+
+  static getDerivedStateFromError(error: unknown): { why: string } {
+    return { why: `its component threw "${error instanceof Error ? error.message : error}"` };
   }
 
   override render(): ReactNode {
-    return this.state.failed ? createElement(FAILED) : this.props.children;
+    const { why } = this.state;
+    return why === null ? this.props.children : createElement(FAILED, { why });
   }
 }
 
@@ -132,7 +135,7 @@ const RenderedRow = memo(({ separator, trailing, lines, ...props }: RowProps & L
   const { row, shared } = props;
   const guarded = (key: string, content: ReactNode) => (
     <Boundary key={key}>
-      <Suspense fallback={createElement(FAILED)}>{content}</Suspense>
+      <Suspense fallback={WAITS}>{content}</Suspense>
     </Boundary>
   );
   const parts = [guarded('row', <Drawn {...props} />)];

@@ -453,7 +453,7 @@ const colorsOf = (value: unknown): unknown =>
 
 // Any other view a library registered, by its name. One that holds views or tells the app something needs React.
 function nativeOf(node: HostNode): CellNode {
-  if (node.type === FAILED) throw new NeedsViews('its component threw or waits', true);
+  if (node.type === FAILED) throw new NeedsViews(node.props.why as string, true);
   if (node.children.length > 0) throw new NeedsViews(`views inside ${node.type}`);
   // A screen reader says that it is in progress, which a cell does not.
   if (/ActivityIndicator|ProgressBar/.test(node.type)) throw new NeedsViews('a spinner');
