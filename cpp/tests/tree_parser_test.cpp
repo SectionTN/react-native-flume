@@ -283,6 +283,18 @@ TEST_CASE("hitSlop is one number, or one for some sides") {
   CHECK(slop(obj({{"left", V(4)}, {"top", V(1)}})) == std::array<float, 4>{1, 0, 0, 4});
 }
 
+TEST_CASE("a pressable and a link take the press props of React Native, with its defaults") {
+  const flume::PressRules slow{.retention = {5, 5, 5, 5}, .delayIn = 50, .delayOut = 0, .delayLong = 0, .least = 130};
+  flume::Value button = obj({{"type", V("pressable")}, {"id", V("a")}, {"delayPressIn", V(50)}, {"delayLongPress", V(-5)},
+                             {"pressRetentionOffset", V(5)}});
+  CHECK(flume::parseTree(button).root->rules == slow);
+  CHECK(flume::parseTree(obj({{"type", V("pressable")}, {"id", V("a")}, {"delayPressIn", V("x")}})).root->rules == flume::PressRules{});
+  auto link = obj({{"type", V("text")}, {"text", V("b")}, {"id", V("b")}, {"minPressDuration", V(0)}, {"pressRetentionOffset", obj({{"left", V(3)}})}});
+  auto row = flume::parseTree(obj({{"type", V("view")}, {"children", arr({obj({{"type", V("text")}, {"text", arr({link})}})})}}));
+  REQUIRE(row.root->children[0]->links.size() == 1);
+  CHECK(row.root->children[0]->links[0].rules == flume::PressRules{.retention = {20, 20, 30, 3}, .least = 0});
+}
+
 TEST_CASE("a ripple is Pressable's, and none without a color, a radius or borderless") {
   auto of = [](const flume::Value& ripple) {
     return flume::parseTree(obj({{"type", V("pressable")}, {"id", V("a")}, {"android_ripple", ripple}})).root->ripple;

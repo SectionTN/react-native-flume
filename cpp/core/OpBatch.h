@@ -35,6 +35,7 @@ enum class Op : int32_t {
   Layout = 17,
   TextLines = 18,
   TextLinks = 19,
+  PressRules = 20,
 };
 enum class ViewKind : int32_t { View = 0, Text = 1, Image = 2, Pressable = 3, Native = 4, React = 5 };
 using Headers = std::vector<std::pair<std::string, std::string>>;
@@ -60,6 +61,8 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // TextLines 18: ints [18, id, linesIdIdx, how many]; floats [the 10 of TextMeasurer.h's TextLine for each], after its Text
 // TextLinks 19: ints [19, id, how many, then start, end, idIdx and flags (1 no long press, 2 silent, 4 no highlight, 8 the whole box) of
 // each], when a text has links or had some
+// PressRules 20: ints [20, id, which of the TextLinks or -1 for a pressable, delayIn, delayOut, delayLong, least], floats [retention top,
+// right, bottom, left], after the op of the pressable or of the links, which alone have React Native's defaults
 // Clip 15: ints [15, id, whether the box cuts what is inside it at its border], for a box whose overflow is hidden or was
 struct OpBatch {
   std::vector<int32_t> ints;
@@ -81,6 +84,7 @@ struct OpBatch {
   void viewStyle(int id, const Style& s);
   void textLines(int id, const std::string& linesId, const std::vector<TextLine>& lines);
   void textLinks(int id, const std::vector<TextLink>& links);
+  void pressRules(int id, int link, const PressRules& rules);
   void sides(int id, const Style& s);
   void transform(int id, const Matrix& matrix);
   void clip(int id, bool clips);

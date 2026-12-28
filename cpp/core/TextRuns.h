@@ -1,8 +1,10 @@
 #pragma once
 
+#include <array>
 #include <string>
 #include <vector>
 
+#include "core/Press.h"
 #include "core/Style.h"
 #include "core/Value.h"
 
@@ -27,11 +29,18 @@ struct TextLink {
   bool silent = false;
   bool highlights = true;  // iOS: grey while it is pressed
   bool wholeBox = false;
+  PressRules rules;
   bool operator==(const TextLink&) const = default;
 };
 
 // The id and the flags of a link from the element it was given as.
 TextLink linkOf(const Value& element, std::string id);
+
+// The props of an element that React Native's Pressability takes too.
+PressRules pressRulesOf(const Value& element);
+
+// Sets the sides that value gives, one number for all of them or a number for some.
+void readSides(const Value& value, std::array<float, 4>& sides);
 
 struct TextPieces {
   std::string text;
