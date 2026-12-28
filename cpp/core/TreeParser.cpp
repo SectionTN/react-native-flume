@@ -194,12 +194,9 @@ std::unique_ptr<Node> parseNode(const Value& value, Parsing& parsing) {
     node->style = Style::fromValue(*style, parsing.unknownKeys);
   }
   if (const std::string* text = stringAt(value, "text")) node->text = withoutNul(*text);
-  if (const Value* scaling = value.get("allowFontScaling");
-      scaling != nullptr && scaling->kind() == Value::Kind::Bool) {
-    node->allowFontScaling = scaling->asBool();
-  }
+  node->fontScaling = fontScalingOf(value, node->fontScaling);
   if (const Value* pieces = value.get("text"); pieces != nullptr && pieces->kind() == Value::Kind::Array) {
-    TextPieces flat = flatten(*pieces, node->style, node->allowFontScaling, error, parsing.unknownKeys);
+    TextPieces flat = flatten(*pieces, node->style, node->fontScaling, error, parsing.unknownKeys);
     if (!error.empty()) return nullptr;
     node->text = std::move(flat.text);
     node->runs = std::move(flat.runs);

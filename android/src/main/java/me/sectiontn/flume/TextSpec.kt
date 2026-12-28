@@ -13,7 +13,8 @@ data class TextSpec(
   val decoration: Int,
   val maxWidthDp: Float,
   val numberOfLines: Int,
-  val allowFontScaling: Boolean = true,
+  // 0 keeps the sizes, 1 follows the font scale, more is the most in thousandths.
+  val fontScaling: Int = 1,
   // The parts that look different, as cpp/core/TextRuns.h writes them.
   val runs: String? = null,
 ) {

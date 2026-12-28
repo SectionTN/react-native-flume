@@ -191,6 +191,8 @@ export interface NativeProps extends ViewProps {
   pressesById?: CodegenTypes.WithDefault<boolean, false>;
   // Native tells of a finger going down on a pressable, and letting go, only when JS listens.
   tellsPressed?: CodegenTypes.WithDefault<boolean, false>;
+  // Without it, a finger that stays down on a row still gives a press when it lets go.
+  takesLongPress?: CodegenTypes.WithDefault<boolean, false>;
   maintainVisibleContentPosition?: Readonly<{
     disabled?: boolean;
     autoscrollToTopThreshold?: CodegenTypes.Double;

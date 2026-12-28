@@ -45,6 +45,11 @@ class Engine {
                                 std::vector<int> changedIndices, std::vector<Value> changedItems, bool stableKeys,
                                 bool deferred, std::vector<int> sticky, std::vector<int> breaks = {},
                                 std::vector<int> wide = {}, std::vector<float> lengths = {});
+  // The same rows in the same order with new items for these ones, whose keys come along.
+  std::vector<uint64_t> changeItems(int storeId, std::vector<int> indices, std::vector<std::string> keys,
+                                    std::vector<Value> items, bool deferred, std::vector<int> sticky = {},
+                                    std::vector<int> breaks = {}, std::vector<int> wide = {},
+                                    std::vector<float> lengths = {});
   // A change of the sticky rows, the separator breaks and the wide rows alone: it joins pending data, or applies alone.
   // Deferred, it waits for refresh() or applyNow(), which the platform calls once it has the views of the same commit.
   void setStickyHeaderIndices(int storeId, std::vector<int> sticky, std::vector<int> breaks = {},
@@ -112,6 +117,7 @@ class Engine {
   std::shared_ptr<worklets::UIScheduler> schedulerOf(int session);
   std::shared_ptr<const FlumeRuntime> flumeOf(int session);
   void scheduleRefresh(const std::shared_ptr<Store>& store, bool always);
+  std::vector<uint64_t> sentData(const std::shared_ptr<Store>& store, bool deferred);
   static bool applyPending(Store& store, bool always);
   void bindOnRuntime(facebook::jsi::Runtime& rt, int index);
   void bindTree(Store& store, int index);

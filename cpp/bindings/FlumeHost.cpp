@@ -22,7 +22,7 @@ namespace jsi = facebook::jsi;
 
 namespace {
 
-const char* const kNames[] = {"install", "setScheduler", "createStore", "releaseStore", "setData",
+const char* const kNames[] = {"install", "setScheduler", "createStore", "releaseStore", "setData", "changeItems",
                               "setCell", "setSeparatorCell", "setCellKinds", "setStickyHeaderIndices",
                               "setReporter", "measureRows", "layoutRows", "readLayout", "readRow", "addImages"};
 
@@ -227,6 +227,20 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
                                          count > 9 ? intsOf(rt, args[9]) : std::vector<int>{},
                                          count > 10 ? intsOf(rt, args[10]) : std::vector<int>{},
                                          count > 11 ? floatsOf(rt, args[11]) : std::vector<float>{});
+                          return numbers(rt, std::vector<double>(versions.begin(), versions.end()));
+                        });
+  }
+  if (name == "changeItems") {
+    return hostFunction(rt, "changeItems", 9,
+                        [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
+                          if (count < 5) throw jsi::JSError(rt, "changeItems needs five arguments");
+                          const std::vector<uint64_t> versions = engine.changeItems(
+                              static_cast<int>(args[0].asNumber()), intsOf(rt, args[1]), stringsOf(rt, args[2]),
+                              valuesOf(rt, args[3], engine), args[4].getBool(),
+                              count > 5 ? intsOf(rt, args[5]) : std::vector<int>{},
+                              count > 6 ? intsOf(rt, args[6]) : std::vector<int>{},
+                              count > 7 ? intsOf(rt, args[7]) : std::vector<int>{},
+                              count > 8 ? floatsOf(rt, args[8]) : std::vector<float>{});
                           return numbers(rt, std::vector<double>(versions.begin(), versions.end()));
                         });
   }
