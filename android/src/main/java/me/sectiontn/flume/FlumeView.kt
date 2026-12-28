@@ -527,9 +527,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     addView(sticky.pinnedView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     addView(sticky.reactPinned, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     addView(sticky.listHeader, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-    // Its row in the list is empty, so a screen reader takes the header itself before the rows.
-    recycler.id = generateViewId()
-    sticky.listHeader.accessibilityTraversalBefore = recycler.id
+    recycler.coveredRow = { sticky.pinnedIndex }
     adapter.followsChange = { model.follows(it) }
     adapter.onDataChanged = { reset, trigger ->
       viewability.invalidate()
@@ -2257,6 +2255,16 @@ class FlumeView(context: Context) : FrameLayout(context) {
     commands.begin(id)
   }
 
+  // What is pinned lies over the rows, so Android would give it to a screen reader after them.
+  override fun addChildrenForAccessibility(outChildren: ArrayList<View>) {
+    val from = outChildren.size
+    super.addChildrenForAccessibility(outChildren)
+    outChildren.subList(from, outChildren.size).sortBy { child ->
+      val top = generateSequence(child) { it.parent as? View }.first { it.parent === this }
+      if (top === sticky.listHeader) 0 else if (top === sticky.pinnedView || top === sticky.reactPinned) 1 else 2
+    }
+  }
+
   private val touch = TouchPoint(this)
 
   fun emitPress(index: Int, key: String, pressId: String?, kind: PressKind, pressed: View, holderId: Int) {
@@ -2330,12 +2338,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
         downOnPinned = sticky.contains(e.x, e.y)
         // The sticky row at the top can be another one than at the last pull.
         if (!refreshing) applyRefreshOffset()
-        // A touch on a row stops a fling, and so does one on a header above the rows.
-        if (downOnPinned && scrollState == RecyclerView.SCROLL_STATE_SETTLING) recycler.stopScroll()
+        // A touch on a row stops a fling and presses nothing, and so does one on a header above the rows.
+        val stops = downOnPinned && scrollState == RecyclerView.SCROLL_STATE_SETTLING
+        if (stops) recycler.stopScroll()
         downX = e.x
         downY = e.y
-        pinnedTap.down(if (downOnPinned) recycler.keyboardDecision(sticky.pressableAt(e.x, e.y), sticky.textInputAt(e.x, e.y)) else TapDecision(dismiss = false, swallow = false))
-        if (pinnedTap.swallowing) {
+        pinnedTap.down(if (downOnPinned && !stops) recycler.keyboardDecision(sticky.pressableAt(e.x, e.y), sticky.textInputAt(e.x, e.y)) else TapDecision(dismiss = false, swallow = false))
+        if (stops || pinnedTap.swallowing) {
           swallowingPinned = true
           NativeGestureUtil.notifyNativeGestureStarted(this, e)
           return true
