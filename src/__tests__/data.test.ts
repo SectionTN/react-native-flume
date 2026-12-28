@@ -39,6 +39,53 @@ describe('diffData', () => {
     expect(d.changedItems).toEqual([b2]);
   });
 
+  it('finds the same changes without the keys when the rows are the ones from before', () => {
+    let seed = 5;
+    const upTo = (max: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % max;
+    };
+    const typeOfRow = (item: { type: string }) => item.type;
+    const sends = (type: string) => type !== 'react';
+    for (let round = 0; round < 300; round++) {
+      const rows = Array.from({ length: 1 + upTo(8) }, (_, n) => ({
+        // Now and then two rows share an id.
+        id: `${upTo(12) === 0 ? 0 : n}`,
+        type: ['a', 'b', 'react'][upTo(3)] as string,
+        n,
+      }));
+      const before = diffData(undefined, rows, undefined, typeOfRow, sends).next;
+      const next = rows.map((row) =>
+        upTo(3) === 0 ? { ...row, n: upTo(99), ...(upTo(6) === 0 ? { type: 'b' } : {}) } : row,
+      );
+      if (upTo(6) === 0) next.reverse();
+      if (upTo(6) === 0) next.pop();
+      const short = diffData(before, next, undefined, typeOfRow, sends);
+      const whole = diffData(before, next, undefined, typeOfRow, sends, undefined, false);
+      expect(whole.changedKeys).toBeUndefined();
+      const { changedKeys, typeTable: _, typeIds: __, ...found } = short;
+      const { changedKeys: ___, typeTable: ____, typeIds: _____, ...all } = whole;
+      expect({ round, ...found, duplicates: [] }).toEqual({ round, ...all, duplicates: [] });
+      expect(changedKeys ?? short.changedIndices.map((at) => next[at]?.id)).toHaveLength(
+        short.changedIndices.length,
+      );
+      if (changedKeys !== undefined) expect(short.next.index).toBe(before.index);
+    }
+  });
+
+  it('looks at every row again when one changed its type in place', () => {
+    const rows = [
+      { id: 'a', type: 'x' },
+      { id: 'b', type: 'x' },
+    ];
+    const typeOfRow = (item: { type: string }) => item.type;
+    const { next } = diffData(undefined, rows, undefined, typeOfRow);
+    (rows[1] as { type: string }).type = 'y';
+    const diff = diffData(next, [...rows], undefined, typeOfRow);
+    expect(diff.changedKeys).toBeUndefined();
+    expect(diff.changedIndices).toEqual([1]);
+  });
+
   it('handles empty data', () => {
     const first = diffData(undefined, [a], defaultKey);
     const d = diffData(first.next, [], defaultKey);

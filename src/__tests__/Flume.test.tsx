@@ -59,6 +59,8 @@ type DataCall = {
   keys: string[];
   changedIndices: number[];
   changedItems: unknown[];
+  // Set when only the items went, for the rows native has.
+  changedKeys?: string[];
   alive: boolean;
   deferred: boolean;
   typeTable: string[];
@@ -132,6 +134,27 @@ function installHost() {
       });
       log.push(`data [${changedIndices.join(',')}]`);
       // Native still shows the data before this one.
+      return [data.length, data.length - 1];
+    },
+    changeItems: (
+      storeId,
+      changedIndices,
+      changedKeys,
+      changedItems,
+      deferred,
+      sticky,
+      _b,
+      w,
+      l,
+    ) => {
+      wide.push(w);
+      lengths.push(l);
+      const { keys, typeTable, typeIds } = data.findLast(
+        (each) => each.storeId === storeId,
+      ) as DataCall;
+      const alone = { changedIndices, changedItems, changedKeys, deferred, sticky: [...sticky] };
+      data.push({ storeId, keys, typeTable, typeIds, alive: alive.has(storeId), ...alone });
+      log.push(`data [${changedIndices.join(',')}]`);
       return [data.length, data.length - 1];
     },
     setCell: (storeId) => {
@@ -2660,6 +2683,27 @@ describe('Flume native calls', () => {
     const props = { getItemLayout: false, getFixedItemSize: false } as object;
     await mount(createElement(Flume, { data: [item], renderItem: () => null, ...props }));
     expect(lengths).toEqual([[]]);
+  });
+
+  it('sends the item alone when one row changed, and the whole data when a row came', async () => {
+    const { data } = installHost();
+    const { Flume } = await import('../Flume');
+    const rows = Array.from({ length: 5 }, (_, n) => ({ id: `k${n}`, text: 'a' }));
+    const list = (now: typeof rows) =>
+      createElement(Flume, { data: now, renderCell, stickyHeaderIndices: [2] });
+    const tree = await mount(list(rows));
+    const grown = rows.with(4, { id: 'k4', text: 'ab' });
+    await act(async () => tree.update(list(grown)));
+    expect(data.at(-1)).toMatchObject({
+      changedIndices: [4],
+      changedKeys: ['k4'],
+      changedItems: [{ id: 'k4', text: 'ab' }],
+      sticky: [2],
+    });
+    await act(async () => tree.update(list([...grown, { id: 'k5', text: 'a' }])));
+    expect(data.at(-1)?.changedIndices).toEqual([5]);
+    expect(data.at(-1)?.changedKeys).toBeUndefined();
+    expect(data).toHaveLength(3);
   });
 
   it('setData carries the normalized sticky indices', async () => {
