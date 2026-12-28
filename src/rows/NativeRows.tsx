@@ -17,10 +17,10 @@ import {
   version,
 } from 'react';
 import { hasOwnKey } from '../data';
+import { isDev } from '../dev';
 import { ascendingIndices, isMasonry } from '../props';
 import type { SeparatorLinks, SeparatorOf } from '../separators';
 import { gridRowsOf, spansOf } from '../spans';
-import { isDev } from '../store';
 import type {
   CellInfo,
   CellNode,

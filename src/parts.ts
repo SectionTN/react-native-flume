@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
+import { isDev } from './dev';
 import type { SectionCellPartProps } from './SectionList';
-import { isDev } from './store';
 import type { CellPart, CellPartProps } from './types';
 
 // biome-ignore lint/suspicious/noExplicitAny: each part is typed by the rows it is in

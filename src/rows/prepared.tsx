@@ -9,6 +9,7 @@ import {
   Suspense,
 } from 'react';
 import { defaultKey, type KeyExtractor, type TypeExtractor } from '../data';
+import { isDev } from '../dev';
 import {
   createSeparatorLinks,
   type SeparatorLinks,
@@ -16,7 +17,6 @@ import {
   separatorAfter,
   useSeparators,
 } from '../separators';
-import { isDev } from '../store';
 import {
   animatedOf,
   FAILED,

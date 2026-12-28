@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import * as React from 'react';
+import { isDev } from '../dev';
+import { latest, refreshes } from './refresh';
 
 // Runs React components outside of React's own renderer, for the rows of a list. It renders at once and never in parts, so there is one
 // tree and no copy of it. The order of effects, refs and lifecycles is React's.
@@ -89,6 +91,8 @@ type StateHook = {
   rest: Update[] | null;
   base: unknown;
   dispatch: AnyFunction;
+  // In development, the plain value it started with.
+  first?: unknown;
 };
 type Phase = 'insertion' | 'layout' | 'passive';
 type EffectHook = {
@@ -181,6 +185,8 @@ export class Unit {
   shown = false;
   waits: WeakSet<object> | null = null;
   kept = false;
+  // Its component has just been replaced by Fast Refresh.
+  refreshed = false;
 
   readonly return: Unit | null;
 
@@ -246,12 +252,24 @@ const running = (): Unit => {
   return unit;
 };
 
+// Thrown where a refreshed component does not have the hooks it had.
+class Restart {}
+const isPlain = (value: unknown) =>
+  value === null || (typeof value !== 'object' && typeof value !== 'function');
+const isAlike = (a: Hook, b: Hook): boolean =>
+  a.is === b.is &&
+  (a.is !== 'state' || !isPlain((b as StateHook).value) || same(a.first, (b as StateHook).value));
+
 function hookOf<H extends Hook>(make: (owner: Unit) => H): H {
   const owner = running();
   owner.hooks ??= [];
   const at = cursor++;
   const known = owner.hooks[at];
-  if (known !== undefined) return known as H;
+  if (known !== undefined) {
+    if (isDev && owner.refreshed && !isAlike(known, make(owner))) throw new Restart();
+    return known as H;
+  }
+  if (isDev && owner.refreshed) throw new Restart();
   const hook = make(owner);
   owner.hooks.push(hook);
   return hook;
@@ -297,6 +315,7 @@ function stateHook(reducer: AnyFunction, first: () => unknown): StateHook {
       base: undefined,
       dispatch: (action) => dispatch(owner, made, action),
     };
+    if (isDev && isPlain(made.value)) made.first = made.value;
     return made;
   });
   const { queue } = hook;
@@ -731,8 +750,10 @@ function run(owner: Unit, component: AnyFunction, props: Props, second?: unknown
       result = component(props, second);
     } while (again);
     if (known !== undefined && known > cursor) {
+      if (isDev && owner.refreshed) throw new Restart();
       throw new Error('Rendered fewer hooks than expected. Hooks must run in the same order.');
     }
+    owner.refreshed = false;
     return result;
   } catch (error) {
     throw asWaiting(error);
@@ -784,6 +805,26 @@ type Element = { $$typeof: symbol; type: unknown; key: string | null; props: Pro
 const isElement = (value: unknown): value is Element =>
   typeof value === 'object' && value !== null && (value as Element).$$typeof === ELEMENT;
 
+// What a type in an element runs, and how its props are compared when a memo is around it.
+function resolve(elementType: unknown): Pick<Unit, 'type' | 'compare'> {
+  let type = latest(resolveLazy(latest(elementType)));
+  let compare: Unit['compare'] = null;
+  while ((type as { $$typeof?: symbol } | null)?.$$typeof === MEMO) {
+    const wrapped = type as { type: unknown; compare: Unit['compare'] };
+    compare ??= wrapped.compare ?? shallowEqual;
+    type = latest(resolveLazy(wrapped.type));
+  }
+  return { type, compare };
+}
+
+// Gives the place of a unit to a new one.
+function restart(target: Unit): void {
+  const parent = target.return as Unit;
+  target.elementType = null;
+  parent.stale = true;
+  schedule(parent);
+}
+
 // The unit for a child that is new in its place. Its children come with draw.
 function create(parent: Unit, child: unknown, index: number): Unit {
   const { root } = parent;
@@ -795,13 +836,7 @@ function create(parent: Unit, child: unknown, index: number): Unit {
     made.element = child;
   } else if (isElement(child)) {
     const elementType = child.type;
-    let type = resolveLazy(elementType);
-    let compare: Unit['compare'] = null;
-    while ((type as { $$typeof?: symbol } | null)?.$$typeof === MEMO) {
-      const wrapped = type as { type: unknown; compare: Unit['compare'] };
-      compare ??= wrapped.compare ?? shallowEqual;
-      type = resolveLazy(wrapped.type);
-    }
+    const { type, compare } = resolve(elementType);
     made = new Unit(tagOf(type), parent, root, depth);
     made.type = type;
     made.elementType = elementType;
@@ -866,6 +901,10 @@ function redraw(target: Unit, isNew: boolean, before: Props, bySelf: boolean): v
           content = run(target, (type as { render: AnyFunction }).render, given, ref ?? null);
         }
       } catch (error) {
+        if (isDev && error instanceof Restart) {
+          restart(target);
+          return;
+        }
         target.stale = true;
         throw error;
       }
@@ -1014,7 +1053,11 @@ function childOf(parent: Unit, given: unknown): unknown {
 
 const matches = (known: Unit, child: unknown): boolean => {
   if (typeof child === 'string') return known.tag === TEXT;
-  if (isElement(child)) return known.tag !== TEXT && known.elementType === child.type;
+  if (isElement(child)) {
+    const { tag, elementType } = known;
+    if (tag === TEXT || elementType === child.type) return tag !== TEXT;
+    return isDev && elementType !== null && latest(elementType) === latest(child.type);
+  }
   return known.tag === GROUP && known.elementType === FRAGMENT;
 };
 const keyOf = (child: unknown) => (isElement(child) ? child.key : null);
@@ -1650,6 +1693,7 @@ export class Root {
 
   // Draws the element now, with every update its effects ask for at once.
   render(element: ReactNode): void {
+    if (isDev) refreshes(this, element !== null);
     this.top.props = { children: element };
     this.top.stale = true;
     if (!this.top.dirty) {
@@ -1697,6 +1741,32 @@ export class Root {
     } finally {
       this.drawsHidden = false;
     }
+  }
+
+  // Runs the components of a saved file with the state they have, or anew when their hooks are not the same.
+  refresh(): void {
+    const look = (from: Unit): void => {
+      for (const each of from.children) {
+        look(each);
+        if (each.tag !== FUNCTION && each.tag !== FORWARD && each.tag !== CLASS) continue;
+        const { type, compare } = resolve(each.elementType);
+        if (type === each.type && compare === each.compare) continue;
+        if (each.tag === CLASS || tagOf(type) !== each.tag) {
+          restart(each);
+          continue;
+        }
+        each.type = type;
+        each.compare = compare;
+        each.refreshed = true;
+        each.stale = true;
+        each.memoCache = null;
+        for (const hook of each.hooks ?? [])
+          if (isEffect(hook) || hook.is === 'memo') hook.deps = undefined;
+        schedule(each);
+      }
+    };
+    look(this.top);
+    this.flush();
   }
 
   private drawAgain(units: Unit[]): void {

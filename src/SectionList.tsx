@@ -19,6 +19,7 @@ import {
 } from 'react';
 import { Platform, View } from 'react-native';
 import { defaultKey } from './data';
+import { isDev } from './dev';
 import { Flume } from './Flume';
 import { unneededProps } from './foreign';
 import {
@@ -30,7 +31,6 @@ import {
   type SectionTable,
   sectionCell,
 } from './sections';
-import { isDev } from './store';
 import type {
   CellInfo,
   CellNode,
