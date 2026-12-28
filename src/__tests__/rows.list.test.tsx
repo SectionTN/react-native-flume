@@ -1178,6 +1178,7 @@ describe('nativeRows', () => {
     mount(<NativeRows data={posts(1)} renderItem={renderItem} />);
     expect(tree(0)).toEqual({
       type: 'view',
+      accessible: false,
       children: [
         { type: 'view', style: { marginHorizontal: 16, alignSelf: 'flex-end' }, children: [] },
       ],
@@ -1242,7 +1243,12 @@ describe('nativeRows', () => {
     idle();
     const native = types().filter((type) => type.startsWith('native:'));
     expect(native).toEqual(['native:p0', 'native:p1', 'native:p2', 'native:p3']);
-    expect(tree(0)).toEqual({ type: 'view', style: { borderWidth: 1 }, children: [] });
+    expect(tree(0)).toEqual({
+      type: 'view',
+      accessible: false,
+      style: { borderWidth: 1 },
+      children: [],
+    });
     expect(tree(2)).toEqual({ type: 'text', text: 'text', style: { textAlignVertical: 'top' } });
   });
 
@@ -1696,11 +1702,69 @@ describe('nativeRows', () => {
     });
     // On Android, where only the first of the two props counts.
     expect(said).toEqual([
-      { hidden: true, accessible: undefined },
+      { hidden: true, accessible: false },
       { hidden: undefined, accessible: false },
-      { hidden: undefined, accessible: undefined },
-      { hidden: undefined, accessible: undefined },
+      { hidden: undefined, accessible: false },
+      { hidden: undefined, accessible: false },
     ]);
+  });
+
+  it('gives TalkBack the stops of a FlatList, and VoiceOver has them already', () => {
+    const row = (props: object, inside: ReactNode) => (
+      <View {...props}>
+        <Text>name</Text>
+        <View>{inside}</View>
+      </View>
+    );
+    const button = (
+      <Pressable onPress={() => {}}>
+        <Text>open</Text>
+      </Pressable>
+    );
+    // Whether the row and each text in it are elements of their own.
+    const stops = (drawn: ReactNode) => {
+      mount(<NativeRows data={posts(1)} renderItem={() => drawn} />);
+      const found: unknown[] = [(tree(0) as Record<string, unknown>).accessible];
+      const look = (node: Record<string, unknown>) => {
+        if (node.type === 'text') found.push([node.text, node.accessible]);
+        for (const child of (node.children ?? []) as Record<string, unknown>[]) look(child);
+      };
+      look(tree(0) as unknown as Record<string, unknown>);
+      return found;
+    };
+    expect(stops(row({}, <Text>word</Text>))).toEqual([false, ['name', true], ['word', true]]);
+    // A button and a group of views say the words in them.
+    expect(stops(row({}, button))).toEqual([false, ['name', true], ['open', undefined]]);
+    const group = (
+      <View accessible>
+        <Text>one</Text>
+      </View>
+    );
+    expect(stops(row({}, group))).toEqual([false, ['name', true], ['one', undefined]]);
+    expect(stops(row({}, <Text>{''}</Text>))).toEqual([false, ['name', true], ['', undefined]]);
+    for (const props of [
+      { testID: 'row' },
+      { accessibilityLabel: 'Row' },
+      { accessibilityRole: 'header' },
+      { accessibilityState: { selected: true } },
+      { accessibilityLabel: 'Row', accessibilityRole: 'header' },
+      { style: { backgroundColor: 'red' }, accessibilityRole: 'header' },
+    ]) {
+      expect(stops(row(props, null))).toEqual([false, ['name', true]]);
+    }
+    // A label is a stop of its own, next to the texts, where React Native makes a view for it.
+    for (const props of [{ testID: 'row' }, { style: { backgroundColor: 'red' } }]) {
+      const named = { ...props, accessibilityLabel: 'Row' };
+      expect(stops(row(named, null))).toEqual([undefined, ['name', true]]);
+    }
+    expect(stops(row({ accessible: true }, null))).toEqual([true, ['name', undefined]]);
+    expect(stops(<Text>alone</Text>)).toEqual([undefined, ['alone', undefined]]);
+    (Platform as { OS: string }).OS = 'ios';
+    try {
+      expect(stops(row({}, null))).toEqual([undefined, ['name', undefined]]);
+    } finally {
+      (Platform as { OS: string }).OS = 'android';
+    }
   });
 
   it('asks for the photo of a cell as the cell did when React takes over its row', () => {

@@ -522,6 +522,8 @@ export type Built = {
 export function treeOf(row: HostNode): Built {
   const heard = new Map<string, HostNode>();
   let measures = false;
+  // The views with a label that React Native keeps.
+  const named = new Set<Props>();
   const followed = new Map<string, Followed>();
   // The highest zIndex drawn so far among the views that are ordered together. A cell draws them as they come, which is the order
   // that zIndex asks for when it never goes down.
@@ -627,6 +629,7 @@ export function treeOf(row: HostNode): Built {
       cell.style = style;
       // A pressable is one element for a screen reader by itself. A disabled one and a group of views have to say it.
       if (press === undefined && props.accessible === true) cell.accessible = true;
+      if (cell.accessibilityLabel !== undefined && hasItsOwnView(props)) named.add(cell);
       cell.children = children;
       return cell as CellNode;
     }
@@ -715,18 +718,35 @@ export function treeOf(row: HostNode): Built {
     .map(inOrder) as CellNode[];
   if (row.props.beside === true) {
     const tree = { type: 'view', style: SIDE_BY_SIDE, children } as CellNode;
+    if (Platform.OS === 'android') readTextByText(tree, named);
     return { node: row, tree, heard, followed, measures };
   }
   const only = children[0];
   const alone =
     children.length === 1 && !Object.keys(only?.style ?? {}).some((key) => IN_PARENT.test(key));
+  const tree = alone ? (only as CellNode) : ({ type: 'view', children } as CellNode);
+  if (Platform.OS === 'android') readTextByText(tree, named);
   return {
     node: row,
-    tree: alone ? (only as CellNode) : ({ type: 'view', children } as CellNode),
+    tree,
     heard,
     followed,
     measures,
   };
+}
+
+// TalkBack reads a cell as one element with all of its words. In a FlatList it stops at each text, and at a label only where React
+// Native makes a view for it.
+function readTextByText(tree: CellNode, named: ReadonlySet<Props>): void {
+  const visit = (node: Props, isRow: boolean) => {
+    if (node.type === 'text' && node.text !== '' && !isRow) node.accessible ??= true;
+    // An accessible view and a pressable have the words in them.
+    if (node.type !== 'view' || node.accessible === true) return;
+    if (!named.has(node) && (isRow || node.accessibilityLabel !== undefined))
+      node.accessible = false;
+    for (const child of (node.children ?? []) as Props[]) visit(child, false);
+  };
+  visit(tree as Props, true);
 }
 
 const LOADS = ['onLoadStart', 'onLoad', 'onLoadEnd', 'onError'];
