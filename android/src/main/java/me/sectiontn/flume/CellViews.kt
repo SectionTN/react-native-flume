@@ -36,8 +36,8 @@ interface CellViews<V : Any> {
   // The 4x4 matrix of cpp/core/Transform.h, in dp. The identity takes a transform away.
   fun transform(view: V, matrix: FloatArray)
 
-  // The slop is how far past its box it takes a touch, in pixels.
-  fun pressable(view: V, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?)
+  // The slop is how far past its box it takes a touch, in pixels. Without takesLong a finger that stays down still gives a press.
+  fun pressable(view: V, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?, takesLong: Boolean)
 
   // The props that changed, null for one that is gone.
   fun native(view: V, name: String, props: ReadableMap)

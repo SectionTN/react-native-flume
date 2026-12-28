@@ -284,6 +284,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   CGFloat _paddingWidth;  // the width percent padding last resolved against
   CGFloat _fontScale;  // the font size multiplier the store's text was measured at
   UILongPressGestureRecognizer *_rowLongPress;
+  __weak FLMCell *_heldCell;  // under a finger after its long press
   flume::ScrollEvents _scrollEvents;
   BOOL _emitScrollEvents;
   flume::ViewabilityTrackers _viewability;
@@ -2734,11 +2735,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   return FLMViewType(_storeId, _rows, static_cast<int>(path.item)) % 2 != 0;
 }
 
-- (NSString *)rowPressIdAt:(NSIndexPath *)path
+// Nil for a React row.
+- (FLMCell *)cellAt:(NSIndexPath *)path
 {
   UICollectionViewCell *cell = [_collectionView cellForItemAtIndexPath:path];
-  NSString *pressId = [cell isKindOfClass:FLMCell.class] ? ((FLMCell *)cell).rowPressId : nil;
-  return pressId != nil ? pressId : @"";
+  return [cell isKindOfClass:FLMCell.class] ? (FLMCell *)cell : nil;
+}
+
+- (NSString *)rowPressIdAt:(NSIndexPath *)path
+{
+  return [self cellAt:path].rowPressId ?: @"";
 }
 
 - (void)collectionView:(UICollectionView *)collectionView didSelectItemAtIndexPath:(NSIndexPath *)indexPath
@@ -2751,13 +2757,27 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 - (void)rowLongPressed:(UILongPressGestureRecognizer *)recognizer
 {
-  if (recognizer.state != UIGestureRecognizerStateBegan) {
-    return;
+  if (recognizer.state == UIGestureRecognizerStateBegan) {
+    NSIndexPath *path = [_collectionView indexPathForItemAtPoint:[recognizer locationInView:_collectionView]];
+    if (path != nil && ![self reactRowAt:path] && [self takesPressAt:path]) {
+      _heldCell = [self cellAt:path];
+      _heldCell.held = YES;
+      [self emitPress:path.item pressId:[self rowPressIdAt:path] kind:FLMPressKindLong];
+    }
+  } else if (recognizer.state != UIGestureRecognizerStateChanged) {
+    _heldCell.held = NO;
+    _heldCell = nil;
+  }
+}
+
+// The touch of a row that has no long press stays a touch, which is a press when the finger lets go.
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer
+{
+  if (recognizer != _rowLongPress || !_pressesById) {
+    return YES;
   }
   NSIndexPath *path = [_collectionView indexPathForItemAtPoint:[recognizer locationInView:_collectionView]];
-  if (path != nil && ![self reactRowAt:path] && [self takesPressAt:path]) {
-    [self emitPress:path.item pressId:[self rowPressIdAt:path] kind:FLMPressKindLong];
-  }
+  return path != nil && [self cellAt:path].rowTakesLong;
 }
 
 // A pressable inside the row handles its own long press.

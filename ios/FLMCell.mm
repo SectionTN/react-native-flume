@@ -22,6 +22,7 @@
   int _storeId;
   CGFloat _natural;  // the root's own height from the last bind, what the cell reports for self-sizing
   CGFloat _stretched;  // the height the root is laid out at, 0 for its own
+  BOOL _told;  // that a finger is on the row
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
@@ -61,15 +62,42 @@
 {
   const BOOL changes = highlighted != self.highlighted;
   [super setHighlighted:highlighted];
-  if (changes && highlighted) {
+  if (changes && highlighted && !_told) {
+    _told = YES;
     [self tellPress:FLMPressKindIn];
-  } else if (changes) {
+  } else if (changes && !highlighted) {
     // UIKit selects the row, which is the press, right after this.
     dispatch_async(dispatch_get_main_queue(), ^{
-      [self tellPress:FLMPressKindOut];
+      [self endPress];
     });
   }
-  self.contentView.alpha = highlighted && self.rowPressId != nil ? _views->rowPressedOpacity : 1;
+  [self showPress];
+}
+
+- (BOOL)rowTakesLong
+{
+  return _views->rowTakesLong;
+}
+
+- (void)setHeld:(BOOL)held
+{
+  _held = held;
+  [self endPress];
+  [self showPress];
+}
+
+- (void)endPress
+{
+  if (_told && !_held && !self.highlighted) {
+    _told = NO;
+    [self tellPress:FLMPressKindOut];
+  }
+}
+
+- (void)showPress
+{
+  const BOOL pressed = self.highlighted || _held;
+  self.contentView.alpha = pressed && self.rowPressId != nil ? _views->rowPressedOpacity : 1;
 }
 
 - (void)tellPress:(FLMPressKind)kind
@@ -145,6 +173,7 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
 
 - (void)prepareForReuse
 {
+  self.held = NO;
   [self releaseParts];
   _views->withoutNativeViews(^{
     [super prepareForReuse];

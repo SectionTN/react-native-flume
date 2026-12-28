@@ -41,7 +41,7 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // ViewStyle 4: ints [4, id, backgroundColor, borderColor, shadowColor]; floats [opacity, rTL, rTR, rBR, rBL, borderWidth, elevation, shadowOpacity, shadowRadius, shadowOffsetX, shadowOffsetY]
 // Text 5: ints [5, id, textIdx, color, weight, lines, familyIdx (-1 none), italic, align, decoration, fontScaling, runsIdx (-1 none, TextRuns.h)]; floats [fontSize, maxWidth, lineHeight (0 none), letterSpacing, insetLeft, insetTop, insetRight]
 // Image 6: ints [6, id, uriIdx, resizeMode, hasTint, tint, headerCount, (keyIdx, valueIdx)...]; floats [w, h, rTL, rTR, rBR, rBL] (the bitmap's radii, the box's less the border)
-// Pressable 7: ints [7, id, pressIdIdx, ripple (1 shown, 2 borderless, 4 foreground, 8 has a color, 16 in place of the opacity), its color]; floats [pressedOpacity, hitSlop top, right, bottom, left, the ripple's radius (-1 none)]
+// Pressable 7: ints [7, id, pressIdIdx, ripple (1 shown, 2 borderless, 4 foreground, 8 has a color, 16 in place of the opacity) and 32 without a long press, its color]; floats [pressedOpacity, hitSlop top, right, bottom, left, the ripple's radius (-1 none)]
 // Accessibility 8: ints [8, id, labelIdx, testIdIdx, roleIdx, hintIdx (each -1 none), state (Access in Node.h, with kIgnoresInvertColors), accessible (-1 unset, 0, 1)]
 // Move 9: ints [9, id, index]
 // ImageInsets 10: ints [10, id]; floats [left, top, right, bottom], the padding and border around an image's bitmap
@@ -78,7 +78,7 @@ struct OpBatch {
              const Headers& headers);
   void textPlace(int id, TextPlace place, float insetBottom);
   void pressable(int id, const std::string& pressId, float pressedOpacity, const std::array<float, 4>& hitSlop = {},
-                 const Ripple& ripple = {});
+                 const Ripple& ripple = {}, bool takesLong = true);
   // A pressable is a button unless it has a role of its own.
   void accessibility(int id, const std::string& label, const Access& access, bool pressable);
   void move(int id, int index);

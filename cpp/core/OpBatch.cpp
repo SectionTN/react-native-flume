@@ -90,9 +90,9 @@ void OpBatch::textPlace(int id, TextPlace place, float insetBottom) {
 }
 
 void OpBatch::pressable(int id, const std::string& pressId, float pressedOpacity, const std::array<float, 4>& hitSlop,
-                        const Ripple& ripple) {
+                        const Ripple& ripple, bool takesLong) {
   const int look = (ripple.shown ? 1 : 0) | (ripple.borderless ? 2 : 0) | (ripple.foreground ? 4 : 0) | (ripple.color ? 8 : 0) |
-                   (ripple.alone ? 16 : 0);
+                   (ripple.alone ? 16 : 0) | (takesLong ? 0 : 32);
   ints.insert(ints.end(), {code(Op::Pressable), id, addString(pressId), look, color(ripple.color, 0)});
   floats.insert(floats.end(), {pressedOpacity, hitSlop[0], hitSlop[1], hitSlop[2], hitSlop[3], ripple.radius});
   count_++;

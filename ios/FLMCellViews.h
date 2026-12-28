@@ -28,7 +28,7 @@ class FLMCellViews final : public flume::CellViews {
   void image(flume::ViewHandle view, const flume::ImageSpec &image) override;
   void imageInsets(flume::ViewHandle view, float left, float top, float right, float bottom) override;
   void pressable(flume::ViewHandle view, const std::string &pressId, float pressedOpacity,
-                 const std::array<float, 4> &hitSlop) override;
+                 const std::array<float, 4> &hitSlop, bool takesLong) override;
   void native(flume::ViewHandle view, const std::string &name, const flume::Value &props) override;
   void part(flume::ViewHandle view, int part) override;
   void accessibility(flume::ViewHandle view, const std::optional<std::string> &label, const flume::Access &access) override;
@@ -41,6 +41,7 @@ class FLMCellViews final : public flume::CellViews {
   // Of a cell.pressable that is the row itself, nil for another row.
   NSString *rowPressId = nil;
   CGFloat rowPressedOpacity = 1;
+  BOOL rowTakesLong = YES;
 
   FLMRowParts *rowParts = nil;  // the list's, before its first part
   FLMNativeSource *nativeSource = nil;  // the list's, before its first native view

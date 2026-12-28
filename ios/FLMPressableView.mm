@@ -5,6 +5,8 @@
 @implementation FLMPressableView {
   CGFloat _restingAlpha;
   BOOL _pressed;
+  BOOL _held;  // after its long press, until the finger lets go
+  UILongPressGestureRecognizer *_longPress;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
@@ -12,11 +14,10 @@
   if (self = [super initWithFrame:frame]) {
     _pressedOpacity = 0.7;
     _restingAlpha = 1;
-    UILongPressGestureRecognizer *longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self
-                                                                                             action:@selector(longPressed:)];
-    longPress.minimumPressDuration = 0.5;
-    longPress.delegate = self;
-    [self addGestureRecognizer:longPress];
+    _longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressed:)];
+    _longPress.minimumPressDuration = 0.5;
+    _longPress.delegate = self;
+    [self addGestureRecognizer:_longPress];
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
   }
@@ -26,6 +27,16 @@
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch
 {
   return !FLMTouchesPart(touch);
+}
+
+- (void)setTakesLong:(BOOL)takesLong
+{
+  _longPress.enabled = takesLong;
+}
+
+- (BOOL)takesLong
+{
+  return _longPress.enabled;
 }
 
 - (BOOL)takesTouchAt:(CGPoint)point
@@ -85,13 +96,21 @@
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  [self dim:NO];
+  if (!_held) {
+    [self dim:NO];
+  }
 }
 
 - (void)longPressed:(UILongPressGestureRecognizer *)recognizer
 {
+  // The recognizer cancels the touch it takes, and follows the finger from there.
   if (recognizer.state == UIGestureRecognizerStateBegan) {
+    _held = YES;
     [self tell:FLMPressKindLong];
+  } else if (recognizer.state == UIGestureRecognizerStateChanged) {
+    [self dim:[self takesTouchAt:[recognizer locationInView:self]]];
+  } else if (_held) {
+    _held = NO;
     [self dim:NO];
   }
 }

@@ -53,8 +53,10 @@ class FakeViews : CellViews<FakeView> {
 
   override fun textPlace(view: FakeView, place: Int, insetBottomPx: Float) { this.place = place to insetBottomPx }
   var ripple: Pair<Float, CellRipple?>? = null
+  var takesLong: Boolean? = null
 
-  override fun pressable(view: FakeView, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?) {
+  override fun pressable(view: FakeView, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?, takesLong: Boolean) {
+    this.takesLong = takesLong
     view.pressId = id
     this.ripple = pressedOpacity to ripple
   }
@@ -106,6 +108,15 @@ class CellTreeTest {
     assertEquals(true, access.mixed)
     assertEquals(true, access.expanded)
     assertEquals("all", views.created[0].pressId)
+  }
+
+  @Test
+  fun aPressableSaysWhetherItTakesALongPress() {
+    val slop = floatArrayOf(0.7f, 0f, 0f, 0f, 0f, -1f)
+    tree.apply(batch(intArrayOf(1, 1, 3, 0, 0, 7, 1, 0, 32, 0), slop, first = true, strings = arrayOf("like")))
+    assertEquals(false, views.takesLong)
+    tree.apply(batch(intArrayOf(7, 1, 0, 0, 0), slop, strings = arrayOf("like")))
+    assertEquals(true, views.takesLong)
   }
 
   @Test
