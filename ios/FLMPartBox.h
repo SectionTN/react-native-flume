@@ -15,5 +15,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 // Whether a touch lands on what React drew in a part, which handles it itself.
 BOOL FLMTouchesPart(UITouch *touch);
+BOOL FLMInPart(UIView *_Nullable hit);
 
 NS_ASSUME_NONNULL_END

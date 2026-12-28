@@ -3,10 +3,13 @@
 #import "FLMBindStats.h"
 #import "FLMCellViews.h"
 #import "FLMLayoutAttributes.h"
+#import "FLMPressTouch.h"
 #import "FLMPressableView.h"
 #import "FLMRowParts.h"
 #import "FLMSlotView.h"
 #import "FLMTextView.h"
+
+#import <React/RCTSurfaceView.h>
 
 #include <cmath>
 #include <map>
@@ -24,8 +27,10 @@
   int _storeId;
   CGFloat _natural;  // the root's own height from the last bind, what the cell reports for self-sizing
   CGFloat _stretched;  // the height the root is laid out at, 0 for its own
-  BOOL _told;  // that a finger is on the row
-  __weak UITouch *_touch;  // the first finger on the row
+  FLMPressTouch *_press;
+  BOOL _pressed;  // by a finger
+  BOOL _byKey;
+  NSHashTable<id<FLMPressing>> *_pressing;  // weak, the views in the row, or the row itself, that a finger was on
   std::string _key;  // of the row it shows
   // Of the views in the row that something listens to. A grid stretches the row after its bind, so they wait for that.
   std::map<std::string, CGRect> _frames;
@@ -37,12 +42,21 @@
 {
   if (self = [super initWithFrame:frame]) {
     _views = std::make_unique<FLMCellViews>(self.contentView);
+    _press = [[FLMPressTouch alloc] initWithView:self];
+    _pressing = [NSHashTable weakObjectsHashTable];
     __weak FLMCell *weakSelf = self;
-    _views->onPress = ^(NSString *pressId, FLMPressKind kind, UIView *pressed, CGPoint at) {
+    _views->onPress = ^(NSString *pressId, FLMPressKind kind, FLMPressPlace place, BOOL pressNext) {
       FLMCell *cell = weakSelf;
       if (cell.onPress != nil) {
-        cell.onPress(cell, pressId, kind, pressed, at);
+        cell.onPress(cell, pressId, kind, place, pressNext);
       }
+    };
+    _views->placeOfTouch = ^(NSString *pressId, UIView *pressed, CGPoint at) {
+      FLMCell *cell = weakSelf;
+      return cell != nil ? [cell placeOf:at in:pressed of:pressId] : FLMPressPlace{};
+    };
+    _views->endRowPress = ^{
+      [weakSelf endPress];
     };
     _views->onImage = ^(NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) {
       FLMCell *cell = weakSelf;
@@ -84,119 +98,159 @@
   _views->rowParts = rowParts;
 }
 
+- (const std::string &)key
+{
+  return _key;
+}
+
 - (NSString *)rowPressId
 {
   return _views->rowPressId;
 }
 
+// A key presses the row through UIKit, which highlights it for that.
 - (void)setHighlighted:(BOOL)highlighted
 {
   const BOOL changes = highlighted != self.highlighted;
   [super setHighlighted:highlighted];
-  if (changes && highlighted && !_told) {
-    _told = YES;
-    [self tellPress:FLMPressKindIn];
-  } else if (changes && !highlighted) {
+  [self showPress];
+  if (changes && highlighted) {
+    _byKey = YES;
+    [self tellByKey:FLMPressKindIn];
+  } else if (changes && _byKey) {
     // UIKit selects the row, which is the press, right after this.
     dispatch_async(dispatch_get_main_queue(), ^{
-      [self endPress];
+      [self endKey];
     });
   }
-  [self showPress];
 }
 
-- (void)follow:(NSSet<UITouch *> *)touches
+- (void)endKey
 {
-  if ([touches containsObject:_touch]) {
-    _finger = [_touch locationInView:self];
+  if (_byKey && !self.highlighted) {
+    _byKey = NO;
+    [self tellByKey:FLMPressKindOut];
   }
 }
 
-- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+- (void)tellByKey:(FLMPressKind)kind
 {
-  if (!FLMIsDown(_touch)) {
-    _touch = touches.anyObject;
-    _touchedView = -1;
-  }
-  [self follow:touches];
-  [super touchesBegan:touches withEvent:event];
-}
-
-- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
-{
-  [self follow:touches];
-  [super touchesMoved:touches withEvent:event];
-}
-
-- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
-{
-  [self follow:touches];
-  [super touchesEnded:touches withEvent:event];
-  if ([touches containsObject:_touch]) {
-    _touch = nil;
-  }
-}
-
-- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
-{
-  [self follow:touches];
-  [super touchesCancelled:touches withEvent:event];
-  if ([touches containsObject:_touch]) {
-    _touch = nil;
-  }
-}
-
-- (BOOL)rowTakesLong
-{
-  return _views->rowTakesLong;
-}
-
-- (void)setHeld:(BOOL)held
-{
-  _held = held;
-  [self endPress];
-  [self showPress];
-}
-
-- (void)endPress
-{
-  if (_told && !_held && !self.highlighted) {
-    _told = NO;
-    [self tellPress:FLMPressKindOut];
+  if (_onPress != nil) {
+    _onPress(self, self.rowPressId, kind, [self placeOf:CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds))], NO);
   }
 }
 
 - (void)showPress
 {
-  const BOOL pressed = self.highlighted || _held;
-  self.contentView.alpha = pressed && self.rowPressId != nil ? _views->rowPressedOpacity : 1;
+  self.contentView.alpha = (self.highlighted || _pressed) && self.rowPressId != nil ? _views->rowPressedOpacity : 1;
 }
 
-- (CGPoint)touch:(CGPoint)at in:(UIView *)pressed of:(NSString *)pressId
+// UIKit hears of no finger that presses the row, or it would select it by rules of its own.
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
+  if (_press.isDown) {
+    return;
+  }
+  if (_takesPress == nil || !_takesPress(self)) {
+    [super touchesBegan:touches withEvent:event];
+    return;
+  }
+  _touchedView = -1;
+  [_press began:touches.anyObject rules:_views->rowRules];
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+  if (![_press moved:touches]) {
+    [super touchesMoved:touches withEvent:event];
+  }
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+  if (![_press ended:touches]) {
+    [super touchesEnded:touches withEvent:event];
+  }
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+  if (![_press cancelled:touches]) {
+    [super touchesCancelled:touches withEvent:event];
+  }
+}
+
+- (BOOL)holds:(CGPoint)finger
+{
+  return FLMHolds(self.bounds, UIEdgeInsetsZero, _views->rowRules, finger);
+}
+
+- (FLMPressPlace)placeOf:(CGPoint)finger
+{
+  return [self placeOf:finger in:self of:self.rowPressId];
+}
+
+- (void)told:(FLMPressKind)kind at:(FLMPressPlace)place pressNext:(BOOL)pressNext
+{
+  if (_onPress != nil) {
+    _onPress(self, self.rowPressId, kind, place, pressNext);
+  }
+  if (kind == FLMPressKindIn || kind == FLMPressKindOut) {
+    _pressed = kind == FLMPressKindIn;
+    [self showPress];
+  }
+}
+
+- (void)press
+{
+  [self tellByKey:FLMPressKindPress];
+}
+
+- (BOOL)takesLongNow
+{
+  return _views->rowTakesLong && _takesLongPress != nil && _takesLongPress();
+}
+
+- (void)endPress
+{
+  [_press drop];
+}
+
+// Before it shows another row, or none.
+- (void)endPresses
+{
+  for (id<FLMPressing> view in _pressing.allObjects) {
+    [view endPress];
+  }
+  [_pressing removeAllObjects];
+}
+
+// A point of a pressed view of the row, in the innermost view the finger went down on, and on the page as React Native counts it: from the
+// corner of the surface, or of the window in a modal.
+- (FLMPressPlace)placeOf:(CGPoint)at in:(UIView *)pressed of:(NSString *)pressId
+{
+  [_pressing addObject:(id<FLMPressing>)pressed];
+  UIView *surface = pressed;
+  while (surface != nil && ![surface isKindOfClass:RCTSurfaceView.class]) {
+    surface = surface.superview;
+  }
+  FLMPressPlace place{.page = [pressed convertPoint:at toView:surface], .in = at};
   // A list that runs from the right mirrors its cells, and their content back.
   if (pressed == self) {
-    at = [self convertPoint:at toView:self.contentView];
+    place.in = [self convertPoint:at toView:self.contentView];
   }
   // A link in a text counts from the text.
   if (pressId.length == 0 || ![pressed conformsToProtocol:@protocol(FLMTouched)]) {
-    return at;
+    return place;
   }
   UIView<FLMTouched> *view = (UIView<FLMTouched> *)pressed;
   const auto found =
-      flume::Engine::instance().touchedAt(_storeId, _holderId, pressId.UTF8String, at.x, at.y, view.touchedView);
-  if (!found) {
-    return at;
+      flume::Engine::instance().touchedAt(_storeId, _holderId, pressId.UTF8String, place.in.x, place.in.y, view.touchedView);
+  if (found) {
+    view.touchedView = found->viewId;
+    place.in = CGPointMake(found->x, found->y);
   }
-  view.touchedView = found->viewId;
-  return CGPointMake(found->x, found->y);
-}
-
-- (void)tellPress:(FLMPressKind)kind
-{
-  if (_onPress != nil) {
-    _onPress(self, self.rowPressId, kind, self, _finger);
-  }
+  return place;
 }
 
 - (BOOL)hasParts
@@ -254,13 +308,19 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
     }
   }
   UIView *hit = [super hitTest:point withEvent:event];
+  if (hit == nil) {
+    return nil;
+  }
+  // The touch is on what takes its press, as a view drawn in that can go away under the finger. React takes the ones on a part.
+  const BOOL inPart = FLMInPart(hit);
   // A button or a link under the finger wins over one that takes the touch by its hitSlop.
   for (UIView *view = hit; view != nil && view != self; view = view.superview) {
     if (FLMTakesPress(view)) {
-      return hit;
+      return inPart ? hit : view;
     }
   }
-  return hit == nil ? nil : FLMPressableNear(self.contentView, self, point) ?: hit;
+  UIView *row = !inPart && _takesPress != nil && _takesPress(self) ? self : hit;
+  return FLMPressableNear(self.contentView, self, point) ?: row;
 }
 
 - (void)layoutSubviews
@@ -275,11 +335,12 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
 
 - (void)prepareForReuse
 {
-  self.held = NO;
+  [self endPresses];
   [self releaseParts];
   _views->withoutNativeViews(^{
     [super prepareForReuse];
   });
+  [self endKey];
 }
 
 - (void)applyLayoutAttributes:(UICollectionViewLayoutAttributes *)layoutAttributes
@@ -329,7 +390,12 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
   if (!flume::Engine::instance().bind(storeId, _holderId, static_cast<int>(index), width, height, _batch)) {
     return NO;
   }
-  _key = flume::Engine::instance().keyAt(storeId, static_cast<int>(index));
+  std::string key = flume::Engine::instance().keyAt(storeId, static_cast<int>(index));
+  if (_bound && key != _key) {
+    [self endPresses];
+  }
+  _key = std::move(key);
+  _boundIndex = static_cast<int>(index);
   _frames.clear();
   _tree->apply(_batch);
   [self placeRoot];

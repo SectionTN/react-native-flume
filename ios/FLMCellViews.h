@@ -1,7 +1,7 @@
 #import <UIKit/UIKit.h>
 
 #import "FLMImageView.h"
-#import "FLMPressKind.h"
+#import "FLMPressTouch.h"
 #include "adapter/CellTree.h"
 
 @class FLMNativeSource;
@@ -30,6 +30,7 @@ class FLMCellViews final : public flume::CellViews {
   void imageInsets(flume::ViewHandle view, float left, float top, float right, float bottom) override;
   void pressable(flume::ViewHandle view, const std::string &pressId, float pressedOpacity,
                  const std::array<float, 4> &hitSlop, bool takesLong) override;
+  void pressRules(flume::ViewHandle view, int link, const flume::PressRules &rules) override;
   void native(flume::ViewHandle view, const std::string &name, const flume::Value &props) override;
   void part(flume::ViewHandle view, int part) override;
   void accessibility(flume::ViewHandle view, const std::optional<std::string> &label, const flume::Access &access) override;
@@ -46,10 +47,13 @@ class FLMCellViews final : public flume::CellViews {
   NSString *rowPressId = nil;
   CGFloat rowPressedOpacity = 1;
   BOOL rowTakesLong = YES;
+  flume::PressRules rowRules;
+  void (^endRowPress)(void) = nil;  // before the row has another id
 
   FLMRowParts *rowParts = nil;  // the list's, before its first part
   FLMNativeSource *nativeSource = nil;  // the list's, before its first native view
   FLMPressBlock onPress = nil;  // given to every pressable the tree creates
+  FLMPlaceBlock placeOfTouch = nil;
   BOOL (^takesLongPress)(void) = nil;  // this too
   void (^onImage)(NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) = nil;  // and to every image
   void (^onLayout)(NSString *layoutId, CGRect frame) = nil;

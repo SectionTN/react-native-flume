@@ -1,15 +1,9 @@
 #import "FLMPressableView.h"
 
-#import "FLMPartBox.h"
-#import "FLMTextView.h"
-
 @implementation FLMPressableView {
   CGFloat _restingAlpha;
   BOOL _pressed;
-  __weak UITouch *_touch;  // the first finger on it
-  CGPoint _finger;
-  BOOL _held;  // after its long press, until the finger lets go
-  UILongPressGestureRecognizer *_longPress;
+  FLMPressTouch *_press;
 }
 
 @synthesize touchedView = _touchedView;
@@ -19,40 +13,20 @@
   if (self = [super initWithFrame:frame]) {
     _pressedOpacity = 0.7;
     _restingAlpha = 1;
-    _longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressed:)];
-    _longPress.minimumPressDuration = 0.5;
-    _longPress.delegate = self;
-    [self addGestureRecognizer:_longPress];
+    _press = [[FLMPressTouch alloc] initWithView:self];
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
   }
   return self;
 }
 
-// A button or a link inside it has its own long press, or none.
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch
+- (void)setPressId:(NSString *)pressId
 {
-  for (UIView *view = touch.view; view != nil && view != self; view = view.superview) {
-    if (FLMTakesPress(view)) {
-      return NO;
-    }
+  // The finger is on what it was before.
+  if (![pressId isEqualToString:_pressId]) {
+    [self endPress];
   }
-  return !FLMTouchesPart(touch);
-}
-
-- (void)setTakesLong:(BOOL)takesLong
-{
-  _longPress.enabled = takesLong;
-}
-
-- (BOOL)takesLong
-{
-  return _longPress.enabled;
-}
-
-- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer
-{
-  return _takesLongPress != nil && _takesLongPress();
+  _pressId = [pressId copy];
 }
 
 - (BOOL)takesTouchAt:(CGPoint)point
@@ -61,7 +35,27 @@
   return CGRectContainsPoint(UIEdgeInsetsInsetRect(self.bounds, past), point);
 }
 
-// A view style sets the resting alpha; the press dims from it and restores it.
+- (BOOL)holds:(CGPoint)finger
+{
+  return FLMHolds(self.bounds, _hitSlop, _rules, finger);
+}
+
+- (FLMPressPlace)placeOf:(CGPoint)finger
+{
+  return _placeOfTouch != nil ? _placeOfTouch(_pressId, self, finger) : FLMPressPlace{};
+}
+
+- (BOOL)takesLongNow
+{
+  return _takesLong && _takesLongPress != nil && _takesLongPress();
+}
+
+- (void)endPress
+{
+  [_press drop];
+}
+
+// A view style sets the resting alpha. The press dims from it and restores it.
 - (void)setAlpha:(CGFloat)alpha
 {
   if (!_pressed) {
@@ -70,86 +64,42 @@
   [super setAlpha:alpha];
 }
 
-- (void)dim:(BOOL)pressed
+- (void)told:(FLMPressKind)kind at:(FLMPressPlace)place pressNext:(BOOL)pressNext
 {
-  if (pressed != _pressed) {
-    [self tell:pressed ? FLMPressKindIn : FLMPressKindOut];
+  if (_onPress != nil) {
+    _onPress(_pressId, kind, place, pressNext);
   }
-  if (pressed) {
+  if (kind == FLMPressKindIn) {
     [super setAlpha:_restingAlpha * _pressedOpacity];
     _pressed = YES;
-  } else {
+  } else if (kind == FLMPressKindOut) {
     _pressed = NO;
     [super setAlpha:_restingAlpha];
   }
 }
 
-- (void)tell:(FLMPressKind)kind
-{
-  if (_onPress != nil) {
-    _onPress(_pressId, kind, self, _finger);
-  }
-}
-
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  if (FLMIsDown(_touch)) {
+  if (_press.isDown) {
     return;
   }
-  _touch = touches.anyObject;
   _touchedView = -1;
-  _finger = [_touch locationInView:self];
-  [self dim:YES];
+  [_press began:touches.anyObject rules:_rules];
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  if (![touches containsObject:_touch]) {
-    return;
-  }
-  _finger = [_touch locationInView:self];
-  [self dim:[self takesTouchAt:_finger]];
+  [_press moved:touches];
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  if (![touches containsObject:_touch]) {
-    return;
-  }
-  _finger = [_touch locationInView:self];
-  _touch = nil;
-  // The press before its Out, as on Android.
-  if ([self takesTouchAt:_finger]) {
-    [self tell:FLMPressKindPress];
-  }
-  [self dim:NO];
+  [_press ended:touches];
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  if (![touches containsObject:_touch]) {
-    return;
-  }
-  _finger = [_touch locationInView:self];
-  _touch = nil;
-  if (!_held) {
-    [self dim:NO];
-  }
-}
-
-- (void)longPressed:(UILongPressGestureRecognizer *)recognizer
-{
-  // The recognizer cancels the touch it takes, and follows the finger from there.
-  if (recognizer.state == UIGestureRecognizerStateBegan) {
-    _held = YES;
-    [self tell:FLMPressKindLong];
-  } else if (recognizer.state == UIGestureRecognizerStateChanged) {
-    _finger = [recognizer locationInView:self];
-    [self dim:[self takesTouchAt:_finger]];
-  } else if (_held) {
-    _held = NO;
-    [self dim:NO];
-  }
+  [_press cancelled:touches];
 }
 
 @end

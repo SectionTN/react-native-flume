@@ -5,10 +5,15 @@
 
 BOOL FLMTouchesPart(UITouch *touch)
 {
-  for (UIView *view = touch.view; view != nil; view = view.superview) {
+  return FLMInPart(touch.view);
+}
+
+BOOL FLMInPart(UIView *hit)
+{
+  for (UIView *view = hit; view != nil; view = view.superview) {
     if ([view isKindOfClass:FLMPartBox.class]) {
       FLMSlotView *slot = ((FLMPartBox *)view).view;
-      return slot != nil && [touch.view isDescendantOfView:slot];
+      return slot != nil && [hit isDescendantOfView:slot];
     }
   }
   return NO;

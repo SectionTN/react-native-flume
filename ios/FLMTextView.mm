@@ -81,9 +81,7 @@ static NSString *FLMLinksHint(NSInteger links)
   CGSize _drawn;
   std::vector<flume::TextLink> _links;
   NSInteger _pressed;  // of the links, NSNotFound without a finger on one
-  BOOL _on;            // the finger is still on it
-  BOOL _held;          // after its long press
-  CGPoint _finger;
+  FLMPressTouch *_press;
   CAShapeLayer *_highlight;
   NSArray *_elements;  // for VoiceOver, made for a size
   CGSize _elementsSize;
@@ -94,6 +92,7 @@ static NSString *FLMLinksHint(NSInteger links)
   if (self = [super initWithFrame:frame]) {
     self.opaque = NO;
     _pressed = NSNotFound;
+    _press = [[FLMPressTouch alloc] initWithView:self];
     // Its words keep their size while an animation moves its edges, which would stretch them otherwise.
     self.contentMode = UIViewContentModeTopLeft;
     self.isAccessibilityElement = YES;
@@ -132,25 +131,23 @@ static NSString *FLMLinksHint(NSInteger links)
   FLMWholeTextElement *whole = [[FLMWholeTextElement alloc] initWithAccessibilityContainer:self];
   whole.accessibilityFrameInContainerSpace = self.bounds;
   [elements addObject:whole];
-  NSLayoutManager *layoutManager = _storage.layoutManagers.firstObject;
-  const CGPoint origin = [self originOfText];
   __weak FLMTextView *weakSelf = self;
   for (const flume::TextLink &link : _links) {
     const NSRange letters = [self lettersOf:link];
     if (link.wholeBox || letters.length == 0) {
       continue;
     }
-    const NSRange glyphs = [layoutManager glyphRangeForCharacterRange:letters actualCharacterRange:nil];
-    const CGRect box = [layoutManager boundingRectForGlyphRange:glyphs inTextContainer:layoutManager.textContainers.firstObject];
+    const CGRect box = [self boxOf:link];
     FLMLinkElement *element = [[FLMLinkElement alloc] initWithAccessibilityContainer:self];
     element.accessibilityLabel = [_storage.string substringWithRange:letters];
     element.accessibilityTraits = UIAccessibilityTraitLink;
-    element.accessibilityFrameInContainerSpace = CGRectOffset(box, origin.x, origin.y);
+    element.accessibilityFrameInContainerSpace = box;
     NSString *linkId = @(link.id.c_str());
     element.onActivate = ^{
       FLMTextView *view = weakSelf;
-      if (view.onPress != nil) {
-        view.onPress(linkId, FLMPressKindPress, view, CGPointMake(CGRectGetMidX(box) + origin.x, CGRectGetMidY(box) + origin.y));
+      if (view.onPress != nil && view.placeOfTouch != nil) {
+        const CGPoint middle = CGPointMake(CGRectGetMidX(box), CGRectGetMidY(box));
+        view.onPress(linkId, FLMPressKindPress, view.placeOfTouch(linkId, view, middle), NO);
       }
     };
     [elements addObject:element];
@@ -164,6 +161,19 @@ static NSString *FLMLinksHint(NSInteger links)
   _elements = elements;
   _elementsSize = self.bounds.size;
   return elements;
+}
+
+// The box around all lines of a link.
+- (CGRect)boxOf:(const flume::TextLink &)link
+{
+  NSLayoutManager *layoutManager = _storage.layoutManagers.firstObject;
+  if (link.wholeBox || layoutManager == nil) {
+    return self.bounds;
+  }
+  const NSRange glyphs = [layoutManager glyphRangeForCharacterRange:[self lettersOf:link] actualCharacterRange:nil];
+  const CGRect box = [layoutManager boundingRectForGlyphRange:glyphs inTextContainer:layoutManager.textContainers.firstObject];
+  const CGPoint origin = [self originOfText];
+  return CGRectOffset(box, origin.x, origin.y);
 }
 
 - (NSRange)lettersOf:(const flume::TextLink &)link
@@ -227,11 +237,18 @@ static NSString *FLMLinksHint(NSInteger links)
     }
   }
   if (same == NSNotFound) {
-    [self letGo];
+    [self endPress];
   }
   _links = links;
   _pressed = same;
   _elements = nil;
+}
+
+- (void)setRules:(const flume::PressRules &)rules ofLink:(int)link
+{
+  if (link >= 0 && link < static_cast<int>(_links.size())) {
+    _links[link].rules = rules;
+  }
 }
 
 - (NSInteger)letterAt:(CGPoint)point
@@ -263,18 +280,37 @@ static NSString *FLMLinksHint(NSInteger links)
   return NSNotFound;
 }
 
-// Whether the finger is still on the pressed link, also over another one inside it.
-- (BOOL)holds:(CGPoint)point
+- (BOOL)holds:(CGPoint)finger
+{
+  return _pressed != NSNotFound && FLMHolds([self boxOf:_links[_pressed]], UIEdgeInsetsZero, _links[_pressed].rules, finger);
+}
+
+- (FLMPressPlace)placeOf:(CGPoint)finger
+{
+  return _placeOfTouch != nil && _pressed != NSNotFound ? _placeOfTouch(@(_links[_pressed].id.c_str()), self, finger) : FLMPressPlace{};
+}
+
+- (BOOL)takesLongNow
+{
+  return _pressed != NSNotFound && _links[_pressed].takesLong && _takesLongPress != nil && _takesLongPress();
+}
+
+- (void)endPress
+{
+  [_press drop];
+}
+
+- (void)told:(FLMPressKind)kind at:(FLMPressPlace)place pressNext:(BOOL)pressNext
 {
   if (_pressed == NSNotFound) {
-    return NO;
+    return;
   }
-  const flume::TextLink &link = _links[_pressed];
-  if (link.wholeBox) {
-    return CGRectContainsPoint(self.bounds, point);
+  if (_onPress != nil) {
+    _onPress(@(_links[_pressed].id.c_str()), kind, place, pressNext);
   }
-  const NSInteger letter = [self letterAt:point];
-  return letter != NSNotFound && letter >= link.start && letter < link.end;
+  if (kind == FLMPressKindIn || kind == FLMPressKindOut) {
+    [self highlight:kind == FLMPressKindIn && _links[_pressed].highlights];
+  }
 }
 
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event
@@ -287,50 +323,20 @@ static NSString *FLMLinksHint(NSInteger links)
   return !_links.empty();
 }
 
-- (void)tell:(FLMPressKind)kind
-{
-  if (_onPress != nil && _pressed != NSNotFound) {
-    _onPress(@(_links[_pressed].id.c_str()), kind, self, _finger);
-  }
-}
-
-- (void)press:(BOOL)on
-{
-  if (_pressed == NSNotFound || on == _on) {
-    return;
-  }
-  _on = on;
-  [self tell:on ? FLMPressKindIn : FLMPressKindOut];
-  [self highlight:on && _links[_pressed].highlights];
-}
-
-- (void)hold
-{
-  _held = YES;
-  [self tell:FLMPressKindLong];
-}
-
-- (void)letGo
-{
-  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hold) object:nil];
-  [self press:NO];
-  _pressed = NSNotFound;
-  _held = NO;
-}
-
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
   if (_links.empty()) {
     [super touchesBegan:touches withEvent:event];
     return;
   }
-  _finger = [touches.anyObject locationInView:self];
-  _pressed = [self linkAt:_finger];
-  _held = NO;
-  [self press:YES];
-  if (_pressed != NSNotFound && _links[_pressed].takesLong && _takesLongPress != nil && _takesLongPress()) {
-    [self performSelector:@selector(hold) withObject:nil afterDelay:0.5];
+  const NSInteger link = [self linkAt:[touches.anyObject locationInView:self]];
+  if (_press.isDown || link == NSNotFound) {
+    return;
   }
+  // The one before can still wait for its end.
+  [self endPress];
+  _pressed = link;
+  [_press began:touches.anyObject rules:_links[link].rules];
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
@@ -339,12 +345,7 @@ static NSString *FLMLinksHint(NSInteger links)
     [super touchesMoved:touches withEvent:event];
     return;
   }
-  _finger = [touches.anyObject locationInView:self];
-  const BOOL on = [self holds:_finger];
-  if (!on) {
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hold) object:nil];
-  }
-  [self press:on];
+  [_press moved:touches];
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
@@ -353,12 +354,7 @@ static NSString *FLMLinksHint(NSInteger links)
     [super touchesEnded:touches withEvent:event];
     return;
   }
-  _finger = [touches.anyObject locationInView:self];
-  // The press before its Out, as a pressable tells it.
-  if (_on && !_held && [self holds:_finger]) {
-    [self tell:FLMPressKindPress];
-  }
-  [self letGo];
+  [_press ended:touches];
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
@@ -367,8 +363,7 @@ static NSString *FLMLinksHint(NSInteger links)
     [super touchesCancelled:touches withEvent:event];
     return;
   }
-  _finger = [touches.anyObject locationInView:self];
-  [self letGo];
+  [_press cancelled:touches];
 }
 
 // As RCTParagraphComponentView draws it.

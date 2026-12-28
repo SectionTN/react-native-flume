@@ -106,6 +106,7 @@ flume::ViewHandle FLMCellViews::create(flume::ViewKind kind)
     case flume::ViewKind::Text:
       view = [FLMTextView new];
       ((FLMTextView *)view).onPress = onPress;
+      ((FLMTextView *)view).placeOfTouch = placeOfTouch;
       ((FLMTextView *)view).takesLongPress = takesLongPress;
       break;
     case flume::ViewKind::Image: {
@@ -117,6 +118,7 @@ flume::ViewHandle FLMCellViews::create(flume::ViewKind kind)
     case flume::ViewKind::Pressable: {
       FLMPressableView *pressable = [FLMPressableView new];
       pressable.onPress = onPress;
+      pressable.placeOfTouch = placeOfTouch;
       pressable.takesLongPress = takesLongPress;
       view = pressable;
       break;
@@ -143,9 +145,23 @@ void FLMCellViews::add(flume::ViewHandle parent, flume::ViewHandle child, int in
   [pending_ removeObject:view];
 }
 
+// Of a view on its way out and of the boxes in it, while the row still hears them.
+static void FLMEndPresses(UIView *view)
+{
+  if ([view conformsToProtocol:@protocol(FLMPressing)]) {
+    [(id<FLMPressing>)view endPress];
+  }
+  for (UIView *child in view.subviews) {
+    if ([child isKindOfClass:FLMBoxView.class]) {
+      FLMEndPresses(child);
+    }
+  }
+}
+
 void FLMCellViews::remove(flume::ViewHandle, flume::ViewHandle child)
 {
   UIView *view = FLMUIView(child);
+  FLMEndPresses(view);
   if ([view isKindOfClass:FLMPartBox.class]) {
     [rowParts drop:(FLMPartBox *)view];
     [parts_ removeObject:(FLMPartBox *)view];
@@ -165,6 +181,7 @@ void FLMCellViews::removeAll()
   }
   [parts_ removeAllObjects];
   for (UIView *view in [root_.subviews copy]) {
+    FLMEndPresses(view);
     [view removeFromSuperview];
   }
   [pending_ removeAllObjects];
@@ -302,7 +319,12 @@ void FLMCellViews::pressable(flume::ViewHandle handle, const std::string &pressI
 {
   UIView *view = FLMUIView(handle);
   if (view == root_) {
-    rowPressId = pressId.empty() ? nil : @(pressId.c_str());
+    NSString *next = pressId.empty() ? nil : @(pressId.c_str());
+    if (rowPressId != next && ![rowPressId isEqualToString:next] && endRowPress != nil) {
+      endRowPress();
+    }
+    rowPressId = next;
+    rowRules = {};
     rowPressedOpacity = pressedOpacity;
     rowTakesLong = takesLong;
     return;
@@ -313,6 +335,19 @@ void FLMCellViews::pressable(flume::ViewHandle handle, const std::string &pressI
     pressable.pressedOpacity = pressedOpacity;
     pressable.hitSlop = UIEdgeInsetsMake(hitSlop[0], hitSlop[3], hitSlop[2], hitSlop[1]);
     pressable.takesLong = takesLong;
+    pressable.rules = {};
+  }
+}
+
+void FLMCellViews::pressRules(flume::ViewHandle handle, int link, const flume::PressRules &rules)
+{
+  UIView *view = FLMUIView(handle);
+  if (view == root_) {
+    rowRules = rules;
+  } else if ([view isKindOfClass:FLMPressableView.class]) {
+    ((FLMPressableView *)view).rules = rules;
+  } else if ([view isKindOfClass:FLMTextView.class]) {
+    [(FLMTextView *)view setRules:rules ofLink:link];
   }
 }
 
