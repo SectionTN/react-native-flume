@@ -72,7 +72,7 @@ struct OpBatch {
   void sides(int id, const Style& s);
   void transform(int id, const Matrix& matrix);
   void clip(int id, bool clips);
-  void text(int id, const std::string& text, const std::string& runs, const Style& s, float maxWidth, bool allowFontScaling, float insetLeft,
+  void text(int id, const std::string& text, const std::string& runs, const Style& s, float maxWidth, int fontScaling, float insetLeft,
             float insetTop, float insetRight);
   void image(int id, const std::string& uri, const Style& s, ResizeMode mode, std::optional<uint32_t> tint,
              const Headers& headers);

@@ -649,8 +649,27 @@ TEST_CASE("inverted: a long row that the bottom edge cuts leaves the rows above 
   layout.setLength(2, 600, 0, 500);
   // The viewport ends 350 above the end of the content, where row 2 goes from 200 to 800.
   const double start = layout.contentLength(500) - 850;
-  CHECK_FALSE(layout.readingMove(2, 700, start, 500));
+  CHECK(layout.readingMove(2, 700, start, 500) == 0);
   CHECK(layout.anchorFor(2, start, 500) == 3);
+}
+
+TEST_CASE("anchored at the bottom: a row over the whole viewport keeps its start, and shows from it when it gets short") {
+  ListLayoutConfig stacked;
+  stacked.stackFromEnd = true;
+  // The oldest row of a chat, with nothing above it, at 0 in the content of both kinds.
+  ListLayout chat = inverted(10, 100);
+  ListLayout upright = measured(10, 100, stacked);
+  chat.setLength(9, 6000, 0, 500);
+  upright.setLength(0, 6000, 9, 500);
+  for (const auto& [layout, oldest] : {std::pair<ListLayout&, int>{chat, 9}, {upright, 0}}) {
+    CHECK(layout.anchorAt(3000, 500) == oldest);
+    CHECK(layout.readingMove(oldest, 7000, 3000, 500) == 0);
+    CHECK(layout.readingMove(oldest, 3400, 3000, 500) == 0);
+    CHECK(layout.readingMove(oldest, 200, 3000, 500) == -3000);
+    // Its end is in view, so the rows after it move.
+    CHECK_FALSE(layout.readingMove(oldest, 7000, 5500, 500));
+    CHECK_FALSE(layout.readingMove(oldest, 7000, 6000, 500));
+  }
 }
 
 TEST_CASE("inverted: a row cut by the bottom edge is not the anchor, so it grows out of sight") {

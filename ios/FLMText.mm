@@ -21,7 +21,7 @@ FLMTextStyle FLMTextStyleOf(const flume::TextMeasureRequest &request)
   style.align = request.textAlign;
   style.decoration = request.decoration;
   style.lines = request.numberOfLines;
-  style.scaling = request.allowFontScaling;
+  style.scaling = request.fontScaling;
   style.runs = std::string(request.runs);
   return style;
 }
@@ -38,7 +38,7 @@ FLMTextStyle FLMTextStyleOf(const flume::TextSpec &spec)
   style.align = spec.textAlign;
   style.decoration = spec.decoration;
   style.lines = spec.numberOfLines;
-  style.scaling = spec.allowFontScaling;
+  style.scaling = spec.fontScaling;
   style.color = spec.color;
   style.runs = spec.runs;
   return style;
@@ -129,13 +129,13 @@ static void FLMAddRuns(NSMutableAttributedString *text, const FLMTextStyle &styl
     part.color = static_cast<uint32_t>(whole());
     const auto background = static_cast<uint32_t>(whole());
     part.lineHeight = decimal();
-    part.scaling = whole() == 1;
+    part.scaling = static_cast<int>(whole());
     part.family = field();
     at++;  // kRunEnd
     if (start >= end) {
       continue;
     }
-    const CGFloat multiplier = part.scaling ? fontScale : 1;
+    const CGFloat multiplier = flume::fontScaleOf(part.scaling, static_cast<float>(fontScale));
     NSMutableDictionary<NSAttributedStringKey, id> *look = FLMLook(part, multiplier);
     look[NSParagraphStyleAttributeName] = FLMParagraph(part, multiplier);
     if (background != 0) {
@@ -166,7 +166,7 @@ static void FLMCenterInLine(NSMutableAttributedString *text)
 NSAttributedString *FLMAttributedString(std::string_view text, const FLMTextStyle &style, CGFloat fontScale)
 {
   NSString *string = [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding] ?: @"";
-  const CGFloat multiplier = style.scaling ? fontScale : 1;
+  const CGFloat multiplier = flume::fontScaleOf(style.scaling, static_cast<float>(fontScale));
   NSMutableDictionary<NSAttributedStringKey, id> *attributes = FLMLook(style, multiplier);
   attributes[NSParagraphStyleAttributeName] = FLMParagraph(style, multiplier);
   if (!style.runs.empty()) {

@@ -267,6 +267,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _horizontal;
   BOOL _rowsPressable;
   BOOL _pressesById;  // of the pressable rows, only those with a press id of their own are
+  BOOL _takesLongPress;  // JS listens to one
   BOOL _tellsPressed;  // JS listens to a finger going down on a pressable and letting go
   BOOL _inverted;
   BOOL _everAttached;
@@ -284,6 +285,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   CGFloat _paddingWidth;  // the width percent padding last resolved against
   CGFloat _fontScale;  // the font size multiplier the store's text was measured at
   UILongPressGestureRecognizer *_rowLongPress;
+  __weak FLMCell *_heldCell;  // under a finger after its long press
   flume::ScrollEvents _scrollEvents;
   BOOL _emitScrollEvents;
   flume::ViewabilityTrackers _viewability;
@@ -586,7 +588,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _pressesById = next.pressesById;
   _tellsPressed = next.tellsPressed;
   _collectionView.allowsSelection = _rowsPressable;
-  _rowLongPress.enabled = _rowsPressable;
+  _takesLongPress = next.takesLongPress;
+  _rowLongPress.enabled = _rowsPressable && _takesLongPress;
   [self updateScrollProps:next old:old];
   // React Native applies the control's look before it begins refreshing.
   if (next.refreshTintColor != old.refreshTintColor) {
@@ -1500,6 +1503,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       if (path != nil) {
         [view emitPress:path.item pressId:pressId kind:kind];
       }
+    };
+    cell.takesLongPress = ^BOOL {
+      FLMView *view = weakSelf;
+      return view != nil && view->_takesLongPress;
     };
     cell.onPlace = ^(FLMCell *placed, NSInteger position) {
       [weakSelf rebindCell:placed placedAt:position];
@@ -2734,11 +2741,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   return FLMViewType(_storeId, _rows, static_cast<int>(path.item)) % 2 != 0;
 }
 
-- (NSString *)rowPressIdAt:(NSIndexPath *)path
+// Nil for a React row.
+- (FLMCell *)cellAt:(NSIndexPath *)path
 {
   UICollectionViewCell *cell = [_collectionView cellForItemAtIndexPath:path];
-  NSString *pressId = [cell isKindOfClass:FLMCell.class] ? ((FLMCell *)cell).rowPressId : nil;
-  return pressId != nil ? pressId : @"";
+  return [cell isKindOfClass:FLMCell.class] ? (FLMCell *)cell : nil;
+}
+
+- (NSString *)rowPressIdAt:(NSIndexPath *)path
+{
+  return [self cellAt:path].rowPressId ?: @"";
 }
 
 - (void)collectionView:(UICollectionView *)collectionView didSelectItemAtIndexPath:(NSIndexPath *)indexPath
@@ -2751,12 +2763,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 - (void)rowLongPressed:(UILongPressGestureRecognizer *)recognizer
 {
-  if (recognizer.state != UIGestureRecognizerStateBegan) {
-    return;
-  }
-  NSIndexPath *path = [_collectionView indexPathForItemAtPoint:[recognizer locationInView:_collectionView]];
-  if (path != nil && ![self reactRowAt:path] && [self takesPressAt:path]) {
-    [self emitPress:path.item pressId:[self rowPressIdAt:path] kind:FLMPressKindLong];
+  if (recognizer.state == UIGestureRecognizerStateBegan) {
+    NSIndexPath *path = [_collectionView indexPathForItemAtPoint:[recognizer locationInView:_collectionView]];
+    if (path != nil && ![self reactRowAt:path] && [self takesPressAt:path]) {
+      _heldCell = [self cellAt:path];
+      _heldCell.held = YES;
+      [self emitPress:path.item pressId:[self rowPressIdAt:path] kind:FLMPressKindLong];
+    }
+  } else if (recognizer.state != UIGestureRecognizerStateChanged) {
+    _heldCell.held = NO;
+    _heldCell = nil;
   }
 }
 

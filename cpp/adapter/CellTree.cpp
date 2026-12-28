@@ -118,7 +118,7 @@ void CellTree::apply(const OpBatch& batch) {
           text.italic = ints[i + 7] == 1;
           text.textAlign = ints[i + 8];
           text.decoration = ints[i + 9];
-          text.allowFontScaling = ints[i + 10] == 1;
+          text.fontScaling = ints[i + 10];
           text.runs = string(ints[i + 11]);
           text.fontSize = floats[f];
           text.maxWidth = floats[f + 1];

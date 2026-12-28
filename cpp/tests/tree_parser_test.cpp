@@ -1,8 +1,11 @@
 #include <cmath>
+#include <sstream>
 #include <utility>
 
 #include "doctest.h"
 
+#include "core/TextMeasurer.h"
+#include "core/TextRuns.h"
 #include "core/TreeParser.h"
 #include "values.h"
 
@@ -38,9 +41,45 @@ TEST_CASE("pressable parses as a pressable and object sources read uri") {
 TEST_CASE("text options") {
   auto r = flume::parseTree(obj({{"type", V("text")}, {"text", V("a")}, {"allowFontScaling", V(false)}, {"key", V("k")}}));
   REQUIRE(r.root);
-  CHECK_FALSE(r.root->children[0]->allowFontScaling);
+  CHECK(r.root->children[0]->fontScaling == 0);
   CHECK(r.root->children[0]->key == "k");
-  CHECK(flume::parseTree(obj({{"type", V("text")}})).root->children[0]->allowFontScaling);
+  CHECK(flume::parseTree(obj({{"type", V("text")}})).root->children[0]->fontScaling == 1);
+}
+
+TEST_CASE("the largest font size multiplier of a text goes to its pieces, which can have their own") {
+  const auto textWith = [](flume::Value::Object more, const char* words) {
+    more.emplace_back("type", V("text"));
+    more.emplace_back("text", V(words));
+    return more;
+  };
+  const auto scalingOf = [&](flume::Value::Object more) {
+    return flume::parseTree(flume::Value(textWith(std::move(more), "a"))).root->children[0]->fontScaling;
+  };
+  CHECK(scalingOf({{"maxFontSizeMultiplier", V(1.5)}}) == 1500);
+  CHECK(scalingOf({{"maxFontSizeMultiplier", V(1)}}) == 1000);
+  // No limit, as in React Native.
+  CHECK(scalingOf({{"maxFontSizeMultiplier", V(0)}}) == 1);
+  CHECK(scalingOf({{"maxFontSizeMultiplier", V(1.5)}, {"allowFontScaling", V(false)}}) == 0);
+  CHECK(flume::fontScaleOf(1500, 2) == 1.5f);
+  CHECK(flume::fontScaleOf(1500, 1.2f) == 1.2f);
+  CHECK(flume::fontScaleOf(1, 2) == 2);
+  CHECK(flume::fontScaleOf(0, 2) == 1);
+
+  const auto piece = [&](flume::Value::Object more) {
+    more.emplace_back("style", obj({{"fontSize", V(20)}}));
+    return flume::Value(textWith(std::move(more), "b"));
+  };
+  const auto r = flume::parseTree(obj({{"type", V("text")}, {"maxFontSizeMultiplier", V(2)},
+                                       {"text", arr({piece({}), piece({{"maxFontSizeMultiplier", V(0)}}), piece({{"maxFontSizeMultiplier", V(1.25)}})})}}));
+  std::vector<std::string> scalings;
+  std::istringstream runs(r.root->children[0]->runs);
+  for (std::string run; std::getline(runs, run, flume::kRunEnd);) {
+    std::istringstream fields(run);
+    std::string field;
+    for (int at = 0; at <= 10; at++) std::getline(fields, field, flume::kFieldEnd);
+    scalings.push_back(field);
+  }
+  CHECK(scalings == std::vector<std::string>{"2000", "1", "1250"});
 }
 
 TEST_CASE("errors") {
