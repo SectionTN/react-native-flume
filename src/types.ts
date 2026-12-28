@@ -176,6 +176,9 @@ export type CellNode = {
   id?: string;
   pressedOpacity?: number;
   hitSlop?: number | Insets;
+  pressRetentionOffset?: number | Insets;
+  delayPressIn?: number;
+  delayLongPress?: number;
   android_ripple?: CellRipple | null;
   // Of a native view: the name its library registered, and the props its native side takes. Of a React part: the number cellPart gave it.
   name?: string;
@@ -209,6 +212,8 @@ export type CellTextOptions = CellAccessibilityProps & {
   id?: string;
   // iOS: a link turns grey while it is pressed, unless this is true.
   suppressHighlighting?: boolean;
+  // How far past a link a finger that is down can go and still press it, as on a pressable.
+  pressRetentionOffset?: number | Insets;
 };
 
 export type CellImageProps = CellStyle &
@@ -224,6 +229,11 @@ export type CellPressableProps = CellStyle &
     pressedOpacity?: number;
     // How far past its box it takes a touch, on every side or per side.
     hitSlop?: number | Insets;
+    // How much further than that a finger that is down can go and still press it. React Native's 20, and 30 below, without it.
+    pressRetentionOffset?: number | Insets;
+    // How long a finger is down before it is a press, and then a long press, in ms: 0 and 500 without them.
+    delayPressIn?: number;
+    delayLongPress?: number;
     // Android's ripple, as on Pressable. The pressable no longer dims there, unless pressedOpacity is given too.
     android_ripple?: CellRipple | null;
   };
