@@ -1530,6 +1530,7 @@ describe('nativeRows', () => {
           <Pressable onPress={() => setOpen(true)} />
           <Image source={source} style={{ width: 40, height: 30 }} />
           <Image source={source} style={{ width: '100%', height: 30 }} fadeDuration={80} />
+          <Image source={source} style={{ width: 40, height: 30 }} onLoad={() => {}} />
           {open && createElement('RCTInput' as never, { onChange: () => {} })}
         </View>
       );
@@ -1538,8 +1539,9 @@ describe('nativeRows', () => {
     press(0);
     idle();
     const drawn = mount(given.renderItem({ item: given.data[0] as Row, index: 0 }) as ReactElement);
-    const [sized, wide] = drawn.root.findAllByType('RCTImageView' as never);
+    const [sized, wide, heard] = drawn.root.findAllByType('RCTImageView' as never);
     expect(sized?.props).toMatchObject({ resizeMethod: 'resize', fadeDuration: 0 });
+    expect(heard?.props).toMatchObject({ resizeMethod: undefined, fadeDuration: 0 });
     expect(wide?.props).toMatchObject({ resizeMethod: undefined, fadeDuration: 80 });
   });
 
