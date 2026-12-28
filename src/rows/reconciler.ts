@@ -557,7 +557,14 @@ function urgently(set: () => void): void {
 
 function transit(run: () => unknown): unknown {
   const before = shared.T;
-  const transition = { _updatedFibers: new Set() };
+  // As React's own startTransition makes it, for the other renderers that read it.
+  const transition = {
+    types: (before as { types?: unknown } | null)?.types ?? null,
+    gesture: null,
+    name: null,
+    startTime: -1,
+    _updatedFibers: new Set(),
+  };
   shared.T = transition;
   try {
     const result = run();

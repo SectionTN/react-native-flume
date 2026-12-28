@@ -155,6 +155,7 @@ export function reacts(): Tree {
     preloadInstance: () => true,
     startSuspendingCommit: nothing,
     suspendInstance: noop,
+    suspendOnActiveViewTransition: noop,
     waitForCommitToBeReady: nothing,
     getSuspendedCommitReason: nothing,
     NotPendingTransition: null,
