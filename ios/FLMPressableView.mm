@@ -47,6 +47,11 @@
   return _longPress.enabled;
 }
 
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer
+{
+  return _takesLongPress != nil && _takesLongPress();
+}
+
 - (BOOL)takesTouchAt:(CGPoint)point
 {
   const UIEdgeInsets past = UIEdgeInsetsMake(-_hitSlop.top, -_hitSlop.left, -_hitSlop.bottom, -_hitSlop.right);

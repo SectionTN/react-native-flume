@@ -387,7 +387,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     const current = latest.current;
     const native: NativeItems =
       current.renderCell === undefined && current.renderItem !== undefined ? 'none' : sendsItem;
-    const diff = diffData(base, data, keyExtractor, getItemType, native, nativeItem);
+    const diff = diffData(base, data, keyExtractor, getItemType, native, nativeItem, stableKeys);
     const diffMs = start === null ? null : performance.now() - start;
     if (!stableKeys) diff.stableKeys = false;
     return { kinds: latest.current.kinds, diff, missing, first: base === undefined, diffMs };
@@ -455,20 +455,36 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     }
     const timed = statsEnabled() && commit.diffMs !== null;
     const start = timed ? performance.now() : 0;
-    const versions = host.setData(
-      storeId,
-      diff.keys,
-      diff.typeTable,
-      diff.typeIds,
-      diff.changedIndices,
-      diff.changedItems,
-      diff.stableKeys,
-      !commit.first && prerendering.current,
-      latestMarks.current.stickyIndices,
-      latestMarks.current.breaks,
-      latestMarks.current.wide,
-      latestMarks.current.lengths,
-    );
+    const deferred = !commit.first && prerendering.current;
+    const { stickyIndices: sticky, breaks, wide, lengths: known } = latestMarks.current;
+    const { changedIndices, changedItems, changedKeys } = diff;
+    const versions =
+      changedKeys === undefined
+        ? host.setData(
+            storeId,
+            diff.keys,
+            diff.typeTable,
+            diff.typeIds,
+            changedIndices,
+            changedItems,
+            diff.stableKeys,
+            deferred,
+            sticky,
+            breaks,
+            wide,
+            known,
+          )
+        : host.changeItems(
+            storeId,
+            changedIndices,
+            changedKeys,
+            changedItems,
+            deferred,
+            sticky,
+            breaks,
+            wide,
+            known,
+          );
     sent.current.data.sent(diff.next, versions);
     const { key, wideKey, lengths: sentLengths } = latestMarks.current;
     sentMarks.current = { storeId, key, wideKey, lengths: sentLengths };

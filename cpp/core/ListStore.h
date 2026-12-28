@@ -22,6 +22,11 @@ class ListStore {
                   std::vector<Value> changedItems, bool stableKeys, std::vector<int> sticky = {},
                   std::vector<int> breaks = {}, std::vector<int> wide = {}, std::vector<float> lengths = {});
 
+  // JS thread. The rows are the ones of the last setPending in the same order, and only these have new items. Keys has theirs.
+  void changeItems(std::vector<int> indices, std::vector<std::string> keys, std::vector<Value> items,
+                   std::vector<int> sticky = {}, std::vector<int> breaks = {}, std::vector<int> wide = {},
+                   std::vector<float> lengths = {});
+
   // JS thread. Joins pending data or applies alone: true when nothing was pending, so the caller schedules the apply.
   // Breaks are the rows with no separator after them. Wide holds a row and its lanes, one after the other. Lengths has one for
   // each row, negative where the app gave none, or none at all.
@@ -78,6 +83,8 @@ class ListStore {
     std::vector<int> breaks;
     std::vector<int> wide;
     std::vector<float> lengths;
+    // From changeItems: the rows are the applied ones, types is empty, and keys has the ones of the changed rows.
+    bool sameRows = false;
   };
   struct Marks {
     std::vector<int> sticky;
@@ -92,6 +99,7 @@ class ListStore {
   };
 
   void resolveKinds();
+  ListOps applyItems(Pending pending, const std::vector<bool>& had, bool separators);
   void setMarks(const Marks& marks, size_t count);
   std::vector<int> separatorNeighbors(const ListOps& ops, const std::vector<int>& oldOf, const std::vector<bool>& had) const;
 

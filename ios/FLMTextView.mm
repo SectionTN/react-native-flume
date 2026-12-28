@@ -328,7 +328,7 @@ static NSString *FLMLinksHint(NSInteger links)
   _pressed = [self linkAt:_finger];
   _held = NO;
   [self press:YES];
-  if (_pressed != NSNotFound && _links[_pressed].takesLong) {
+  if (_pressed != NSNotFound && _links[_pressed].takesLong && _takesLongPress != nil && _takesLongPress()) {
     [self performSelector:@selector(hold) withObject:nil afterDelay:0.5];
   }
 }

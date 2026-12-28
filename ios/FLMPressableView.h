@@ -12,5 +12,7 @@
 - (BOOL)takesTouchAt:(CGPoint)point;  // in its own space, with its hitSlop
 
 @property (nonatomic, copy) FLMPressBlock onPress;
+// Whether anybody listens to a long press. If not, a finger that stays down still gives a press when it lets go.
+@property (nonatomic, copy) BOOL (^takesLongPress)(void);
 
 @end

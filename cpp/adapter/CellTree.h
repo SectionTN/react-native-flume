@@ -45,7 +45,7 @@ struct TextSpec {
   bool italic = false;
   int textAlign = 0;   // TextAlign
   int decoration = 0;  // 1 underline, 2 line-through
-  bool allowFontScaling = true;
+  int fontScaling = 1;  // see fontScaleOf in TextMeasurer.h
   float fontSize = 14;
   float maxWidth = 0;
   float lineHeight = 0;  // 0 for the font's own

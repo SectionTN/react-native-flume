@@ -169,6 +169,7 @@ export type CellNode = {
   children?: CellChild[];
   text?: string | readonly CellTextPiece[];
   allowFontScaling?: boolean;
+  maxFontSizeMultiplier?: number;
   source?: CellImageSource;
   resizeMode?: 'cover' | 'contain' | 'stretch' | 'center';
   tintColor?: string;
@@ -200,7 +201,11 @@ export type CellTextNode = CellNode & { type: 'text' };
 // A part of a text: words, or a cell.text with a look of its own, which keeps what it does not set from the text around it.
 export type CellTextPiece = string | number | CellTextNode | null | undefined | false;
 
-export type CellTextOptions = CellAccessibilityProps & { allowFontScaling?: boolean };
+export type CellTextOptions = CellAccessibilityProps & {
+  allowFontScaling?: boolean;
+  // The most the system font size can scale the text. Less than 1 is no limit, as in React Native.
+  maxFontSizeMultiplier?: number;
+};
 
 export type CellImageProps = CellStyle &
   CellAccessibilityProps & {

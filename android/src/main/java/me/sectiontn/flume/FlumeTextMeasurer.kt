@@ -29,7 +29,7 @@ class FlumeTextMeasurer(private val context: Context) {
   private val layouts = LruCache<TextSpec, StaticLayout>(512)
   private val paints = HashMap<PaintKey, TextPaint>()
 
-  private data class PaintKey(val fontSizeDp: Float, val fontWeight: Int, val fontFamily: String?, val italic: Boolean, val letterSpacingDp: Float, val decoration: Int, val allowFontScaling: Boolean)
+  private data class PaintKey(val fontSizeDp: Float, val fontWeight: Int, val fontFamily: String?, val italic: Boolean, val letterSpacingDp: Float, val decoration: Int, val fontScaling: Int)
 
   // Width float bits in the high 32 bits, height in the low 32, both dp.
   @DoNotStrip
@@ -45,10 +45,10 @@ class FlumeTextMeasurer(private val context: Context) {
     letterSpacingDp: Float,
     textAlign: Int,
     decoration: Int,
-    allowFontScaling: Boolean,
+    fontScaling: Int,
     runs: String?,
   ): Long {
-    val spec = TextSpec(text, fontSizeDp, fontWeight, fontFamily.ifEmpty { null }, italic, lineHeightDp, letterSpacingDp, textAlign, decoration, maxWidthDp, numberOfLines, allowFontScaling, runs)
+    val spec = TextSpec(text, fontSizeDp, fontWeight, fontFamily.ifEmpty { null }, italic, lineHeightDp, letterSpacingDp, textAlign, decoration, maxWidthDp, numberOfLines, fontScaling, runs)
     val layout = layoutFor(spec)
     var widest = 0f
     for (line in 0 until layout.lineCount) widest = max(widest, layout.getLineWidth(line))
@@ -149,7 +149,7 @@ class FlumeTextMeasurer(private val context: Context) {
   // Each part has a span of its own, in order, as every one of them changes all lines of its paragraph.
   private fun setLineHeight(text: SpannableString, spec: TextSpec, start: Int, end: Int) {
     if (spec.lineHeightDp <= 0f || (start == end && text.isNotEmpty())) return
-    text.setSpan(FlumeLineHeightSpan(wholePx(spec.lineHeightDp, spec.allowFontScaling)), start, end, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+    text.setSpan(FlumeLineHeightSpan(wholePx(spec.lineHeightDp, spec.fontScaling)), start, end, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
   }
 
   // ALIGN_NORMAL is the side the script starts on, and left and right are sides of the screen.
@@ -159,24 +159,28 @@ class FlumeTextMeasurer(private val context: Context) {
     return if ((spec.side == 1f) == startsRight) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
   }
 
-  // sp follows the system font scale the way <Text> does; allowFontScaling false keeps dp.
-  private fun scaled(value: Float, allowFontScaling: Boolean): Float =
-    if (allowFontScaling) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, metrics) else value * density
+  // sp follows the system font scale the way <Text> does. See fontScaleOf in cpp/core/TextMeasurer.h for the numbers.
+  private fun scaled(value: Float, fontScaling: Int): Float {
+    val plain = value * density
+    if (fontScaling == 0) return plain
+    val scaled = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, metrics)
+    return if (fontScaling == 1) scaled else min(scaled, plain * fontScaling / 1000)
+  }
 
   // <Text> rounds its font size and line height up, so a text wraps at the same words in both.
-  private fun wholePx(value: Float, allowFontScaling: Boolean): Int = ceil(scaled(value, allowFontScaling)).toInt()
+  private fun wholePx(value: Float, fontScaling: Int): Int = ceil(scaled(value, fontScaling)).toInt()
 
   private fun paintFor(spec: TextSpec): TextPaint {
-    val key = PaintKey(spec.fontSizeDp, spec.fontWeight, spec.fontFamily, spec.italic, spec.letterSpacingDp, spec.decoration, spec.allowFontScaling)
+    val key = PaintKey(spec.fontSizeDp, spec.fontWeight, spec.fontFamily, spec.italic, spec.letterSpacingDp, spec.decoration, spec.fontScaling)
     return paints.getOrPut(key) {
       TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = wholePx(spec.fontSizeDp, spec.allowFontScaling).toFloat()
+        textSize = wholePx(spec.fontSizeDp, spec.fontScaling).toFloat()
         typeface = typefaceFor(spec.fontFamily, if (spec.fontWeight == 0) 400 else spec.fontWeight, spec.italic)
         // <Text> places letters between pixels once the style picks a font.
         val picked = spec.fontWeight != 0 || spec.italic || !spec.fontFamily.isNullOrEmpty()
         isSubpixelText = picked
         isLinearText = picked
-        if (spec.letterSpacingDp != 0f) letterSpacing = scaled(spec.letterSpacingDp, spec.allowFontScaling) / textSize
+        if (spec.letterSpacingDp != 0f) letterSpacing = scaled(spec.letterSpacingDp, spec.fontScaling) / textSize
         isUnderlineText = spec.decoration and 1 != 0
         isStrikeThruText = spec.decoration and 2 != 0
       }
