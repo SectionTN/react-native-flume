@@ -9,9 +9,10 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
-  useReducer,
   useRef,
+  useState,
 } from 'react';
 import { hasOwnKey } from '../data';
 import { isDev } from '../store';
@@ -26,12 +27,14 @@ import type {
 } from '../types';
 import {
   type AnyContext,
+  drawnFrom,
   Mirror,
   NATIVE,
   Prepared,
   type Render,
   type Row,
   rowsOf,
+  type Shown,
 } from './prepared';
 import { type Fiber, type HostNode, rowRenderer } from './renderer';
 
@@ -111,30 +114,43 @@ export function nativeRows(List: ListOf) {
   function Rows<T>(
     props: FlumeProps<T> & { listRef?: Ref<FlumeRef<T>>; contexts: readonly AnyContext[] },
   ): ReactElement {
-    const { listRef, contexts, nativeRows: _on, ...list } = props;
+    const { listRef, contexts, nativeRows: _on, ...rest } = props;
     const { renderItem, extraData, getItemType, keyExtractor } = props;
     const data = (props.data ?? NO_DATA) as readonly T[];
     const values = contexts.map((context) => use(context));
     const handle = useRef<FlumeRef<Row<T>>>(null);
-    const [, again] = useReducer((n: number) => n + 1, 0);
-
-    const held = useRef<Prepared<T>>(undefined);
-    held.current ??= new Prepared<T>(renderer as NonNullable<typeof renderer>, again);
-    const prepared = held.current;
-    const before = useRef<readonly Row<T>[]>(NO_DATA);
+    const [shown, show] = useState<Shown<T> | null>(null);
+    const [prepared] = useState(
+      () => new Prepared<T>(renderer as NonNullable<typeof renderer>, contexts, show),
+    );
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the rows before say only which ones are the same
     const plain = useMemo(
-      () => rowsOf(data, keyExtractor, getItemType, before.current),
+      () => rowsOf(data, keyExtractor, getItemType, shown?.from.plain ?? NO_DATA),
       [data, keyExtractor, getItemType],
     );
-    before.current = plain;
     const stable = useMemo(
       () => keyExtractor != null || Array.from(data).every(hasOwnKey),
       [data, keyExtractor],
     );
-    prepared.shared.data = data;
-    prepared.shared.extraData = extraData;
-    prepared.shared.render = renderItem as unknown as Render;
-    const table = prepared.follow(plain, [renderItem, extraData], contexts, values);
+    const inputs = { plain, render: renderItem as unknown as Render, extraData, values };
+    const ready = shown !== null && drawnFrom(shown, inputs);
+
+    // The rows run once the list is there. What they give comes in a second render, and React Native shows the two as one.
+    useLayoutEffect(() => {
+      prepared.start();
+      return () => prepared.stop();
+    }, [prepared]);
+    useLayoutEffect(() => {
+      Object.assign(prepared.shared, { data, extraData, render: renderItem });
+      prepared.follow(inputs);
+    });
+    // The scrolls an effect of the app asks for before the list has the rows it was given. Null when it has them.
+    const early = useRef<(() => void)[] | null>(null);
+    useLayoutEffect(() => {
+      const asked = early.current ?? [];
+      early.current = ready ? null : asked;
+      if (ready) for (const scroll of asked) scroll();
+    });
 
     // The other rows around the view, a step at a time while idle, and again when the list has come far enough.
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -148,29 +164,31 @@ export function nativeRows(List: ListOf) {
       timer.current = setTimeout(extend, 0);
       return () => clearTimeout(timer.current);
     }, [plain, extend]);
-    useEffect(() => {
-      prepared.start();
-      return () => prepared.stop();
-    }, [prepared]);
-
     useImperativeHandle(listRef, () => {
       const inner = handle.current as FlumeRef<Row<T>>;
       const indexOf = (item: T) => Array.prototype.indexOf.call(data, item);
       const own = {
         getState: () => ({ ...inner.getState(), data }),
-        scrollToItem: ({ item, ...rest }: { item: T }) => {
+        scrollToItem: ({ item, ...how }: { item: T }) => {
           const index = indexOf(item);
-          return index < 0 ? Promise.resolve() : inner.scrollToIndex({ index, ...rest });
+          return index < 0 ? Promise.resolve() : inner.scrollToIndex({ index, ...how });
         },
-        scrollItemIntoView: ({ item, ...rest }: { item: T }) => {
-          const row = prepared.table[indexOf(item)];
+        scrollItemIntoView: ({ item, ...how }: { item: T }) => {
+          const row = prepared.rowAt(indexOf(item));
           return row === undefined
             ? Promise.resolve()
-            : inner.scrollItemIntoView({ item: row, ...rest });
+            : inner.scrollItemIntoView({ item: row, ...how });
         },
       };
       return new Proxy(inner, {
-        get: (target, name) => Reflect.get(name in own ? own : target, name),
+        get: (target, name) => {
+          const call = Reflect.get(name in own ? own : target, name);
+          const waiting = early.current;
+          if (waiting === null || typeof call !== 'function' || !/^scroll/.test(String(name)))
+            return call;
+          return (...args: unknown[]) =>
+            new Promise<void>((done) => waiting.push(() => done(call(...args))));
+        },
       }) as unknown as FlumeRef<T>;
     }, [data, prepared]);
 
@@ -204,9 +222,10 @@ export function nativeRows(List: ListOf) {
     const { onFirstVisibleItemChanged } = props;
 
     const inner = {
-      ...list,
+      ...rest,
       ref: handle,
-      data: table,
+      data: ready ? shown.table : NO_DATA,
+      ListEmptyComponent: ready ? props.ListEmptyComponent : undefined,
       keyExtractor: rowKey,
       getItemType: rowType,
       stableKeys: stable && (props as FlumeInternals<T>).stableKeys !== false,
@@ -245,7 +264,13 @@ export function nativeRows(List: ListOf) {
       pressesById: true,
       itemsAreTrees: props.renderSeparatorCell == null,
     } as unknown as FlumeProps<Row<T>> & FlumeInternals<Row<T>>;
-    return createElement(List as ComponentType<typeof inner>, inner);
+    const list = createElement(List as ComponentType<typeof inner>, inner);
+    const last = useRef<ReactElement>(undefined);
+    useLayoutEffect(() => {
+      if (ready) last.current = list;
+    });
+    // Until its rows are ready, a list keeps what it shows, and one that mounts has no rows.
+    return ready ? list : (last.current ?? list);
   }
 
   return function NativeRows(props: Record<string, unknown>): ReactElement {

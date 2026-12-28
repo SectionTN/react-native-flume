@@ -7,9 +7,11 @@ import {
   type Ref,
   StrictMode,
   Suspense,
+  startTransition,
   useContext,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -90,12 +92,26 @@ type Given = {
 };
 let given: Given;
 let renders = 0;
+// The rows of every render, as native would get them, and the scrolls it was asked for with how many rows it had.
+let sent: string[][] = [];
+let scrolls: string[] = [];
 // The rows in view, as the list's ref tells them.
 let view = { start: -1, end: -1 };
 const NativeRows = nativeRows(((props: Given) => {
   given = props;
   renders++;
-  useImperativeHandle(props.ref, () => ({ getState: () => view }));
+  sent.push(props.data.map((row) => props.getItemType(row)));
+  const rows = useRef(0);
+  useLayoutEffect(() => {
+    rows.current = props.data.length;
+  });
+  useImperativeHandle(props.ref, () => ({
+    getState: () => view,
+    scrollToIndex: ({ index }: { index: number }) => {
+      scrolls.push(`${index} of ${rows.current}`);
+      return Promise.resolve();
+    },
+  }));
   return null;
 }) as never) as ComponentType<Record<string, unknown>>;
 
@@ -128,6 +144,8 @@ const scroll = (start: number) => {
 
 beforeEach(() => {
   view = { start: -1, end: -1 };
+  sent = [];
+  scrolls = [];
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
 
@@ -135,9 +153,9 @@ describe('nativeRows', () => {
   const row = ({ item }: { item: Post }): ReactNode => <Text>{item.title}</Text>;
 
   it('has the rows of the first screen before native sees the list, and the ones around it when idle', () => {
-    renders = 0;
-    mount(<NativeRows data={posts(500)} renderItem={row} />);
-    expect(renders).toBe(1);
+    mount(<NativeRows data={posts(500)} renderItem={row} ListEmptyComponent={row} />);
+    // The list is there with no rows and nothing in their place, then with the first ones ready.
+    expect(sent.map((rows) => rows.length)).toEqual([0, 500]);
     expect(types().filter((type) => type === 'native:default')).toHaveLength(14);
     expect(tree(0)).toEqual({ type: 'text', text: 'Post 0', style: {} });
     view = { start: 0, end: 8 };
@@ -784,6 +802,100 @@ describe('nativeRows', () => {
     act(() => mounted.update(list('visible', data)));
     idle();
     expect([running.size, said(1)]).toEqual([3, '1']);
+  });
+
+  it('runs a row only for what the list shows, not for a render React throws away', () => {
+    const never = new Promise(() => {});
+    const ran: string[] = [];
+    const Watched = ({ word }: { word: string }) => {
+      useEffect(() => {
+        ran.push(word);
+      }, [word]);
+      return <Text>{word}</Text>;
+    };
+    const Waits = ({ word }: { word: string }) => {
+      if (word === 'b') throw never;
+      return null;
+    };
+    let say: (word: string) => void = () => {};
+    const data = posts(2);
+    const renderItem = (info: { extraData?: unknown }) => <Watched word={String(info.extraData)} />;
+    const App = () => {
+      const [word, setWord] = useState('a');
+      say = setWord;
+      return (
+        <Suspense fallback={null}>
+          <NativeRows data={data} extraData={word} renderItem={renderItem} />
+          <Waits word={word} />
+        </Suspense>
+      );
+    };
+    mount(<App />);
+    idle();
+    act(() => startTransition(() => say('b')));
+    idle();
+    expect(ran).toEqual(['a', 'a']);
+    expect(texts()).toEqual(['a', 'a']);
+    act(() => say('c'));
+    idle();
+    expect(ran).toEqual(['a', 'a', 'c', 'c']);
+    expect(texts()).toEqual(['c', 'c']);
+  });
+
+  it('lets a row tell the app something from an effect', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let told = 0;
+    const Tells = ({ tell }: { tell: (next: (n: number) => number) => void }) => {
+      useLayoutEffect(() => tell((n) => n + 1), [tell]);
+      useEffect(() => tell((n) => n + 1), [tell]);
+      return <Text>row</Text>;
+    };
+    const data = posts(2);
+    const App = ({ look }: { look: number }) => {
+      const [n, setN] = useState(0);
+      told = n;
+      const renderItem = useRef(() => <Tells tell={setN} />).current;
+      return <NativeRows data={data} extraData={look} renderItem={renderItem} />;
+    };
+    const mounted = mount(<App look={0} />);
+    idle();
+    act(() => mounted.update(<App look={1} />));
+    idle();
+    expect(told).toBe(4);
+    const said = error.mock.calls.map(([first]) => String(first));
+    expect(said.filter((line) => !line.startsWith('react-test-renderer'))).toEqual([]);
+    error.mockRestore();
+  });
+
+  it('scrolls to the row an effect of the app asks for when the list mounts', () => {
+    const data = posts(300);
+    type Handle = { scrollToIndex: (to: { index: number }) => Promise<void> };
+    const App = () => {
+      const list = useRef<Handle>(null);
+      useLayoutEffect(() => {
+        list.current?.scrollToIndex({ index: 40 });
+      }, []);
+      useEffect(() => {
+        list.current?.scrollToIndex({ index: 50 });
+      }, []);
+      return <NativeRows listRef={list} data={data} renderItem={row} />;
+    };
+    mount(<App />);
+    expect(scrolls).toEqual(['40 of 300', '50 of 300']);
+  });
+
+  it('scrolls to a new row that an effect of the app asks for with the data that brings it', () => {
+    type Handle = { scrollToIndex: (to: { index: number }) => Promise<void> };
+    const App = ({ data }: { data: Post[] }) => {
+      const list = useRef<Handle>(null);
+      useLayoutEffect(() => {
+        list.current?.scrollToIndex({ index: data.length - 1 });
+      }, [data]);
+      return <NativeRows listRef={list} data={data} renderItem={row} />;
+    };
+    const mounted = mount(<App data={posts(3)} />);
+    act(() => mounted.update(<App data={posts(4)} />));
+    expect(scrolls).toEqual(['2 of 3', '3 of 4']);
   });
 
   it('stops the rows of a list React rendered and never showed', () => {
