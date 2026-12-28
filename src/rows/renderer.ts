@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { isExpo, tellTag } from './expo';
 import { type Host, knowsReact, Root } from './reconciler';
 
 // Views that are plain nodes, for the rows of a list. The rows run with their state and effects ahead of the list's own views, and
@@ -11,6 +12,7 @@ export type Fiber = {
   refCleanup?: unknown;
   alternate?: Fiber | null;
   memoizedProps: Record<string, unknown> | null;
+  stateNode?: unknown;
 };
 export type HostNode = {
   // Its own for as long as the view is kept, so a press finds the view it was in.
@@ -146,6 +148,7 @@ class Node implements HostNode {
       this.view = (view ?? undefined) as RealView | undefined;
       // The component of Animated in the row keeps the handle, and React draws another one on the real view.
       if (animatedOf(this) === undefined) attach(this.fiber, this.instance);
+      if (this.view !== undefined && isExpo(this.type)) tellTag(this, this.view);
       if (this.view !== undefined) for (const call of this.waiting.splice(0)) call(this.view);
     };
     return this.taken;
@@ -168,8 +171,9 @@ class Handle {
 
   // Where findNodeHandle looks first, such as for an animation that native drives.
   get _nativeTag(): number {
-    const { view } = this.node;
-    if (view === undefined) this.node.seek();
+    const { view, type } = this.node;
+    // The component of an Expo view always asks. treeOf sees who can use the answer.
+    if (view === undefined && !isExpo(type)) this.node.seek();
     return view?.__nativeTag ?? view?._nativeTag ?? NOWHERE;
   }
 

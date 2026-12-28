@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { SIDE_BY_SIDE } from '../separators';
 import type { CellChild, CellImageSource, CellNode, CellStyle, CellTextPiece } from '../types';
+import { configOf, hasCaller, isBackdrop, isExpo, nameOf, reaches } from './expo';
 import { FAILED, type HostNode, isResting, LINE, type TextNode } from './renderer';
 
 // The cell tree of a row's nodes, as React Native's own components give them to a renderer.
@@ -411,7 +412,16 @@ export function treeOf(row: HostNode): Built {
     if (shields > 0 && /Switch|Input|Slider|Button|Picker/.test(type)) {
       throw new NeedsViews(`pointerEvents around ${type}`);
     }
-    return nativeOf(node);
+    if (node.children.length === 0 || !isBackdrop(type)) return nativeOf(node);
+    // It only draws behind what is in it, so a box holds both.
+    const style = styleOf(props.style, false);
+    const round: Props = { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 };
+    for (const key in style) {
+      if (/^border.*Width$/.test(key)) throw new NeedsViews(`a border around ${nameOf(type)}`);
+      if (/Radius$/.test(key)) round[key] = style[key as keyof CellStyle];
+    }
+    const behind = { ...nativeOf(node), style: round };
+    return { type: 'view', style, children: [behind, ...childrenOf(node)] } as CellNode;
   }
 
   const children = shown(row)
@@ -480,17 +490,39 @@ const colorsOf = (value: unknown): unknown =>
       ? processColor(value)
       : value;
 
+// What a cell can hold as a value. A shared object of Expo, such as a loaded image, is more than its fields.
+const isPlain = (value: unknown): boolean => {
+  if (typeof value !== 'object' || value === null) return true;
+  if (Array.isArray(value)) return value.every(isPlain);
+  const prototype = Object.getPrototypeOf(value);
+  return (
+    (prototype === null || prototype === Object.prototype) && Object.values(value).every(isPlain)
+  );
+};
+
 // Any other view a library registered, by its name. One that holds views or tells the app something needs React.
 function nativeOf(node: HostNode): CellNode {
   if (node.type === FAILED) throw new NeedsViews(node.props.why as string, true);
-  if (node.children.length > 0) throw new NeedsViews(`views inside ${node.type}`);
+  if (node.children.length > 0 && !isBackdrop(node.type))
+    throw new NeedsViews(`views inside ${node.type}`);
   // A screen reader says that it is in progress, which a cell does not.
   if (/ActivityIndicator|ProgressBar/.test(node.type)) throw new NeedsViews('a spinner');
+  const fromExpo = isExpo(node.type);
+  if (fromExpo && hasCaller(node)) throw new NeedsViews('a ref to a view of Expo');
+  const config = fromExpo ? configOf(node.type) : undefined;
   const props: Props = {};
   for (const [key, value] of Object.entries(node.props)) {
     if (value === undefined || key === 'children' || key === 'style' || key === 'ref') continue;
-    if (typeof value === 'function') throw new NeedsViews(`${key} on ${node.type}`);
+    // Its own props, and those of any view.
+    const ofViews = sortOf(key) !== 'quiet' || key === 'pointerEvents';
+    if (fromExpo && !ofViews && !reaches(node, key, config)) continue;
+    if (typeof value === 'function') {
+      if (fromExpo && !reaches(node, key, config)) continue;
+      throw new NeedsViews(`${key} on ${node.type}`);
+    }
+    if (fromExpo && !isPlain(value)) throw new NeedsViews(`${key} on ${node.type}`);
     props[key] = /colors?$/i.test(key) ? colorsOf(value) : value;
   }
-  return { type: 'native', name: node.type, props, style: styleOf(node.props.style, false) };
+  const name = fromExpo ? nameOf(node.type) : node.type;
+  return { type: 'native', name, props, style: styleOf(node.props.style, false) };
 }

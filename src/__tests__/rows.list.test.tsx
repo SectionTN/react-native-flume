@@ -3,6 +3,9 @@ import {
   Component,
   type ComponentType,
   createContext,
+  createElement,
+  createRef,
+  PureComponent,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -564,6 +567,96 @@ describe('nativeRows', () => {
       name: 'BVLinearGradient',
       props: { startColor: 'processed red', angle: 4 },
       style: { height: 8 },
+    });
+  });
+
+  describe('a view of an Expo module', () => {
+    // As expo-modules-core makes the component around a view, which looks up the view when it mounts.
+    const adapterOf = (name: string) =>
+      class NativeComponent extends PureComponent<Record<string, unknown>> {
+        nativeRef = createRef<{ _nativeTag?: number }>();
+        nativeTag: number | null | undefined = null;
+        override componentDidMount() {
+          this.nativeTag = this.nativeRef.current?._nativeTag;
+        }
+        override render() {
+          return createElement(`ViewManagerAdapter_${name}`, {
+            ...this.props,
+            ref: this.nativeRef,
+          });
+        }
+      };
+    const Gradient = adapterOf('ExpoLinearGradient');
+    const NativeImage = adapterOf('ExpoImage');
+    // As expo-image: it keeps a ref, asks for every event, and passes on what no view reads.
+    class ExpoImage extends PureComponent<Record<string, unknown>> {
+      kept = createRef<InstanceType<typeof NativeImage>>();
+      onLoad = () => (this.props.onLoad as (() => void) | undefined)?.();
+      override render() {
+        return createElement(NativeImage, {
+          ...this.props,
+          nativeViewRef: this.kept,
+          onLoad: this.onLoad,
+          ref: this.kept,
+        });
+      }
+    }
+    class SharedImage {
+      id = 1;
+    }
+    const uri = 'https://a.b/c.png';
+    const first = (element: ReactElement) => {
+      mount(<NativeRows data={posts(1)} renderItem={() => element} />);
+      idle();
+      return types()[0] === 'native:default' ? given.nativeItem(given.data[0] as Row) : 'react';
+    };
+
+    beforeEach(() => {
+      const validAttributes = { source: true, contentFit: true, colors: true };
+      vi.stubGlobal('expo', { getViewConfig: () => ({ validAttributes }) });
+    });
+
+    it('is a cell, with the props it reads', () => {
+      expect(first(<Gradient colors={['red']} style={{ height: 8 }} testID="g" />)).toMatchObject({
+        type: 'native',
+        name: 'ExpoLinearGradient',
+        props: { testID: 'g' },
+        style: { height: 8 },
+      });
+      expect(
+        first(<ExpoImage source={{ uri }} contentFit="cover" style={{ height: 8 }} />),
+      ).toEqual({
+        type: 'native',
+        name: 'ExpoImage',
+        props: { source: { uri }, contentFit: 'cover' },
+        style: { height: 8 },
+      });
+    });
+
+    it('draws a gradient behind the views in it', () => {
+      const card = { padding: 8, borderRadius: 12 };
+      const inside = <Text>In</Text>;
+      expect(first(<Gradient style={card}>{inside}</Gradient>)).toMatchObject({
+        type: 'view',
+        style: card,
+        children: [
+          {
+            name: 'ExpoLinearGradient',
+            style: { position: 'absolute', left: 0, borderRadius: 12 },
+          },
+          { type: 'text', text: 'In' },
+        ],
+      });
+      expect(first(<Gradient style={{ borderWidth: 2 }}>{inside}</Gradient>)).toBe('react');
+    });
+
+    it('stays with React once the app can call it, hears from it or gives it more than a value', () => {
+      const ref = { current: null };
+      expect(first(<Gradient ref={ref} />)).toBe('react');
+      expect(first(<ExpoImage ref={ref} source={{ uri }} />)).toBe('react');
+      expect(first(<ExpoImage onLoadEnd={() => {}} source={{ uri }} />)).toBe('react');
+      expect(first(<ExpoImage source={new SharedImage()} />)).toBe('react');
+      expect(first(<Gradient onEnd={() => {}} />)).toBe('react');
     });
   });
 
