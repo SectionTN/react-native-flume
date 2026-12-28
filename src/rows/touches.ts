@@ -47,11 +47,11 @@ function during(node: HostNode, call: () => void): void {
 
 // Hands the touches native tells of to the pressables of the rows that have to hear of them. One at a time goes down.
 export class Touches {
-  private readonly down = new Map<string, { node: HostNode; how: Followed }>();
+  private readonly down = new Map<string, { node: HostNode; how: Followed; since: number }>();
 
   in(node: HostNode, id: string, how: Followed | undefined, at?: PressPoint): void {
     if (how === undefined) return;
-    this.down.set(id, { node, how });
+    this.down.set(id, { node, how, since: Date.now() });
     if (how.type === 'handlers') (how.props.onPressIn as Call)?.(pressEvent(node.instance, at));
     else
       during(node, () =>
@@ -68,6 +68,12 @@ export class Touches {
     const event = pressEvent(node.instance, at);
     if (how.type === 'handlers') (how.props.onPressOut as Call)?.(event);
     else during(node, () => (node.props.onResponderTerminate as Call)?.(event));
+  }
+
+  // React Native tells the end of a touch before its press, unless the finger was down for less than a press lasts there.
+  endsFirst(id: string): boolean {
+    const touch = this.down.get(id);
+    return touch?.how.type === 'handlers' && Date.now() - touch.since >= touch.how.least;
   }
 
   // True when the pressable makes the press itself out of the end of its touch.
