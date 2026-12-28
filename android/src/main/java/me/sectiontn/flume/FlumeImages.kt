@@ -64,7 +64,8 @@ object FlumeImages {
     hierarchy.roundingParams = if (r.any { it > 0f }) RoundingParams.fromCornersRadii(r[0], r[1], r[2], r[3]) else null
     // A release build names an image of the app by its drawable, without a scheme, which React Native's own class resolves.
     val builder = ImageRequestBuilder.newBuilderWithSource(ImageSource(view.context, spec.uri).uri)
-    if (spec.widthPx > 0 && spec.heightPx > 0) builder.resizeOptions = ResizeOptions(spec.widthPx, spec.heightPx)
+    // onLoad tells the size of the photo itself, so one that somebody listens to is not made smaller, as in React Native.
+    if (load == null && spec.widthPx > 0 && spec.heightPx > 0) builder.resizeOptions = ResizeOptions(spec.widthPx, spec.heightPx)
     // Headers ride on React Native's own request type, which its Fresco fetcher reads.
     val request = if (spec.headers.isEmpty()) builder.build()
     else ReactNetworkImageRequest.fromBuilderWithHeaders(builder, Arguments.makeNativeMap(spec.headers as Map<String, Any?>))

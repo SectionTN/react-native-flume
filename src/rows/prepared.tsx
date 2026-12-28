@@ -29,7 +29,7 @@ import {
   type RowRoot,
   type TextNode,
 } from './renderer';
-import { type Built, type Followed, NeedsViews, sameValue, treeOf } from './tree';
+import { type Built, type Followed, hearsLoads, NeedsViews, sameValue, treeOf } from './tree';
 
 // The rows around the view, run by React in a renderer that makes no views, and the table of rows native gets of them.
 
@@ -169,12 +169,12 @@ const RenderedRow = memo(({ separator, trailing, lines, ...props }: RowProps & L
   return createElement(ROW, { row, beside: lines?.horizontal === true }, parts);
 });
 
-// On Android a cell decodes a photo at the size of its style and shows it without a fade. An Image that asks for the same finds it in the
+// On Android a cell decodes a photo that nobody listens to at the size of its style and shows it without a fade. An Image that asks for the same finds it in the
 // memory, so it does not go blank when React takes over its row.
 function asInCell(node: HostNode): HostNode['props'] {
   if (Platform.OS !== 'android' || node.type !== 'RCTImageView') return {};
   const { width, height } = (StyleSheet.flatten(node.props.style as never) ?? {}) as ViewStyle;
-  const sized = typeof width === 'number' && typeof height === 'number';
+  const sized = typeof width === 'number' && typeof height === 'number' && !hearsLoads(node.props);
   const { resizeMethod = sized ? 'resize' : undefined, fadeDuration = 0 } = node.props;
   return { resizeMethod, fadeDuration };
 }
