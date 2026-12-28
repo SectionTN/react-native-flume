@@ -53,6 +53,12 @@
         [cell setNeedsLayout];
       }
     };
+    _views->onTextLines = ^(NSString *linesId, const std::vector<float> &lines) {
+      FLMCell *cell = weakSelf;
+      if (cell.onTextLines != nil) {
+        cell.onTextLines(cell->_key, linesId, lines);
+      }
+    };
     _views->takesLongPress = ^BOOL {
       FLMCell *cell = weakSelf;
       return cell.takesLongPress != nil && cell.takesLongPress();

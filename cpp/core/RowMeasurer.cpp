@@ -18,23 +18,20 @@ RowMeasurer::Size RowMeasurer::measure(std::unique_ptr<Node> row, float width, f
   return size;
 }
 
-namespace {
-
-void collect(const Mounted& node, std::vector<RowMeasurer::Heard>& out) {
+void RowMeasurer::collect(const Mounted& node, Heard& out) {
   if (!node.layoutId.empty()) {
-    out.push_back({node.layoutId,
-                   {YGNodeLayoutGetLeft(node.yoga), YGNodeLayoutGetTop(node.yoga), YGNodeLayoutGetWidth(node.yoga),
-                    YGNodeLayoutGetHeight(node.yoga)}});
+    out.layouts.push_back({node.layoutId,
+                           {YGNodeLayoutGetLeft(node.yoga), YGNodeLayoutGetTop(node.yoga), YGNodeLayoutGetWidth(node.yoga),
+                            YGNodeLayoutGetHeight(node.yoga)}});
   }
+  if (!node.linesId.empty()) out.lines.push_back({node.linesId, layout_.linesOf(node)});
   for (const auto& child : node.children) collect(*child, out);
 }
 
-}  // namespace
-
-std::vector<RowMeasurer::Heard> RowMeasurer::layouts(std::unique_ptr<Node> row, float width, float height) {
+RowMeasurer::Heard RowMeasurer::hear(std::unique_ptr<Node> row, float width, float height) {
   Holder holder;
   OpBatch ops;
-  std::vector<Heard> heard;
+  Heard heard;
   reconciler_.reconcile(holder, std::move(row), ops);
   if (holder.root == nullptr) return heard;
   layout_.layout(*holder.root, width, height);

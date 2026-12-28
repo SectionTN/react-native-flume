@@ -41,6 +41,7 @@ class FlumeCellView(
   var onPress: ((id: String?, kind: PressKind, pressed: View) -> Unit)? = null
   var onImage: ((key: String, news: ImageNews) -> Unit)? = null
   var onNodeLayout: ((key: String, id: String, frame: FloatArray) -> Unit)? = null
+  var onTextLines: ((key: String, id: String, lines: FloatArray) -> Unit)? = null
 
   // Rows are clickable only when the list has a press handler, so TalkBack and the keyboard see them right.
   var rowsPressable = false
@@ -383,6 +384,10 @@ class FlumeCellView(
     val key = keyOfRow()
     frames.forEach { (id, frame) -> onNodeLayout?.invoke(key, id, frame) }
     frames.clear()
+  }
+
+  override fun textLines(id: String, lines: FloatArray) {
+    onTextLines?.invoke(keyOfRow(), id, lines)
   }
 
   override fun imageInsets(view: View, leftPx: Float, topPx: Float, rightPx: Float, bottomPx: Float) {

@@ -514,6 +514,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
     adapter.onImage = { key, news -> dispatch(FlumeImageEvent(UIManagerHelper.getSurfaceId(this), id, key, news)) }
     adapter.onNodeLayout = { key, node, frame -> dispatch(FlumeLayoutEvent(UIManagerHelper.getSurfaceId(this), id, key, node, frame)) }
+    adapter.onTextLines = { key, node, lines -> dispatch(FlumeTextLinesEvent(UIManagerHelper.getSurfaceId(this), id, key, node, lines)) }
     adapter.onFirstData = { opening.filled(geometry.ready)?.let { open(it) } }
     adapter.onAutoscroll = { position, viewPosition, animated ->
       endScrollCommand()

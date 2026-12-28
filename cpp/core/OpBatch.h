@@ -9,6 +9,7 @@
 
 #include "core/Node.h"
 #include "core/Style.h"
+#include "core/TextMeasurer.h"
 #include "core/Value.h"
 
 namespace flume {
@@ -31,6 +32,7 @@ enum class Op : int32_t {
   Clip = 15,
   TextPlace = 16,
   Layout = 17,
+  TextLines = 18,
 };
 enum class ViewKind : int32_t { View = 0, Text = 1, Image = 2, Pressable = 3, Native = 4, React = 5 };
 using Headers = std::vector<std::pair<std::string, std::string>>;
@@ -53,6 +55,7 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // Transform 14: ints [14, id]; floats [the 16 of Transform.h's Matrix], after layout, the identity for a view that lost its own
 // TextPlace 16: ints [16, id, TextPlace]; floats [insetBottom], for a text that is not at the top of its box or was not
 // Layout 17: ints [17, id, layoutIdIdx]; floats [x, y, w, h], after the frame of a node whose layout the app listens to
+// TextLines 18: ints [18, id, linesIdIdx, how many]; floats [the 10 of TextMeasurer.h's TextLine for each], after its Text
 // Clip 15: ints [15, id, whether the box cuts what is inside it at its border], for a box whose overflow is hidden or was
 struct OpBatch {
   std::vector<int32_t> ints;
@@ -72,6 +75,7 @@ struct OpBatch {
   void frame(int id, float x, float y, float w, float h);
   void layout(int id, const std::string& layoutId, const std::array<float, 4>& frame);
   void viewStyle(int id, const Style& s);
+  void textLines(int id, const std::string& linesId, const std::vector<TextLine>& lines);
   void sides(int id, const Style& s);
   void transform(int id, const Matrix& matrix);
   void clip(int id, bool clips);

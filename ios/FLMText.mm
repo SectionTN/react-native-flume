@@ -200,12 +200,67 @@ NSTextStorage *FLMTextStorage(NSAttributedString *text, CGFloat maxWidth, int nu
   return storage;
 }
 
-flume::TextMetrics FLMTextMeasurer::measure(const flume::TextMeasureRequest &request)
+CGFloat FLMTextSide(NSTextStorage *storage)
+{
+  NSLayoutManager *layoutManager = storage.layoutManagers.firstObject;
+  const NSRange glyphs = [layoutManager glyphRangeForTextContainer:layoutManager.textContainers.firstObject];
+  if (glyphs.length == 0) {
+    return 0;
+  }
+  NSParagraphStyle *style = [storage attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:nil];
+  switch (style.alignment) {
+    case NSTextAlignmentRight:
+      return 1;
+    case NSTextAlignmentCenter:
+      return 0.5;
+    case NSTextAlignmentJustified:
+    case NSTextAlignmentNatural:
+      // Its script picks the side.
+      return CGRectGetMinX([layoutManager lineFragmentUsedRectForGlyphAtIndex:glyphs.location effectiveRange:nil]) > 0.5 ? 1 : 0;
+    default:
+      return 0;
+  }
+}
+
+NSTextStorage *FLMTextMeasurer::storageOf(const flume::TextMeasureRequest &request) const
 {
   FLMTextStyle style = FLMTextStyleOf(request);
   const CGFloat fontScale = fontScale_ > 0 ? fontScale_ : RCTFontSizeMultiplier();
-  NSAttributedString *text = FLMAttributedString(request.text, style, fontScale);
-  NSTextStorage *storage = FLMTextStorage(text, request.maxWidth, request.numberOfLines);
+  return FLMTextStorage(FLMAttributedString(request.text, style, fontScale), request.maxWidth, request.numberOfLines);
+}
+
+// As RCTTextLayoutManager gives them to onTextLayout.
+std::vector<flume::TextLine> FLMTextMeasurer::lines(const flume::TextMeasureRequest &request, float boxWidth)
+{
+  NSTextStorage *storage = storageOf(request);
+  NSLayoutManager *layoutManager = storage.layoutManagers.firstObject;
+  NSTextContainer *container = layoutManager.textContainers.firstObject;
+  const NSRange glyphs = [layoutManager glyphRangeForTextContainer:container];
+  const CGFloat shift = (boxWidth - container.size.width) * FLMTextSide(storage);
+  __block std::vector<flume::TextLine> lines;
+  [layoutManager
+      enumerateLineFragmentsForGlyphRange:glyphs
+                               usingBlock:^(CGRect whole, CGRect used, NSTextContainer *, NSRange lineGlyphs, BOOL *) {
+                                 const NSRange words = [layoutManager characterRangeForGlyphRange:lineGlyphs actualGlyphRange:nil];
+                                 UIFont *font = [storage attribute:NSFontAttributeName atIndex:words.location effectiveRange:nil];
+                                 const CGFloat baseline = [layoutManager locationForGlyphAtIndex:lineGlyphs.location].y;
+                                 lines.push_back({static_cast<float>(words.location),
+                                                  static_cast<float>(NSMaxRange(words)),
+                                                  static_cast<float>(used.origin.x + shift),
+                                                  static_cast<float>(used.origin.y),
+                                                  static_cast<float>(used.size.width),
+                                                  static_cast<float>(used.size.height),
+                                                  static_cast<float>(whole.size.height - baseline),
+                                                  static_cast<float>(font.capHeight),
+                                                  static_cast<float>(baseline),
+                                                  static_cast<float>(font.xHeight)});
+                               }];
+  return lines;
+}
+
+flume::TextMetrics FLMTextMeasurer::measure(const flume::TextMeasureRequest &request)
+{
+  NSTextStorage *storage = storageOf(request);
   NSLayoutManager *layoutManager = storage.layoutManagers.firstObject;
   NSTextContainer *container = layoutManager.textContainers.firstObject;
   [layoutManager ensureLayoutForTextContainer:container];

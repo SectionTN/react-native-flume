@@ -3,6 +3,7 @@
 #import "FLMRowCell.h"
 
 #include <string>
+#include <vector>
 
 @class FLMNativeSource;
 @class FLMRowParts;
@@ -25,6 +26,8 @@
 @property (nonatomic, copy) void (^onImage)(const std::string &key, NSString *imageId, FLMImageStage stage, CGSize size, NSString *error);
 // The frame of a view of the row that somebody listens to, in its parent.
 @property (nonatomic, copy) void (^onLayout)(const std::string &key, NSString *layoutId, CGRect frame);
+// The lines of a text somebody listens to, the 10 numbers of TextLine for each.
+@property (nonatomic, copy) void (^onTextLines)(const std::string &key, NSString *linesId, const std::vector<float> &lines);
 @property (nonatomic, copy) void (^onPlace)(FLMCell *cell, NSInteger position);  // UIKit gave it a place, in a batch inside its animation
 
 - (BOOL)bindStore:(int)storeId index:(NSInteger)index width:(CGFloat)width height:(CGFloat)height horizontal:(BOOL)horizontal;

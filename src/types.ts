@@ -707,6 +707,8 @@ export type CellLayoutNews = Readonly<{
   height: number;
 }>;
 
+export type CellTextLinesNews = Readonly<{ key: string; id: string; lines: readonly number[] }>;
+
 export type FlumeInternals<T = never> = {
   // False when the keys of this data can name other rows than before.
   stableKeys?: boolean;
@@ -726,6 +728,8 @@ export type FlumeInternals<T = never> = {
   onCellImage?: (news: CellImageNews) => void;
   // Hears the frame of the views in the rows that have a layoutId.
   onCellLayout?: (news: CellLayoutNews) => void;
+  // Hears the lines of the texts in the rows that have a linesId.
+  onCellTextLines?: (news: CellTextLinesNews) => void;
   // Hands over what reaches the separators, for rows drawn outside of the list.
   giveLinks?: (links: import('./separators').SeparatorLinks) => void;
   // Gives a part of a row what its component takes.

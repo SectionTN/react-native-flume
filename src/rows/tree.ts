@@ -63,8 +63,8 @@ const SMALL_KEYS = new Set(['borderCurve', 'textTransform', 'cursor', 'userSelec
 const QUIET =
   /^(children|style|key|ref|collapsable|collapsableChildren|nativeID|focusable|accessible|suppressHighlighting|isHighlighted|isPressable|disabled|selectionColor|onClick|onFocus|onBlur|onKey(Down|Up).*|on(Start|Move)ShouldSetResponder.*|onResponder.*|onMouse(Enter|Leave)|onPointer(Enter|Leave))$/;
 const TEXT_PROPS = ['numberOfLines', 'ellipsizeMode', 'allowFontScaling', 'maxFontSizeMultiplier'];
-// A Text inside another has no layout of its own.
-const OUTER_TEXT_PROPS = [...TEXT_PROPS, 'onLayout'];
+// A Text inside another has no layout and no lines of its own.
+const OUTER_TEXT_PROPS = [...TEXT_PROPS, 'onLayout', 'onTextLayout'];
 
 // Every other prop that React Native's views act on. A design system passes more than these down, such as its theme, and nothing comes of them.
 const NATIVE_PROPS =
@@ -269,6 +269,10 @@ const lettersOf = (text: CellTextPiece | CellTextPiece[]): string => {
     ? lettersOf(text.text as CellTextPiece | CellTextPiece[])
     : String(text ?? '');
 };
+
+// The words of a Text as its cell shows them.
+export const wordsOf = (node: HostNode): string =>
+  lettersOf(piecesOf(node, caseOf(flatten(node.props.style))));
 
 // The letters that run from the left, and any letter that has a direction.
 const DIRECTED = /[A-Za-z\u00aa-\u02b8\u0370-\u058f\u0590-\u1fff\u2c00-\ud83f\uf900-\uffdc]/;
@@ -572,6 +576,11 @@ export function treeOf(row: HostNode): Built {
       say(press ?? text, props, 'Text', OUTER_TEXT_PROPS);
       if (press !== undefined) press.accessibilityRole ??= 'none';
       listen(press ?? text, node);
+      if (typeof props.onTextLayout === 'function') {
+        text.linesId = String(node.id);
+        heard.set(String(node.id), node);
+        measures = true;
+      }
       text.style = style;
       if (press === undefined) return text as CellNode;
       if (Platform.OS === 'ios' && props.suppressHighlighting !== true) {

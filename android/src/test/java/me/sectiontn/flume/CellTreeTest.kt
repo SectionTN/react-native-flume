@@ -73,6 +73,12 @@ class FakeViews : CellViews<FakeView> {
 
   var placed: Pair<String, List<Float>>? = null
 
+  var told: Pair<String, List<Float>>? = null
+
+  override fun textLines(id: String, lines: FloatArray) {
+    told = id to lines.toList()
+  }
+
   override fun layout(id: String, frame: FloatArray) {
     placed = id to frame.toList()
   }
@@ -131,6 +137,14 @@ class CellTreeTest {
   fun theFrameOfANodeIsToldInDpAndTheOpAfterItStillApplies() {
     tree.apply(batch(intArrayOf(1, 1, 0, 0, 0, 17, 1, 0, 12, 1, 5), floatArrayOf(1f, 2f, 30f, 40f), first = true, strings = arrayOf("7")))
     assertEquals("7" to listOf(1f, 2f, 30f, 40f), views.placed)
+    assertEquals(5, views.created[0].part)
+  }
+
+  @Test
+  fun theLinesOfATextAreToldAndTheOpAfterThemStillApplies() {
+    val lines = FloatArray(20) { it.toFloat() }
+    tree.apply(batch(intArrayOf(1, 1, 1, 0, 0, 18, 1, 0, 2, 12, 1, 5), lines, first = true, strings = arrayOf("7")))
+    assertEquals("7" to lines.toList(), views.told)
     assertEquals(5, views.created[0].part)
   }
 

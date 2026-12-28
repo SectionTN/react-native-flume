@@ -134,6 +134,7 @@ void copyProps(Mounted& mounted, Node& fresh) {
   mounted.part = fresh.part;
   mounted.nativeProps = std::move(fresh.nativeProps);
   mounted.layoutId = std::move(fresh.layoutId);
+  mounted.linesId = std::move(fresh.linesId);
   mounted.key = std::move(fresh.key);
   mounted.accessibilityLabel = std::move(fresh.accessibilityLabel);
   mounted.access = std::move(fresh.access);
@@ -287,6 +288,7 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
     emitAccessibility(holder, mounted, out);
   }
   mounted.layoutId = std::move(fresh.layoutId);
+  mounted.linesId = std::move(fresh.linesId);
   mounted.key = std::move(fresh.key);
   reconcileChildren(holder, mounted, fresh, out);
 }
@@ -380,17 +382,20 @@ void Reconciler::emitContentOf(Mounted& node, OpBatch& out) {
     float insetLeft = YGNodeLayoutGetPadding(node.yoga, YGEdgeLeft) + YGNodeLayoutGetBorder(node.yoga, YGEdgeLeft);
     float insetTop = YGNodeLayoutGetPadding(node.yoga, YGEdgeTop) + YGNodeLayoutGetBorder(node.yoga, YGEdgeTop);
     float insetRight = YGNodeLayoutGetPadding(node.yoga, YGEdgeRight) + YGNodeLayoutGetBorder(node.yoga, YGEdgeRight);
-    // Yoga skips the measure of a text sized in both axes, so it wraps inside its padding and border.
-    float maxWidth = node.measuredMaxWidth > 0 ? node.measuredMaxWidth
-                                               : std::max(0.f, YGNodeLayoutGetWidth(node.yoga) - insetLeft - insetRight);
+    const float maxWidth = Layout::widthOf(node);
     if (node.textDirty || maxWidth != node.emittedMaxWidth || insetLeft != node.emittedInsetLeft ||
         insetTop != node.emittedInsetTop || insetRight != node.emittedInsetRight) {
       out.text(node.viewId, node.text, node.runs, node.style, maxWidth, node.fontScaling, insetLeft, insetTop, insetRight);
       node.textDirty = false;
+      node.toldLinesId.clear();
       node.emittedMaxWidth = maxWidth;
       node.emittedInsetLeft = insetLeft;
       node.emittedInsetTop = insetTop;
       node.emittedInsetRight = insetRight;
+    }
+    if (node.toldLinesId != node.linesId) {
+      node.toldLinesId = node.linesId;
+      if (!node.linesId.empty()) out.textLines(node.viewId, node.linesId, layout_.linesOf(node));
     }
     const TextPlace place = node.style.textAlignVertical;
     const float insetBottom = place == TextPlace::Top ? 0

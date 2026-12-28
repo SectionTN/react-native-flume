@@ -34,6 +34,7 @@ class FLMCellViews final : public flume::CellViews {
   void part(flume::ViewHandle view, int part) override;
   void accessibility(flume::ViewHandle view, const std::optional<std::string> &label, const flume::Access &access) override;
   void layout(const std::string &layoutId, const std::array<float, 4> &frame) override;
+  void textLines(const std::string &linesId, const std::vector<float> &lines) override;
 
   void withoutNativeViews(void (^block)(void));  // runs the block with the native views out of the cell
 
@@ -51,6 +52,7 @@ class FLMCellViews final : public flume::CellViews {
   BOOL (^takesLongPress)(void) = nil;  // this too
   void (^onImage)(NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) = nil;  // and to every image
   void (^onLayout)(NSString *layoutId, CGRect frame) = nil;
+  void (^onTextLines)(NSString *linesId, const std::vector<float> &lines) = nil;
 
  private:
   __weak UIView *root_;

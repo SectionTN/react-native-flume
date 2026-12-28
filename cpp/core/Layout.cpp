@@ -166,17 +166,33 @@ void Layout::readFramesOf(Mounted& node, OpBatch& out) {
   for (auto& child : node.children) readFramesOf(*child, out);
 }
 
+static TextMeasureRequest requestOf(const Mounted& text, float maxWidth) {
+  const Style& s = text.style;
+  return {text.text,  s.fontSize,       s.fontWeight,
+          maxWidth,   s.numberOfLines,  s.fontFamily,
+          s.italic,   s.lineHeight.value_or(0), s.letterSpacing.value_or(0),
+          static_cast<int>(s.textAlign), static_cast<int>(s.decoration), text.fontScaling,
+          text.runs};
+}
+
+static float innerWidth(const Mounted& text) {
+  const auto inset = [&](YGEdge edge) { return YGNodeLayoutGetPadding(text.yoga, edge) + YGNodeLayoutGetBorder(text.yoga, edge); };
+  return std::max(0.f, YGNodeLayoutGetWidth(text.yoga) - inset(YGEdgeLeft) - inset(YGEdgeRight));
+}
+
+// Yoga skips the measure of a text sized in both axes, so it wraps inside its padding and border.
+float Layout::widthOf(const Mounted& text) { return text.measuredMaxWidth > 0 ? text.measuredMaxWidth : innerWidth(text); }
+
+std::vector<TextLine> Layout::linesOf(const Mounted& text) {
+  return measurer_.lines(requestOf(text, widthOf(text)), innerWidth(text));
+}
+
 YGSize Layout::measureText(YGNodeConstRef node, float width, YGMeasureMode widthMode, float height, YGMeasureMode heightMode) {
   auto* mounted = static_cast<Mounted*>(YGNodeGetContext(node));
   Layout* self = mounted->layout;
   float maxWidth = widthMode == YGMeasureModeUndefined ? kUnboundedWidth : width;
   mounted->measuredMaxWidth = maxWidth;
-  const Style& s = mounted->style;
-  TextMeasureRequest request{mounted->text,  s.fontSize,       s.fontWeight,
-                             maxWidth,       s.numberOfLines,  s.fontFamily,
-                             s.italic,       s.lineHeight.value_or(0), s.letterSpacing.value_or(0),
-                             static_cast<int>(s.textAlign), static_cast<int>(s.decoration), mounted->fontScaling,
-                             mounted->runs};
+  const TextMeasureRequest request = requestOf(*mounted, maxWidth);
   // A text is never taller than the room it has, as in React Native.
   auto fitting = [&](const TextMetrics& metrics) {
     return YGSize{metrics.width, heightMode == YGMeasureModeUndefined ? metrics.height : std::min(metrics.height, height)};

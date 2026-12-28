@@ -81,6 +81,7 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
 
   override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> = mutableMapOf(
     *PressKind.entries.map { it.eventName to mapOf("registrationName" to it.registration) }.toTypedArray(),
+    FlumeTextLinesEvent.NAME to mapOf("registrationName" to "onCellTextLines"),
     FlumeLayoutEvent.NAME to mapOf("registrationName" to "onCellLayout"),
     FlumeImageEvent.NAME to mapOf("registrationName" to "onCellImage"),
     ScrollKind.SCROLL.eventName to mapOf("registrationName" to "onScroll"),

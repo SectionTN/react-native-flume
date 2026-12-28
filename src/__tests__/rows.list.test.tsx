@@ -24,7 +24,15 @@ import {
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSeparatorLinks, type SeparatorLinks } from '../separators';
-import type { CellImageNews, CellLayoutNews, CellNode, SeparatorProps, Separators } from '../types';
+import type { RowLayouts } from '../store';
+import type {
+  CellImageNews,
+  CellLayoutNews,
+  CellNode,
+  CellTextLinesNews,
+  SeparatorProps,
+  Separators,
+} from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const flatten = (style: unknown): object =>
@@ -114,7 +122,7 @@ vi.mock('react-native', async () => {
     View: 'RCTView',
   };
 });
-type LayoutRows = (trees: CellNode[], sizes: number[]) => (string | number)[][] | null;
+type LayoutRows = (trees: CellNode[], sizes: number[]) => RowLayouts[] | null;
 const { layoutRows } = vi.hoisted(() => ({ layoutRows: vi.fn<LayoutRows>() }));
 vi.mock('../store', () => ({ isDev: false, getHost: () => ({ layoutRows }) }));
 
@@ -130,6 +138,7 @@ type Given = {
   nativeItem: (row: Row) => CellNode | undefined;
   onCellImage: (news: CellImageNews) => void;
   onCellLayout: (news: CellLayoutNews) => void;
+  onCellTextLines: (news: CellTextLinesNews) => void;
   renderItem: (info: { item: Row; index: number }) => ReactNode;
   onPress: (info: { item: Row; index: number; id?: string }) => void;
   onPressIn: (info: { item: Row; index: number; id?: string }) => void;
@@ -447,7 +456,11 @@ describe('nativeRows', () => {
         </View>
       ),
       p1: <Image source={{ uri: 'assets_logo' }} />,
-      p2: <Text onTextLayout={() => {}}>Hi</Text>,
+      p2: (
+        <Text>
+          Hi<Text onTextLayout={() => {}}>there</Text>
+        </Text>
+      ),
       p3: <Broken />,
       p4: (
         <Text>
@@ -688,7 +701,7 @@ describe('nativeRows', () => {
     it('tells it before native has the row, once the list knows how wide a row is', () => {
       rowWidth = 320;
       layoutRows.mockImplementation((trees, [width = 0]) =>
-        trees.map((row) => idsOf(row).flatMap((id) => (id ? [id, 0, 0, width, 20] : []))),
+        trees.map((row) => [idsOf(row).flatMap((id) => (id ? [id, 0, 0, width, 20] : [])), []]),
       );
       const said: object[] = [];
       mount(<NativeRows data={posts(30)} renderItem={() => <Measured said={said} />} />);
@@ -704,7 +717,7 @@ describe('nativeRows', () => {
       rowWidth = 160;
       const said: number[] = [];
       layoutRows.mockImplementation((trees) =>
-        trees.map((row) => idsOf(row).flatMap((id) => (id ? [id, 0, 0, 160, 40] : []))),
+        trees.map((row) => [idsOf(row).flatMap((id) => (id ? [id, 0, 0, 160, 40] : [])), []]),
       );
       const Tile = () => {
         const [height, setHeight] = useState(0);
@@ -736,11 +749,55 @@ describe('nativeRows', () => {
       expect(layoutRows).not.toHaveBeenCalled();
     });
 
+    it('tells the lines of a text, with its words, before native has the row', () => {
+      type Lines = { nativeEvent: { lines: { text: string }[] } };
+      rowWidth = 320;
+      const linesId = (row?: CellNode) =>
+        (row?.children?.[0] as { linesId?: string } | undefined)?.linesId;
+      const line = (start: number, end: number) => [start, end, 0, start * 5, 40, 20, 4, 10, 16, 7];
+      const lines = [...line(0, 4), ...line(4, 9), ...line(9, 11)];
+      layoutRows.mockImplementation((trees) =>
+        trees.map((row) => [[], [linesId(row) as string, lines]]),
+      );
+      const said: string[][] = [];
+      const Post = ({ words }: { words: string }) => {
+        const [long, setLong] = useState(false);
+        const hear = ({ nativeEvent }: Lines) => {
+          said.push(nativeEvent.lines.map(({ text }) => text));
+          setLong(nativeEvent.lines.length > 2);
+        };
+        return (
+          <View>
+            <Text style={{ textTransform: 'uppercase' }} onTextLayout={hear as never}>
+              one <Text style={{ color: 'red' }}>{words}</Text>
+            </Text>
+            {long && <Text>Read more</Text>}
+          </View>
+        );
+      };
+      const list = (words: string) => (
+        <NativeRows data={posts(1)} renderItem={() => <Post words={words} />} />
+      );
+      const mounted = mount(list('two 345'));
+      expect(said).toEqual([['ONE ', 'TWO 3', '45']]);
+      expect(tree(0)?.children?.[1]).toMatchObject({ text: 'Read more' });
+      const told = { key: 'p0', id: linesId(tree(0)) as string, lines };
+      act(() => given.onCellTextLines(told));
+      expect(said).toHaveLength(1);
+      // Other words in the same places.
+      act(() => mounted.update(list('two 678')));
+      expect(said[1]).toEqual(['ONE ', 'TWO 6', '78']);
+      act(() => given.onCellTextLines({ ...told, lines: line(0, 11) }));
+      // What is on screen wins over what was measured ahead.
+      expect(said.slice(2)).toEqual([['ONE TWO 678']]);
+      expect(tree(0)?.children).toHaveLength(1);
+    });
+
     it('stops at a row that never settles, and goes on when native shows it', () => {
       rowWidth = 320;
       let height = 0;
       layoutRows.mockImplementation((trees) =>
-        trees.map((row) => idsOf(row).flatMap((id) => (id ? [id, 0, 0, 320, ++height] : []))),
+        trees.map((row) => [idsOf(row).flatMap((id) => (id ? [id, 0, 0, 320, ++height] : [])), []]),
       );
       const Restless = () => {
         const [seen, setSeen] = useState(0);

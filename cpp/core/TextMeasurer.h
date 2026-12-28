@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string_view>
+#include <vector>
 
 namespace flume {
 
@@ -34,11 +35,19 @@ struct TextMeasureRequest {
   std::string_view runs{};       // the parts that look different, as TextRuns.h writes them
 };
 
+// A line of a laid out text, as React Native's onTextLayout tells it, in dp. Its words are from start to end, in UTF-16 units.
+struct TextLine {
+  float start, end, x, y, width, height, descender, capHeight, ascender, xHeight;
+  bool operator==(const TextLine&) const = default;
+};
+
 // Implemented per platform with the same text layout the platform draws, so measured and drawn text agree.
 class TextMeasurer {
  public:
   virtual ~TextMeasurer() = default;
   virtual TextMetrics measure(const TextMeasureRequest& request) = 0;
+  // Laid out as measure does, and placed in a box of another width.
+  virtual std::vector<TextLine> lines(const TextMeasureRequest& request, float boxWidth) = 0;
 };
 
 }  // namespace flume

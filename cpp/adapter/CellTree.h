@@ -91,6 +91,8 @@ class CellViews {
   virtual void accessibility(ViewHandle view, const std::optional<std::string>& label, const Access& access) = 0;
   // The x, y, width and height of a node the app listens to, in its parent.
   virtual void layout(const std::string& layoutId, const std::array<float, 4>& frame) = 0;
+  // The 10 numbers of TextLine for each line of a text the app listens to.
+  virtual void textLines(const std::string& linesId, const std::vector<float>& lines) = 0;
 };
 
 // Applies op batches to a cell's views in process; units are points, which equal the core's dp.
