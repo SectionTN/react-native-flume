@@ -329,6 +329,7 @@ void FLMCellViews::accessibility(flume::ViewHandle handle, const std::optional<s
   UIView *view = FLMUIView(handle);
   view.accessibilityLabel = label ? @(label->c_str()) : nil;
   view.accessibilityIdentifier = access.testID.empty() ? nil : @(access.testID.c_str());
+  view.accessibilityIgnoresInvertColors = access.ignoresInvertColors;
   view.accessibilityHint = access.hint.empty() ? nil : @(access.hint.c_str());
   UIAccessibilityTraits traits = FLMTraits(access);
   if ([view isKindOfClass:FLMTextView.class]) {

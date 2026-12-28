@@ -82,6 +82,10 @@ void parseAccess(const Value& value, Access& access) {
   if (const Value* state = value.get("accessibilityState"); state != nullptr && state->kind() == Value::Kind::Object) {
     access.state = packedState(*state);
   }
+  if (const Value* ignores = value.get("accessibilityIgnoresInvertColors");
+      ignores != nullptr && ignores->kind() == Value::Kind::Bool) {
+    access.ignoresInvertColors = ignores->asBool();
+  }
   if (const Value* accessible = value.get("accessible");
       accessible != nullptr && accessible->kind() == Value::Kind::Bool) {
     access.accessible = accessible->asBool();
