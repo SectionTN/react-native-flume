@@ -58,6 +58,8 @@ const STEP = 20;
 const MOVED = 25;
 // How far from the view a row that React has shown turns native, so nobody sees it change.
 const FAR = 24;
+// Cells on each side of the rows React runs that stay ready for a jump back to them.
+const KEEP = 500;
 // Rows next to the ones in view that native can show already.
 const NEXT = 4;
 // Rows of one type to try before the type is left to React.
@@ -95,6 +97,8 @@ export function rowsOf<T>(
   });
 }
 
+// A cell without the nodes behind it.
+const EMPTY: Omit<Built, 'tree'> = { node: null, presses: new Map(), followed: new Map() };
 const WAITS = createElement(FAILED, { why: 'its component waits for data' });
 
 // A row whose component throws has no nodes, and shows its error where the list draws it with React.
@@ -342,8 +346,8 @@ export class Prepared<T> {
     for (const [key, row] of this.rows) {
       // Where nobody sees it, and with the state it has.
       if (!this.touchy.has(row.kind) || row.built === undefined) continue;
-      if (row.index >= first - NEXT && row.index <= last + NEXT) continue;
       const { built } = row;
+      if (built.node === null || (row.index >= first - NEXT && row.index <= last + NEXT)) continue;
       this.rows.set(key, {
         ...row,
         type: row.kind,
@@ -583,7 +587,13 @@ export class Prepared<T> {
       const type = built === undefined ? row.kind : NATIVE + row.kind;
       rows.set(row.key, { ...row, type, built, nodes, was: own.was });
     }
-    // A cell that React no longer runs keeps what it showed last.
+    // A cell that React no longer runs keeps what it showed last, and nothing of React. Far away it is the app's row again.
+    for (const [key, own] of rows) {
+      if (this.runs(own.index)) continue;
+      const near = own.index >= this.from - KEEP && own.index < this.to + KEEP;
+      if (near && own.built !== undefined) Object.assign(own.built, EMPTY);
+      else rows.delete(key);
+    }
     for (const own of rows.values()) {
       const at = plain[own.index];
       if (at?.key === own.key && at.twin !== true && !this.inView.has(own.key))

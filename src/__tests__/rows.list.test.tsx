@@ -244,6 +244,29 @@ describe('nativeRows', () => {
     expect(types()[229]).toBe('native:default');
   });
 
+  it('lets go of what is behind the rows it no longer runs, and of cells far away', () => {
+    const pressed = vi.fn();
+    const button = () => <Pressable onPress={pressed} />;
+    mount(<NativeRows data={posts(1500)} renderItem={button} />);
+    view = { start: 0, end: 8 };
+    idle();
+    scroll(300);
+    const heard = () =>
+      (given.data[0] as { built?: { presses: Map<string, unknown> } }).built?.presses;
+    expect([types()[0], heard()?.size]).toEqual(['native:default', 0]);
+    act(() =>
+      given.onPress({ item: given.data[0] as Row, index: 0, id: idOf(tree(0) as CellNode) }),
+    );
+    expect(pressed).not.toHaveBeenCalled();
+    scroll(700);
+    expect([types()[0], types()[399]]).toEqual(['default', 'native:default']);
+    // Run again, and out of view for a moment, it is a cell that works.
+    scroll(0);
+    scroll(60);
+    press(0);
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
   it('sends the rows it prepares to native in few updates', () => {
     mount(<NativeRows data={posts(500)} renderItem={row} />);
     view = { start: 0, end: 8 };

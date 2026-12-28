@@ -412,8 +412,8 @@ export const sameValue = (a: unknown, b: unknown): boolean => {
 
 // The nodes that take presses, by the id native tells a press with.
 export type Built = {
-  // The row's own.
-  node: HostNode;
+  // The row's own, null once React no longer runs the row.
+  node: HostNode | null;
   tree: CellNode;
   presses: Map<string, HostNode>;
   followed: ReadonlyMap<string, Followed>;
