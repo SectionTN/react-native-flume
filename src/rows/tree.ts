@@ -705,6 +705,7 @@ export function treeOf(row: HostNode): Built {
     const around: Props = { type: 'view', style };
     say(around, outer, nameOf(type), []);
     if (props.accessible === true) around.accessible = true;
+    if (around.accessibilityLabel !== undefined) named.add(around);
     const shield = props.pointerEvents === 'none' || props.pointerEvents === 'box-only' ? 1 : 0;
     shields += shield;
     around.children = [{ ...nativeOf(node, own), style: round }, ...childrenOf(node)];

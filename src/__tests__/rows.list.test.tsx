@@ -956,6 +956,18 @@ describe('nativeRows', () => {
       vi.stubGlobal('expo', { getViewConfig: () => ({ validAttributes }) });
     });
 
+    it('keeps the label of a gradient around a row for TalkBack', () => {
+      const row = (props: object) => (
+        <Gradient colors={['red']} {...props}>
+          <Text>name</Text>
+        </Gradient>
+      );
+      const labelled = first(row({ accessibilityLabel: 'Card' })) as Record<string, unknown>;
+      expect(labelled).toMatchObject({ type: 'view', accessibilityLabel: 'Card' });
+      expect(labelled.accessible).toBeUndefined();
+      expect(first(row({}))).toMatchObject({ type: 'view', accessible: false });
+    });
+
     it('is a cell, with the props it reads', () => {
       expect(first(<Gradient colors={['red']} style={{ height: 8 }} testID="g" />)).toMatchObject({
         type: 'native',
