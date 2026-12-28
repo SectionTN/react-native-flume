@@ -35,7 +35,7 @@ interface CellViews<V : Any> {
   fun transform(view: V, matrix: FloatArray)
 
   // The slop is how far past its box it takes a touch, in pixels.
-  fun pressable(view: V, id: String, pressedOpacity: Float, slop: Rect)
+  fun pressable(view: V, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?)
 
   // The props that changed, null for one that is gone.
   fun native(view: V, name: String, props: ReadableMap)

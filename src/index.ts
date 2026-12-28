@@ -29,6 +29,7 @@ export type {
   CellPartProps,
   CellPressableProps,
   CellRendererProps,
+  CellRipple,
   CellStyle,
   CellTextNode,
   CellTextOptions,

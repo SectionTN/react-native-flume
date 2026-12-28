@@ -81,10 +81,11 @@ function image(props: CellImageProps): CellNode {
 
 function pressable(props: CellPressableProps, children?: CellChild[]): CellNode {
   'worklet';
-  const { id, pressedOpacity, hitSlop, ...rest } = props;
+  const { id, pressedOpacity, hitSlop, android_ripple, ...rest } = props;
   const node = said(rest, { type: 'pressable', id });
   if (pressedOpacity !== undefined) node.pressedOpacity = pressedOpacity;
   if (hitSlop !== undefined) node.hitSlop = hitSlop;
+  if (android_ripple != null) node.android_ripple = android_ripple;
   if (children !== undefined) node.children = children;
   return node;
 }

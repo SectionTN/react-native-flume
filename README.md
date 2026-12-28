@@ -103,6 +103,8 @@ Data and rows:
 | `itemAnimations` | `boolean` | `true` | Animates rows that are added, removed or moved when `data` changes. |
 | `onPress` | `({ item, index, id }) => void` | | Called when a worklet row or a `cell.pressable` is tapped. `id` is the pressable's `id`, or `undefined` for the row. |
 | `onLongPress` | `({ item, index, id }) => void` | | Called when a worklet row or a `cell.pressable` is touched and held. |
+| `onPressIn` | `({ item, index, id }) => void` | | Called when a finger goes down on a `cell.pressable`, or on a worklet row of a list with `onPress` or `onLongPress`. |
+| `onPressOut` | `({ item, index, id }) => void` | | Called when the finger lets go or leaves. After a tap, `onPress` is called first. |
 
 Layout:
 
@@ -240,7 +242,7 @@ You can write `renderCell` inline. The rows are built again only when its code o
 | `cell.view(style?, children?, options?)` | Returns a box that lays out its children with flexbox. A child can be `null` or `false`, so a condition such as `sold && cell.text('Sold')` works as in React. |
 | `cell.text(text, style?, options?)` | Returns a text that follows the system font size unless `allowFontScaling` in the options is `false`. `text` is a string or a number, or an array when some words look different. |
 | `cell.image({ source, resizeMode?, tintColor?, ...style })` | Returns an image loaded from `source`, which is a URL, `{ uri, headers }`, or an image of the app from `require`. Call `require` outside `renderCell`, because it does not work inside a worklet. An image takes the size of its source where the style gives none: its own for an image of the app, or the `width` and `height` next to `uri`. |
-| `cell.pressable({ id, pressedOpacity?, hitSlop?, ...style }, children?)` | Returns a box that calls `onPress` and `onLongPress` with its `id` and fades to `pressedOpacity` (0.7) while pressed. `hitSlop` lets it take touches that many dp past its edges, inside its row. It is a number, or `{ top, right, bottom, left }`. |
+| `cell.pressable({ id, pressedOpacity?, hitSlop?, android_ripple?, ...style }, children?)` | Returns a box that calls `onPress` and `onLongPress` with its `id` and fades to `pressedOpacity` (0.7) while pressed. `hitSlop` lets it take touches that many dp past its edges, inside its row. It is a number, or `{ top, right, bottom, left }`. `android_ripple` shows a ripple on Android in place of the fade. It takes the keys of React Native's `Pressable`, and the ripple follows the box's rounded corners. |
 | `cell.native(name, props?, style?)` | Returns a native view that another library registered with React Native, such as a Lottie animation or an Expo gradient. See [Native views](#native-views). |
 | `cell.react(part, style?, children?)` | Returns a box that shows a React component, where `part` is what `cellPart(Component)` returned. See [React parts](#react-parts). |
 | `cell.spacer(size?)` | Returns an empty box `size` dp long, or one that fills the free space when `size` is left out. |
@@ -447,6 +449,8 @@ It takes the [props](#props) of `Flume`, except the ones that count or name the 
 | `renderSectionFooterCell` | `(section) => CellNode` | | Builds each footer from a worklet, which gets the same as `renderSectionHeaderCell`. |
 | `onPress` | `({ item, index, section, id }) => void` | | Called when an item built by `renderCell` or a `cell.pressable` in it is tapped. |
 | `onLongPress` | `({ item, index, section, id }) => void` | | Called when an item built by `renderCell` or a `cell.pressable` in it is touched and held. |
+| `onPressIn` | `({ item, index, section, id }) => void` | | Called when a finger goes down on a `cell.pressable` in an item, or on an item of a list with `onPress` or `onLongPress`. |
+| `onPressOut` | `({ item, index, section, id }) => void` | | Called when the finger lets go or leaves. After a tap, `onPress` is called first. |
 | `onStickyHeaderChange` | `({ section, index }) => void` | | Called with the section whose header pins to the top when it changes, and its index in `sections`. |
 | `onSectionPress` | `({ section, part, id }) => void` | | Called when a header or a footer built by a worklet is tapped. `part` is `'header'` or `'footer'`. |
 | `ItemSeparatorComponent` | `ComponentType \| ReactElement` | | Renders a component between the React items of a section. `separator` draws in the same places, and so does `renderSeparatorCell` for worklet items. |

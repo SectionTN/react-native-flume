@@ -334,6 +334,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   var keyboardDismissOnDrag = false
 
+  // JS listens to a finger going down on a pressable and letting go.
+  var tellsPressed = false
+
   var rowsPressable = false
     set(value) {
       field = value
@@ -485,9 +488,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     recycler.clipToPadding = false
     // A row composed with its separator draws its shadow from a child view, which a clipping cell would cut.
     recycler.clipChildren = false
-    adapter.onPress = { position, pressId, long ->
+    adapter.onPress = { position, pressId, kind ->
       val index = rows.dataIndex(position)
-      if (index >= 0) emitPress(index, FlumeJni.keyAt(storeId, index), pressId, long)
+      if (index >= 0) emitPress(index, FlumeJni.keyAt(storeId, index), pressId, kind)
     }
     adapter.onFirstData = { opening.filled(geometry.ready)?.let { open(it) } }
     adapter.onAutoscroll = { position, viewPosition, animated ->
@@ -2229,8 +2232,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
     commands.begin(id)
   }
 
-  fun emitPress(index: Int, key: String, pressId: String?, long: Boolean) =
-    dispatch(FlumePressEvent(UIManagerHelper.getSurfaceId(this), id, long, index, key, pressId))
+  fun emitPress(index: Int, key: String, pressId: String?, kind: PressKind) {
+    if (!tellsPressed && (kind == PressKind.IN || kind == PressKind.OUT)) return
+    dispatch(FlumePressEvent(UIManagerHelper.getSurfaceId(this), id, kind, index, key, pressId))
+  }
 
   // From the content's start, and from the left in a horizontal list that starts at the right, as ScrollView says it.
   private fun reportedOffsetPx(metrics: ScrollRange): Int {

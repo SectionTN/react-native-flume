@@ -108,9 +108,11 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
         }
         7 -> {
           fun px(at: Int) = (floats[f + at] * density).roundToInt()
-          target(id)?.let { views.pressable(it, strings[ints[i + 2]], floats[f], Rect(px(4), px(1), px(2), px(3))) }
-          i += 3
-          f += 5
+          val opacity = if (ints[i + 3] and 16 != 0) 1f else floats[f]
+          val ripple = CellRipple.of(ints[i + 3], ints[i + 4], floats[f + 5], density)
+          target(id)?.let { views.pressable(it, strings[ints[i + 2]], opacity, Rect(px(4), px(1), px(2), px(3)), ripple) }
+          i += 5
+          f += 6
         }
         8 -> {
           fun word(at: Int): String? = if (ints[at] >= 0) strings[ints[at]] else null

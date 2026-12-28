@@ -15,9 +15,11 @@ std::unique_ptr<Node> composeRow(std::unique_ptr<Node> row, std::unique_ptr<Node
   }
   root->pressId = std::move(row->pressId);
   root->pressedOpacity = row->pressedOpacity;
+  root->ripple = row->ripple;
   root->accessibilityLabel = std::move(row->accessibilityLabel);
   root->access = std::move(row->access);
   row->pressId.clear();
+  row->ripple = {};
   row->accessibilityLabel.clear();
   row->access = {};
   clearParentLayout(row->style);
