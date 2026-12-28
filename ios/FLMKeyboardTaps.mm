@@ -32,7 +32,7 @@ CGRect FLMKeyboardFrameIn(UIWindow *window, CGRect end)
 @end
 
 @implementation FLMKeyboardTaps {
-  __weak UIScrollView *_scrollView;
+  __weak FLMCollectionView *_scrollView;
   BOOL (^_pressableAt)(UITouch *);
   UITapGestureRecognizer *_swallow;
   UITapGestureRecognizer *_passThrough;
@@ -55,7 +55,7 @@ CGRect FLMKeyboardFrameIn(UIWindow *window, CGRect end)
                   }];
 }
 
-- (instancetype)initWithScrollView:(UIScrollView *)scrollView pressableAt:(BOOL (^)(UITouch *))pressableAt
+- (instancetype)initWithScrollView:(FLMCollectionView *)scrollView pressableAt:(BOOL (^)(UITouch *))pressableAt
 {
   if (self = [super init]) {
     _scrollView = scrollView;
@@ -88,6 +88,10 @@ CGRect FLMKeyboardFrameIn(UIWindow *window, CGRect end)
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch
 {
+  // A tap that stops the list leaves the keyboard up, as ScrollView does.
+  if (_scrollView.stopping) {
+    return NO;
+  }
   const flume::TapDecision decision =
       flume::decideTap(_mode, self.keyboardUp, _pressableAt(touch), FLMIsTextInput(touch.view, _scrollView));
   return recognizer == _swallow ? decision.swallow : decision.dismiss && !decision.swallow;
