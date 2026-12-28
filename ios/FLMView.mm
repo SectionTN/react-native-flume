@@ -14,6 +14,7 @@
 #import "FLMLayout.h"
 #import "FLMCollectionView.h"
 #import "FLMGlideLink.h"
+#import "FLMImageView.h"
 #import "FLMKeyboardInset.h"
 #import "FLMKeyboardTaps.h"
 #import "FLMNativeSource.h"
@@ -21,6 +22,7 @@
 #import "FLMRefresh.h"
 #import "FLMScrollEvents.h"
 #import "FLMRowParts.h"
+#import "FLMSlotCell.h"
 #import "FLMSlots.h"
 #import "FLMStoreListener.h"
 #import "FLMText.h"
@@ -1425,15 +1427,17 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
 // UIKit fades an old cell out above the new one, so the old one is hidden as soon as the new one is there.
 - (void)reloadAtOnce:(NSArray<NSIndexPath *> *)rows
 {
-  NSMutableArray<UICollectionViewCell *> *old = [NSMutableArray new];
+  NSMutableDictionary<NSIndexPath *, UICollectionViewCell *> *old = [NSMutableDictionary new];
   for (NSIndexPath *row in rows) {
-    UICollectionViewCell *cell = [_collectionView cellForItemAtIndexPath:row];
-    if (cell != nil) {
-      [old addObject:cell];
-    }
+    old[row] = [_collectionView cellForItemAtIndexPath:row];
   }
   [_collectionView reloadItemsAtIndexPaths:rows];
-  for (UICollectionViewCell *cell in old) {
+  for (NSIndexPath *row in old) {
+    UICollectionViewCell *cell = old[row];
+    UICollectionViewCell *fresh = [_collectionView cellForItemAtIndexPath:row];
+    if ([cell isKindOfClass:FLMCell.class] && [fresh isKindOfClass:FLMSlotCell.class]) {
+      FLMHandOverPictures(cell.contentView, fresh.contentView);
+    }
     cell.hidden = [_collectionView indexPathForCell:cell] == nil;
   }
 }
