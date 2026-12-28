@@ -1,5 +1,8 @@
 #include "doctest.h"
 
+#include <random>
+#include <sstream>
+
 #include "core/ListStore.h"
 #include "values.h"
 
@@ -390,4 +393,89 @@ TEST_CASE("a neighbor position is found among the neighbors only") {
   ops.neighbors = {1, 4};
   CHECK(flume::isNeighbor(ops, 4));
   CHECK_FALSE(flume::isNeighbor(ops, 2));
+}
+
+namespace {
+
+// What the platform reads after an apply.
+std::string told(flume::ListStore& store, const std::optional<flume::ListOps>& ops) {
+  std::ostringstream out;
+  const auto list = [&](const char* name, const std::vector<int>& values) {
+    out << name;
+    for (int value : values) out << ' ' << value;
+    out << '\n';
+  };
+  if (!ops) return "nothing";
+  out << ops->reset << ops->inserted.size() << ops->removed.size() << ops->moved.size() << '\n';
+  list("changed", ops->changed);
+  list("neighbors", ops->neighbors);
+  list("sticky", ops->sticky);
+  list("breaks", ops->breaks);
+  for (int i = 0; i < store.count(); i++) {
+    out << store.keyAt(i) << ' ' << store.itemAt(i).asNumber() << ' ' << store.itemIdAt(i) << ' ' << store.typeIdAt(i) << ' '
+        << store.separatorAfter(i, 1) << '\n';
+  }
+  for (const auto& [index, lanes] : store.wide()) out << index << ':' << lanes << ' ';
+  for (float length : store.lengths()) out << length << ' ';
+  out << store.sentVersion() << ' ' << store.dataVersion() << ' ' << store.keysGeneration();
+  return out.str();
+}
+
+}  // namespace
+
+TEST_CASE("new items for the same rows tell the platform what the whole data would") {
+  std::mt19937 random(7);
+  const auto upTo = [&](int max) { return static_cast<int>(random() % max); };
+  for (int round = 0; round < 200; round++) {
+    flume::ListStore whole;
+    flume::ListStore items;
+    const bool separators = round % 2 == 0;
+    whole.setSeparators(separators);
+    items.setSeparators(separators);
+    whole.setLanes(round % 3 + 1);
+    items.setLanes(round % 3 + 1);
+    std::vector<std::string> keys;
+    std::vector<std::string> types;
+    int next = 0;
+    for (int step = 0; step < 12; step++) {
+      std::vector<int> sticky, breaks, wide;
+      std::vector<float> lengths;
+      if (!keys.empty()) {
+        for (int k = upTo(3); k > 0; k--) sticky.push_back(upTo(static_cast<int>(keys.size())));
+        for (int k = upTo(3); k > 0; k--) breaks.push_back(upTo(static_cast<int>(keys.size())));
+        if (upTo(2) == 0) wide = {upTo(static_cast<int>(keys.size())), 2};
+        if (upTo(3) == 0) lengths.assign(keys.size(), static_cast<float>(upTo(50)));
+      }
+      std::vector<int> indices;
+      std::vector<flume::Value> values;
+      if (keys.empty() || upTo(4) == 0) {
+        // Other rows, which both get as a whole.
+        keys.clear();
+        types.clear();
+        for (int k = 5 + upTo(6); k > 0; k--) {
+          keys.push_back("k" + std::to_string(upTo(1000) * 10 + k));
+          types.push_back(upTo(2) == 0 ? "a" : "b");
+          indices.push_back(static_cast<int>(keys.size()) - 1);
+          values.push_back(V(++next));
+        }
+        whole.setPending(keys, types, indices, values, true);
+        items.setPending(keys, types, indices, values, true);
+      } else {
+        std::vector<std::string> changedKeys;
+        for (size_t i = 0; i < keys.size(); i++) {
+          if (upTo(3) != 0) continue;
+          indices.push_back(static_cast<int>(i));
+          changedKeys.push_back(keys[i]);
+          values.push_back(V(++next));
+        }
+        whole.setPending(keys, types, indices, values, true, sticky, breaks, wide, lengths);
+        items.changeItems(indices, changedKeys, values, sticky, breaks, wide, lengths);
+      }
+      // Now and then a second change comes before the first is applied.
+      if (upTo(3) == 0) continue;
+      const auto wholeOps = whole.applyPending();
+      const auto itemOps = items.applyPending();
+      REQUIRE(told(items, itemOps) == told(whole, wholeOps));
+    }
+  }
 }

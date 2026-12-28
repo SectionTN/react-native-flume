@@ -345,6 +345,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // JS listens to a finger going down on a pressable and letting go.
   var tellsPressed = false
 
+  var takesLongPress = false
+    set(value) {
+      field = value
+      adapter.takesLongPress = value
+      sticky.pinnedView.takesLongPress = value
+      for (i in 0 until recycler.childCount) (recycler.getChildAt(i) as? FlumeCellView)?.takesLongPress = value
+    }
+
   var rowsPressable = false
     set(value) {
       field = value
