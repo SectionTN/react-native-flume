@@ -57,7 +57,6 @@ const SMALL_KEYS = new Set(['borderCurve', 'textTransform', 'cursor', 'userSelec
 const QUIET =
   /^(children|style|key|ref|collapsable|collapsableChildren|nativeID|focusable|accessible|suppressHighlighting|isHighlighted|isPressable|disabled|selectionColor|onClick|onFocus|onBlur|onKey(Down|Up).*|on(Start|Move)ShouldSetResponder.*|onResponder.*|onMouse(Enter|Leave)|onPointer(Enter|Leave))$/;
 const TEXT_PROPS = ['numberOfLines', 'ellipsizeMode', 'allowFontScaling'];
-const HANDLERS = ['onPress', 'onLongPress', 'onPressIn', 'onPressOut', 'onPressMove'];
 
 // Every other prop that React Native's views act on. A design system passes more than these down, such as its theme, and nothing comes of them.
 const NATIVE_PROPS =
@@ -71,11 +70,23 @@ const isNative = (key: string) =>
 // Hebrew, Arabic and the other scripts that run from the right.
 const FROM_RIGHT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u200f]|[\ud802\ud803\ud83a\ud83b]/;
 
-const flatten = (style: unknown) => (StyleSheet.flatten(style as never) ?? {}) as Props;
+// A node asks for its own style a few times in a row.
+let lastStyle: unknown;
+let lastFlat: Props = {};
+function flatten(style: unknown): Props {
+  if (style !== lastStyle || style === undefined) {
+    lastStyle = style;
+    lastFlat = (Array.isArray(style) ? StyleSheet.flatten(style as never) : style) as Props;
+    lastFlat ??= {};
+  }
+  return lastFlat;
+}
 
 export function styleOf(style: unknown, text: boolean): CellStyle {
   const known: Props = {};
-  for (const [key, value] of Object.entries(flatten(style))) {
+  const flat = flatten(style);
+  for (const key in flat) {
+    const value = flat[key];
     if (value === undefined || value === null || SMALL_KEYS.has(key)) continue;
     // Every Text of React Native hides what overflows, as a cell's does.
     if (key === 'overflow' && (text || value === 'visible')) continue;
@@ -111,30 +122,49 @@ const SAID = [
   'accessibilityIgnoresInvertColors',
 ];
 
-// Takes what a cell says about any node, and stops at a prop it has no word for.
-function common(props: Props, kind: string, known: readonly string[]): Props {
-  const taken: Props = {};
-  for (const [key, value] of Object.entries(props)) {
-    if (key === 'accessibilityState') {
-      // React Native's components name every state, most of them undefined. An unchecked one is false.
-      const states = Object.entries((value ?? {}) as Props).filter(([, state]) => state != null);
-      if (states.length > 0) taken[key] = Object.fromEntries(states);
-      continue;
-    }
-    // treeOf leaves out the presses it takes away.
-    if (key === 'pointerEvents' || isEmpty(value)) continue;
-    // A handler of touches that no Pressable gave it, such as a PanResponder's.
-    if (/Responder/.test(key) && typeof props.onClick !== 'function') {
-      throw new NeedsViews(`${key} on ${kind}`);
-    }
-    if (SAID.includes(key)) taken[key] = value;
-    else if (isNative(key) && !QUIET.test(key) && !known.includes(key))
-      throw new NeedsViews(`${key} on ${kind}`);
-  }
-  return taken;
+// What a prop is to a cell. The same few names come with every view, so each is looked at once.
+type Sort = 'quiet' | 'said' | 'state' | 'touch' | 'native';
+const sorts = new Map<string, Sort>([
+  ['accessibilityState', 'state'],
+  // treeOf leaves out the presses it takes away.
+  ['pointerEvents', 'quiet'],
+]);
+function sortOf(key: string): Sort {
+  const known = sorts.get(key);
+  if (known !== undefined) return known;
+  let sort: Sort = 'quiet';
+  if (SAID.includes(key)) sort = 'said';
+  else if (QUIET.test(key)) sort = /Responder/.test(key) ? 'touch' : 'quiet';
+  else if (isNative(key)) sort = 'native';
+  sorts.set(key, sort);
+  return sort;
 }
 
-const shown = (node: HostNode) => node.children.filter((child) => child.hidden !== true);
+// Gives a cell what it says about any node, and stops at a prop it has no word for.
+function say(cell: Props, props: Props, kind: string, known: readonly string[]): void {
+  for (const key in props) {
+    const value = props[key];
+    // Most of them are.
+    if (value === undefined || value === null || value === false) continue;
+    const sort = sortOf(key);
+    if (sort === 'quiet') continue;
+    if (sort === 'state') {
+      // React Native's components name every state, most of them undefined. An unchecked one is false.
+      const states = Object.entries(value as Props).filter(([, state]) => state != null);
+      if (states.length > 0) cell[key] = Object.fromEntries(states);
+      continue;
+    }
+    if (isEmpty(value)) continue;
+    if (sort === 'said') cell[key] = value;
+    // A handler of touches that no Pressable gave it, such as a PanResponder's.
+    else if (sort === 'touch' ? typeof props.onClick !== 'function' : !known.includes(key))
+      throw new NeedsViews(`${key} on ${kind}`);
+  }
+}
+
+const isHidden = (node: HostNode | TextNode) => node.hidden === true;
+const shown = (node: HostNode) =>
+  node.children.some(isHidden) ? node.children.filter((child) => !isHidden(child)) : node.children;
 
 const cased = (words: string, how: unknown) =>
   how === 'uppercase' ? words.toUpperCase() : how === 'lowercase' ? words.toLowerCase() : words;
@@ -152,10 +182,9 @@ function piecesOf(node: HostNode, how: unknown): CellTextPiece[] {
     if (child.type !== 'RCTVirtualText' && child.type !== 'RCTText') {
       throw new NeedsViews('a view inside Text');
     }
-    if (
-      child.props.onClick ||
-      Object.keys(common(child.props, 'Text inside Text', TEXT_PROPS)).length > 0
-    ) {
+    const said: Props = {};
+    say(said, child.props, 'Text inside Text', TEXT_PROPS);
+    if (child.props.onClick || Object.keys(said).length > 0) {
       throw new NeedsViews('a Text with its own press or name inside Text');
     }
     const pieces = piecesOf(child, caseOf(flatten(child.props.style), how));
@@ -203,7 +232,10 @@ function pressOf(node: HostNode): Press | undefined {
     if (props.accessible === false) throw new NeedsViews('accessible={false}');
     if (at.type === TouchableHighlight) throw new NeedsViews('TouchableHighlight');
     if (at.type === TouchableOpacity) faded = (props.activeOpacity as number | undefined) ?? 0.2;
-    if (!clicks || !HANDLERS.some((handler) => props[handler])) continue;
+    if (!clicks || !(props.onPress || props.onLongPress || props.onPressIn || props.onPressOut)) {
+      if (clicks && props.onPressMove) throw new NeedsViews('onPressMove');
+      continue;
+    }
     if (props.onPressMove) throw new NeedsViews('onPressMove');
     if (props.onPressIn || props.onPressOut) listens = true;
     if (props.onLongPress && props.delayLongPress != null) throw new NeedsViews('delayLongPress');
@@ -259,7 +291,7 @@ function rippleOf(props: Props): Props | undefined {
   if (color != null) ripple.color = colorOf(color);
   if (rippleRadius != null) ripple.radius = rippleRadius;
   if (alpha != null) ripple.alpha = alpha;
-  return { android_ripple: ripple };
+  return ripple;
 }
 
 function colorOf(processed: number): string {
@@ -289,17 +321,18 @@ export type Built = {
 export function treeOf(row: HostNode): Built {
   const presses = new Map<string, HostNode>();
   const followed = new Map<string, Followed>();
-  const childrenOf = (node: HostNode) => {
-    const children = shown(node);
+  const childrenOf = (node: HostNode): CellChild[] => {
+    const cells: CellChild[] = [];
     // A cell draws them in their order, which is the one zIndex asks for when it never goes down.
     let top = Number.NEGATIVE_INFINITY;
-    for (const child of children) {
+    for (const child of shown(node)) {
       const { zIndex, position } = 'text' in child ? ({} as Props) : flatten(child.props.style);
       const layer = position === 'static' ? 0 : Number(zIndex ?? 0);
       if (layer < top) throw new NeedsViews('zIndex');
       top = layer;
+      cells.push(nodeOf(child));
     }
-    return children.map(nodeOf);
+    return cells;
   };
 
   // How many views around the current one keep touches from what is inside them.
@@ -311,14 +344,12 @@ export function treeOf(row: HostNode): Built {
     const id = String(node.id);
     presses.set(id, node);
     if (press.followed) followed.set(id, press.followed);
-    const slop = press.props.hitSlop as CellNode['hitSlop'] | null;
-    return {
-      type: 'pressable',
-      id,
-      pressedOpacity: press.pressedOpacity,
-      ...(slop == null ? undefined : { hitSlop: slop }),
-      ...rippleOf(node.props),
-    };
+    const cell: Props = { type: 'pressable', id, pressedOpacity: press.pressedOpacity };
+    const { hitSlop } = press.props;
+    if (hitSlop != null) cell.hitSlop = hitSlop;
+    const ripple = rippleOf(node.props);
+    if (ripple !== undefined) cell.android_ripple = ripple;
+    return cell;
   };
 
   function nodeOf(node: HostNode | TextNode): CellChild {
@@ -337,15 +368,13 @@ export function treeOf(row: HostNode): Built {
       shields -= shield;
       // A disabled one has a ripple too, which never plays.
       const known = typeof props.onClick === 'function' ? PRESSED_PROPS : ['hitSlop'];
-      const base = { ...common(props, 'View', known), style: styleOf(props.style, false) };
+      const cell: Props = press ?? { type: 'view' };
+      say(cell, props, 'View', known);
+      cell.style = styleOf(props.style, false);
       // A pressable is one element for a screen reader by itself. A disabled one and a group of views have to say it.
-      const single = press === undefined && props.accessible === true;
-      return {
-        ...(press ?? { type: 'view' }),
-        ...base,
-        ...(single ? { accessible: true } : undefined),
-        children,
-      } as CellNode;
+      if (press === undefined && props.accessible === true) cell.accessible = true;
+      cell.children = children;
+      return cell as CellNode;
     }
     if (type === 'RCTText') {
       const { numberOfLines, ellipsizeMode, allowFontScaling } = props;
@@ -355,16 +384,14 @@ export function treeOf(row: HostNode): Built {
       const pieces = piecesOf(node, caseOf(flatten(props.style)));
       checkDirection(props.style, pieces);
       const plain = pieces.every((piece) => typeof piece === 'string');
-      const text = {
-        type: 'text',
-        text: plain ? pieces.join('') : pieces,
-        ...(allowFontScaling === false ? { allowFontScaling } : undefined),
-      };
-      const said = common(props, 'Text', TEXT_PROPS);
+      const text: Props = { type: 'text', text: plain ? pieces.join('') : pieces };
+      if (allowFontScaling === false) text.allowFontScaling = false;
       const style = styleOf(props.style, true) as Props;
       if (numberOfLines) style.numberOfLines = numberOfLines;
       const press = pressable(node);
-      if (press === undefined) return { ...text, ...said, style } as CellNode;
+      say(press ?? text, props, 'Text', TEXT_PROPS);
+      text.style = style;
+      if (press === undefined) return text as CellNode;
       if (Platform.OS === 'ios' && props.suppressHighlighting !== true) {
         throw new NeedsViews('the highlight of a pressed Text');
       }
@@ -375,7 +402,9 @@ export function treeOf(row: HostNode): Built {
         place[key] = style[key];
         delete style[key];
       }
-      return { ...press, ...said, style: place, children: [{ ...text, style }] } as CellNode;
+      press.style = place;
+      press.children = [text];
+      return press as CellNode;
     }
     pressOf(node);
     if (type === 'RCTImageView') return imageOf(props);
@@ -401,16 +430,19 @@ export function treeOf(row: HostNode): Built {
   };
 }
 
+const IMAGE_PROPS = [
+  'source',
+  'src',
+  'resizeMode',
+  'tintColor',
+  'headers',
+  'shouldNotifyLoadEvents',
+  'borderRadius',
+];
+
 function imageOf(props: Props): CellNode {
-  const base = common(props, 'Image', [
-    'source',
-    'src',
-    'resizeMode',
-    'tintColor',
-    'headers',
-    'shouldNotifyLoadEvents',
-    'borderRadius',
-  ]);
+  const cell: Props = { type: 'image' };
+  say(cell, props, 'Image', IMAGE_PROPS);
   const sources = (Array.isArray(props.source) ? props.source : [props.source]) as (
     | Props
     | undefined
@@ -433,14 +465,11 @@ function imageOf(props: Props): CellNode {
     throw new NeedsViews(`resizeMode ${resizeMode}`);
   }
   const tintColor = props.tintColor ?? tinted;
-  return {
-    type: 'image',
-    ...base,
-    source: (source?.headers ? { uri, headers: source.headers } : uri) as CellImageSource,
-    ...(resizeMode == null ? undefined : { resizeMode: resizeMode as CellNode['resizeMode'] }),
-    ...(tintColor == null ? undefined : { tintColor: tintColor as CellNode['tintColor'] }),
-    style: styleOf(style, false),
-  };
+  cell.source = (source?.headers ? { uri, headers: source.headers } : uri) as CellImageSource;
+  if (resizeMode != null) cell.resizeMode = resizeMode;
+  if (tintColor != null) cell.tintColor = tintColor;
+  cell.style = styleOf(style, false);
+  return cell as CellNode;
 }
 
 // Names of colors become numbers. A library that did so itself gives numbers already.
