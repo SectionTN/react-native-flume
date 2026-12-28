@@ -46,6 +46,7 @@ class FLMCellViews final : public flume::CellViews {
   FLMRowParts *rowParts = nil;  // the list's, before its first part
   FLMNativeSource *nativeSource = nil;  // the list's, before its first native view
   void (^onPress)(NSString *pressId, FLMPressKind kind) = nil;  // given to every pressable the tree creates
+  BOOL (^takesLongPress)(void) = nil;  // this too
 
  private:
   __weak UIView *root_;

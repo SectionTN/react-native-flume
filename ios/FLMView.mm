@@ -267,6 +267,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _horizontal;
   BOOL _rowsPressable;
   BOOL _pressesById;  // of the pressable rows, only those with a press id of their own are
+  BOOL _takesLongPress;  // JS listens to one
   BOOL _tellsPressed;  // JS listens to a finger going down on a pressable and letting go
   BOOL _inverted;
   BOOL _everAttached;
@@ -587,7 +588,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _pressesById = next.pressesById;
   _tellsPressed = next.tellsPressed;
   _collectionView.allowsSelection = _rowsPressable;
-  _rowLongPress.enabled = _rowsPressable;
+  _takesLongPress = next.takesLongPress;
+  _rowLongPress.enabled = _rowsPressable && _takesLongPress;
   [self updateScrollProps:next old:old];
   // React Native applies the control's look before it begins refreshing.
   if (next.refreshTintColor != old.refreshTintColor) {
@@ -1501,6 +1503,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       if (path != nil) {
         [view emitPress:path.item pressId:pressId kind:kind];
       }
+    };
+    cell.takesLongPress = ^BOOL {
+      FLMView *view = weakSelf;
+      return view != nil && view->_takesLongPress;
     };
     cell.onPlace = ^(FLMCell *placed, NSInteger position) {
       [weakSelf rebindCell:placed placedAt:position];

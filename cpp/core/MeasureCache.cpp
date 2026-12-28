@@ -44,7 +44,7 @@ size_t MeasureCache::Hash::operator()(const TextMeasureRequest& r) const {
   mix(hashFloat(r.letterSpacing));
   mix(std::hash<int>{}(r.textAlign));
   mix(std::hash<int>{}(r.decoration));
-  mix((r.italic ? 1u : 0u) | (r.allowFontScaling ? 2u : 0u));
+  mix((r.italic ? 1u : 0u) | (static_cast<unsigned>(r.fontScaling) << 1));
   return seed;
 }
 
@@ -53,7 +53,7 @@ bool MeasureCache::Equal::same(const TextMeasureRequest& a, const TextMeasureReq
          a.fontWeight == b.fontWeight && sameFloat(a.maxWidth, b.maxWidth) && a.numberOfLines == b.numberOfLines &&
          a.italic == b.italic && sameFloat(a.lineHeight, b.lineHeight) &&
          sameFloat(a.letterSpacing, b.letterSpacing) && a.textAlign == b.textAlign && a.decoration == b.decoration &&
-         a.allowFontScaling == b.allowFontScaling && a.runs == b.runs;
+         a.fontScaling == b.fontScaling && a.runs == b.runs;
 }
 
 const TextMetrics* MeasureCache::find(const TextMeasureRequest& request) const {

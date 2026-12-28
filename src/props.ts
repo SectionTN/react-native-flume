@@ -110,6 +110,7 @@ export type FlatProps = Pick<
   | 'keyboardShouldPersistTaps'
   | 'rowsPressable'
   | 'tellsPressed'
+  | 'takesLongPress'
   | 'maintainVisibleContentPosition'
   | 'endFollow'
 >;
@@ -891,6 +892,7 @@ export function nativeProps<T>(
     keyboardDismissMode: props.keyboardDismissMode ?? 'none',
     keyboardShouldPersistTaps: props.keyboardShouldPersistTaps ?? 'never',
     rowsPressable: props.onPress !== undefined || props.onLongPress !== undefined,
+    takesLongPress: props.onLongPress != null,
     tellsPressed: props.onPressIn !== undefined || props.onPressOut !== undefined,
     maintainVisibleContentPosition: anchoring(
       props.maintainVisibleContentPosition,
