@@ -416,6 +416,8 @@ function ordersItsOwn(props: Props): boolean {
   return (
     props.collapsable === false ||
     props.accessible === true ||
+    props.accessibilityElementsHidden === true ||
+    (props.importantForAccessibility ?? 'auto') !== 'auto' ||
     typeof props.onClick === 'function' ||
     props.nativeID != null ||
     props.pointerEvents === 'none' ||
@@ -428,6 +430,29 @@ function ordersItsOwn(props: Props): boolean {
     isSeen(shadowColor) ||
     (Platform.OS === 'android' && Boolean(elevation))
   );
+}
+
+// Whether React Native makes a view for one with these props. Another one only gives a place to what is in it.
+function hasItsOwnView(props: Props): boolean {
+  const style = flatten(props.style);
+  return (
+    ordersItsOwn(props) ||
+    Boolean(props.testID) ||
+    isSeen(style.backgroundColor) ||
+    Object.keys(style).some((key) => /^border.*Width$/.test(key) && style[key] != null) ||
+    props.nativeBackgroundAndroid != null ||
+    props.nativeForegroundAndroid != null ||
+    (Platform.OS === 'android' && props.focusable === true)
+  );
+}
+
+// The pointerEvents of a node in a pressable. Native counts the place of a press from the innermost view that takes touches, as
+// React Native does.
+function touchesOf({ type, props }: HostNode): unknown {
+  // UIKit passes over a view that nobody sees.
+  if (Platform.OS === 'ios' && Number(flatten(props.style).opacity ?? 1) < 0.01) return 'none';
+  if (props.pointerEvents != null && props.pointerEvents !== 'auto') return props.pointerEvents;
+  return type === 'RCTView' && !hasItsOwnView(props) ? 'box-none' : undefined;
 }
 
 const VIEW_PROPS = ['hitSlop', 'onLayout'];
@@ -515,11 +540,16 @@ export function treeOf(row: HostNode): Built {
     const layer = 'text' in child ? 0 : Number(flatten(child.props.style).zIndex ?? 0);
     if (layer < top) throw new NeedsViews('zIndex');
     top = layer;
-    return nodeOf(child);
+    const cell = nodeOf(child);
+    const touches = pressables > 0 && !('text' in child) ? touchesOf(child) : undefined;
+    return touches === undefined
+      ? cell
+      : ({ ...(cell as CellNode), pointerEvents: touches } as CellNode);
   };
 
-  // How many views around the current one keep touches from what is inside them.
+  // How many views around the current one keep touches from what is inside them, and how many take presses.
   let shields = 0;
+  let pressables = 0;
   // What native has to know of a press of a node, undefined for one that takes none.
   const pressIn = (node: HostNode): { cell: Props; press: Press } | undefined => {
     const press = pressOf(node);
@@ -583,11 +613,14 @@ export function treeOf(row: HostNode): Built {
       const style = styleOf(props.style, false);
       const shield = pointerEvents === 'none' || pointerEvents === 'box-only' ? 1 : 0;
       shields += shield;
+      if (press !== undefined) pressables++;
       const children = childrenOf(node);
+      if (press !== undefined) pressables--;
       shields -= shield;
       // A disabled one has a ripple too, which never plays.
       const known = typeof props.onClick === 'function' ? PRESSED_PROPS : VIEW_PROPS;
       const cell: Props = press ?? { type: 'view' };
+      if (press !== undefined && pointerEvents === 'box-only') cell.pointerEvents = pointerEvents;
       say(cell, props, 'View', known);
       if (press !== undefined) cell.accessibilityRole ??= 'none';
       listen(cell, node);

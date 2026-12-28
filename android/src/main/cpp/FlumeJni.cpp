@@ -120,6 +120,16 @@ struct JFlumeJni : jni::JavaClass<JFlumeJni> {
     return JFlumeBatch::create(batch);
   }
 
+  static jni::local_ref<jni::JArrayFloat> touchedAt(jni::alias_ref<jclass>, jint storeId, jint holderId, jni::alias_ref<jstring> pressId,
+                                                    jfloat x, jfloat y) {
+    const auto found = flume::Engine::instance().touchedAt(storeId, holderId, pressId->toStdString(), x, y);
+    if (!found) return nullptr;
+    const float point[] = {found->x, found->y};
+    auto result = jni::JArrayFloat::newArray(2);
+    result->setRegion(0, 2, point);
+    return result;
+  }
+
   static void releaseHolder(jni::alias_ref<jclass>, jint storeId, jint holderId) {
     flume::Engine::instance().releaseHolder(storeId, holderId);
   }
@@ -163,6 +173,7 @@ struct JFlumeJni : jni::JavaClass<JFlumeJni> {
         makeNativeMethod("wideRows", JFlumeJni::wideRows),
         makeNativeMethod("bind", JFlumeJni::bind),
         makeNativeMethod("relayout", JFlumeJni::relayout),
+        makeNativeMethod("touchedAt", JFlumeJni::touchedAt),
         makeNativeMethod("releaseHolder", JFlumeJni::releaseHolder),
         makeNativeMethod("invalidateMeasures", JFlumeJni::invalidateMeasures),
         makeNativeMethod("refresh", JFlumeJni::refresh),

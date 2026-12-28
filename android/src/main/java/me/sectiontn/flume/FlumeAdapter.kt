@@ -26,7 +26,7 @@ class FlumeAdapter(
 
   // Of the cells that are React rows from the next layout on, by the id of the row.
   val pictures = HashMap<Long, Pictures>()
-  var onPress: ((position: Int, pressId: String?, kind: PressKind, pressed: View) -> Unit)? = null
+  var onPress: ((position: Int, pressId: String?, kind: PressKind, pressed: View, holderId: Int) -> Unit)? = null
   var onImage: ((key: String, news: ImageNews) -> Unit)? = null
   var onNodeLayout: ((key: String, id: String, frame: FloatArray) -> Unit)? = null
   var onTextLines: ((key: String, id: String, lines: FloatArray) -> Unit)? = null
@@ -385,7 +385,7 @@ class FlumeAdapter(
     // The position is read at click time, so a recycled holder reports the item it shows now.
     cell.onPress = { pressId, kind, pressed ->
       val position = holder.bindingAdapterPosition
-      if (position != RecyclerView.NO_POSITION) onPress?.invoke(position, pressId, kind, pressed)
+      if (position != RecyclerView.NO_POSITION) onPress?.invoke(position, pressId, kind, pressed, cell.cellId)
     }
     return holder
   }

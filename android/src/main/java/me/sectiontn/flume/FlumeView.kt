@@ -508,9 +508,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     recycler.clipToPadding = false
     // A row composed with its separator draws its shadow from a child view, which a clipping cell would cut.
     recycler.clipChildren = false
-    adapter.onPress = { position, pressId, kind, pressed ->
+    adapter.onPress = { position, pressId, kind, pressed, holderId ->
       val index = rows.dataIndex(position)
-      if (index >= 0) emitPress(index, FlumeJni.keyAt(storeId, index), pressId, kind, pressed)
+      if (index >= 0) emitPress(index, FlumeJni.keyAt(storeId, index), pressId, kind, pressed, holderId)
     }
     adapter.onImage = { key, news -> dispatch(FlumeImageEvent(UIManagerHelper.getSurfaceId(this), id, key, news)) }
     adapter.onNodeLayout = { key, node, frame -> dispatch(FlumeLayoutEvent(UIManagerHelper.getSurfaceId(this), id, key, node, frame)) }
@@ -2259,9 +2259,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   private val touch = TouchPoint(this)
 
-  fun emitPress(index: Int, key: String, pressId: String?, kind: PressKind, pressed: View) {
+  fun emitPress(index: Int, key: String, pressId: String?, kind: PressKind, pressed: View, holderId: Int) {
     if (!tellsPressed && (kind == PressKind.IN || kind == PressKind.OUT)) return
-    dispatch(FlumePressEvent(UIManagerHelper.getSurfaceId(this), id, kind, index, key, pressId, touch.on(pressed)))
+    val at = touch.on(pressed) { x, y -> pressId?.let { FlumeJni.touchedAt(storeId, holderId, it, x, y) } }
+    dispatch(FlumePressEvent(UIManagerHelper.getSurfaceId(this), id, kind, index, key, pressId, at))
   }
 
   // From the content's start, and from the left in a horizontal list that starts at the right, as ScrollView says it.

@@ -1,13 +1,14 @@
 package me.sectiontn.flume
 
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import com.facebook.react.uimanager.RootViewUtil
 
-// Where a press is, in dp: on the page as React Native counts it, and in the pressed view.
+// Where a press is, in dp: on the page and in the view it counts from, both as React Native says them.
 class PressPoint(val pageX: Float, val pageY: Float, val x: Float, val y: Float)
 
 // The last touch of a list, for the presses it makes.
@@ -24,17 +25,25 @@ class TouchPoint(private val list: ViewGroup) {
     if (!down) endedAt = SystemClock.uptimeMillis()
   }
 
-  // A press that no finger made, such as TalkBack's, is in the middle of the view.
-  fun on(pressed: View): PressPoint {
+  // A press that no finger made, such as TalkBack's, is in the middle of the view. innermost takes a point of the pressed view into
+  // the one it counts from, null for the pressed view itself.
+  fun on(pressed: View, innermost: (x: Float, y: Float) -> FloatArray?): PressPoint {
     val density = list.resources.displayMetrics.density
-    val box = Rect(0, 0, pressed.width, pressed.height)
-    if (pressed.parent != null) list.offsetDescendantRectToMyCoords(pressed, box)
+    val onList = floatArrayOf(x, y)
+    val inside = floatArrayOf(x, y)
     val touched = down || endedAt?.let { SystemClock.uptimeMillis() - it < TOUCH_MS } == true
-    val atX = if (touched) x else box.exactCenterX()
-    val atY = if (touched) y else box.exactCenterY()
+    if (!touched || !CellTransform.into(pressed, list, inside)) {
+      inside[0] = pressed.width / 2f
+      inside[1] = pressed.height / 2f
+      val box = RectF(0f, 0f, pressed.width.toFloat(), pressed.height.toFloat())
+      CellTransform.toAncestor(pressed, list, box)
+      onList[0] = box.centerX()
+      onList[1] = box.centerY()
+    }
     val page = Rect()
     (RootViewUtil.getRootView(list) as? ViewGroup)?.offsetDescendantRectToMyCoords(list, page)
-    return PressPoint((page.left + atX) / density, (page.top + atY) / density, (atX - box.left) / density, (atY - box.top) / density)
+    val at = innermost(inside[0] / density, inside[1] / density) ?: floatArrayOf(inside[0] / density, inside[1] / density)
+    return PressPoint((page.left + onList[0]) / density, (page.top + onList[1]) / density, at[0], at[1])
   }
 
   private companion object {

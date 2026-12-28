@@ -41,6 +41,9 @@ object FlumeJni {
   // The holder's bound tree laid out again at a main length in dp, NaN for its own, with no worklet call.
   @JvmStatic external fun relayout(storeId: Int, holderId: Int, mainDp: Float): FlumeBatch?
 
+  // A point of a pressed view in the innermost view under it, which React Native counts a touch from. In dp, null for a row that is gone.
+  @JvmStatic external fun touchedAt(storeId: Int, holderId: Int, pressId: String, x: Float, y: Float): FloatArray?
+
   @JvmStatic external fun releaseHolder(storeId: Int, holderId: Int)
 
   // Drops the measure cache so the next binds measure at the current width and font scale.

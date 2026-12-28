@@ -25,6 +25,7 @@
   CGFloat _natural;  // the root's own height from the last bind, what the cell reports for self-sizing
   CGFloat _stretched;  // the height the root is laid out at, 0 for its own
   BOOL _told;  // that a finger is on the row
+  int _touchedView;  // the engine's id of the view the finger went down on, -1 without one
   std::string _key;  // of the row it shows
   // Of the views in the row that something listens to. A grid stretches the row after its bind, so they wait for that.
   std::map<std::string, CGRect> _frames;
@@ -33,6 +34,7 @@
 - (instancetype)initWithFrame:(CGRect)frame
 {
   if (self = [super initWithFrame:frame]) {
+    _touchedView = -1;
     _views = std::make_unique<FLMCellViews>(self.contentView);
     __weak FLMCell *weakSelf = self;
     _views->onPress = ^(NSString *pressId, FLMPressKind kind, UIView *pressed, CGPoint at) {
@@ -144,6 +146,23 @@
 {
   const BOOL pressed = self.highlighted || _held;
   self.contentView.alpha = pressed && self.rowPressId != nil ? _views->rowPressedOpacity : 1;
+}
+
+- (CGPoint)touch:(CGPoint)at of:(NSString *)pressId kind:(FLMPressKind)kind
+{
+  if (kind == FLMPressKindIn) {
+    _touchedView = -1;
+  }
+  if (pressId.length == 0) {
+    return at;
+  }
+  const auto found =
+      flume::Engine::instance().touchedAt(_storeId, _holderId, pressId.UTF8String, at.x, at.y, _touchedView);
+  if (!found) {
+    return at;
+  }
+  _touchedView = found->viewId;
+  return CGPointMake(found->x, found->y);
 }
 
 - (void)tellPress:(FLMPressKind)kind

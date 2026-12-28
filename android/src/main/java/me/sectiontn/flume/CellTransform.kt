@@ -94,6 +94,12 @@ class CellTransform(private val density: Float) {
       return true
     }
 
+    // Moves a point of a view this one is in into its own space.
+    fun into(view: View, ancestor: View, point: FloatArray): Boolean {
+      val parent = view.parent as? View ?: return false
+      return (parent === ancestor || into(parent, ancestor, point)) && into(view, point)
+    }
+
     // From a view's own space to that of a view it is in.
     fun toAncestor(view: View, ancestor: View, place: RectF) {
       var at = view

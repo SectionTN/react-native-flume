@@ -21,6 +21,7 @@
 #include "core/OpBatch.h"
 #include "core/RowMeasurer.h"
 #include "core/TextMeasurer.h"
+#include "core/TouchedView.h"
 
 namespace flume {
 
@@ -88,6 +89,8 @@ class Engine {
   bool bind(int storeId, int holderId, int index, float widthDp, float heightDp, OpBatch& out);
   // The holder's bound tree laid out again at a main length, NaN for its own, with no worklet call. False with no tree.
   bool relayout(int storeId, int holderId, float mainDp, OpBatch& out);
+  // UI thread: where a point of a pressed view of the holder's row counts from, see TouchedView.h.
+  std::optional<TouchedAt> touchedAt(int storeId, int holderId, const std::string& pressId, float x, float y, int from = -1);
   void releaseHolder(int storeId, int holderId);
   void invalidateMeasures(int storeId);  // clears the text measure cache
   void refresh(int storeId);             // applies deferred data
