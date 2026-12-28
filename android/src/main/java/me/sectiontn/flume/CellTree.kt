@@ -120,6 +120,12 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
           target(id)?.let { views.textLinks(it, TextLink.read(ints, i + 3, count, strings)) }
           i += 3 + count * TextLink.INTS
         }
+        20 -> {
+          val rules = PressRules(FloatArray(4) { floats[f + it] * density }, ints.copyOfRange(i + 3, i + 7))
+          target(id)?.let { views.pressRules(it, ints[i + 2], rules) }
+          i += 7
+          f += 4
+        }
         18 -> {
           val count = ints[i + 3] * 10
           views.textLines(strings[ints[i + 2]], floats.copyOfRange(f, f + count))

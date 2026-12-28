@@ -79,6 +79,12 @@ class FakeViews : CellViews<FakeView> {
     this.links = links
   }
 
+  var rules: Triple<Int, List<Float>, List<Int>>? = null
+
+  override fun pressRules(view: FakeView, link: Int, rules: PressRules) {
+    this.rules = Triple(link, rules.retention.toList(), rules.delays.toList())
+  }
+
   var told: Pair<String, List<Float>>? = null
 
   override fun textLines(id: String, lines: FloatArray) {
@@ -137,6 +143,14 @@ class CellTreeTest {
     assertEquals(false to true, views.takesLong to views.silent)
     tree.apply(batch(intArrayOf(7, 1, 0, 0, 0), slop, strings = arrayOf("like")))
     assertEquals(true to false, views.takesLong to views.silent)
+  }
+
+  @Test
+  fun thePressRulesOfALinkReachItsTextInPixelsAndTheOpAfterThemStillApplies() {
+    val ints = intArrayOf(1, 1, 1, 0, 0, 20, 1, 2, 50, 60, -1, 0, 12, 1, 5)
+    tree.apply(batch(ints, floatArrayOf(1f, 2f, 3f, 4f), first = true))
+    assertEquals(Triple(2, listOf(2f, 4f, 6f, 8f), listOf(50, 60, -1, 0)), views.rules)
+    assertEquals(5, views.created[0].part)
   }
 
   @Test

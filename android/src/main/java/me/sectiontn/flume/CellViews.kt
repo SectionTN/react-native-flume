@@ -40,6 +40,9 @@ interface CellViews<V : Any> {
   // one plays no click.
   fun pressable(view: V, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?, takesLong: Boolean, silent: Boolean)
 
+  // Comes after pressable or textLinks, which take the ones before away. The link is its place in textLinks, -1 for a pressable.
+  fun pressRules(view: V, link: Int, rules: PressRules)
+
   // The props that changed, null for one that is gone.
   fun native(view: V, name: String, props: ReadableMap)
 

@@ -44,6 +44,13 @@ object FlumeJni {
   // A point of a pressed view in the innermost view under it, which React Native counts a touch from. In dp, null for a row that is gone.
   @JvmStatic external fun touchedAt(storeId: Int, holderId: Int, pressId: String, x: Float, y: Float): FloatArray?
 
+  // One finger on a pressable, which cpp/core/Press.h follows in this array. Both answer as PressTouch reads it.
+  @JvmStatic external fun newPress(): ByteArray
+
+  @JvmStatic external fun pressDown(press: ByteArray, delays: IntArray, longAfter: Int, x: Float, y: Float, now: Long): Long
+
+  @JvmStatic external fun pressStep(press: ByteArray, step: Int, inside: Boolean, takesLong: Boolean, x: Float, y: Float, now: Long): Long
+
   @JvmStatic external fun releaseHolder(storeId: Int, holderId: Int)
 
   // Drops the measure cache so the next binds measure at the current width and font scale.

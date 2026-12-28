@@ -13,6 +13,7 @@
 #include "bindings/Engine.h"
 #include "bindings/FlumeHost.h"
 #include "core/OpBatch.h"
+#include "core/Press.h"
 #include "core/RowMeasurer.h"
 #include "fabric/DynamicProps.h"
 
@@ -130,6 +131,50 @@ struct JFlumeJni : jni::JavaClass<JFlumeJni> {
     return result;
   }
 
+  // The steps in 3 bits each, the first one lowest, and above the four of them when the next one comes, -1 for never.
+  static jlong packed(const flume::PressSteps& told, const flume::Press& press) {
+    jlong steps = 0;
+    for (int i = told.count - 1; i >= 0; i--) steps = steps << 3 | static_cast<jlong>(told.steps[i]);
+    return press.wakeAt() * (1 << 12) | steps;
+  }
+
+  template <typename Step>
+  static jlong stepOf(jni::alias_ref<jni::JArrayByte> state, Step step) {
+    flume::Press press;
+    state->getRegion(0, sizeof(press), reinterpret_cast<jbyte*>(&press));
+    const flume::PressSteps told = step(press);
+    state->setRegion(0, sizeof(press), reinterpret_cast<const jbyte*>(&press));
+    return packed(told, press);
+  }
+
+  static jni::local_ref<jni::JArrayByte> newPress(jni::alias_ref<jclass>) {
+    const flume::Press press;
+    auto state = jni::JArrayByte::newArray(sizeof(press));
+    state->setRegion(0, sizeof(press), reinterpret_cast<const jbyte*>(&press));
+    return state;
+  }
+
+  static jlong pressDown(jni::alias_ref<jclass>, jni::alias_ref<jni::JArrayByte> state, jni::alias_ref<jni::JArrayInt> delays, jint longAfter,
+                         jfloat x, jfloat y, jlong now) {
+    jint given[4];
+    delays->getRegion(0, 4, given);
+    const flume::PressRules rules{.delayIn = given[0], .delayOut = given[1], .delayLong = given[2], .least = given[3]};
+    return stepOf(state, [&](flume::Press& press) { return press.down(rules, longAfter, x, y, now); });
+  }
+
+  static jlong pressStep(jni::alias_ref<jclass>, jni::alias_ref<jni::JArrayByte> state, jint step, jboolean inside, jboolean takesLong,
+                         jfloat x, jfloat y, jlong now) {
+    return stepOf(state, [&](flume::Press& press) {
+      switch (step) {
+        case 0: return press.move(inside != 0, x, y, now);
+        case 1: return press.up(now, takesLong != 0);
+        case 2: return press.cancel(now);
+        case 3: return press.wake(now);
+        default: return press.drop();
+      }
+    });
+  }
+
   static void releaseHolder(jni::alias_ref<jclass>, jint storeId, jint holderId) {
     flume::Engine::instance().releaseHolder(storeId, holderId);
   }
@@ -174,6 +219,9 @@ struct JFlumeJni : jni::JavaClass<JFlumeJni> {
         makeNativeMethod("bind", JFlumeJni::bind),
         makeNativeMethod("relayout", JFlumeJni::relayout),
         makeNativeMethod("touchedAt", JFlumeJni::touchedAt),
+        makeNativeMethod("newPress", JFlumeJni::newPress),
+        makeNativeMethod("pressDown", JFlumeJni::pressDown),
+        makeNativeMethod("pressStep", JFlumeJni::pressStep),
         makeNativeMethod("releaseHolder", JFlumeJni::releaseHolder),
         makeNativeMethod("invalidateMeasures", JFlumeJni::invalidateMeasures),
         makeNativeMethod("refresh", JFlumeJni::refresh),

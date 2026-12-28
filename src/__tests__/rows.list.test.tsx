@@ -142,7 +142,7 @@ type Given = {
   renderItem: (info: { item: Row; index: number }) => ReactNode;
   onPress: (info: { item: Row; index: number; id?: string }) => void;
   onPressIn: (info: { item: Row; index: number; id?: string }) => void;
-  onPressOut: (info: { item: Row; index: number; id?: string }) => void;
+  onPressOut: (info: { item: Row; index: number; id?: string; pressNext?: boolean }) => void;
   onLongPress: (info: { item: Row; index: number; id?: string }) => void;
   ref: Ref<unknown>;
   ItemSeparatorComponent?: ComponentType<SeparatorProps<unknown>>;
@@ -1065,10 +1065,10 @@ describe('nativeRows', () => {
     const info = { item: given.data[index] as Row, index, id };
     act(() => (long ? given.onLongPress(info) : given.onPress(info)));
   };
-  const touch = (index: number, what: 'In' | 'Out') => {
+  const touch = (index: number, what: 'In' | 'Out', pressNext = false) => {
     const item = given.data[index] as Row;
     const id = idOf(tree(index) as CellNode);
-    act(() => given[`onPress${what}`]({ item, index, id }));
+    act(() => given[`onPress${what}`]({ item, index, id, pressNext }));
   };
   const Counter = ({ label = '' }: { label?: string }) => {
     const [n, set] = useState(0);
@@ -1172,8 +1172,7 @@ describe('nativeRows', () => {
         touch(index, 'onPressOut');
         return calls.join(' ');
       });
-      // A TouchableOpacity has no shortest press.
-      expect(told).toEqual(['in press out', 'in out press']);
+      expect(told).toEqual(['in press out', 'in press out']);
     });
 
     it('takes the ripple along', () => {
@@ -1574,11 +1573,12 @@ describe('nativeRows', () => {
     };
     const renderItem = ({ item }: { item: Post }) => rows[item.id];
     mount(<NativeRows data={posts(5)} renderItem={renderItem} getItemType={(p: Post) => p.id} />);
-    expect(types()).toEqual(['native:p0', 'native:p1', 'native:p2', 'native:p3', 'p4']);
+    expect(types()).toEqual(['native:p0', 'native:p1', 'native:p2', 'native:p3', 'native:p4']);
     const holds = (node?: CellNode) => (node as { longPress?: boolean } | undefined)?.longPress;
     expect(holds(tree(0))).toBeUndefined();
     expect(holds(tree(0)?.children?.[0] as CellNode)).toBe(false);
-    expect([1, 2, 3].map((index) => holds(tree(index)))).toEqual([false, undefined, false]);
+    expect([1, 2, 3].map((index) => holds(tree(index)))).toEqual([false, undefined, undefined]);
+    expect([3, 4].map(tree)).toMatchObject([{ delayLongPress: 900 }, { delayLongPress: 900 }]);
     // The finger is still down when it is told.
     touch(2, 'In');
     press(2, true);
@@ -1587,7 +1587,37 @@ describe('nativeRows', () => {
     expect(said).toEqual(['long', 'out']);
   });
 
-  it('tells the end of a slow press before the press, and of a quick one after it', () => {
+  it('gives native what decides when a touch is a press', () => {
+    const slow = { delayPressIn: 40, delayPressOut: 90, unstable_pressDelay: 70 };
+    const far = { pressRetentionOffset: { left: 5 } };
+    const all = { onPress: () => {}, ...slow, ...far };
+    const rows: Record<string, ReactNode> = {
+      p0: <Pressable onPress={() => {}} />,
+      p1: <Pressable {...all} />,
+      p2: <TouchableOpacity {...all} />,
+      // Its own Pressability counts.
+      p3: <Pressable {...all} style={({ pressed }) => ({ width: pressed ? 4 : 8 })} />,
+    };
+    const renderItem = ({ item }: { item: Post }) => rows[item.id];
+    mount(<NativeRows data={posts(4)} renderItem={renderItem} getItemType={(p: Post) => p.id} />);
+    const names = [
+      'pressRetentionOffset',
+      'delayPressIn',
+      'delayPressOut',
+      'minPressDuration',
+    ] as const;
+    const times = [0, 1, 2, 3].map((index) =>
+      names.map((name) => (tree(index) as Record<string, unknown> | undefined)?.[name]),
+    );
+    expect(times).toEqual([
+      [undefined, undefined, undefined, undefined],
+      [{ left: 5 }, 70, undefined, undefined],
+      [{ left: 5 }, 40, 90, 0],
+      [{ left: 5 }, undefined, undefined, 0],
+    ]);
+  });
+
+  it('tells a press in the order native does, also to a pressable that follows its touches', () => {
     const said: string[] = [];
     const all = {
       onPressIn: () => said.push('in'),
@@ -1596,22 +1626,19 @@ describe('nativeRows', () => {
     };
     const rows: Record<string, ReactNode> = {
       p0: <Pressable {...all} />,
-      p1: <TouchableOpacity {...all} />,
+      p1: <Pressable {...all} style={({ pressed }) => ({ width: pressed ? 4 : 8 })} />,
     };
     mount(<NativeRows data={posts(2)} renderItem={({ item }: { item: Post }) => rows[item.id]} />);
-    const clock = vi.spyOn(Date, 'now');
-    const tap = (index: number, ms: number) => {
+    const tap = (index: number, outFirst: boolean) => {
       said.length = 0;
-      clock.mockReturnValue(1000);
       touch(index, 'In');
-      clock.mockReturnValue(1000 + ms);
+      if (outFirst) touch(index, 'Out', true);
       press(index);
-      touch(index, 'Out');
+      if (!outFirst) touch(index, 'Out');
       return said.join(' ');
     };
-    const told = [tap(0, 60), tap(0, 400), tap(1, 60)];
-    clock.mockRestore();
-    expect(told).toEqual(['in press out', 'in out press', 'in out press']);
+    const told = [tap(0, false), tap(0, true), tap(1, false), tap(1, true)];
+    expect(told).toEqual(['in press out', 'in out press', 'in press out', 'in press out']);
   });
 
   it('plays the click of a press once, and not where the app turned it off', () => {
@@ -1663,6 +1690,53 @@ describe('nativeRows', () => {
     act(() => given.onPressIn({ item: given.data[0] as Row, index: 0, id: 'none' }));
     touch(1, 'Out');
     expect(types()).toEqual(['default', 'default']);
+  });
+
+  it('stays a cell under the finger when the press before it ends late', () => {
+    const said: string[] = [];
+    const Tip = ({ name }: { name: string }) => {
+      const ref = useRef<{ measure: (done: () => void) => void }>(null);
+      return (
+        <View ref={ref as never}>
+          <Pressable
+            onPressIn={() => name === 'p1' && ref.current?.measure(() => {})}
+            onPress={() => said.push(`${name} press`)}
+            onPressOut={() => said.push(`${name} out`)}
+          />
+        </View>
+      );
+    };
+    const renderItem = ({ item }: { item: Post }) => <Tip name={item.id} />;
+    mount(<NativeRows data={posts(2)} renderItem={renderItem} />);
+    touch(0, 'In');
+    press(0);
+    touch(1, 'In');
+    touch(0, 'Out');
+    expect(types()).toEqual(['native:default', 'native:default']);
+    press(1);
+    touch(1, 'Out');
+    expect(said).toEqual(['p0 press', 'p0 out', 'p1 press', 'p1 out']);
+    expect(types()).toEqual(['native:default', 'default']);
+  });
+
+  it('presses a button that its own onPressOut takes away', () => {
+    const said: string[] = [];
+    const Once = () => {
+      const [gone, setGone] = useState(false);
+      const out = () => {
+        said.push('out');
+        setGone(true);
+      };
+      return (
+        <View>{gone || <Pressable onPress={() => said.push('press')} onPressOut={out} />}</View>
+      );
+    };
+    mount(<NativeRows data={posts(1)} renderItem={() => <Once />} />);
+    touch(0, 'In');
+    touch(0, 'Out', true);
+    press(0);
+    expect(said).toEqual(['out', 'press']);
+    expect(tree(0)?.children).toEqual([]);
   });
 
   it('keeps the views of a row React took over when another one comes before them', () => {
@@ -1834,7 +1908,7 @@ describe('nativeRows', () => {
       const [text] = (tree(0)?.children ?? []) as CellNode[];
       const id = expect.any(String);
       // A component that is not React Native's Text counts its presses by itself.
-      const own = { longPress: false, silent: true };
+      const own = { longPress: false, silent: true, minPressDuration: 0 };
       const pieces = (text?.text ?? []) as unknown as { id: string }[];
       const [bob, tag] = pieces.filter((piece) => typeof piece === 'object');
       expect(bob).toEqual({ type: 'text', text: ['@bob'], style: {}, id, ...own });
@@ -1862,7 +1936,8 @@ describe('nativeRows', () => {
       on('ios', () => {
         mount(<NativeRows data={posts(2)} renderItem={renderItem} />);
         const id = expect.any(String);
-        const link = { type: 'text', text: 'Open', style: {}, id, longPress: false };
+        const own = { longPress: false, minPressDuration: 0 };
+        const link = { type: 'text', text: 'Open', style: {}, id, ...own };
         expect([tree(0), tree(1)]).toEqual([link, { ...link, suppressHighlighting: true }]);
       });
     });

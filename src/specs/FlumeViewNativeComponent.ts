@@ -12,6 +12,8 @@ export type PressEvent = Readonly<{
   pageY: CodegenTypes.Double;
   locationX: CodegenTypes.Double;
   locationY: CodegenTypes.Double;
+  // On the end of a touch whose press comes right after it.
+  pressNext: boolean;
 }>;
 
 // The ScrollView shape in dp, so Reanimated's useAnimatedScrollHandler reads it unchanged.
