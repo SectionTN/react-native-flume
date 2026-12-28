@@ -34,6 +34,8 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
 
   init {
     visibility = INVISIBLE
+    // RecyclerView makes a row one element for a screen reader. In a FlatList the views in it are the elements.
+    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     // As React Native's views, which draw a shadow or a badge past their edges.
     clipChildren = false
   }

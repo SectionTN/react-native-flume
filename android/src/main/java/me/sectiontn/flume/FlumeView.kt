@@ -527,9 +527,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
     addView(sticky.pinnedView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     addView(sticky.reactPinned, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     addView(sticky.listHeader, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-    // Its row in the list is empty, so a screen reader takes the header itself before the rows.
-    recycler.id = generateViewId()
-    sticky.listHeader.accessibilityTraversalBefore = recycler.id
     adapter.followsChange = { model.follows(it) }
     adapter.onDataChanged = { reset, trigger ->
       viewability.invalidate()
@@ -2255,6 +2252,16 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun beginCommand(id: Int) {
     opening.dropped()
     commands.begin(id)
+  }
+
+  // What is pinned lies over the rows, so Android would give it to a screen reader after them.
+  override fun addChildrenForAccessibility(outChildren: ArrayList<View>) {
+    val from = outChildren.size
+    super.addChildrenForAccessibility(outChildren)
+    outChildren.subList(from, outChildren.size).sortBy { child ->
+      val top = generateSequence(child) { it.parent as? View }.first { it.parent === this }
+      if (top === sticky.listHeader) 0 else if (top === sticky.pinnedView || top === sticky.reactPinned) 1 else 2
+    }
   }
 
   private val touch = TouchPoint(this)
