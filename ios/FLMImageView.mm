@@ -35,11 +35,18 @@ static UIViewContentMode FLMContentMode(int resizeMode)
 
 @end
 
+// As React Native tells it, not in points.
+static CGSize pixelsOf(UIImage *image)
+{
+  return CGSizeMake(image.size.width * image.scale, image.size.height * image.scale);
+}
+
 @implementation FLMImageView {
   FLMImageContentView *_content;
   UIEdgeInsets _insets;
   NSString *_uri;
   NSString *_imageId;
+  BOOL _uncut;  // onLoad tells the size of the picture, so it is not cut to the box
   BOOL _whole;
   NSString *_failure;  // why the image is not there
   // What was told of the image, as it loads again for another size of the view.
@@ -89,7 +96,8 @@ static UIViewContentMode FLMContentMode(int resizeMode)
   if (another || ![uri isEqualToString:_uri]) {
     _toldStart = _toldEnd = NO;
   }
-  if ([uri isEqualToString:_uri] && CGSizeEqualToSize(size, _size) && spec.resizeMode == _resizeMode) {
+  const BOOL uncut = imageId != nil;
+  if ([uri isEqualToString:_uri] && CGSizeEqualToSize(size, _size) && spec.resizeMode == _resizeMode && uncut == _uncut) {
     if (_content.image != nil) {
       _content.image = [_content.image imageWithRenderingMode:_tinted ? UIImageRenderingModeAlwaysTemplate
                                                                       : UIImageRenderingModeAutomatic];
@@ -98,7 +106,7 @@ static UIViewContentMode FLMContentMode(int resizeMode)
     if (another) {
       [self tell:FLMImageStageStarted size:CGSizeZero error:nil];
       if (_whole) {
-        [self tell:FLMImageStageLoaded size:_content.image.size error:nil];
+        [self tell:FLMImageStageLoaded size:pixelsOf(_content.image) error:nil];
       } else if (_failure != nil) {
         [self tell:FLMImageStageFailed size:CGSizeZero error:_failure];
       }
@@ -115,6 +123,7 @@ static UIViewContentMode FLMContentMode(int resizeMode)
   }
   _uri = uri;
   _size = size;
+  _uncut = uncut;
   _resizeMode = spec.resizeMode;
   _whole = NO;
   _failure = nil;
@@ -134,6 +143,7 @@ static UIViewContentMode FLMContentMode(int resizeMode)
   _cancel = [FLMImages.shared load:request
                               size:size
                         resizeMode:static_cast<RCTResizeMode>(FLMContentMode(spec.resizeMode))
+                             uncut:uncut
                         completion:^(UIImage *image, BOOL whole, NSError *error) {
                           FLMImageView *view = weakSelf;
                           if (view == nil || view->_request != token) {
@@ -149,7 +159,7 @@ static UIViewContentMode FLMContentMode(int resizeMode)
                                                                : image;
                           view->_whole = whole;
                           if (whole) {
-                            [view tell:FLMImageStageLoaded size:image.size error:nil];
+                            [view tell:FLMImageStageLoaded size:pixelsOf(image) error:nil];
                           }
                         }];
 }
