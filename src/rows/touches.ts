@@ -14,7 +14,18 @@ export const pressEvent = (target: unknown) => ({
 type Call = ((event: object) => unknown) | null | undefined;
 
 // Pressable measures its view when a touch starts, to know when the finger leaves it. Native tells that here.
-const NOT_MEASURED = { measure() {} };
+const unmeasured = (view: unknown) =>
+  Object.create(view as object, { measure: { value: () => {} } }) as unknown;
+
+// Android's Pressable sends its ripple to the view during a touch. The cell plays it by itself.
+function during(node: HostNode, call: () => void): void {
+  node.touched = true;
+  try {
+    call();
+  } finally {
+    node.touched = false;
+  }
+}
 
 // Hands the touches native tells of to the pressables of the rows that have to hear of them. One at a time goes down.
 export class Touches {
@@ -24,7 +35,10 @@ export class Touches {
     if (how === undefined) return;
     this.down.set(id, { node, how });
     if (how.type === 'handlers') (how.props.onPressIn as Call)?.(pressEvent(node.instance));
-    else (node.props.onResponderGrant as Call)?.(pressEvent(NOT_MEASURED));
+    else
+      during(node, () =>
+        (node.props.onResponderGrant as Call)?.(pressEvent(unmeasured(node.instance))),
+      );
   }
 
   // The finger left without a press, or a press was told before.
@@ -35,7 +49,7 @@ export class Touches {
     const { node, how } = touch;
     const event = pressEvent(node.instance);
     if (how.type === 'handlers') (how.props.onPressOut as Call)?.(event);
-    else (node.props.onResponderTerminate as Call)?.(event);
+    else during(node, () => (node.props.onResponderTerminate as Call)?.(event));
   }
 
   // True when the pressable makes the press itself out of the end of its touch.
@@ -43,7 +57,8 @@ export class Touches {
     const touch = this.down.get(id);
     if (touch?.how.type !== 'state') return false;
     this.down.delete(id);
-    (touch.node.props.onResponderRelease as Call)?.(pressEvent(touch.node.instance));
+    const { node } = touch;
+    during(node, () => (node.props.onResponderRelease as Call)?.(pressEvent(node.instance)));
     return true;
   }
 }

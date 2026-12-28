@@ -40,8 +40,9 @@ export type Row<T> = {
   // A key an earlier row has too. Native can tell the two apart, the renderer cannot.
   twin?: boolean;
   built?: Built;
-  // The nodes of a row that was a cell and holds state a new React row would not have.
+  // The nodes of a row that was a cell and holds state a new React row would not have, and the cell it was.
   nodes?: HostNode;
+  was?: Built;
 };
 export type AnyContext = Context<unknown>;
 export type Render = (info: object) => ReactNode;
@@ -155,7 +156,7 @@ const RenderedRow = memo(({ separator, trailing, lines, ...props }: RowProps & L
 
 // The views of a row from its nodes, so the state stays in the renderer that has it.
 export function Mirror({ node }: { node: HostNode }): ReactNode {
-  const drawn = (child: HostNode | TextNode, at: number): ReactNode => {
+  const drawn = (child: HostNode | TextNode): ReactNode => {
     if (child.hidden === true) return null;
     if ('text' in child) return child.text;
     const ref = child.mounted;
@@ -166,12 +167,16 @@ export function Mirror({ node }: { node: HostNode }): ReactNode {
       const type = animated.type as ComponentType<object>;
       return createElement(
         type,
-        { ...props, key: at, ref } as object,
+        { ...props, key: child.id, ref } as object,
         ...child.children.map(drawn),
       );
     }
     const { children: _elements, ...props } = child.props;
-    return createElement(child.type, { ...props, key: at, ref }, ...child.children.map(drawn));
+    return createElement(
+      child.type,
+      { ...props, key: child.id, ref },
+      ...child.children.map(drawn),
+    );
   };
   // The list draws the separator of a React row itself.
   return node.children.filter((child) => 'text' in child || child.type !== LINE).map(drawn);
@@ -232,6 +237,9 @@ export class Prepared<T> {
   private plain: readonly Row<T>[] = [];
   private looks = 0;
   private elements: ReactNode[] = [];
+  // The row a finger is on, and its nodes once they need views.
+  private held: string | undefined;
+  private late: HostNode | undefined;
   private stopped = false;
   private returning = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -349,12 +357,34 @@ export class Prepared<T> {
   }
 
   // The node a press was in, as native tells it.
-  pressed(key: string, id: string): HostNode | undefined {
-    return this.rows.get(key)?.built?.presses.get(id);
+  nodeOf(key: string, id: string): HostNode | undefined {
+    return this.builtOf(key)?.presses.get(id);
   }
 
   followed(key: string, id: string): Followed | undefined {
-    return this.rows.get(key)?.built?.followed.get(id);
+    return this.builtOf(key)?.followed.get(id);
+  }
+
+  // A touch that began in a cell ends in it, also when React has the row by then.
+  private builtOf(key: string): Built | undefined {
+    const row = this.rows.get(key);
+    return row?.built ?? row?.was;
+  }
+
+  // A finger is on the row. It stays the cell it is until the finger lets go, or native would take the touch away with it.
+  hold(key: string): void {
+    this.letGo();
+    this.held = key;
+  }
+
+  letGo(): void {
+    this.held = undefined;
+    const node = this.late;
+    this.late = undefined;
+    if (node === undefined || this.stopped) return;
+    this.changed.add(node);
+    this.take();
+    if (this.behind) this.publish();
   }
 
   private runs(index: number): boolean {
@@ -446,6 +476,7 @@ export class Prepared<T> {
   }
 
   private take(): void {
+    let refuses = false;
     for (const node of this.changed) {
       const { key, kind } = node.props.row as Row<T>;
       if (!this.root.rows.has(node)) continue;
@@ -464,17 +495,26 @@ export class Prepared<T> {
         this.misses.set(kind, Number.NEGATIVE_INFINITY);
       } catch (error) {
         if (!(error instanceof NeedsViews)) throw error;
+        if (key === this.held && before?.built !== undefined && !error.failed) {
+          this.late = node;
+          continue;
+        }
         tell(error.why);
-        if (before !== undefined && !error.failed) this.rows.set(key, { ...row, nodes: node });
+        if (before !== undefined && !error.failed)
+          this.rows.set(key, { ...row, nodes: node, was: before.built ?? before.was });
         else {
           this.rows.delete(key);
           this.refused.add(key);
+          this.root.forget(node);
+          refuses = true;
           this.misses.set(kind, (this.misses.get(kind) ?? 0) + 1);
         }
       }
       this.behind = true;
     }
     this.changed.clear();
+    // React draws them in the list from now on, so they end here before their effects have run.
+    if (refuses) this.draw(this.from, this.to);
   }
 
   // Makes the table native gets, and gives it to the list when it says something new.

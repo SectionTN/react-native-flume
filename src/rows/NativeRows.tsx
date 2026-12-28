@@ -45,6 +45,7 @@ import {
 } from './prepared';
 import { type Fiber, rowRenderer } from './renderer';
 import { pressEvent, Touches } from './touches';
+import { presserOf } from './tree';
 
 // Draws the rows of renderItem as cells. React runs the rows around the view in a renderer that makes no views, and native gets the
 // tree of each. A row a cell cannot show is the React row it would be without this.
@@ -216,28 +217,30 @@ export function nativeRows(List: ListOf) {
 
     const [touches] = useState(() => new Touches());
     const touched = ({ item: { key }, id }: PressInfo<Row<T>>) => {
-      const node = id === undefined ? undefined : prepared.pressed(key, id);
-      if (node !== undefined && id !== undefined) touches.in(node, id, prepared.followed(key, id));
+      const node = id === undefined ? undefined : prepared.nodeOf(key, id);
+      if (node === undefined || id === undefined) return;
+      prepared.hold(key);
+      touches.in(node, id, prepared.followed(key, id));
+    };
+    const released = ({ id }: PressInfo<Row<T>>) => {
+      if (id !== undefined) touches.out(id);
+      prepared.letGo();
     };
     const press = (long: boolean) => {
       const given = (long ? props.onLongPress : props.onPress) as AnyHandler;
       return ({ item: row, id }: PressInfo<Row<T>>) => {
-        if (id === undefined) return given?.({ item: row.item, index: row.index, id });
-        const node = prepared.pressed(row.key, id);
-        if (node === undefined) return;
-        if (long) touches.out(id);
-        else if (touches.press(id)) return;
-        const event = pressEvent(node.instance);
-        for (
-          let at = node.fiber.return;
-          long && at !== null && typeof at.type !== 'string';
-          at = at.return
-        ) {
-          const handler = at.memoizedProps?.onLongPress;
-          if (typeof handler === 'function') return handler(event);
+        if (id === undefined) {
+          given?.({ item: row.item, index: row.index, id });
+          return;
         }
-        // A Pressable without onLongPress takes a long press as a press.
-        return (node.props.onClick as (event: unknown) => void)(event);
+        const node = prepared.nodeOf(row.key, id);
+        if (node === undefined) return;
+        const event = pressEvent(node.instance);
+        if (long) {
+          (presserOf(node)?.onLongPress as AnyHandler)?.(event);
+          // No press can follow, so what the handler asks of the view need not wait.
+          prepared.letGo();
+        } else if (!touches.press(id)) (node.props.onClick as AnyHandler)?.(event);
       };
     };
     const drawn = useCallback(
@@ -269,7 +272,7 @@ export function nativeRows(List: ListOf) {
       onPress: press(false),
       onLongPress: press(true),
       onPressIn: touched,
-      onPressOut: ({ id }: PressInfo<Row<T>>) => id !== undefined && touches.out(id),
+      onPressOut: released,
       onViewableItemsChanged: viewable(props.onViewableItemsChanged as AnyHandler),
       viewabilityConfigCallbackPairs: useWrapped(props.viewabilityConfigCallbackPairs, (pairs) =>
         pairs.map((pair) => ({

@@ -97,12 +97,17 @@ vi.mock('react-native', async () => {
     Image: 'RCTImageView',
     Pressable,
     Platform: { OS: 'android' },
-    processColor: (color: unknown) => `processed ${color}`,
+    // Any color that a cell does not read itself is one and the same here.
+    processColor: (color: unknown) =>
+      /[( ]/.test(String(color)) || typeof color === 'number'
+        ? 0xff112233 | 0
+        : `processed ${color}`,
     StyleSheet: { flatten },
     Text: 'RCTText',
     TouchableHighlight: () => null,
     TouchableOpacity: ({ activeOpacity: _faded, ...rest }: Record<string, unknown>) =>
-      createElement(Pressable, rest),
+      Pressable(rest),
+    TouchableWithoutFeedback: () => null,
     View: 'RCTView',
   };
 });
@@ -491,7 +496,7 @@ describe('nativeRows', () => {
     expect(once).toHaveBeenCalledTimes(2);
   });
 
-  it('runs a row a cell cannot show only once, whatever the list renders later', () => {
+  it('leaves the effects of a row a cell cannot show to the list, which draws it', () => {
     const effect = vi.fn();
     const Video = 'RNVideo' as unknown as ComponentType<object>;
     const Player = () => {
@@ -503,8 +508,8 @@ describe('nativeRows', () => {
     const mounted = mount(list());
     idle();
     act(() => mounted.update(list()));
-    act(() => mounted.update(list()));
-    expect(effect).toHaveBeenCalledTimes(1);
+    expect(types()).toEqual(['default']);
+    expect(effect).not.toHaveBeenCalled();
   });
 
   it('leaves to React a row that asks for the native view of one of its views', () => {
@@ -712,15 +717,25 @@ describe('nativeRows', () => {
     expect(pressed).toEqual([0.2, 0.6, 0.5, 1]);
   });
 
-  const press = (index: number, long = false) => {
+  // Of the innermost button.
+  const idOf = (row: CellNode) => {
     const ids: string[] = [];
     const walk = (node: CellNode) => {
       if (node.type === 'pressable') ids.push(String((node as { id?: string }).id));
       for (const child of node.children ?? []) walk(child as CellNode);
     };
-    walk(tree(index) as CellNode);
-    const info = { item: given.data[index] as Row, index, id: ids.at(-1) };
+    walk(row);
+    return ids.at(-1);
+  };
+  const press = (index: number, long = false) => {
+    const id = idOf(tree(index) as CellNode);
+    const info = { item: given.data[index] as Row, index, id };
     act(() => (long ? given.onLongPress(info) : given.onPress(info)));
+  };
+  const touch = (index: number, what: 'In' | 'Out') => {
+    const item = given.data[index] as Row;
+    const id = idOf(tree(index) as CellNode);
+    act(() => given[`onPress${what}`]({ item, index, id }));
   };
   const Counter = ({ label = '' }: { label?: string }) => {
     const [n, set] = useState(0);
@@ -746,10 +761,10 @@ describe('nativeRows', () => {
   describe('a button that shows or tells that it is pressed', () => {
     const touch = (index: number, what: 'onPressIn' | 'onPress' | 'onPressOut' | 'onLongPress') => {
       const row = given.data[index] as Row;
-      act(() => given[what]({ item: row, index, id: idOf(index) }));
+      act(() => given[what]({ item: row, index, id: idIn(index) }));
       idle();
     };
-    const idOf = (index: number) => {
+    const idIn = (index: number) => {
       const find = (node: CellNode): string | undefined =>
         node.type === 'pressable'
           ? node.id
@@ -1066,17 +1081,203 @@ describe('nativeRows', () => {
     });
   });
 
-  it('takes a long press on a button that has none as a press, and not as one of the row', () => {
-    const open = vi.fn();
-    const hold = vi.fn();
+  it('takes a long press only where the pressed component has one', () => {
+    const said: string[] = [];
+    const say = (word: string) => () => said.push(word);
+    const Card = ({ onLongPress: _own, ...rest }: Record<string, unknown>) => (
+      <Pressable {...rest} />
+    );
+    const rows: Record<string, ReactNode> = {
+      p0: (
+        <Pressable onLongPress={say('row')}>
+          <Pressable onPress={say('open')} />
+        </Pressable>
+      ),
+      p1: <Card onPress={say('card')} onLongPress={say('never')} />,
+      p2: <Pressable onLongPress={say('long')} onPressOut={say('out')} />,
+      p3: <Pressable delayLongPress={900} onLongPress={say('later')} />,
+    };
+    mount(<NativeRows data={posts(4)} renderItem={({ item }: { item: Post }) => rows[item.id]} />);
+    const holds = (node?: CellNode) => (node as { longPress?: boolean } | undefined)?.longPress;
+    expect(holds(tree(0))).toBeUndefined();
+    expect(holds(tree(0)?.children?.[0] as CellNode)).toBe(false);
+    expect([1, 2, 3].map((index) => holds(tree(index)))).toEqual([false, undefined, false]);
+    // The finger is still down when it is told.
+    touch(2, 'In');
+    press(2, true);
+    expect(said).toEqual(['long']);
+    touch(2, 'Out');
+    expect(said).toEqual(['long', 'out']);
+  });
+
+  it('is pressable without a handler, as it keeps the touch from what is around it', () => {
     const renderItem = () => (
-      <Pressable onLongPress={hold}>
-        <Pressable onPress={open} />
+      <Pressable onPress={() => {}}>
+        <Pressable style={({ pressed }) => ({ width: pressed ? 4 : 8 })} />
       </Pressable>
     );
     mount(<NativeRows data={posts(1)} renderItem={renderItem} />);
-    press(0, true);
-    expect([open.mock.calls.length, hold.mock.calls.length]).toEqual([1, 0]);
+    expect(tree(0)?.children?.[0]).toMatchObject({ type: 'pressable', accessibilityRole: 'none' });
+  });
+
+  it('stays a cell until the finger lets go of a button that needs its view', () => {
+    const said: string[] = [];
+    const Tip = () => {
+      const ref = useRef<{ measure: (done: () => void) => void }>(null);
+      return (
+        <View ref={ref as never}>
+          <Pressable
+            onPressIn={() => ref.current?.measure(() => {})}
+            onPress={() => said.push('press')}
+            onPressOut={() => said.push('out')}
+          />
+        </View>
+      );
+    };
+    mount(<NativeRows data={posts(2)} renderItem={() => <Tip />} />);
+    touch(0, 'In');
+    expect(types()).toEqual(['native:default', 'native:default']);
+    press(0);
+    touch(0, 'Out');
+    expect(said).toEqual(['press', 'out']);
+    expect(types()).toEqual(['default', 'native:default']);
+    // Another touch lets go of the row before it too.
+    touch(1, 'In');
+    act(() => given.onPressIn({ item: given.data[0] as Row, index: 0, id: 'none' }));
+    touch(1, 'Out');
+    expect(types()).toEqual(['default', 'default']);
+  });
+
+  it('keeps the views of a row React took over when another one comes before them', () => {
+    let show: (value: boolean) => void = () => {};
+    const Reply = () => {
+      const [typed, setTyped] = useState(false);
+      const [open, setOpen] = useState(false);
+      show = setTyped;
+      return (
+        <View>
+          {typed && <Text>typed</Text>}
+          <Pressable onPress={() => setOpen(true)} />
+          {open && createElement('RCTInput' as never, { onChange: () => {} })}
+        </View>
+      );
+    };
+    mount(<NativeRows data={posts(1)} renderItem={() => <Reply />} />);
+    press(0);
+    idle();
+    expect(types()).toEqual(['default']);
+    const row = () => <>{given.renderItem({ item: given.data[0] as Row, index: 0 })}</>;
+    const drawn = mount(row());
+    const input = drawn.root.findByType('RCTInput' as never);
+    act(() => show(true));
+    act(() => drawn.update(row()));
+    expect(drawn.root.findAllByType('RCTText' as never)).toHaveLength(1);
+    expect(drawn.root.findByType('RCTInput' as never)).toBe(input);
+  });
+
+  it('gives a pressed text the box it has in React Native', () => {
+    const style = { flex: 1, height: 44, display: 'none', backgroundColor: 'red', padding: 4 };
+    // As React Native's Text gives it to its view.
+    const Link = ({ onPress }: { onPress: () => void }) => (
+      <Text style={style as never} {...{ onClick: onPress }}>
+        a
+      </Text>
+    );
+    const renderItem = () => (
+      <View>
+        <Link onPress={() => {}} />
+      </View>
+    );
+    mount(<NativeRows data={posts(1)} renderItem={renderItem} />);
+    expect(tree(0)?.children?.[0]).toMatchObject({
+      type: 'pressable',
+      style: { flex: 1, height: 44, display: 'none' },
+      children: [
+        { style: { backgroundColor: 'red', padding: 4, flexGrow: 1, flexShrink: 1 }, text: 'a' },
+      ],
+    });
+  });
+
+  it('puts a view around a root that its parent hides or limits', () => {
+    const styles: Record<string, object> = {
+      p0: { display: 'none' },
+      p1: { maxWidth: '80%' },
+      p2: { width: 40 },
+    };
+    const renderItem = ({ item }: { item: Post }) => <View style={styles[item.id]} />;
+    mount(<NativeRows data={posts(3)} renderItem={renderItem} />);
+    expect([tree(0), tree(1)]).toMatchObject([
+      { children: [{ style: styles.p0 }] },
+      { children: [{ style: styles.p1 }] },
+    ]);
+    expect(tree(2)).toMatchObject({ style: styles.p2 });
+  });
+
+  it('writes a color as a cell reads it, and leaves values a cell takes in part to React', () => {
+    const styles: Record<string, object> = {
+      p0: { backgroundColor: 0xff0000ff, borderColor: 'rgb(255 0 0)', color: 'red' },
+      p1: { overflow: 'scroll' },
+      p2: { gap: '10%' },
+      p3: { position: 'static' },
+      p4: { display: 'contents' },
+    };
+    const renderItem = ({ item }: { item: Post }) =>
+      item.id === 'p0' ? (
+        <Text style={styles.p0}>a</Text>
+      ) : (
+        <View style={styles[item.id]}>
+          <Text>a</Text>
+        </View>
+      );
+    mount(<NativeRows data={posts(5)} renderItem={renderItem} getItemType={(p: Post) => p.id} />);
+    expect(types()).toEqual(['native:p0', 'native:p1', 'p2', 'p3', 'p4']);
+    expect(tree(0)?.style).toEqual({
+      backgroundColor: '#112233ff',
+      borderColor: '#112233ff',
+      color: 'red',
+    });
+    expect(tree(1)?.style).toEqual({ overflow: 'hidden' });
+  });
+
+  it('leaves zIndex to React where it reaches out of a plain view', () => {
+    const badge = <View style={{ zIndex: 2 }} />;
+    const rows: Record<string, ReactNode> = {
+      // Over the next view in React Native, and under it in a cell.
+      p0: (
+        <View>
+          <View>{badge}</View>
+          <View />
+        </View>
+      ),
+      p1: (
+        <View>
+          <View style={{ opacity: 0.9 }}>{badge}</View>
+          <View />
+        </View>
+      ),
+      p2: (
+        <View>
+          <View />
+          <View>{badge}</View>
+        </View>
+      ),
+    };
+    const renderItem = ({ item }: { item: Post }) => rows[item.id];
+    mount(<NativeRows data={posts(3)} renderItem={renderItem} getItemType={(p: Post) => p.id} />);
+    expect(types()).toEqual(['p0', 'native:p1', 'native:p2']);
+  });
+
+  it('leaves an Image to React that is drawn in a way a cell has not', () => {
+    const source = { uri: 'https://a.b/c.png' };
+    const looks: Record<string, object> = {
+      p0: { blurRadius: 4 },
+      p1: { defaultSource: 'other' },
+      p2: { capInsets: { top: 4 } },
+      p3: { blurRadius: 0, fadeDuration: 0 },
+    };
+    const renderItem = ({ item }: { item: Post }) => <Image source={source} {...looks[item.id]} />;
+    mount(<NativeRows data={posts(4)} renderItem={renderItem} getItemType={(p: Post) => p.id} />);
+    expect(types()).toEqual(['p0', 'p1', 'p2', 'native:p3']);
   });
 
   it('runs the button that was pressed, also when another one came before it', () => {

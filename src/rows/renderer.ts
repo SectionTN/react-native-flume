@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
 import { isExpo, tellTag } from './expo';
-import { type Host, knowsReact, Root } from './reconciler';
+import { type Host, knowsReact, Root, type Unit } from './reconciler';
 
 // Views that are plain nodes, for the rows of a list. The rows run with their state and effects ahead of the list's own views, and
 // each row's nodes become a cell tree.
@@ -30,6 +31,8 @@ export type HostNode = {
   hidden?: boolean;
   // Something looked for its native view, such as a gesture that attaches to it.
   sought?: boolean;
+  // Its handlers of touches run now.
+  touched?: boolean;
 };
 export type TextNode = { text: string; up: HostNode | null; hidden?: boolean };
 
@@ -82,6 +85,8 @@ export type RowRoot = {
   readonly rows: ReadonlySet<HostNode>;
   // Renders now, with every context at the place of its value. The rows it changed are in the calls of onChange before it returns.
   render: (element: ReactNode, contexts: readonly unknown[], values: readonly unknown[]) => void;
+  // Leaves out the effects of a row that the next render has no more.
+  forget: (row: HostNode) => void;
 };
 
 let ids = 0;
@@ -112,6 +117,7 @@ class Node implements HostNode {
   up: HostNode | null = null;
   hidden?: boolean;
   sought?: boolean;
+  touched?: boolean;
   view: RealView | undefined;
   // The calls to a ref that wait for the view.
   readonly waiting: ((view: RealView) => void)[] = [];
@@ -173,8 +179,15 @@ class Handle {
   get _nativeTag(): number {
     const { view, type } = this.node;
     // The component of an Expo view always asks. treeOf sees who can use the answer.
-    if (view === undefined && !isExpo(type)) this.node.seek();
+    if (view === undefined && !isExpo(type) && !this.plays()) this.node.seek();
     return view?.__nativeTag ?? view?._nativeTag ?? NOWHERE;
+  }
+
+  // Whether Android's Pressable asks for the tag to play its ripple, which the cell does by itself.
+  private plays(): boolean {
+    const { touched, props } = this.node;
+    const ripples = props.nativeBackgroundAndroid ?? props.nativeForegroundAndroid;
+    return touched === true && ripples != null && animatedOf(this.node) === undefined;
   }
 
   // Every step of an animation that JS drives comes here.
@@ -184,7 +197,8 @@ class Handle {
       node.view.setNativeProps?.(props);
       return;
     }
-    const style = [node.props.style, props.style];
+    // One object, as an animation can go on for hours.
+    const style = StyleSheet.flatten([node.props.style, props.style] as never);
     node.props = { ...node.props, ...props, style };
     mark(node);
     tell();
@@ -248,6 +262,7 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
         });
         root.render(element);
       },
+      forget: (row) => root.forget(row.fiber as unknown as Unit),
     };
   };
 }
