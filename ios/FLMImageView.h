@@ -15,7 +15,6 @@ typedef NS_ENUM(NSInteger, FLMImageStage) {
 
 @property (nonatomic) std::array<float, 4> radii;
 @property (nonatomic) BOOL opaqueShadow;
-@property (nonatomic, readonly) UIImage *picture;  // nil until it is there
 
 // What becomes of an image with an id, which somebody listens to.
 @property (nonatomic, copy) void (^onStage)(NSString *imageId, FLMImageStage stage, CGSize size, NSString *error);
