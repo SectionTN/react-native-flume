@@ -33,8 +33,6 @@ export type HostNode = {
   sought?: boolean;
   // Its handlers of touches run now.
   touched?: boolean;
-  // Native drove an animation of its view, so its props no longer say how it looks.
-  driven?: boolean;
 };
 export type TextNode = { text: string; up: HostNode | null; hidden?: boolean };
 
@@ -120,7 +118,6 @@ class Node implements HostNode {
   hidden?: boolean;
   sought?: boolean;
   touched?: boolean;
-  driven?: boolean;
   view: RealView | undefined;
   // The calls to a ref that wait for the view.
   readonly waiting: ((view: RealView) => void)[] = [];
@@ -183,8 +180,6 @@ class Handle {
     const { view, type } = this.node;
     // The component of an Expo view always asks. treeOf sees who can use the answer.
     if (view === undefined && !isExpo(type) && !this.plays()) this.node.seek();
-    // Only a component of Animated still has this handle once there is a view.
-    if (view !== undefined) this.node.driven = true;
     return view?.__nativeTag ?? view?._nativeTag ?? NOWHERE;
   }
 

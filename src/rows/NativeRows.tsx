@@ -177,18 +177,11 @@ export function nativeRows(List: ListOf) {
 
     // The other rows around the view, a step at a time while idle, and again when the list has come far enough.
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-    const wake = useCallback(() => {
-      const view = handle.current?.getState();
-      if (view !== undefined) prepared.wake(view);
-    }, [prepared]);
     const extend = useCallback(() => {
       clearTimeout(timer.current);
       const view = handle.current?.getState();
-      if (view === undefined) return;
-      // The next scroll ends the wait.
-      if (prepared.step(view)) timer.current = setTimeout(extend, 0);
-      else timer.current = setTimeout(wake, RESTS);
-    }, [prepared, wake]);
+      if (view !== undefined && prepared.step(view)) timer.current = setTimeout(extend, 0);
+    }, [prepared]);
     // biome-ignore lint/correctness/useExhaustiveDependencies: new data can have more rows around the view
     useEffect(() => {
       timer.current = setTimeout(extend, 0);
@@ -334,8 +327,6 @@ export function nativeRows(List: ListOf) {
 }
 
 const NO_DATA: readonly never[] = [];
-// How long the first row in view has to stay the same for a list at rest, in ms.
-const RESTS = 120;
 
 // The app's separator for the rows React draws, given the app's items.
 const ofItems = (separator: SeparatorOf): SeparatorOf => {

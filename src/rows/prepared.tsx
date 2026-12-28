@@ -57,8 +57,6 @@ const STEP = 20;
 const MOVED = 25;
 // How far from the view a row that React has shown turns native, so nobody sees it change.
 const FAR = 24;
-// How many rows after the last one in view also get the views a finger can animate.
-const NEXT = 2;
 // Rows of one type to try before the type is left to React.
 const TRIES = 3;
 // Prepared rows go to native in one update, unless the view is this close to the last ones it has.
@@ -239,8 +237,6 @@ export class Prepared<T> {
   private plain: readonly Row<T>[] = [];
   private looks = 0;
   private elements: ReactNode[] = [];
-  // The rows in view that React draws so a finger finds the views it animates, by key.
-  private readonly awake = new Map<string, HostNode>();
   // The row a finger is on, and its nodes once they need views.
   private held: string | undefined;
   private late: HostNode | undefined;
@@ -323,16 +319,6 @@ export class Prepared<T> {
     for (const [key, at] of this.inView) {
       if (at < first - FAR || at > last + FAR) this.inView.delete(key);
     }
-    for (const [key, node] of this.awake) {
-      const at = this.rows.get(key)?.index ?? -1;
-      if (at >= first - FAR && at <= last + FAR) continue;
-      this.awake.delete(key);
-      this.changed.add(node);
-    }
-    if (this.changed.size > 0) {
-      this.take();
-      if (this.behind && !this.extending) this.publish();
-    }
     for (let index = first; index <= last && index < table.length; index++) {
       const row = table[index] as Row<T>;
       if (row.built === undefined && row.nodes === undefined) this.inView.set(row.key, index);
@@ -363,22 +349,6 @@ export class Prepared<T> {
       (this.to > sentTo && sentTo - last < CLOSE);
     if (done || away || needed) this.publish();
     return true;
-  }
-
-  // The list rests. The rows in view whose views a finger can animate get them before it comes, as a cell has none.
-  wake(view: { start: number; end: number }): void {
-    if (this.stopped || view.end < 0) return;
-    for (let index = view.start; index <= view.end + NEXT; index++) {
-      const key = this.plain[index]?.key ?? '';
-      const row = this.rows.get(key);
-      const { built } = row ?? {};
-      if (row === undefined || built === undefined || !built.moves || key === this.held) continue;
-      const { node } = built;
-      this.awake.set(key, node);
-      this.rows.set(key, { ...row, type: row.kind, built: undefined, nodes: node, was: built });
-      this.behind = true;
-    }
-    if (this.behind) this.publish();
   }
 
   // The row native has at a place.
@@ -513,11 +483,6 @@ export class Prepared<T> {
       const before = this.rows.get(key);
       // The place in the table comes with publish.
       const row = { key, kind, item: undefined as T, index: -1, type: '' };
-      if (this.awake.has(key)) {
-        this.rows.set(key, { ...row, nodes: node, was: before?.was });
-        this.behind = true;
-        continue;
-      }
       try {
         const built = treeOf(node);
         if (before?.built !== undefined && sameValue(before.built.tree, built.tree)) {

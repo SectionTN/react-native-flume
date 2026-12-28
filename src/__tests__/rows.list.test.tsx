@@ -1013,15 +1013,9 @@ describe('nativeRows', () => {
     type Target = { _nativeTag: number; setNativeProps: (props: object) => void };
     let target: Target | null = null;
     const Animated = Object.assign(
-      (props: {
-        style: { opacity: { now: number } };
-        children?: ReactNode;
-        ref?: Ref<unknown>;
-      }) => {
-        const { style, children, ref: outer } = props;
+      ({ style, children }: { style: { opacity: { now: number } }; children?: ReactNode }) => {
         const ref = (view: unknown) => {
           target = view as Target | null;
-          if (typeof outer === 'function') outer(view);
         };
         return (
           <View ref={ref} collapsable={false} style={{ opacity: style.opacity.now }}>
@@ -1071,44 +1065,6 @@ describe('nativeRows', () => {
       const drawn = mount(given.renderItem({ item: first as Row, index: 0 }) as ReactElement);
       expect(drawn.root.findByType(Animated).props.style.opacity).toBe(value);
       expect(drawn.root.findByType('RCTText' as never).props.children).toBe('1');
-    });
-
-    it('has its views in the rows of a list that rests when a press starts an animation', () => {
-      const handles = new Map<string, Target | null>();
-      const Springy = ({ id }: { id: string }) => {
-        // The view of the row's own component, not of the one that React draws in the list.
-        useLayoutEffect(() => void handles.set(id, target), [id]);
-        return (
-          <Pressable onPressIn={() => {}} onPress={() => {}}>
-            <Animated style={{ opacity: value }} />
-          </Pressable>
-        );
-      };
-      const Plain = () => <Pressable onPressIn={() => {}} onPress={() => {}} />;
-      const renderItem = ({ item, index }: { item: Post; index: number }) =>
-        index % 2 ? <Plain /> : <Springy id={item.id} />;
-      const wakes = () => types().flatMap((type, at) => (type === 'default' ? [at] : []));
-      mount(<NativeRows data={posts(80)} renderItem={renderItem} />);
-      expect(wakes().filter((at) => at < 14)).toEqual([]);
-      view = { start: 0, end: 4 };
-      const first = given.data[0] as Row;
-      act(() => given.onFirstVisibleItemChanged({ index: 0, item: first, key: first.key }));
-      idle();
-      expect(wakes()).toEqual([0, 2, 4, 6]);
-      scroll(40);
-      expect(wakes()).toEqual([40, 42, 44, 46, 48, 50]);
-      scroll(0);
-      expect(wakes()).toEqual([0, 2, 4, 6, 8, 10]);
-      // One that native animated keeps the view it moved.
-      const handle = handles.get('p0');
-      const draw = (index: number) =>
-        given.renderItem({ item: given.data[index] as Row, index }) as ReactElement;
-      act(() => {
-        create(draw(0), { createNodeMock: () => ({ __nativeTag: 7 }) });
-      });
-      expect(handle?._nativeTag).toBe(7);
-      scroll(40);
-      expect(wakes()).toEqual([0, 40, 42, 44, 46, 48, 50]);
     });
   });
 
