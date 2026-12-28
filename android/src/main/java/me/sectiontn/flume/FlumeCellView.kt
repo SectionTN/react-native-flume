@@ -45,7 +45,14 @@ class FlumeCellView(
     set(value) {
       field = value
       isClickable = value
-      isLongClickable = value
+      isLongClickable = value && takesLongPress
+    }
+
+  // Without it, a finger that stays down on the cell or a pressable in it still gives a click when it lets go.
+  var takesLongPress = false
+    set(value) {
+      field = value
+      isLongClickable = value && rowsPressable
     }
 
   // The root's box, background and border: drawn in its Yoga frame, which can be smaller than the cell.
@@ -220,8 +227,8 @@ class FlumeCellView(
     3 -> FlumePressable(context).also { pressable ->
       pressable.setOnClickListener { onPress?.invoke(pressable.pressId, PressKind.PRESS) }
       pressable.setOnLongClickListener {
-        onPress?.invoke(pressable.pressId, PressKind.LONG)
-        true
+        if (takesLongPress) onPress?.invoke(pressable.pressId, PressKind.LONG)
+        takesLongPress
       }
       pressable.onPressed = { onPress?.invoke(pressable.pressId, if (it) PressKind.IN else PressKind.OUT) }
     }

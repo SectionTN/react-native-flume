@@ -459,6 +459,17 @@ describe('Flume props', () => {
     expect(native().props.tellsPressed).toBe(false);
   });
 
+  it('lets native take a long press only when the app listens to one', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const list = (props: object) => createElement(Flume, { data: [item], renderCell, ...props });
+    const tree = await mount(list({ onPress: () => {} }));
+    const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
+    expect(native().props.takesLongPress).toBe(false);
+    await act(async () => tree.update(list({ onPress: () => {}, onLongPress: () => {} })));
+    expect(native().props.takesLongPress).toBe(true);
+  });
+
   it('fills its parent without a style', async () => {
     installHost();
     const { Flume } = await import('../Flume');
