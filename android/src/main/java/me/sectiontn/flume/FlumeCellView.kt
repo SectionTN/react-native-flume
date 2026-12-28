@@ -451,8 +451,8 @@ class FlumeCellView(
       else -> if (view !== this && (access.saysMore || view.contentDescription != null)) View.IMPORTANT_FOR_ACCESSIBILITY_YES
       else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
-    // As one stop with what is inside it, as accessible means in React Native.
-    ViewCompat.setScreenReaderFocusable(view, access.accessible == 1)
+    // As one stop with what is inside it, as accessible means in React Native. RecyclerView makes a row one, and a pinned copy is outside it.
+    ViewCompat.setScreenReaderFocusable(view, access.accessible == 1 || (pinned && view === this && access.accessible == -1))
     // RecyclerView goes on asking the last delegate a row's own view had, so that one is replaced and never taken away.
     // A text sets its own, as its links can be stops too.
     if (view !is FlumeTextView) view.accessibilityDelegate = if (access.saysMore || view === this) CellAccessDelegate(access) else null
@@ -472,6 +472,9 @@ class FlumeCellView(
     }
     view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
   }
+
+  // The row behind a pinned copy would answer a finger that explores the screen.
+  override fun onHoverEvent(event: MotionEvent): Boolean = super.onHoverEvent(event) || pinned
 
   fun hasPressableAt(x: Int, y: Int): Boolean = findPressable(this, x, y) || nearPressable(x, y) != null
 

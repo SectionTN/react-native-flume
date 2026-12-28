@@ -1,5 +1,6 @@
 package me.sectiontn.flume
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -8,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.view.MotionEvent
 import android.view.ViewGroup
 
 // A container whose children are placed by the cell view from Yoga frames. What they draw past it shows, unless it clips.
@@ -91,6 +93,18 @@ open class FlumeGroup(context: Context) : ViewGroup(context) {
   override fun onDrawForeground(canvas: Canvas) {
     super.onDrawForeground(canvas)
     if (ripple?.foreground == true) drawWave(canvas)
+  }
+
+  // In a list Android waits 100 ms before it shows a press, to see if the finger scrolls. React Native tells it at once.
+  // A touch that goes on to a touch delegate is on another view.
+  @SuppressLint("ClickableViewAccessibility")
+  override fun onTouchEvent(event: MotionEvent): Boolean {
+    val takes = super.onTouchEvent(event)
+    if (takes && touchDelegate == null && isClickable && isEnabled && event.actionMasked == MotionEvent.ACTION_DOWN) {
+      drawableHotspotChanged(event.x, event.y)
+      isPressed = true
+    }
+    return takes
   }
 
   // The box itself, which for a cell can be smaller than the view.
