@@ -22,7 +22,7 @@ struct Mounted {
   Style style;
   std::string text;
   std::string runs;
-  bool allowFontScaling = true;
+  int fontScaling = 1;
   std::string imageUri;
   ResizeMode resizeMode = ResizeMode::Cover;
   std::optional<uint32_t> tintColor;

@@ -226,7 +226,7 @@ TEST_CASE("text and image ops decode their specs") {
   CHECK(views.lastText.textAlign == static_cast<int>(TextAlign::Center));
   CHECK(views.lastText.decoration == 1);
   CHECK(views.lastText.maxWidth == 200);
-  CHECK_FALSE(views.lastText.allowFontScaling);
+  CHECK(views.lastText.fontScaling == 0);
   CHECK(views.insetLeft == 3);
   CHECK(views.insetTop == 4);
   CHECK(views.insetRight == 5);
@@ -263,7 +263,7 @@ TEST_CASE("a text without a family decodes an empty family") {
   tree.apply(batch);
   CHECK(views.lastText.fontFamily.empty());
   CHECK(views.lastText.runs.empty());
-  CHECK(views.lastText.allowFontScaling);
+  CHECK(views.lastText.fontScaling == 1);
 }
 
 TEST_CASE("a border that differs by side reaches its view, and the op after it still applies") {
