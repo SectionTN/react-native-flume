@@ -1362,7 +1362,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       }
     }
     if (!retyped.empty()) {
-      [self->_collectionView reloadItemsAtIndexPaths:FLMIndexPaths(retyped)];
+      [self reloadAtOnce:FLMIndexPaths(retyped)];
     }
     // Every changed row, so the cells UIKit prepared ahead of the viewport update too.
     if (resizes && shifts) {
@@ -1403,6 +1403,22 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   [self reindexSlotCells];
   [self retargetJump];
+}
+
+// UIKit fades an old cell out above the new one, so the old one is hidden as soon as the new one is there.
+- (void)reloadAtOnce:(NSArray<NSIndexPath *> *)rows
+{
+  NSMutableArray<UICollectionViewCell *> *old = [NSMutableArray new];
+  for (NSIndexPath *row in rows) {
+    UICollectionViewCell *cell = [_collectionView cellForItemAtIndexPath:row];
+    if (cell != nil) {
+      [old addObject:cell];
+    }
+  }
+  [_collectionView reloadItemsAtIndexPaths:rows];
+  for (UICollectionViewCell *cell in old) {
+    cell.hidden = [_collectionView indexPathForCell:cell] == nil;
+  }
 }
 
 - (void)endBatch
