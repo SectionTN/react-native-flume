@@ -36,8 +36,6 @@ class FlumeTextView(context: Context) : View(context) {
     contentDescription = access?.described(said, context) ?: said
     val more = access?.takeIf { it.saysMore }?.let { CellAccessDelegate(it) }
     if (links.none { !it.wholeBox }) {
-      // The stops made it focusable.
-      if (stops != null) isFocusable = false
       stops = null
       accessibilityDelegate = more
       return
@@ -46,6 +44,8 @@ class FlumeTextView(context: Context) : View(context) {
     val current = stops ?: LinkStops(this).also {
       stops = it
       ViewCompat.setAccessibilityDelegate(this, it)
+      // The helper made it focusable, and TalkBack would read the text a second time after its row.
+      isFocusable = false
     }
     current.said = more
     current.invalidateRoot()
