@@ -45,12 +45,22 @@
 
 - (void)dim:(BOOL)pressed
 {
+  if (pressed != _pressed) {
+    [self tell:pressed ? FLMPressKindIn : FLMPressKindOut];
+  }
   if (pressed) {
     [super setAlpha:_restingAlpha * _pressedOpacity];
     _pressed = YES;
   } else {
     _pressed = NO;
     [super setAlpha:_restingAlpha];
+  }
+}
+
+- (void)tell:(FLMPressKind)kind
+{
+  if (_onPress != nil) {
+    _onPress(_pressId, kind);
   }
 }
 
@@ -66,11 +76,11 @@
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  const BOOL inside = [self takesTouchAt:[touches.anyObject locationInView:self]];
-  [self dim:NO];
-  if (inside && _onPress != nil) {
-    _onPress(_pressId, NO);
+  // The press before its Out, as on Android.
+  if ([self takesTouchAt:[touches.anyObject locationInView:self]]) {
+    [self tell:FLMPressKindPress];
   }
+  [self dim:NO];
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
@@ -81,10 +91,8 @@
 - (void)longPressed:(UILongPressGestureRecognizer *)recognizer
 {
   if (recognizer.state == UIGestureRecognizerStateBegan) {
+    [self tell:FLMPressKindLong];
     [self dim:NO];
-    if (_onPress != nil) {
-      _onPress(_pressId, YES);
-    }
   }
 }
 

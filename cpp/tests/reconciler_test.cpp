@@ -202,6 +202,20 @@ TEST_CASE("a pressable mounts with its id and pressed opacity") {
   CHECK(createdParent(rig.batch, 2) == 1);
 }
 
+TEST_CASE("a pressable is sent again when its ripple changes") {
+  Rig rig;
+  auto row = [](const char* color) {
+    return rowCell(obj({{"type", V("pressable")}, {"id", V("like")}, {"android_ripple", obj({{"color", V(color)}})}}), {});
+  };
+  rig.bind(row("#ff0000"));
+  rig.bind(row("#ff0000"));
+  CHECK(rig.batch.ints.empty());
+  rig.bind(row("#00ff00"));
+  auto op = firstOp(rig.batch, 7, 1);
+  CHECK(op.ints[1] == (1 | 8 | 16));
+  CHECK(static_cast<uint32_t>(op.ints[2]) == 0xff00ff00u);
+}
+
 TEST_CASE("a pressable without a label reads as the texts inside it") {
   auto row = [](const char* text) {
     return rowCell(obj({{"type", V("pressable")}, {"id", V("like")}, {"children", arr({textNode(text, 14, "#0066ff")})}}), {});

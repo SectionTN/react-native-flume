@@ -159,8 +159,9 @@ void CellTree::apply(const OpBatch& batch) {
         if (ViewHandle view = target(id)) {
           views_.pressable(view, string(ints[i + 2]), floats[f], {floats[f + 1], floats[f + 2], floats[f + 3], floats[f + 4]});
         }
-        i += 3;
-        f += 5;
+        // The ripple is Android's.
+        i += 5;
+        f += 6;
         break;
       }
       case Op::Accessibility: {

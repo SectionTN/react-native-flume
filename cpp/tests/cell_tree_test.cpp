@@ -286,7 +286,7 @@ TEST_CASE("a border that differs by side reaches its view, and the op after it s
 TEST_CASE("pressables and accessibility reach their views") {
   OpBatch batch;
   batch.create(1, ViewKind::Pressable, 0, 0);
-  batch.pressable(1, "like", 0.5f, {1, 2, 3, 4});
+  batch.pressable(1, "like", 0.5f, {1, 2, 3, 4}, {.shown = true, .color = 0xffff0000u, .radius = 20});
   batch.accessibility(1, "Like", {.hint = "Adds a like", .state = 8, .accessible = true}, true);
   batch.accessibility(1, "", {.testID = "like", .role = "switch"}, true);
   FakeViews views;

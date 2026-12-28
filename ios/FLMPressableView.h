@@ -1,4 +1,5 @@
 #import "FLMBoxView.h"
+#import "FLMPressKind.h"
 
 // A pressable cell view: dims while touched, presses on a lift inside, long presses at 500 ms.
 @interface FLMPressableView : FLMBoxView <UIGestureRecognizerDelegate>
@@ -9,6 +10,6 @@
 
 - (BOOL)takesTouchAt:(CGPoint)point;  // in its own space, with its hitSlop
 
-@property (nonatomic, copy) void (^onPress)(NSString *pressId, BOOL longPress);
+@property (nonatomic, copy) void (^onPress)(NSString *pressId, FLMPressKind kind);
 
 @end

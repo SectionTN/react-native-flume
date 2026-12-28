@@ -22,7 +22,7 @@ class FlumeAdapter(
   private val density = context.resources.displayMetrics.density
   val geometry = ListGeometry(density)
   private val attached = AttachTracker()
-  var onPress: ((position: Int, pressId: String?, long: Boolean) -> Unit)? = null
+  var onPress: ((position: Int, pressId: String?, kind: PressKind) -> Unit)? = null
   var spans = LaneSpans(IntArray(0))
   var onFirstData: (() -> Unit)? = null
   // Every row binds again at the same data, which the list lays out without item animations.
@@ -365,9 +365,9 @@ class FlumeAdapter(
     orient(cell)
     val holder = Holder(cell)
     // The position is read at click time, so a recycled holder reports the item it shows now.
-    cell.onPress = { pressId, long ->
+    cell.onPress = { pressId, kind ->
       val position = holder.bindingAdapterPosition
-      if (position != RecyclerView.NO_POSITION) onPress?.invoke(position, pressId, long)
+      if (position != RecyclerView.NO_POSITION) onPress?.invoke(position, pressId, kind)
     }
     return holder
   }

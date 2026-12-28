@@ -182,6 +182,8 @@ export interface NativeProps extends ViewProps {
   keyboardShouldPersistTaps?: CodegenTypes.WithDefault<'always' | 'never' | 'handled', 'never'>;
   // Rows are clickable only when the list has a press handler.
   rowsPressable?: CodegenTypes.WithDefault<boolean, false>;
+  // Native tells of a finger going down on a pressable, and letting go, only when JS listens.
+  tellsPressed?: CodegenTypes.WithDefault<boolean, false>;
   maintainVisibleContentPosition?: Readonly<{
     disabled?: boolean;
     autoscrollToTopThreshold?: CodegenTypes.Double;
@@ -213,6 +215,8 @@ export interface NativeProps extends ViewProps {
   >;
   onCellPress?: CodegenTypes.DirectEventHandler<PressEvent>;
   onCellLongPress?: CodegenTypes.DirectEventHandler<PressEvent>;
+  onCellPressIn?: CodegenTypes.DirectEventHandler<PressEvent>;
+  onCellPressOut?: CodegenTypes.DirectEventHandler<PressEvent>;
   onScroll?: CodegenTypes.DirectEventHandler<ScrollEvent>;
   onScrollBeginDrag?: CodegenTypes.DirectEventHandler<ScrollEvent>;
   onScrollEndDrag?: CodegenTypes.DirectEventHandler<ScrollEvent>;

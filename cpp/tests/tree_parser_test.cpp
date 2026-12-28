@@ -244,6 +244,23 @@ TEST_CASE("hitSlop is one number, or one for some sides") {
   CHECK(slop(obj({{"left", V(4)}, {"top", V(1)}})) == std::array<float, 4>{1, 0, 0, 4});
 }
 
+TEST_CASE("a ripple is Pressable's, and none without a color, a radius or borderless") {
+  auto of = [](const flume::Value& ripple) {
+    return flume::parseTree(obj({{"type", V("pressable")}, {"id", V("a")}, {"android_ripple", ripple}})).root->ripple;
+  };
+  CHECK(!flume::parseTree(obj({{"type", V("pressable")}, {"id", V("a")}})).root->ripple.shown);
+  CHECK(!of(obj({{"foreground", V(true)}})).shown);
+  CHECK(of(obj({{"color", V("#ff0000")}})) == flume::Ripple{.shown = true, .alone = true, .color = 0xffff0000u});
+  CHECK(of(obj({{"borderless", V(true)}, {"radius", V(20)}, {"foreground", V(true)}})) ==
+        flume::Ripple{.shown = true, .borderless = true, .foreground = true, .alone = true, .radius = 20});
+  CHECK(of(obj({{"color", V("#ff0000")}, {"alpha", V(0.5)}})).color == 0x80ff0000u);
+  const flume::Value dimmed = obj({{"type", V("pressable")},
+                                   {"id", V("a")},
+                                   {"pressedOpacity", V(0.5)},
+                                   {"android_ripple", obj({{"radius", V(20)}})}});
+  CHECK(!flume::parseTree(dimmed).root->ripple.alone);
+}
+
 TEST_CASE("a role, a hint and a state") {
   auto r = flume::parseTree(obj({{"type", V("view")},
                                  {"accessibilityRole", V("checkbox")},

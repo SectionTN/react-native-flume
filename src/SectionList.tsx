@@ -143,6 +143,8 @@ type FlatProps =
   | 'reactCells'
   | 'onPress'
   | 'onLongPress'
+  | 'onPressIn'
+  | 'onPressOut'
   | 'getItemType'
   | 'getItemLayout'
   | 'getFixedItemSize'
@@ -177,6 +179,8 @@ export type SectionListProps<ItemT, SectionT = DefaultSectionT> = Omit<
   // A press on an item renderCell drew. React rows handle their own.
   onPress?: ((info: SectionListPressInfo<ItemT, SectionT>) => void) | null;
   onLongPress?: ((info: SectionListPressInfo<ItemT, SectionT>) => void) | null;
+  onPressIn?: ((info: SectionListPressInfo<ItemT, SectionT>) => void) | null;
+  onPressOut?: ((info: SectionListPressInfo<ItemT, SectionT>) => void) | null;
   // A press on a worklet header or footer.
   onSectionPress?: ((info: SectionPressInfo<ItemT, SectionT>) => void) | null;
   // The section whose header became the pinned one, and its index in sections.
@@ -334,6 +338,8 @@ function SectionListInner<ItemT, SectionT>(
     renderSectionFooterCell: givenFooterCell,
     onPress: givenPress,
     onLongPress: givenLongPress,
+    onPressIn: givenPressIn,
+    onPressOut: givenPressOut,
     onSectionPress: givenSectionPress,
     onStickyHeaderChange,
     ItemSeparatorComponent: givenItemSeparator,
@@ -612,6 +618,8 @@ function SectionListInner<ItemT, SectionT>(
     renderCell: cell,
     onPress: pressed(present(givenPress), present(givenSectionPress)),
     onLongPress: pressed(present(givenLongPress), undefined),
+    onPressIn: pressed(present(givenPressIn), undefined),
+    onPressOut: pressed(present(givenPressOut), undefined),
     onStickyHeaderChange: onStickyHeaderChange
       ? ({ item: { section } }: { item: Row }) =>
           onStickyHeaderChange({ section, index: sections.indexOf(section) })
