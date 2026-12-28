@@ -428,9 +428,8 @@ class FlumeAdapter(
     cell.rowsPressable = rowsPressable
     val start = if (BindStats.enabled) SystemClock.elapsedRealtimeNanos() else 0L
     val batch = FlumeJni.bind(storeId, cell.cellId, index, geometry.cellWidthDp(spans.of(position, geometry.numColumns)), geometry.cellHeightDp()) ?: return
-    cell.storeId = storeId
+    cell.showRow(storeId, index)
     cell.apply(batch)
-    if (cell.hearsImages) cell.showsRow(FlumeJni.keyAt(storeId, index))
     if (cell.hasParts) cell.bindParts(FlumeJni.keyAt(storeId, index), index)
     batch.stats?.let { BindStats.record(SystemClock.elapsedRealtimeNanos() - start, it) }
   }
