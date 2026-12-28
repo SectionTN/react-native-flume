@@ -23,7 +23,8 @@ class Pictures private constructor(private val shown: MutableList<Shown>) {
     view.setImageDrawable(was.picture)
     view.scaleType = was.scale
     if (was.scale == ImageView.ScaleType.MATRIX) view.imageMatrix = was.matrix
-    // Some lay their image view out only when they have a picture.
+    // expo-image hides an empty one, and lays it out only when it has a picture.
+    view.visibility = View.VISIBLE
     if (view.width == 0) view.layout(0, 0, place.width(), place.height())
   }
 
