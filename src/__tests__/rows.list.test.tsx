@@ -1233,7 +1233,7 @@ describe('nativeRows', () => {
         <View style={{ zIndex: 2 }} />
       </View>,
       <View key="4" style={{ borderStyle: 'dashed', borderWidth: 1 }} />,
-      <View key="5" {...{ importantForAccessibility: 'no-hide-descendants' }} />,
+      <View key="5" {...{ accessibilityLiveRegion: 'polite' }} />,
       <View key="6" {...{ renderToHardwareTextureAndroid: true }} />,
     ];
     const renderItem = ({ index }: { index: number }) => rows[index];
@@ -1622,6 +1622,35 @@ describe('nativeRows', () => {
     act(() => drawn.update(row()));
     expect(drawn.root.findAllByType('RCTText' as never)).toHaveLength(1);
     expect(drawn.root.findByType('RCTInput' as never)).toBe(input);
+  });
+
+  it('hides from a screen reader what the platform of the app hides', () => {
+    const looks: Record<string, object> = {
+      p0: { importantForAccessibility: 'no-hide-descendants', accessibilityElementsHidden: true },
+      p1: { importantForAccessibility: 'no' },
+      p2: { importantForAccessibility: 'yes' },
+      p3: { accessibilityElementsHidden: true },
+    };
+    const renderItem = ({ item }: { item: Post }) => (
+      <View {...looks[item.id]}>
+        <Text>a</Text>
+      </View>
+    );
+    mount(<NativeRows data={posts(4)} renderItem={renderItem} />);
+    const said = [0, 1, 2, 3].map((index) => {
+      const { accessibilityElementsHidden: hidden, accessible } = tree(index) as {
+        accessibilityElementsHidden?: boolean;
+        accessible?: boolean;
+      };
+      return { hidden, accessible };
+    });
+    // On Android, where only the first of the two props counts.
+    expect(said).toEqual([
+      { hidden: true, accessible: undefined },
+      { hidden: undefined, accessible: false },
+      { hidden: undefined, accessible: undefined },
+      { hidden: undefined, accessible: undefined },
+    ]);
   });
 
   it('asks for the photo of a cell as the cell did when React takes over its row', () => {

@@ -115,7 +115,7 @@ void OpBatch::pressable(int id, const std::string& pressId, float pressedOpacity
 void OpBatch::accessibility(int id, const std::string& label, const Access& access, bool pressable) {
   const std::string role = access.role.empty() && pressable ? "button" : access.role;
   const int accessible = access.accessible ? (*access.accessible ? 1 : 0) : -1;
-  const int state = access.state | (access.ignoresInvertColors ? kIgnoresInvertColors : 0);
+  const int state = access.state | (access.ignoresInvertColors ? kIgnoresInvertColors : 0) | (access.hidden ? kHidden : 0);
   ints.insert(ints.end(), {code(Op::Accessibility), id, addStringOrNone(label), addStringOrNone(access.testID),
                            addStringOrNone(role), addStringOrNone(access.hint), state, accessible});
   count_++;

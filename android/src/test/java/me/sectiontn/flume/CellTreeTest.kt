@@ -149,6 +149,12 @@ class CellTreeTest {
   }
 
   @Test
+  fun aHiddenViewSaysSoNextToItsState() {
+    tree.apply(batch(intArrayOf(1, 1, 0, 0, 0, 8, 1, -1, -1, -1, -1, 2 or (1 shl 16) or (1 shl 17), -1), floatArrayOf(), first = true))
+    assertEquals(CellAccess(null, null, null, 2, -1, hidden = true), views.said!!.second)
+  }
+
+  @Test
   fun aTextGetsItsPlaceAndTheOpAfterItStillApplies() {
     tree.apply(batch(intArrayOf(1, 1, 1, 0, 0, 16, 1, 1, 12, 1, 5), floatArrayOf(4f), first = true))
     assertEquals(1 to 8f, views.place)

@@ -350,6 +350,7 @@ void FLMCellViews::accessibility(flume::ViewHandle handle, const std::optional<s
   view.accessibilityLabel = label ? @(label->c_str()) : nil;
   view.accessibilityIdentifier = access.testID.empty() ? nil : @(access.testID.c_str());
   view.accessibilityIgnoresInvertColors = access.ignoresInvertColors;
+  view.accessibilityElementsHidden = access.hidden;
   view.accessibilityHint = access.hint.empty() ? nil : @(access.hint.c_str());
   UIAccessibilityTraits traits = FLMTraits(access);
   if ([view isKindOfClass:FLMTextView.class]) {
@@ -360,6 +361,6 @@ void FLMCellViews::accessibility(flume::ViewHandle handle, const std::optional<s
   view.accessibilityTraits = traits;
   view.accessibilityValue = FLMSpokenState(access, traits);
   // Without accessible a reused view goes back to its own default, as Android's AUTO does.
-  view.isAccessibilityElement = access.accessible.value_or(
+  view.isAccessibilityElement = !access.hidden && access.accessible.value_or(
       [view isKindOfClass:[FLMPressableView class]] || [view isKindOfClass:[FLMTextView class]]);
 }

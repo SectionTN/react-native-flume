@@ -437,7 +437,7 @@ class FlumeCellView(
 
   override fun accessibility(view: View, label: String?, access: CellAccess) {
     if (view is FlumeTextView) view.say(label, access) else view.contentDescription = access.described(label, context)
-    view.importantForAccessibility = when (access.accessible) {
+    view.importantForAccessibility = if (access.hidden) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else when (access.accessible) {
       1 -> View.IMPORTANT_FOR_ACCESSIBILITY_YES
       0 -> View.IMPORTANT_FOR_ACCESSIBILITY_NO
       // Android leaves out a view inside the row that says something and takes no touch, unless it is told.
