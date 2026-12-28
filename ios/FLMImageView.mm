@@ -1,7 +1,6 @@
 #import "FLMImageView.h"
 
 #import <React/RCTConvert.h>
-#import <React/RCTViewComponentView.h>
 
 #import "FLMColor.h"
 #import "FLMImages.h"
