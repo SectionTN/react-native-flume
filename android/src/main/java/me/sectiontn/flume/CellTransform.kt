@@ -87,10 +87,16 @@ class CellTransform(private val density: Float) {
     fun into(view: View, point: FloatArray): Boolean {
       point[0] -= view.left.toFloat()
       point[1] -= view.top.toFloat()
-      if (view.matrix.isIdentity) return true
-      val back = Matrix()
-      if (!view.matrix.invert(back)) return false
-      back.mapPoints(point)
+      // Android draws a view through its flat matrix first and its properties after.
+      val flat = if (Build.VERSION.SDK_INT >= 29) view.animationMatrix else null
+      return (flat == null || back(flat, point)) && back(view.matrix, point)
+    }
+
+    private fun back(matrix: Matrix, point: FloatArray): Boolean {
+      if (matrix.isIdentity) return true
+      val inverse = Matrix()
+      if (!matrix.invert(inverse)) return false
+      inverse.mapPoints(point)
       return true
     }
 

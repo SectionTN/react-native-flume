@@ -2731,7 +2731,7 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
                in:(UIView *)pressed
                at:(CGPoint)at
 {
-  const CGPoint in = [cell touch:at of:pressId kind:kind];
+  const CGPoint in = [cell touch:at in:pressed of:pressId];
   if (!_tellsPressed && (kind == FLMPressKindIn || kind == FLMPressKindOut)) {
     return;
   }

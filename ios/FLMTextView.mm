@@ -367,6 +367,7 @@ static NSString *FLMLinksHint(NSInteger links)
     [super touchesCancelled:touches withEvent:event];
     return;
   }
+  _finger = [touches.anyObject locationInView:self];
   [self letGo];
 }
 

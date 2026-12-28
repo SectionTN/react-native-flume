@@ -112,6 +112,7 @@
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
+  _finger = [touches.anyObject locationInView:self];
   if (!_held) {
     [self dim:NO];
   }

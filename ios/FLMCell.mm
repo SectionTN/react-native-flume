@@ -122,6 +122,12 @@
   [super touchesEnded:touches withEvent:event];
 }
 
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+  _finger = [touches.anyObject locationInView:self];
+  [super touchesCancelled:touches withEvent:event];
+}
+
 - (BOOL)rowTakesLong
 {
   return _views->rowTakesLong;
@@ -148,10 +154,11 @@
   self.contentView.alpha = pressed && self.rowPressId != nil ? _views->rowPressedOpacity : 1;
 }
 
-- (CGPoint)touch:(CGPoint)at of:(NSString *)pressId kind:(FLMPressKind)kind
+- (CGPoint)touch:(CGPoint)at in:(UIView *)pressed of:(NSString *)pressId
 {
-  if (kind == FLMPressKindIn) {
-    _touchedView = -1;
+  // A list that runs from the right mirrors its cells, and their content back.
+  if (pressed == self) {
+    at = [self convertPoint:at toView:self.contentView];
   }
   if (pressId.length == 0) {
     return at;
@@ -217,6 +224,8 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
 // A control of a part takes touches past the part's box too, by its hitSlop, as in any React Native view.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
 {
+  // Only a new touch looks for its view.
+  _touchedView = -1;
   if (self.hasParts && !self.hidden && self.userInteractionEnabled && [self pointInside:point withEvent:event]) {
     for (FLMPartBox *box in _views->parts()) {
       const CGPoint at = [self convertPoint:point toView:box];

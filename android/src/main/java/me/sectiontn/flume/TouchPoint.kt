@@ -25,14 +25,15 @@ class TouchPoint(private val list: ViewGroup) {
     if (!down) endedAt = SystemClock.uptimeMillis()
   }
 
-  // A press that no finger made, such as TalkBack's, is in the middle of the view. innermost takes a point of the pressed view into
-  // the one it counts from, null for the pressed view itself.
+  // innermost takes a point of the pressed view into the one it counts from, null for the pressed view itself. A press that no finger
+  // made, such as TalkBack's, is in the middle of the pressed view.
   fun on(pressed: View, innermost: (x: Float, y: Float) -> FloatArray?): PressPoint {
     val density = list.resources.displayMetrics.density
     val onList = floatArrayOf(x, y)
     val inside = floatArrayOf(x, y)
-    val touched = down || endedAt?.let { SystemClock.uptimeMillis() - it < TOUCH_MS } == true
-    if (!touched || !CellTransform.into(pressed, list, inside)) {
+    val recent = down || endedAt?.let { SystemClock.uptimeMillis() - it < TOUCH_MS } == true
+    val touched = recent && CellTransform.into(pressed, list, inside)
+    if (!touched) {
       inside[0] = pressed.width / 2f
       inside[1] = pressed.height / 2f
       val box = RectF(0f, 0f, pressed.width.toFloat(), pressed.height.toFloat())
@@ -42,7 +43,8 @@ class TouchPoint(private val list: ViewGroup) {
     }
     val page = Rect()
     (RootViewUtil.getRootView(list) as? ViewGroup)?.offsetDescendantRectToMyCoords(list, page)
-    val at = innermost(inside[0] / density, inside[1] / density) ?: floatArrayOf(inside[0] / density, inside[1] / density)
+    val own = floatArrayOf(inside[0] / density, inside[1] / density)
+    val at = if (touched) innermost(own[0], own[1]) ?: own else own
     return PressPoint((page.left + onList[0]) / density, (page.top + onList[1]) / density, at[0], at[1])
   }
 

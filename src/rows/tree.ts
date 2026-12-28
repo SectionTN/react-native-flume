@@ -419,7 +419,7 @@ function ordersItsOwn(props: Props): boolean {
     props.accessibilityElementsHidden === true ||
     (props.importantForAccessibility ?? 'auto') !== 'auto' ||
     typeof props.onClick === 'function' ||
-    props.nativeID != null ||
+    Boolean(props.nativeID) ||
     props.pointerEvents === 'none' ||
     props.pointerEvents === 'box-only' ||
     zIndex != null ||
