@@ -241,7 +241,7 @@ You can write `renderCell` inline. The rows are built again only when its code o
 | Builder | Description |
 | --- | --- |
 | `cell.view(style?, children?, options?)` | Returns a box that lays out its children with flexbox. A child can be `null` or `false`, so a condition such as `sold && cell.text('Sold')` works as in React. |
-| `cell.text(text, style?, options?)` | Returns a text that follows the system font size, up to `maxFontSizeMultiplier` in the options, or not at all with `allowFontScaling` set to `false`. `text` is a string or a number, or an array when some words look different. |
+| `cell.text(text, style?, options?)` | Returns a text that follows the system font size, up to `maxFontSizeMultiplier` in the options, or not at all with `allowFontScaling` set to `false`. `text` is a string or a number, or an array when some words look different or are links. |
 | `cell.image({ source, resizeMode?, tintColor?, ...style })` | Returns an image loaded from `source`, which is a URL, `{ uri, headers }`, or an image of the app from `require`. Call `require` outside `renderCell`, because it does not work inside a worklet. An image takes the size of its source where the style gives none: its own for an image of the app, or the `width` and `height` next to `uri`. |
 | `cell.pressable({ id, pressedOpacity?, hitSlop?, android_ripple?, ...style }, children?)` | Returns a box that calls `onPress` and `onLongPress` with its `id` and fades to `pressedOpacity` (0.7) while pressed. `hitSlop` lets it take touches that many dp past its edges, inside its row. It is a number, or `{ top, right, bottom, left }`. `android_ripple` shows a ripple on Android in place of the fade. It takes the keys of React Native's `Pressable`, and the ripple follows the box's rounded corners. |
 | `cell.native(name, props?, style?)` | Returns a native view that another library registered with React Native, such as a Lottie animation or an Expo gradient. See [Native views](#native-views). |
@@ -256,6 +256,14 @@ cell.text(
   { fontSize: 16, color: '#111111' }
 );
 ```
+
+To make a word a link, such as a mention, give its `cell.text` an `id`. Tapping the word calls the list's `onPress` with that `id`, and tapping next to it presses the row:
+
+```tsx
+cell.text(['Thanks ', cell.text('@sam', { color: '#0066ff' }, { id: 'sam' })]);
+```
+
+On iOS, a link turns gray while it is pressed, as in React Native. To keep its look, add `suppressHighlighting: true` next to the `id`.
 
 ### Accessibility
 
