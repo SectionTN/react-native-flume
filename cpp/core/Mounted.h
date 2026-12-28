@@ -40,6 +40,7 @@ struct Mounted {
   std::vector<TextLink> links;
   std::string linesId;
   std::string toldLinesId;  // whose lines the last TextLines op told, empty once the text is another
+  Touches touches = Touches::Auto;
   std::string layoutId;
   std::string key;
   std::string accessibilityLabel;

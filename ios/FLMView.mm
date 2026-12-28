@@ -1519,7 +1519,7 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
       }
       NSIndexPath *path = [view->_collectionView indexPathForCell:row];
       if (path != nil) {
-        [view emitPress:path.item pressId:pressId kind:kind in:pressed at:at];
+        [view emitPress:path.item pressId:pressId kind:kind of:row in:pressed at:at];
       }
     };
     cell.onImage = ^(const std::string &key, NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) {
@@ -2730,9 +2730,11 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
 - (void)emitPress:(NSInteger)position
           pressId:(NSString *)pressId
              kind:(FLMPressKind)kind
+               of:(FLMCell *)cell
                in:(UIView *)pressed
                at:(CGPoint)at
 {
+  const CGPoint in = [cell touch:at in:pressed of:pressId];
   if (!_tellsPressed && (kind == FLMPressKindIn || kind == FLMPressKindOut)) {
     return;
   }
@@ -2746,13 +2748,13 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
   const CGPoint page = FLMPagePoint(pressed, at);
   switch (kind) {
     case FLMPressKindPress:
-      return emitter->onCellPress({row, key, id, page.x, page.y, at.x, at.y});
+      return emitter->onCellPress({row, key, id, page.x, page.y, in.x, in.y});
     case FLMPressKindLong:
-      return emitter->onCellLongPress({row, key, id, page.x, page.y, at.x, at.y});
+      return emitter->onCellLongPress({row, key, id, page.x, page.y, in.x, in.y});
     case FLMPressKindIn:
-      return emitter->onCellPressIn({row, key, id, page.x, page.y, at.x, at.y});
+      return emitter->onCellPressIn({row, key, id, page.x, page.y, in.x, in.y});
     case FLMPressKindOut:
-      return emitter->onCellPressOut({row, key, id, page.x, page.y, at.x, at.y});
+      return emitter->onCellPressOut({row, key, id, page.x, page.y, in.x, in.y});
   }
 }
 
@@ -2818,7 +2820,7 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
   [collectionView deselectItemAtIndexPath:indexPath animated:NO];
   if (![self reactRowAt:indexPath]) {
     FLMCell *cell = [self cellAt:indexPath];
-    [self emitPress:indexPath.item pressId:[self rowPressIdAt:indexPath] kind:FLMPressKindPress in:cell at:cell.finger];
+    [self emitPress:indexPath.item pressId:[self rowPressIdAt:indexPath] kind:FLMPressKindPress of:cell in:cell at:cell.finger];
   }
 }
 
@@ -2832,6 +2834,7 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
       [self emitPress:path.item
               pressId:[self rowPressIdAt:path]
                  kind:FLMPressKindLong
+                   of:_heldCell
                    in:_heldCell
                    at:[recognizer locationInView:_heldCell]];
     }

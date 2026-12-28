@@ -9,7 +9,7 @@
 @class FLMRowParts;
 
 // A worklet cell: binds through the engine into its own view tree and sizes itself from the bound root.
-@interface FLMCell : FLMRowCell
+@interface FLMCell : FLMRowCell <FLMTouched>
 
 @property (nonatomic) int holderId;
 // The list's, which makes the native views of its rows.
@@ -22,6 +22,8 @@
 @property (nonatomic, readonly) CGFloat length;
 @property (nonatomic, copy) void (^onPress)(FLMCell *cell, NSString *pressId, FLMPressKind kind, UIView *pressed, CGPoint at);
 @property (nonatomic, readonly) CGPoint finger;  // the last one on the row
+// A point of a pressed view of the row, in the view React Native counts it from: the innermost one the finger went down on.
+- (CGPoint)touch:(CGPoint)at in:(UIView *)pressed of:(NSString *)pressId;
 // An image of the row that somebody listens to. The row is told by its key, as an image can be there while the row binds.
 @property (nonatomic, copy) void (^onImage)(const std::string &key, NSString *imageId, FLMImageStage stage, CGSize size, NSString *error);
 // The frame of a view of the row that somebody listens to, in its parent.

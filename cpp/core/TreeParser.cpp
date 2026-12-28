@@ -15,6 +15,12 @@ const std::string* stringAt(const Value& value, const char* key) {
   return v != nullptr && v->kind() == Value::Kind::String ? &v->asString() : nullptr;
 }
 
+Touches touchesOf(const std::string& name) {
+  if (name == "none") return Touches::None;
+  if (name == "box-none") return Touches::BoxNone;
+  return name == "box-only" ? Touches::BoxOnly : Touches::Auto;
+}
+
 std::optional<ResizeMode> resizeModeOf(const std::string& name) {
   if (name == "cover") return ResizeMode::Cover;
   if (name == "contain") return ResizeMode::Contain;
@@ -209,6 +215,7 @@ std::unique_ptr<Node> parseNode(const Value& value, Parsing& parsing) {
   if (const std::string* key = stringAt(value, "key")) node->key = *key;
   if (const std::string* id = stringAt(value, "linesId")) node->linesId = *id;
   if (const std::string* id = stringAt(value, "layoutId")) node->layoutId = *id;
+  if (const std::string* touches = stringAt(value, "pointerEvents")) node->touches = touchesOf(*touches);
   if (const std::string* id = stringAt(value, "id")) node->pressId = *id;
   if (node->type == NodeType::Text && !node->pressId.empty()) {
     TextLink whole = linkOf(value, node->pressId);

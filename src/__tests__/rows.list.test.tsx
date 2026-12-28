@@ -1487,6 +1487,56 @@ describe('nativeRows', () => {
     expect(said).toEqual([at, at, at, at]);
   });
 
+  it('tells native which views of a button a press can count from', () => {
+    // What native reads of the views in the first row, by their testID or the words in them.
+    const touches = (row: ReactNode) => {
+      mount(<NativeRows data={posts(1)} renderItem={() => row} />);
+      idle();
+      const found: Record<string, unknown> = {};
+      const look = (node: Record<string, unknown>) => {
+        found[String(node.type)] = node.pointerEvents;
+        for (const child of (node.children ?? []) as Record<string, unknown>[]) look(child);
+      };
+      look(tree(0) as unknown as Record<string, unknown>);
+      return found;
+    };
+    const press = () => {};
+    const inButton = (props: object) =>
+      touches(
+        <Pressable onPress={press}>
+          <View {...props}>
+            <Text>word</Text>
+          </View>
+        </Pressable>,
+      );
+    const all = { pressable: undefined, text: undefined };
+    // React Native has no view for one that only gives a place.
+    expect(inButton({ style: { padding: 8 } })).toEqual({ ...all, view: 'box-none' });
+    for (const props of [
+      { style: { backgroundColor: 'red' } },
+      { style: { borderTopWidth: 1 } },
+      { style: { overflow: 'hidden' } },
+      { style: { opacity: 0.5 } },
+      { testID: 'box' },
+      { accessible: true },
+      { importantForAccessibility: 'no' },
+    ]) {
+      expect(inButton(props)).toEqual({ ...all, view: undefined });
+    }
+    for (const pointerEvents of ['none', 'box-none', 'box-only']) {
+      expect(inButton({ pointerEvents, testID: 'box' }).view).toBe(pointerEvents);
+    }
+    const alone = <Pressable onPress={press} {...{ pointerEvents: 'box-only' }} />;
+    expect(touches(alone).pressable).toBe('box-only');
+    // Nothing around a button is asked for.
+    const around = (
+      <View style={{ padding: 8 }}>
+        <Pressable onPress={press} />
+      </View>
+    );
+    expect(touches(around)).toEqual({ view: undefined, pressable: undefined });
+  });
+
   it('takes a long press only where the pressed component has one', () => {
     const said: string[] = [];
     const say = (word: string) => () => said.push(word);

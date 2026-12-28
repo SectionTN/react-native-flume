@@ -14,6 +14,13 @@
 namespace flume {
 
 enum class NodeType : uint8_t { View, Text, Image, Pressable, Native, React };
+// React Native's pointerEvents: which of a view and what is in it a touch can count from.
+enum class Touches : uint8_t { Auto, None, BoxNone, BoxOnly };
+
+// A box alone holds others to cut.
+inline bool clips(NodeType type, const Style& s) {
+  return (type == NodeType::View || type == NodeType::Pressable || type == NodeType::React) && s.overflow == YGOverflowHidden;
+}
 
 // What a node tells a screen reader and a test, besides its label.
 // Next to Access::state in an Accessibility op.
@@ -62,6 +69,7 @@ struct Node {
   bool silent = false;  // Android: no click sound for its press
   std::string nativeName;  // the name a library registered its view under
   Value nativeProps;       // an object without nulls
+  Touches touches = Touches::Auto;
   int part = 0;            // the React part that takes this place, whose children stand in until it has rendered
   std::vector<TextLink> links;  // the parts of a text that take a press of their own
   std::string linesId;   // of a text whose lines native tells, whenever they are others

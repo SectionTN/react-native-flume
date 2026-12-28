@@ -315,6 +315,14 @@ int Engine::count(int storeId) {
   return store == nullptr ? 0 : store->list.count();
 }
 
+std::optional<TouchedAt> Engine::touchedAt(int storeId, int holderId, const std::string& pressId, float x, float y, int from) {
+  auto store = find(storeId);
+  if (store == nullptr) return std::nullopt;
+  auto it = store->holders.find(holderId);
+  if (it == store->holders.end() || it->second == nullptr || it->second->root == nullptr) return std::nullopt;
+  return flume::touchedAt(*it->second->root, pressId, x, y, from);
+}
+
 void Engine::releaseHolder(int storeId, int holderId) {
   auto store = find(storeId);
   if (store == nullptr) return;

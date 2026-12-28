@@ -25,10 +25,13 @@
   CGFloat _natural;  // the root's own height from the last bind, what the cell reports for self-sizing
   CGFloat _stretched;  // the height the root is laid out at, 0 for its own
   BOOL _told;  // that a finger is on the row
+  __weak UITouch *_touch;  // the first finger on the row
   std::string _key;  // of the row it shows
   // Of the views in the row that something listens to. A grid stretches the row after its bind, so they wait for that.
   std::map<std::string, CGRect> _frames;
 }
+
+@synthesize touchedView = _touchedView;
 
 - (instancetype)initWithFrame:(CGRect)frame
 {
@@ -102,22 +105,45 @@
   [self showPress];
 }
 
+- (void)follow:(NSSet<UITouch *> *)touches
+{
+  if ([touches containsObject:_touch]) {
+    _finger = [_touch locationInView:self];
+  }
+}
+
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  _finger = [touches.anyObject locationInView:self];
+  if (!FLMIsDown(_touch)) {
+    _touch = touches.anyObject;
+    _touchedView = -1;
+  }
+  [self follow:touches];
   [super touchesBegan:touches withEvent:event];
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  _finger = [touches.anyObject locationInView:self];
+  [self follow:touches];
   [super touchesMoved:touches withEvent:event];
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  _finger = [touches.anyObject locationInView:self];
+  [self follow:touches];
   [super touchesEnded:touches withEvent:event];
+  if ([touches containsObject:_touch]) {
+    _touch = nil;
+  }
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+  [self follow:touches];
+  [super touchesCancelled:touches withEvent:event];
+  if ([touches containsObject:_touch]) {
+    _touch = nil;
+  }
 }
 
 - (BOOL)rowTakesLong
@@ -144,6 +170,26 @@
 {
   const BOOL pressed = self.highlighted || _held;
   self.contentView.alpha = pressed && self.rowPressId != nil ? _views->rowPressedOpacity : 1;
+}
+
+- (CGPoint)touch:(CGPoint)at in:(UIView *)pressed of:(NSString *)pressId
+{
+  // A list that runs from the right mirrors its cells, and their content back.
+  if (pressed == self) {
+    at = [self convertPoint:at toView:self.contentView];
+  }
+  // A link in a text counts from the text.
+  if (pressId.length == 0 || ![pressed conformsToProtocol:@protocol(FLMTouched)]) {
+    return at;
+  }
+  UIView<FLMTouched> *view = (UIView<FLMTouched> *)pressed;
+  const auto found =
+      flume::Engine::instance().touchedAt(_storeId, _holderId, pressId.UTF8String, at.x, at.y, view.touchedView);
+  if (!found) {
+    return at;
+  }
+  view.touchedView = found->viewId;
+  return CGPointMake(found->x, found->y);
 }
 
 - (void)tellPress:(FLMPressKind)kind

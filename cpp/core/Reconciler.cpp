@@ -51,11 +51,6 @@ bool drawsBox(NodeType type, const Style& s) {
   return hasPaint(s) || (type != NodeType::Image && anyRadius(s));
 }
 
-// A box alone holds others to cut.
-bool clips(NodeType type, const Style& s) {
-  return (type == NodeType::View || type == NodeType::Pressable || type == NodeType::React) && s.overflow == YGOverflowHidden;
-}
-
 bool visualChanged(const Style& a, const Style& b) {
   return a.backgroundColor != b.backgroundColor || a.opacity != b.opacity || a.borderRadii != b.borderRadii ||
          a.borderWidth != b.borderWidth || a.borderColor != b.borderColor || a.sideWidths != b.sideWidths ||
@@ -133,6 +128,7 @@ void copyProps(Mounted& mounted, Node& fresh) {
   mounted.nativeName = std::move(fresh.nativeName);
   mounted.part = fresh.part;
   mounted.nativeProps = std::move(fresh.nativeProps);
+  mounted.touches = fresh.touches;
   mounted.layoutId = std::move(fresh.layoutId);
   mounted.linesId = std::move(fresh.linesId);
   mounted.links = std::move(fresh.links);
@@ -290,6 +286,7 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
     mounted.access = std::move(fresh.access);
     emitAccessibility(holder, mounted, out);
   }
+  mounted.touches = fresh.touches;
   mounted.layoutId = std::move(fresh.layoutId);
   mounted.linesId = std::move(fresh.linesId);
   if (mounted.links != fresh.links) {
