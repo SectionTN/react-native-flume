@@ -24,7 +24,7 @@ import {
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSeparatorLinks, type SeparatorLinks } from '../separators';
-import type { CellNode, SeparatorProps, Separators } from '../types';
+import type { CellImageNews, CellNode, SeparatorProps, Separators } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const flatten = (style: unknown): object =>
@@ -123,6 +123,7 @@ type Given = {
   data: Row[];
   getItemType: (row: Row) => string;
   nativeItem: (row: Row) => CellNode | undefined;
+  onCellImage: (news: CellImageNews) => void;
   renderItem: (info: { item: Row; index: number }) => ReactNode;
   onPress: (info: { item: Row; index: number; id?: string }) => void;
   onPressIn: (info: { item: Row; index: number; id?: string }) => void;
@@ -630,6 +631,50 @@ describe('nativeRows', () => {
       props: { startColor: 'processed red', angle: 4 },
       style: { height: 8 },
     });
+  });
+
+  it('tells an Image of the row what becomes of it, in the order React Native does', () => {
+    const said: unknown[] = [];
+    const uri = 'https://a.b/c.png';
+    const hear = (name: string) => (event: { nativeEvent: object }) =>
+      said.push([name, event.nativeEvent]);
+    const Photo = () => {
+      const [ready, setReady] = useState(false);
+      return (
+        <View>
+          <Image
+            source={{ uri }}
+            onLoadStart={hear('start') as never}
+            onLoad={hear('load') as never}
+            onError={hear('error') as never}
+            onLoadEnd={() => setReady(true)}
+          />
+          <Text>{ready ? 'there' : 'loading'}</Text>
+        </View>
+      );
+    };
+    const renderItem = ({ index }: { index: number }) =>
+      index === 0 ? <Photo /> : <Image source={{ uri }} />;
+    mount(<NativeRows data={posts(2)} renderItem={renderItem} getItemType={(p: Post) => p.id} />);
+    idle();
+    expect(types()).toEqual(['native:p0', 'native:p1']);
+    const cells = tree(0)?.children as CellNode[] | undefined;
+    const [image, text] = cells ?? [];
+    expect([image?.id, tree(1)?.id]).toEqual([expect.any(String), undefined]);
+    expect(text?.text).toBe('loading');
+    const news = { key: 'p0', id: image?.id as string, width: 0, height: 0, error: '' };
+    act(() => given.onCellImage({ ...news, stage: 0 }));
+    act(() => given.onCellImage({ ...news, stage: 2, error: 'gone' }));
+    act(() => given.onCellImage({ ...news, stage: 1, width: 40, height: 30 }));
+    expect(said).toEqual([
+      ['start', {}],
+      ['error', { error: 'gone' }],
+      ['load', { source: { uri, width: 40, height: 30 } }],
+    ]);
+    expect((tree(0)?.children as CellNode[] | undefined)?.[1]?.text).toBe('there');
+    // The row of an image that is gone hears nothing.
+    act(() => given.onCellImage({ ...news, key: 'none', stage: 1 }));
+    expect(said).toHaveLength(3);
   });
 
   describe('a view of an Expo module', () => {

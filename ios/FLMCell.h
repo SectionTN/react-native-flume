@@ -1,3 +1,4 @@
+#import "FLMImageView.h"
 #import "FLMPressKind.h"
 #import "FLMRowCell.h"
 
@@ -19,6 +20,8 @@
 // The bound row's own length along the scroll axis.
 @property (nonatomic, readonly) CGFloat length;
 @property (nonatomic, copy) void (^onPress)(FLMCell *cell, NSString *pressId, FLMPressKind kind);
+// An image of the row that somebody listens to. The row is told by its key, as an image can be there while the row binds.
+@property (nonatomic, copy) void (^onImage)(const std::string &key, NSString *imageId, FLMImageStage stage, CGSize size, NSString *error);
 @property (nonatomic, copy) void (^onPlace)(FLMCell *cell, NSInteger position);  // UIKit gave it a place, in a batch inside its animation
 
 - (BOOL)bindStore:(int)storeId index:(NSInteger)index width:(CGFloat)width height:(CGFloat)height horizontal:(BOOL)horizontal;

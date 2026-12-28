@@ -106,9 +106,12 @@ flume::ViewHandle FLMCellViews::create(flume::ViewKind kind)
     case flume::ViewKind::Text:
       view = [FLMTextView new];
       break;
-    case flume::ViewKind::Image:
-      view = [FLMImageView new];
+    case flume::ViewKind::Image: {
+      FLMImageView *image = [FLMImageView new];
+      image.onStage = onImage;
+      view = image;
       break;
+    }
     case flume::ViewKind::Pressable: {
       FLMPressableView *pressable = [FLMPressableView new];
       pressable.onPress = onPress;

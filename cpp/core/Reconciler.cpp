@@ -77,7 +77,7 @@ bool imageStyleChanged(const Style& a, const Style& b) {
 }
 
 bool imageChanged(const Mounted& m, const Node& n) {
-  return m.imageUri != n.imageUri || m.resizeMode != n.resizeMode || m.tintColor != n.tintColor ||
+  return m.imageUri != n.imageUri || m.imageId != n.imageId || m.resizeMode != n.resizeMode || m.tintColor != n.tintColor ||
          m.imageHeaders != n.imageHeaders;
 }
 
@@ -120,6 +120,7 @@ void copyProps(Mounted& mounted, Node& fresh) {
   mounted.runs = std::move(fresh.runs);
   mounted.allowFontScaling = fresh.allowFontScaling;
   mounted.imageUri = std::move(fresh.imageUri);
+  mounted.imageId = std::move(fresh.imageId);
   mounted.resizeMode = fresh.resizeMode;
   mounted.tintColor = fresh.tintColor;
   mounted.imageHeaders = std::move(fresh.imageHeaders);
@@ -262,6 +263,7 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
   bool imageProps = mounted.type == NodeType::Image && imageChanged(mounted, fresh);
   if (imageProps) {
     mounted.imageUri = std::move(fresh.imageUri);
+    mounted.imageId = std::move(fresh.imageId);
     mounted.resizeMode = fresh.resizeMode;
     mounted.tintColor = fresh.tintColor;
     mounted.imageHeaders = std::move(fresh.imageHeaders);
@@ -465,7 +467,7 @@ void Reconciler::emitViewStyle(const Mounted& node, OpBatch& out) {
 }
 
 void Reconciler::emitImage(const Mounted& node, OpBatch& out) {
-  out.image(node.viewId, node.imageUri, node.style, node.resizeMode, node.tintColor, node.imageHeaders);
+  out.image(node.viewId, node.imageUri, node.style, node.resizeMode, node.tintColor, node.imageHeaders, node.imageId);
 }
 
 void Reconciler::emitPressable(const Mounted& node, OpBatch& out) {

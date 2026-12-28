@@ -219,6 +219,17 @@ export interface NativeProps extends ViewProps {
   onCellLongPress?: CodegenTypes.DirectEventHandler<PressEvent>;
   onCellPressIn?: CodegenTypes.DirectEventHandler<PressEvent>;
   onCellPressOut?: CodegenTypes.DirectEventHandler<PressEvent>;
+  // What becomes of an image that has an id: 0 it started to load, 1 it is there, 2 it failed.
+  onCellImage?: CodegenTypes.DirectEventHandler<
+    Readonly<{
+      key: string;
+      id: string;
+      stage: CodegenTypes.Int32;
+      width: CodegenTypes.Double;
+      height: CodegenTypes.Double;
+      error: string;
+    }>
+  >;
   onScroll?: CodegenTypes.DirectEventHandler<ScrollEvent>;
   onScrollBeginDrag?: CodegenTypes.DirectEventHandler<ScrollEvent>;
   onScrollEndDrag?: CodegenTypes.DirectEventHandler<ScrollEvent>;

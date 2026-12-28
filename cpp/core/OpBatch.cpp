@@ -74,9 +74,9 @@ void OpBatch::text(int id, const std::string& text, const std::string& runs, con
 }
 
 void OpBatch::image(int id, const std::string& uri, const Style& s, ResizeMode mode, std::optional<uint32_t> tint,
-                    const Headers& headers) {
+                    const Headers& headers, const std::string& imageId) {
   ints.insert(ints.end(), {code(Op::Image), id, addString(uri), static_cast<int32_t>(mode), tint ? 1 : 0, color(tint, 0),
-                           static_cast<int32_t>(headers.size())});
+                           addStringOrNone(imageId), static_cast<int32_t>(headers.size())});
   for (const auto& [key, value] : headers) ints.insert(ints.end(), {addString(key), addString(value)});
   floats.insert(floats.end(), {s.width.pointsOr(0), s.height.pointsOr(0), bitmapRadius(s, 0), bitmapRadius(s, 1),
                                bitmapRadius(s, 2), bitmapRadius(s, 3)});

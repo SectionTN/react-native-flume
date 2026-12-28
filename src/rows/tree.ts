@@ -567,7 +567,15 @@ export function treeOf(row: HostNode): Built {
       return press as CellNode;
     }
     pressOf(node);
-    if (type === 'RCTImageView') return imageOf(props);
+    if (type === 'RCTImageView') {
+      const image = imageOf(props);
+      // Its id tells native that the app listens to it.
+      if (LOADS.some((name) => typeof props[name] === 'function')) {
+        image.id = String(node.id);
+        presses.set(image.id, node);
+      }
+      return image;
+    }
     if (shields > 0 && /Switch|Input|Slider|Button|Picker/.test(type)) {
       throw new NeedsViews(`pointerEvents around ${type}`);
     }
@@ -610,7 +618,9 @@ export function treeOf(row: HostNode): Built {
   };
 }
 
+const LOADS = ['onLoadStart', 'onLoad', 'onLoadEnd', 'onError'];
 const IMAGE_PROPS = [
+  ...LOADS,
   'source',
   'src',
   'resizeMode',

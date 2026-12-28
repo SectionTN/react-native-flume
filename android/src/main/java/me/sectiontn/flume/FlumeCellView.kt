@@ -39,6 +39,25 @@ class FlumeCellView(
 
   // Receives the pressable id (null for the cell itself) and what happened to it.
   var onPress: ((id: String?, kind: PressKind) -> Unit)? = null
+  var onImage: ((key: String, news: ImageNews) -> Unit)? = null
+
+  // Whether one of its rows had an image with an id. Only then does it need to know the row's key.
+  var hearsImages = false
+    private set
+  private var rowKey = ""
+  private var applying = false
+  private val early = ArrayList<ImageNews>()
+
+  // Called after a bind, during which an image from the memory is there already.
+  fun showsRow(key: String) {
+    rowKey = key
+    early.forEach { onImage?.invoke(key, it) }
+    early.clear()
+  }
+
+  private fun heard(news: ImageNews) {
+    if (applying) early.add(news) else onImage?.invoke(rowKey, news)
+  }
 
   // Rows are clickable only when the list has a press handler, so TalkBack and the keyboard see them right.
   var rowsPressable = false
@@ -102,7 +121,9 @@ class FlumeCellView(
   // A bind lays the root out at its own height, so the next measure stretches it again.
   fun apply(batch: FlumeBatch) {
     moves.bound()
+    applying = true
     tree.apply(batch)
+    applying = false
     naturalHeightPx = tree.rootHeightPx
     naturalHeightDp = tree.rawHeightDp
     stretchedPx = 0
@@ -341,7 +362,8 @@ class FlumeCellView(
   }
 
   override fun image(view: View, spec: ImageSpec) {
-    (view as? FlumeImageView)?.let { FlumeImages.bind(it, spec) }
+    if (spec.id != null) hearsImages = true
+    (view as? FlumeImageView)?.let { FlumeImages.bind(it, spec, ::heard) }
   }
 
   override fun imageInsets(view: View, leftPx: Float, topPx: Float, rightPx: Float, bottomPx: Float) {

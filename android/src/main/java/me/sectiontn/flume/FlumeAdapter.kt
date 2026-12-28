@@ -24,6 +24,7 @@ class FlumeAdapter(
   private val attached = AttachTracker()
   var onRowChanged: ((id: Long) -> Unit)? = null
   var onPress: ((position: Int, pressId: String?, kind: PressKind) -> Unit)? = null
+  var onImage: ((key: String, news: ImageNews) -> Unit)? = null
   var spans = LaneSpans(IntArray(0))
   var onFirstData: (() -> Unit)? = null
   // Every row binds again at the same data, which the list lays out without item animations.
@@ -371,6 +372,7 @@ class FlumeAdapter(
     cell.rowsPressable = rowsPressable
     orient(cell)
     val holder = Holder(cell)
+    cell.onImage = { key, news -> onImage?.invoke(key, news) }
     // The position is read at click time, so a recycled holder reports the item it shows now.
     cell.onPress = { pressId, kind ->
       val position = holder.bindingAdapterPosition
@@ -428,6 +430,7 @@ class FlumeAdapter(
     val batch = FlumeJni.bind(storeId, cell.cellId, index, geometry.cellWidthDp(spans.of(position, geometry.numColumns)), geometry.cellHeightDp()) ?: return
     cell.storeId = storeId
     cell.apply(batch)
+    if (cell.hearsImages) cell.showsRow(FlumeJni.keyAt(storeId, index))
     if (cell.hasParts) cell.bindParts(FlumeJni.keyAt(storeId, index), index)
     batch.stats?.let { BindStats.record(SystemClock.elapsedRealtimeNanos() - start, it) }
   }

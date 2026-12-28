@@ -3,13 +3,16 @@ package me.sectiontn.flume
 import android.content.Context
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.drawable.Animatable
 import com.facebook.drawee.backends.pipeline.Fresco
+import com.facebook.drawee.controller.BaseControllerListener
 import com.facebook.drawee.drawable.ScalingUtils
 import com.facebook.drawee.generic.GenericDraweeHierarchy
 import com.facebook.drawee.generic.GenericDraweeHierarchyBuilder
 import com.facebook.drawee.generic.RoundingParams
 import com.facebook.drawee.view.SimpleDraweeView
 import com.facebook.imagepipeline.common.ResizeOptions
+import com.facebook.imagepipeline.image.ImageInfo
 import com.facebook.imagepipeline.request.ImageRequestBuilder
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.modules.fresco.ReactNetworkImageRequest
@@ -17,6 +20,9 @@ import com.facebook.react.views.imagehelper.ImageSource
 
 // The bitmap fills the padding, set to the content insets, so a border draws beside it as in React Native's iOS Image.
 class FlumeImageView(context: Context, hierarchy: GenericDraweeHierarchy) : SimpleDraweeView(context, hierarchy) {
+  // Of the image it shows, when somebody listens to it.
+  var imageId: String? = null
+
   fun setInsets(left: Int, top: Int, right: Int, bottom: Int) {
     if (left != paddingLeft || top != paddingTop || right != paddingRight || bottom != paddingBottom) {
       setPadding(left, top, right, bottom)
@@ -34,7 +40,8 @@ object FlumeImages {
     return FlumeImageView(context, hierarchy)
   }
 
-  fun bind(view: FlumeImageView, spec: ImageSpec) {
+  fun bind(view: FlumeImageView, spec: ImageSpec, tell: (ImageNews) -> Unit = {}) {
+    view.imageId = spec.id
     val hierarchy = view.hierarchy
     // Kotlin 2.2 reads actualImageScaleType as a val, so the setter is called directly.
     hierarchy.setActualImageScaleType(
@@ -57,6 +64,21 @@ object FlumeImages {
     view.controller = Fresco.newDraweeControllerBuilder()
       .setImageRequest(request)
       .setOldController(view.controller)
+      .setControllerListener(spec.id?.let { listener(view, it, tell) })
       .build()
+  }
+
+  // A view can show another image by the time one is there.
+  private fun listener(view: FlumeImageView, id: String, tell: (ImageNews) -> Unit) = object : BaseControllerListener<ImageInfo>() {
+    private fun say(stage: ImageStage, width: Int = 0, height: Int = 0, error: String = "") {
+      if (view.imageId == id) tell(ImageNews(id, stage, width, height, error))
+    }
+
+    override fun onSubmit(request: String, callerContext: Any?) = say(ImageStage.STARTED)
+
+    override fun onFinalImageSet(request: String, imageInfo: ImageInfo?, animatable: Animatable?) =
+      say(ImageStage.LOADED, imageInfo?.width ?: 0, imageInfo?.height ?: 0)
+
+    override fun onFailure(request: String, throwable: Throwable) = say(ImageStage.FAILED, error = throwable.message.orEmpty())
   }
 }

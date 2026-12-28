@@ -8,10 +8,11 @@
 
 @property (nonatomic, weak) id<RCTImageLoaderProtocol> loader;
 
-// Calls back on the main queue, in the same frame when the image is already decoded; returns a cancel block.
+// Calls back on the main queue, in the same frame when the image is already decoded, and before it is whole for an image that
+// comes in steps. Returns a cancel block.
 - (dispatch_block_t)load:(NSURLRequest *)request
                     size:(CGSize)size
               resizeMode:(RCTResizeMode)mode
-              completion:(void (^)(UIImage *image))completion;
+              completion:(void (^)(UIImage *image, BOOL whole, NSError *error))completion;
 
 @end

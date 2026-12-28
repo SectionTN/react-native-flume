@@ -24,6 +24,7 @@ struct Mounted {
   std::string runs;
   bool allowFontScaling = true;
   std::string imageUri;
+  std::string imageId;
   ResizeMode resizeMode = ResizeMode::Cover;
   std::optional<uint32_t> tintColor;
   Headers imageHeaders;

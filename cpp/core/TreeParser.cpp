@@ -174,6 +174,7 @@ std::unique_ptr<Node> parseNode(const Value& value, Parsing& parsing) {
     node->type = NodeType::Text;
   } else if (*type == "image") {
     node->type = NodeType::Image;
+    if (const std::string* id = stringAt(value, "id")) node->imageId = *id;
   } else if (*type == "native") {
     node->type = NodeType::Native;
     if (!parseNative(value, *node, error)) return nullptr;

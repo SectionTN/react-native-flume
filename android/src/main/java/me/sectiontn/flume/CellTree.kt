@@ -85,9 +85,9 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
           f += 7
         }
         6 -> {
-          val headerCount = ints[i + 6]
+          val headerCount = ints[i + 7]
           val headers = HashMap<String, String>(headerCount)
-          for (h in 0 until headerCount) headers[strings[ints[i + 7 + 2 * h]]] = strings[ints[i + 8 + 2 * h]]
+          for (h in 0 until headerCount) headers[strings[ints[i + 8 + 2 * h]]] = strings[ints[i + 9 + 2 * h]]
           val spec = ImageSpec(
             uri = strings[ints[i + 2]],
             resizeMode = ints[i + 3],
@@ -96,9 +96,10 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
             widthPx = (floats[f] * density).roundToInt(),
             heightPx = (floats[f + 1] * density).roundToInt(),
             radiiPx = FloatArray(4) { floats[f + 2 + it] * density },
+            id = if (ints[i + 6] >= 0) strings[ints[i + 6]] else null,
           )
           target(id)?.let { views.image(it, spec) }
-          i += 7 + 2 * headerCount
+          i += 8 + 2 * headerCount
           f += 6
         }
         10 -> {

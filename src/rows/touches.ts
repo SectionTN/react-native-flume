@@ -1,3 +1,4 @@
+import type { CellImageNews } from '../types';
 import type { HostNode } from './renderer';
 import type { Followed } from './tree';
 
@@ -12,6 +13,23 @@ export const pressEvent = (target: unknown) => ({
 });
 
 type Call = ((event: object) => unknown) | null | undefined;
+
+// Calls the handlers of an Image in the order React Native does.
+export function tellImage(node: HostNode, news: Omit<CellImageNews, 'key' | 'id'>): void {
+  const { props, instance } = node;
+  const tell = (name: string, nativeEvent: object) =>
+    (props[name] as Call)?.({ ...pressEvent(instance), nativeEvent });
+  const { stage, width, height, error } = news;
+  if (stage === 0) {
+    tell('onLoadStart', {});
+    return;
+  }
+  if (stage === 1) {
+    const [source] = [props.source].flat() as ({ uri?: string } | undefined)[];
+    tell('onLoad', { source: { uri: source?.uri, width, height } });
+  } else tell('onError', { error });
+  tell('onLoadEnd', {});
+}
 
 // Pressable measures its view when a touch starts, to know when the finger leaves it. Native tells that here.
 const unmeasured = (view: unknown) =>

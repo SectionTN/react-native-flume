@@ -40,7 +40,7 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // Frame 3: ints [3, id]; floats [x, y, w, h]
 // ViewStyle 4: ints [4, id, backgroundColor, borderColor, shadowColor]; floats [opacity, rTL, rTR, rBR, rBL, borderWidth, elevation, shadowOpacity, shadowRadius, shadowOffsetX, shadowOffsetY]
 // Text 5: ints [5, id, textIdx, color, weight, lines, familyIdx (-1 none), italic, align, decoration, fontScaling, runsIdx (-1 none, TextRuns.h)]; floats [fontSize, maxWidth, lineHeight (0 none), letterSpacing, insetLeft, insetTop, insetRight]
-// Image 6: ints [6, id, uriIdx, resizeMode, hasTint, tint, headerCount, (keyIdx, valueIdx)...]; floats [w, h, rTL, rTR, rBR, rBL] (the bitmap's radii, the box's less the border)
+// Image 6: ints [6, id, uriIdx, resizeMode, hasTint, tint, imageIdIdx (-1 none), headerCount, (keyIdx, valueIdx)...]; floats [w, h, rTL, rTR, rBR, rBL] (the bitmap's radii, the box's less the border)
 // Pressable 7: ints [7, id, pressIdIdx, ripple (1 shown, 2 borderless, 4 foreground, 8 has a color, 16 in place of the opacity), 32 without a long press and 64 without a sound, its color]; floats [pressedOpacity, hitSlop top, right, bottom, left, the ripple's radius (-1 none)]
 // Accessibility 8: ints [8, id, labelIdx, testIdIdx, roleIdx, hintIdx (each -1 none), state (Access in Node.h, with kIgnoresInvertColors), accessible (-1 unset, 0, 1)]
 // Move 9: ints [9, id, index]
@@ -75,7 +75,7 @@ struct OpBatch {
   void text(int id, const std::string& text, const std::string& runs, const Style& s, float maxWidth, bool allowFontScaling, float insetLeft,
             float insetTop, float insetRight);
   void image(int id, const std::string& uri, const Style& s, ResizeMode mode, std::optional<uint32_t> tint,
-             const Headers& headers);
+             const Headers& headers, const std::string& imageId = {});
   void textPlace(int id, TextPlace place, float insetBottom);
   void pressable(int id, const std::string& pressId, float pressedOpacity, const std::array<float, 4>& hitSlop = {},
                  const Ripple& ripple = {}, bool takesLong = true, bool silent = false);

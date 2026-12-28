@@ -501,6 +501,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       val index = rows.dataIndex(position)
       if (index >= 0) emitPress(index, FlumeJni.keyAt(storeId, index), pressId, kind)
     }
+    adapter.onImage = { key, news -> dispatch(FlumeImageEvent(UIManagerHelper.getSurfaceId(this), id, key, news)) }
     adapter.onFirstData = { opening.filled(geometry.ready)?.let { open(it) } }
     adapter.onAutoscroll = { position, viewPosition, animated ->
       endScrollCommand()
