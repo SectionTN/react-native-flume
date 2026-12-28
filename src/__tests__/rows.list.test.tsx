@@ -1119,13 +1119,15 @@ describe('nativeRows', () => {
     });
 
     it('only calls the handlers of one whose look native draws', () => {
-      for (const index of [1, 2]) {
+      const told = [1, 2].map((index) => {
         calls.length = 0;
         touch(index, 'onPressIn');
         touch(index, 'onPress');
         touch(index, 'onPressOut');
-        expect(calls).toEqual(['in', 'press', 'out']);
-      }
+        return calls.join(' ');
+      });
+      // A TouchableOpacity has no shortest press.
+      expect(told).toEqual(['in press out', 'in out press']);
     });
 
     it('takes the ripple along', () => {
@@ -1481,6 +1483,33 @@ describe('nativeRows', () => {
     expect(said).toEqual(['long']);
     touch(2, 'Out');
     expect(said).toEqual(['long', 'out']);
+  });
+
+  it('tells the end of a slow press before the press, and of a quick one after it', () => {
+    const said: string[] = [];
+    const all = {
+      onPressIn: () => said.push('in'),
+      onPress: () => said.push('press'),
+      onPressOut: () => said.push('out'),
+    };
+    const rows: Record<string, ReactNode> = {
+      p0: <Pressable {...all} />,
+      p1: <TouchableOpacity {...all} />,
+    };
+    mount(<NativeRows data={posts(2)} renderItem={({ item }: { item: Post }) => rows[item.id]} />);
+    const clock = vi.spyOn(Date, 'now');
+    const tap = (index: number, ms: number) => {
+      said.length = 0;
+      clock.mockReturnValue(1000);
+      touch(index, 'In');
+      clock.mockReturnValue(1000 + ms);
+      press(index);
+      touch(index, 'Out');
+      return said.join(' ');
+    };
+    const told = [tap(0, 60), tap(0, 400), tap(1, 60)];
+    clock.mockRestore();
+    expect(told).toEqual(['in press out', 'in out press', 'in out press']);
   });
 
   it('plays the click of a press once, and not where the app turned it off', () => {
