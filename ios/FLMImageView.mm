@@ -198,42 +198,39 @@ static CGSize pixelsOf(UIImage *image)
 
 @end
 
-static void FLMEachView(UIView *view, void (^run)(UIView *))
+static void FLMEachImageView(UIView *view, void (^run)(UIImageView *))
 {
-  run(view);
+  if ([view isKindOfClass:UIImageView.class]) {
+    run((UIImageView *)view);
+  }
   for (UIView *child in view.subviews) {
-    FLMEachView(child, run);
+    FLMEachImageView(child, run);
   }
 }
 
 void FLMHandOverPictures(UIView *cell, UIView *row)
 {
-  NSMutableArray<FLMImageView *> *images = [NSMutableArray new];
-  FLMEachView(cell, ^(UIView *view) {
-    if ([view isKindOfClass:FLMImageView.class] && ((FLMImageView *)view).picture != nil) {
-      [images addObject:(FLMImageView *)view];
+  NSMutableArray<UIImageView *> *shown = [NSMutableArray new];
+  FLMEachImageView(cell, ^(UIImageView *view) {
+    if (view.image != nil) {
+      [shown addObject:view];
     }
   });
-  if (images.count == 0) {
+  if (shown.count == 0) {
     return;
   }
-  FLMEachView(row, ^(UIView *view) {
-    if (![view isKindOfClass:RCTViewComponentView.class]) {
-      return;
-    }
-    UIView *content = ((RCTViewComponentView *)view).contentView;
-    if (![content isKindOfClass:UIImageView.class] || ((UIImageView *)content).image != nil) {
+  FLMEachImageView(row, ^(UIImageView *view) {
+    if (view.image != nil) {
       return;
     }
     const CGRect place = [view convertRect:view.bounds toView:row];
-    for (FLMImageView *image in images) {
-      const CGRect was = [image convertRect:image.bounds toView:cell];
-      if (fabs(was.origin.x - place.origin.x) < 1 && fabs(was.origin.y - place.origin.y) < 1 &&
-          fabs(was.size.width - place.size.width) < 1 && fabs(was.size.height - place.size.height) < 1) {
-        ((UIImageView *)content).image = image.picture;
+    for (UIImageView *was in shown) {
+      const CGRect there = [was convertRect:was.bounds toView:cell];
+      if (fabs(there.origin.x - place.origin.x) < 1 && fabs(there.origin.y - place.origin.y) < 1 &&
+          fabs(there.size.width - place.size.width) < 1 && fabs(there.size.height - place.size.height) < 1) {
+        view.image = was.image;
         return;
       }
     }
   });
 }
-
