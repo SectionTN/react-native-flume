@@ -22,7 +22,10 @@ class FlumeAdapter(
   private val density = context.resources.displayMetrics.density
   val geometry = ListGeometry(density)
   private val attached = AttachTracker()
-  var onRowChanged: ((id: Long) -> Unit)? = null
+  var onRowChanged: ((id: Long, react: Boolean) -> Unit)? = null
+
+  // Of the cells that are React rows from the next layout on, by the id of the row.
+  val pictures = HashMap<Long, Pictures>()
   var onPress: ((position: Int, pressId: String?, kind: PressKind) -> Unit)? = null
   var onImage: ((key: String, news: ImageNews) -> Unit)? = null
   var spans = LaneSpans(IntArray(0))
@@ -318,7 +321,7 @@ class FlumeAdapter(
 
   override fun changed(index: Int) {
     val position = index + rows.headerCount
-    onRowChanged?.invoke(getItemId(position))
+    onRowChanged?.invoke(getItemId(position), ViewTypes.isReact(getItemViewType(position)))
     notifyItemChanged(position)
   }
 
@@ -421,6 +424,7 @@ class FlumeAdapter(
       }
       slot.stand = null
       slots.bind(slot, request.group, request.kind, request.key, request.index, model.itemLengthPx(position))
+      if (pictures.isNotEmpty()) slot.view?.let { pictures.remove(getItemId(position))?.giveTo(it) }
       return
     }
     val cell = holder.cell ?: return
