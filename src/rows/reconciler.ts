@@ -108,10 +108,12 @@ type EffectHook = {
 type MemoHook = { is: 'memo'; value: unknown; deps: readonly unknown[] | null | undefined };
 type EventHook = { is: 'event'; run: AnyFunction; next: AnyFunction | null; call: AnyFunction };
 type StoreHook = { is: 'store'; value: unknown; read: () => unknown; next: (() => unknown) | null };
+type CacheHook = { is: 'cache'; slots: unknown[] };
 type RefHook = { current: unknown; is?: undefined };
-type Hook = StateHook | EffectHook | MemoHook | EventHook | StoreHook | RefHook;
+type Hook = StateHook | EffectHook | MemoHook | EventHook | StoreHook | CacheHook | RefHook;
 
-type Scope = { context: AnyContext; value: unknown; readers: Set<Unit>; up: Scope | null };
+// A context that a unit gives to all below it.
+type Scope = { context: AnyContext; value: unknown; from: Unit; up: Scope | null };
 
 type ClassUpdate = {
   late: boolean;
@@ -144,78 +146,104 @@ type ClassPart = {
 const NONE: Unit[] = [];
 const NO_PROPS: Props = {};
 
-// One component, view or text in the tree. The names other code reads are the ones of React's fibers.
+// What is true of a unit.
+const DIRTY = 1;
+// Its last render did not finish, so the same element is no reason to skip it.
+const STALE = 2;
+const GONE = 4;
+// Waits in the list of the commit.
+const TOUCHED = 8;
+// A Suspense that shows its fallback, or an Activity that is hidden.
+const COVERED = 16;
+// A Suspense whose content was on screen once.
+const SHOWN = 32;
+// Of the old children, one that is still there.
+const KEPT = 64;
+// Its component has just been replaced by Fast Refresh.
+const REFRESHED = 128;
+// Its children were given another order that no commit has seen.
+const MOVED = 256;
+
+type RefState = {
+  now: unknown;
+  // The one of the last commit, when this one replaces it.
+  old: unknown;
+  changed: boolean;
+  // It has its view.
+  on: boolean;
+  cleanup: unknown;
+};
+
+// One component, view or text in the tree. A list opens with thousands of them, so what only a few have shares a field.
 export class Unit {
   // The component a consumer sees, which is the inner one of a memo around a function.
   type: unknown = null;
   key: string | null = null;
   index = 0;
-  // Its place among the children it was last drawn with.
-  slot = 0;
   props: Props = NO_PROPS;
-  ref: unknown = null;
-  refCleanup: unknown = null;
-  readonly alternate = null;
   children: Unit[] = NONE;
+  // The view of a host, the part of a class, the scope of a provider, and what a Suspense or an Activity waits for.
   node: unknown = null;
   hooks: Hook[] | null = null;
-  part: ClassPart | null = null;
   // The element it was drawn from. The same one again changes nothing.
   element: unknown = null;
   // The type in the element, and the comparison of a memo.
   elementType: unknown = null;
   compare: ((a: Props, b: Props) => boolean) | null = null;
+  // The nearest context above it, and those it has read.
   scope: Scope | null = null;
   reads: Scope[] | null = null;
-  provides: Scope | null = null;
-  memoCache: unknown[][] | null = null;
-  dirty = false;
-  // Its last render did not finish, so the same element is no reason to skip it.
-  stale = false;
-  gone = false;
-  // Waits in the list of the commit.
-  touched = false;
-  refChanged = false;
-  oldRef: unknown = null;
-  // Its ref has its view.
-  refOn = false;
-  // Of a Suspense: shows its fallback. Of an Activity: hidden.
-  covered = false;
-  // Of a Suspense: its content was on screen once, and what it waits for.
-  shown = false;
-  waits: WeakSet<object> | null = null;
-  kept = false;
-  // Its component has just been replaced by Fast Refresh.
-  refreshed = false;
-
+  refs: RefState | null = null;
+  // Of a host with one text in it and nothing else, which has no unit of its own.
+  words: unknown = null;
+  flags = 0;
   readonly return: Unit | null;
 
   constructor(
     readonly tag: number,
     parent: Unit | null,
     readonly root: Root,
-    readonly depth: number,
   ) {
     this.return = parent;
+  }
+
+  // The names below are the ones of React's fibers, for code that walks from a component to its view.
+  get alternate(): null {
+    return null;
   }
 
   get memoizedProps(): Props {
     return this.props;
   }
 
-  // As findNodeHandle walks from a component to its view.
   get child(): Unit | null {
     return this.children[0] ?? null;
   }
 
   get sibling(): Unit | null {
-    return this.return?.children[this.slot + 1] ?? null;
+    const beside = this.return?.children;
+    return beside?.[beside.indexOf(this) + 1] ?? null;
   }
 
   get stateNode(): unknown {
-    return this.tag === CLASS ? this.part?.instance : this.node;
+    return this.tag === CLASS ? partOf(this)?.instance : this.node;
+  }
+
+  get ref(): unknown {
+    return this.refs?.now ?? null;
+  }
+
+  get refCleanup(): unknown {
+    return this.refs?.cleanup ?? null;
+  }
+
+  set refCleanup(cleanup: unknown) {
+    if (this.refs !== null) this.refs.cleanup = cleanup;
   }
 }
+
+const partOf = (target: Unit) => (target.tag === CLASS ? (target.node as ClassPart | null) : null);
+const givenBy = (target: Unit) => (target.tag === PROVIDER ? (target.node as Scope | null) : null);
 
 // ---- what is rendered now
 
@@ -266,10 +294,11 @@ function hookOf<H extends Hook>(make: (owner: Unit) => H): H {
   const at = cursor++;
   const known = owner.hooks[at];
   if (known !== undefined) {
-    if (isDev && owner.refreshed && !isAlike(known, make(owner))) throw new Restart();
+    if (isDev && (owner.flags & REFRESHED) !== 0 && !isAlike(known, make(owner)))
+      throw new Restart();
     return known as H;
   }
-  if (isDev && owner.refreshed) throw new Restart();
+  if (isDev && (owner.flags & REFRESHED) !== 0) throw new Restart();
   const hook = make(owner);
   owner.hooks.push(hook);
   return hook;
@@ -279,7 +308,7 @@ const basic: AnyFunction = (value, action) =>
   typeof action === 'function' ? (action as AnyFunction)(value) : action;
 
 function dispatch(owner: Unit, hook: StateHook, action: unknown): void {
-  if (owner.gone) return;
+  if ((owner.flags & GONE) !== 0) return;
   if (owner === unit) {
     // Set while it renders: it runs once more before anything else.
     hook.queue ??= [];
@@ -293,7 +322,7 @@ function dispatch(owner: Unit, hook: StateHook, action: unknown): void {
       try {
         update.next = hook.reducer(hook.value, action);
         update.eager = true;
-        if (!owner.dirty && same(update.next, hook.value)) return;
+        if ((owner.flags & DIRTY) === 0 && same(update.next, hook.value)) return;
       } catch {
         // It throws again where a boundary can take it.
       }
@@ -383,11 +412,8 @@ function readContext(context: AnyContext): unknown {
   while (scope !== null && scope.context !== context) scope = scope.up;
   scope ??= owner.root.scopes.get(context) ?? null;
   if (scope === null) return context._currentValue;
-  if (!scope.readers.has(owner)) {
-    scope.readers.add(owner);
-    owner.reads ??= [];
-    owner.reads.push(scope);
-  }
+  if (owner.reads === null) owner.reads = [scope];
+  else if (!owner.reads.includes(scope)) owner.reads.push(scope);
   return scope.value;
 }
 
@@ -691,22 +717,12 @@ const hooks = {
     return hook.call;
   },
   // The cache of React Compiler.
-  useMemoCache: (size: number): unknown[] => {
-    const owner = running();
-    owner.memoCache ??= [];
-    const at = cacheCursor++;
-    let cache = owner.memoCache[at];
-    if (cache === undefined) {
-      cache = new Array(size).fill(EMPTY_CACHE);
-      owner.memoCache[at] = cache;
-    }
-    return cache;
-  },
+  useMemoCache: (size: number): unknown[] =>
+    hookOf<CacheHook>(() => ({ is: 'cache', slots: new Array(size).fill(EMPTY_CACHE) })).slots,
 };
-let cacheCursor = 0;
 
 function checkStore(owner: Unit, hook: StoreHook): void {
-  if (owner.gone) return;
+  if ((owner.flags & GONE) !== 0) return;
   try {
     if (same(hook.read(), hook.value)) return;
   } catch {
@@ -730,7 +746,10 @@ const cacheHost = {
 
 // Runs a function component until it stops setting its own state.
 function run(owner: Unit, component: AnyFunction, props: Props, second?: unknown): unknown {
-  const before = { unit, cursor, again, cacheCursor, H: shared.H, A: shared.A };
+  const outer = unit;
+  const outerCursor = cursor;
+  const outerAgain = again;
+  const { H, A } = shared;
   unit = owner;
   shared.H = hooks;
   shared.A = cacheHost;
@@ -746,24 +765,22 @@ function run(owner: Unit, component: AnyFunction, props: Props, second?: unknown
       }
       again = false;
       cursor = 0;
-      cacheCursor = 0;
       result = component(props, second);
     } while (again);
     if (known !== undefined && known > cursor) {
-      if (isDev && owner.refreshed) throw new Restart();
+      if (isDev && (owner.flags & REFRESHED) !== 0) throw new Restart();
       throw new Error('Rendered fewer hooks than expected. Hooks must run in the same order.');
     }
-    owner.refreshed = false;
+    owner.flags &= ~REFRESHED;
     return result;
   } catch (error) {
     throw asWaiting(error);
   } finally {
-    unit = before.unit;
-    cursor = before.cursor;
-    again = before.again;
-    cacheCursor = before.cacheCursor;
-    shared.H = before.H;
-    shared.A = before.A;
+    unit = outer;
+    cursor = outerCursor;
+    again = outerAgain;
+    shared.H = H;
+    shared.A = A;
   }
 }
 
@@ -805,51 +822,53 @@ type Element = { $$typeof: symbol; type: unknown; key: string | null; props: Pro
 const isElement = (value: unknown): value is Element =>
   typeof value === 'object' && value !== null && (value as Element).$$typeof === ELEMENT;
 
-// What a type in an element runs, and how its props are compared when a memo is around it.
-function resolve(elementType: unknown): Pick<Unit, 'type' | 'compare'> {
+// What a type in an element runs. A memo around it leaves in comparison how its props are compared.
+let comparison: Unit['compare'] = null;
+function resolve(elementType: unknown): unknown {
+  comparison = null;
+  if (!isDev && (typeof elementType === 'string' || typeof elementType === 'function'))
+    return elementType;
   let type = latest(resolveLazy(latest(elementType)));
-  let compare: Unit['compare'] = null;
   while ((type as { $$typeof?: symbol } | null)?.$$typeof === MEMO) {
     const wrapped = type as { type: unknown; compare: Unit['compare'] };
-    compare ??= wrapped.compare ?? shallowEqual;
+    comparison ??= wrapped.compare ?? shallowEqual;
     type = latest(resolveLazy(wrapped.type));
   }
-  return { type, compare };
+  return type;
 }
 
 // Gives the place of a unit to a new one.
 function restart(target: Unit): void {
   const parent = target.return as Unit;
   target.elementType = null;
-  parent.stale = true;
+  parent.flags |= STALE;
   schedule(parent);
 }
 
 // The unit for a child that is new in its place. Its children come with draw.
 function create(parent: Unit, child: unknown, index: number): Unit {
   const { root } = parent;
-  const depth = parent.depth + 1;
   let made: Unit;
   if (typeof child === 'string') {
-    made = new Unit(TEXT, parent, root, depth);
+    made = new Unit(TEXT, parent, root);
     made.node = root.host.createText(child);
     made.element = child;
   } else if (isElement(child)) {
     const elementType = child.type;
-    const { type, compare } = resolve(elementType);
-    made = new Unit(tagOf(type), parent, root, depth);
+    const type = resolve(elementType);
+    made = new Unit(tagOf(type), parent, root);
     made.type = type;
     made.elementType = elementType;
-    made.compare = compare;
+    made.compare = comparison;
     made.key = child.key;
   } else {
     // A list inside a list.
-    made = new Unit(GROUP, parent, root, depth);
+    made = new Unit(GROUP, parent, root);
     made.type = FRAGMENT;
     made.elementType = FRAGMENT;
   }
   made.index = index;
-  made.scope = parent.provides ?? parent.scope;
+  made.scope = givenBy(parent) ?? parent.scope;
   return made;
 }
 
@@ -857,7 +876,7 @@ const refOf = (props: Props) => props.ref ?? null;
 
 // Draws a unit from an element, new or known. Nothing happens for the element it has.
 function draw(target: Unit, child: unknown, isNew: boolean): void {
-  if (!isNew && child === target.element && !target.stale) return;
+  if (!isNew && child === target.element && (target.flags & STALE) === 0) return;
   if (target.tag === TEXT) {
     if (!isNew) target.root.host.updateText(target.node, child as string);
     target.element = child;
@@ -875,7 +894,8 @@ function draw(target: Unit, child: unknown, isNew: boolean): void {
   ) {
     // Nothing above it changed, so it keeps what it had, also when its state or a context draws it again.
     target.props = before;
-    if (target.stale || target.dirty) redraw(target, false, before, true);
+    if ((target.flags & STALE) !== 0 || (target.flags & DIRTY) !== 0)
+      redraw(target, false, before, true);
     return;
   }
   redraw(target, isNew, before, false);
@@ -884,9 +904,9 @@ function draw(target: Unit, child: unknown, isNew: boolean): void {
 // Runs a unit with its props. bySelf: nothing above it changed, only what it holds or reads.
 function redraw(target: Unit, isNew: boolean, before: Props, bySelf: boolean): void {
   const { tag, props, root } = target;
-  const wasStale = target.stale;
-  target.dirty = false;
-  target.stale = false;
+  const wasStale = (target.flags & STALE) !== 0;
+  target.flags &= ~DIRTY;
+  target.flags &= ~STALE;
   switch (tag) {
     case FUNCTION:
     case FORWARD: {
@@ -905,7 +925,7 @@ function redraw(target: Unit, isNew: boolean, before: Props, bySelf: boolean): v
           restart(target);
           return;
         }
-        target.stale = true;
+        target.flags |= STALE;
         throw error;
       }
       // Its state came out as it was, so its effects have no reason to run either.
@@ -921,23 +941,39 @@ function redraw(target: Unit, isNew: boolean, before: Props, bySelf: boolean): v
       drawClass(target, isNew, wasStale);
       return;
     case HOST: {
-      if (isNew) target.node = root.host.createNode(target.type as string, props, target);
-      else if (before !== props) root.host.updateNode(target.node, props);
-      reconcile(target, props.children, isNew);
-      if (isNew && target.children.length > 0) root.host.setChildren(target.node, hostsOf(target));
+      const { host } = root;
+      const { children } = props;
+      if (isNew) target.node = host.createNode(target.type as string, props, target);
+      else if (before !== props) host.updateNode(target.node, props);
+      if (target.children.length === 0 && isWords(children)) {
+        if (target.words === null) {
+          target.words = host.createText(String(children));
+          if (isNew) host.setChildren(target.node, [target.words]);
+          else reshape(target);
+        } else if (before.children !== children) host.updateText(target.words, String(children));
+        takeRef(target);
+        return;
+      }
+      if (target.words !== null) {
+        target.words = null;
+        reshape(target);
+      }
+      reconcile(target, children, isNew);
+      if (isNew && target.children.length > 0) host.setChildren(target.node, hostsOf(target));
       takeRef(target);
       return;
     }
     case PROVIDER: {
       const context = target.type as AnyContext;
-      if (target.provides === null) {
-        target.provides = {
+      const scope = givenBy(target);
+      if (scope === null)
+        target.node = {
           context,
           value: props.value,
-          readers: new Set(),
+          from: target,
           up: target.scope,
-        };
-      } else if (!same(target.provides.value, props.value)) provide(target.provides, props.value);
+        } satisfies Scope;
+      else if (!same(scope.value, props.value)) provide(scope, props.value);
       reconcile(target, props.children, isNew);
       return;
     }
@@ -947,7 +983,7 @@ function redraw(target: Unit, isNew: boolean, before: Props, bySelf: boolean): v
       try {
         content = run(target, () => (props.children as AnyFunction)(readContext(context)), props);
       } catch (error) {
-        target.stale = true;
+        target.flags |= STALE;
         throw error;
       }
       reconcile(target, content, isNew);
@@ -967,25 +1003,38 @@ function redraw(target: Unit, isNew: boolean, before: Props, bySelf: boolean): v
 // Gives the readers of a context its new value. They are drawn in this pass, whatever is between.
 export function provide(scope: Scope, value: unknown): void {
   scope.value = value;
-  for (const reader of scope.readers) {
-    if (reader.gone) continue;
-    reader.stale = true;
-    schedule(reader);
-  }
+  const tell = (from: Unit): void => {
+    for (const each of from.children) {
+      // Below another provider of it, nobody reads this one.
+      if (givenBy(each)?.context === scope.context) continue;
+      if (each.reads?.includes(scope)) {
+        each.flags |= STALE;
+        schedule(each);
+      }
+      tell(each);
+    }
+  };
+  tell(scope.from);
 }
 
 function takeRef(target: Unit): void {
   const ref = refOf(target.props);
-  if (ref === target.ref) return;
-  if (!target.refChanged) target.oldRef = target.ref;
-  target.refChanged = true;
-  target.ref = ref;
+  const { refs } = target;
+  if (refs === null) {
+    if (ref === null) return;
+    target.refs = { now: ref, old: null, changed: true, on: false, cleanup: null };
+  } else {
+    if (ref === refs.now) return;
+    if (!refs.changed) refs.old = refs.now;
+    refs.changed = true;
+    refs.now = ref;
+  }
   touch(target);
 }
 
 function touch(target: Unit): void {
-  if (target.touched) return;
-  target.touched = true;
+  if ((target.flags & TOUCHED) !== 0) return;
+  target.flags |= TOUCHED;
   target.root.touched.push(target);
 }
 
@@ -997,17 +1046,22 @@ function reshape(from: Unit): void {
 }
 
 function hostsOf(parent: Unit): unknown[] {
+  if (parent.words !== null) return [parent.words];
   const found: unknown[] = [];
-  const walk = (units: Unit[]) => {
-    for (const each of units) {
-      if (each.tag === HOST || each.tag === TEXT) found.push(each.node);
-      else walk(each.children);
-    }
-  };
-  walk(parent.children);
+  collect(parent.children, found);
   return found;
 }
 
+function collect(units: Unit[], found: unknown[]): void {
+  for (let at = 0; at < units.length; at++) {
+    const each = units[at] as Unit;
+    if (each.tag === HOST || each.tag === TEXT) found.push(each.node);
+    else collect(each.children, found);
+  }
+}
+
+const isWords = (child: unknown) =>
+  (typeof child === 'string' && child !== '') || typeof child === 'number';
 const isEmpty = (child: unknown) =>
   child === null || child === undefined || typeof child === 'boolean' || child === '';
 
@@ -1065,18 +1119,66 @@ const keyOf = (child: unknown) => (isElement(child) ? child.key : null);
 // Under a fallback, everything is drawn once more past what waits, so that all of it starts to load at the same time.
 let warms = false;
 
+// The children of a unit that had none. They are in reach from the start, for a boundary that has to take them away.
+// A new unit draws with its element.
+function openOne(target: Unit, child: unknown): void {
+  target.element = child;
+  if (target.tag === TEXT) return;
+  target.props = isElement(child) ? child.props : { children: child };
+  redraw(target, true, NO_PROPS, false);
+}
+
+function openAll(parent: Unit, content: unknown): void {
+  // Until the last of them is there.
+  parent.flags |= STALE | MOVED;
+  if (isElement(content) || typeof content === 'string' || typeof content === 'number') {
+    const child = typeof content === 'number' ? String(content) : content;
+    const target = create(parent, child, 0);
+    parent.children = [target];
+    openOne(target, child);
+  } else {
+    const list = listOf(content);
+    const children: Unit[] = [];
+    parent.children = children;
+    let waiting: Waiting | null = null;
+    for (let index = 0; index < list.length; index++) {
+      const child = childOf(parent, list[index]);
+      if (child === null) continue;
+      const target = create(parent, child, index);
+      children.push(target);
+      if (!warms) openOne(target, child);
+      else {
+        try {
+          openOne(target, child);
+        } catch (error) {
+          if (!(error instanceof Waiting)) throw error;
+          waiting ??= error;
+        }
+      }
+    }
+    if (waiting !== null) throw waiting;
+  }
+  parent.flags &= ~(STALE | MOVED);
+}
+
 function reconcile(parent: Unit, given: unknown, isNew: boolean): void {
   let content = given;
   // A fragment without a key at the top of a component is only its children.
   while (isElement(content) && content.type === FRAGMENT && content.key === null)
     content = content.props.children;
   const old = parent.children;
-  if (old.length === 0 && isEmpty(content)) return;
+  if (old.length === 0) {
+    if (isEmpty(content)) return;
+    if (isNew) {
+      openAll(parent, content);
+      return;
+    }
+  }
   const list = listOf(content);
   const next: Unit[] = [];
   let at = 0;
   let left: Map<string | number, Unit> | null = null;
-  let moved = false;
+  let moved = (parent.flags & MOVED) !== 0;
   let last = -1;
   let waiting: Waiting | null = null;
   const rest = () => {
@@ -1107,9 +1209,9 @@ function reconcile(parent: Unit, given: unknown, isNew: boolean): void {
       const fits = known !== undefined && matches(known, child);
       const target = fits ? (known as Unit) : create(parent, child, index);
       if (fits) {
-        target.kept = true;
-        if (target.slot < last) moved = true;
-        else last = target.slot;
+        target.flags |= KEPT;
+        if (target.index < last) moved = true;
+        else last = target.index;
       } else moved = true;
       target.index = index;
       next.push(target);
@@ -1126,15 +1228,15 @@ function reconcile(parent: Unit, given: unknown, isNew: boolean): void {
     if (waiting !== null) throw waiting;
   } catch (error) {
     // All of them stay in reach, for the boundary that takes them away or draws them again.
-    parent.children = old.concat(next.filter((each) => !each.kept));
-    for (const each of old) each.kept = false;
-    parent.stale = true;
+    parent.children = old.concat(next.filter((each) => (each.flags & KEPT) === 0));
+    for (const each of old) each.flags &= ~KEPT;
+    parent.flags |= STALE | MOVED;
     throw error;
   }
   parent.children = next;
-  for (let slot = 0; slot < next.length; slot++) (next[slot] as Unit).slot = slot;
+  parent.flags &= ~MOVED;
   for (const each of old) {
-    if (each.kept) each.kept = false;
+    if ((each.flags & KEPT) !== 0) each.flags &= ~KEPT;
     else {
       remove(each);
       moved = true;
@@ -1147,7 +1249,7 @@ function reconcile(parent: Unit, given: unknown, isNew: boolean): void {
 // ---- classes
 
 const updater = {
-  isMounted: (instance: Instance) => instance._reactInternals.part?.mounted === true,
+  isMounted: (instance: Instance) => partOf(instance._reactInternals)?.mounted === true,
   enqueueSetState: (instance: Instance, payload: unknown, done?: AnyFunction | null) =>
     enqueue(instance, { payload, done, replaces: false, forces: false, late: false }),
   enqueueReplaceState: (instance: Instance, payload: unknown, done?: AnyFunction | null) =>
@@ -1158,9 +1260,9 @@ const updater = {
 
 function enqueue(instance: Instance, update: ClassUpdate): void {
   const target = instance._reactInternals;
-  if (target.gone) return;
+  if ((target.flags & GONE) !== 0) return;
   update.late = shared.T !== null;
-  target.part?.queue.push(update);
+  partOf(target)?.queue.push(update);
   schedule(target);
 }
 
@@ -1176,7 +1278,7 @@ type ClassType = {
 const takesErrors = (target: Unit) =>
   target.tag === CLASS &&
   ((target.type as ClassType).getDerivedStateFromError !== undefined ||
-    target.part?.instance.componentDidCatch !== undefined);
+    partOf(target)?.instance.componentDidCatch !== undefined);
 
 function classProps(target: Unit, props: Props): Props {
   const { defaultProps } = target.type as ClassType;
@@ -1188,13 +1290,13 @@ function classProps(target: Unit, props: Props): Props {
 
 function drawClass(target: Unit, isNew: boolean, wasStale: boolean, failed?: boolean): void {
   const type = target.type as ClassType;
-  const known = target.part?.given === target.props ? target.part.instance.props : undefined;
+  let part = partOf(target);
+  const known = part?.given === target.props ? part.instance.props : undefined;
   const props = known ?? classProps(target, target.props);
   const context =
     type.contextType == null
       ? NO_PROPS
       : asUnit(target, () => readContext(type.contextType as AnyContext));
-  let { part } = target;
   let updates = true;
   let content: unknown;
   try {
@@ -1215,14 +1317,14 @@ function drawClass(target: Unit, isNew: boolean, wasStale: boolean, failed?: boo
         mounted: false,
         caught: [],
       };
-      target.part = part;
+      target.node = part;
       derive(type, instance, props);
       if (type.getDerivedStateFromProps === undefined && !instance.getSnapshotBeforeUpdate) {
         instance.componentWillMount?.();
         instance.UNSAFE_componentWillMount?.();
       }
       takeUpdates(part, props);
-      target.dirty = false;
+      target.flags &= ~DIRTY;
     } else {
       const { instance } = part;
       const old = { props: instance.props, state: instance.state };
@@ -1234,7 +1336,7 @@ function drawClass(target: Unit, isNew: boolean, wasStale: boolean, failed?: boo
       }
       const forced = takeUpdates(part, props);
       // What it set itself just now is in it.
-      target.dirty = false;
+      target.flags &= ~DIRTY;
       const next = instance.state;
       if (failed !== true) derive(type, instance, props);
       const state = instance.state;
@@ -1265,7 +1367,7 @@ function drawClass(target: Unit, isNew: boolean, wasStale: boolean, failed?: boo
       content = nothing ? null : asUnit(target, () => instance.render());
     }
   } catch (error) {
-    target.stale = true;
+    target.flags |= STALE;
     throw error;
   }
   if (updates) {
@@ -1287,14 +1389,14 @@ function capture(target: Unit, error: unknown, isNew = false): void {
   target.children = NONE;
   for (const each of children) remove(each);
   if (!isNew) reshape(target);
-  const part = target.part as ClassPart;
+  const part = partOf(target) as ClassPart;
   const { getDerivedStateFromError } = target.type as ClassType;
   part.caught.push(error);
   if (getDerivedStateFromError !== undefined) {
     const more = getDerivedStateFromError(error);
     if (more != null) part.instance.state = { ...(part.instance.state as object), ...more };
   }
-  target.stale = false;
+  target.flags &= ~STALE;
   drawClass(target, isNew, true, true);
   touch(target);
 }
@@ -1358,11 +1460,10 @@ function takeUpdates(part: ClassPart, props: Props): boolean {
 // ---- what hides and shows
 
 const groupIn = (parent: Unit, slot: number): Unit => {
-  const made = new Unit(GROUP, parent, parent.root, parent.depth + 1);
+  const made = new Unit(GROUP, parent, parent.root);
   made.type = FRAGMENT;
   made.elementType = FRAGMENT;
   made.index = slot;
-  made.slot = slot;
   made.scope = parent.scope;
   return made;
 };
@@ -1379,9 +1480,9 @@ function drawSuspense(target: Unit, isNew: boolean): void {
     cover(target, error.promise, isNew);
     return;
   }
-  content.stale = false;
-  target.shown = true;
-  if (!target.covered) return;
+  content.flags &= ~STALE;
+  target.flags |= SHOWN;
+  if ((target.flags & COVERED) === 0) return;
   uncover(target);
   // The fallback has served.
   const [, spare] = target.children;
@@ -1395,15 +1496,15 @@ function drawSuspense(target: Unit, isNew: boolean): void {
 function cover(target: Unit, promise: Thenable, isNew: boolean): void {
   const { root } = target;
   const [content] = target.children as [Unit];
-  if (!target.shown) {
+  if ((target.flags & SHOWN) === 0) {
     for (const each of content.children) remove(each);
     content.children = NONE;
   }
-  content.stale = true;
-  if (!target.covered) {
-    target.covered = true;
+  content.flags |= STALE;
+  if ((target.flags & COVERED) === 0) {
+    target.flags |= COVERED;
     root.covers++;
-    if (target.shown) root.conceals.push({ from: content, all: false });
+    if ((target.flags & SHOWN) !== 0) root.conceals.push({ from: content, all: false });
   }
   hide(content, true);
   const spare = target.children[1] ?? groupIn(target, 1);
@@ -1423,13 +1524,14 @@ function cover(target: Unit, promise: Thenable, isNew: boolean): void {
 
 // Draws what waits once more when the promise is settled.
 function retryAfter(target: Unit, promise: Thenable): void {
-  target.waits ??= new WeakSet();
-  if (target.waits.has(promise)) return;
-  target.waits.add(promise);
+  target.node ??= new WeakSet();
+  const waits = target.node as WeakSet<object>;
+  if (waits.has(promise)) return;
+  waits.add(promise);
   const retry = () => {
-    target.waits?.delete(promise);
-    if (target.gone || !target.covered) return;
-    target.stale = true;
+    waits.delete(promise);
+    if ((target.flags & GONE) !== 0 || (target.flags & COVERED) === 0) return;
+    target.flags |= STALE;
     if (target.tag === ACTIVITY) target.root.putOff(target);
     else schedule(target);
   };
@@ -1437,7 +1539,7 @@ function retryAfter(target: Unit, promise: Thenable): void {
 }
 
 function uncover(target: Unit): void {
-  target.covered = false;
+  target.flags &= ~COVERED;
   target.root.covers--;
   target.root.reveals.push(target.tag === SUSPENSE ? (target.children[0] as Unit) : target);
 }
@@ -1445,11 +1547,11 @@ function uncover(target: Unit): void {
 function drawActivity(target: Unit, isNew: boolean): void {
   const { root, props } = target;
   const hidden = props.mode === 'hidden';
-  if (hidden && !target.covered) {
-    target.covered = true;
+  if (hidden && (target.flags & COVERED) === 0) {
+    target.flags |= COVERED;
     root.covers++;
     if (!isNew) root.conceals.push({ from: target, all: true });
-  } else if (!hidden && target.covered) uncover(target);
+  } else if (!hidden && (target.flags & COVERED) !== 0) uncover(target);
   hide(target, hidden);
   // What nobody sees is drawn after everything else.
   if (hidden && !root.drawsHidden) {
@@ -1477,7 +1579,7 @@ function isConcealed(target: Unit): boolean {
   if (target.root.covers === 0) return false;
   let from = target;
   for (let at = target.return; at !== null; from = at, at = at.return) {
-    if (at.covered && (at.tag === ACTIVITY || at.children[0] === from)) return true;
+    if ((at.flags & COVERED) !== 0 && (at.tag === ACTIVITY || at.children[0] === from)) return true;
   }
   return false;
 }
@@ -1487,7 +1589,11 @@ function isWaiting(target: Unit): boolean {
   if (target.root.covers === 0) return false;
   let from = target;
   for (let at = target.return; at !== null; from = at, at = at.return)
-    if (at.covered && (at.tag === ACTIVITY ? at.stale : at.children[0] === from)) return true;
+    if (
+      (at.flags & COVERED) !== 0 &&
+      (at.tag === ACTIVITY ? (at.flags & STALE) !== 0 : at.children[0] === from)
+    )
+      return true;
   return false;
 }
 
@@ -1495,7 +1601,7 @@ function isWaiting(target: Unit): boolean {
 function inHidden(target: Unit): boolean {
   if (target.root.covers === 0) return false;
   for (let at = target.return; at !== null; at = at.return)
-    if (at.covered && at.tag === ACTIVITY) return true;
+    if ((at.flags & COVERED) !== 0 && at.tag === ACTIVITY) return true;
   return false;
 }
 
@@ -1507,19 +1613,19 @@ function remove(target: Unit): void {
 }
 
 function leave(target: Unit): void {
-  target.gone = true;
-  target.dirty = false;
-  if (target.covered) {
-    target.covered = false;
+  target.flags |= GONE;
+  target.flags &= ~DIRTY;
+  if ((target.flags & COVERED) !== 0) {
+    target.flags &= ~COVERED;
     target.root.covers--;
   }
-  if (target.reads !== null) for (const scope of target.reads) scope.readers.delete(target);
   for (const each of target.children) leave(each);
 }
 
 // Ends what a unit and the ones below it set up, from the top down as React does. Hidden ones ended theirs before.
 function disconnect(target: Unit, gone: boolean): void {
-  const { hooks: own, part } = target;
+  const { hooks: own } = target;
+  const part = partOf(target);
   if (own !== null) {
     for (const hook of own)
       if (isEffect(hook) && hook.on && (hook.is === 'layout' || (gone && hook.is === 'insertion')))
@@ -1529,9 +1635,9 @@ function disconnect(target: Unit, gone: boolean): void {
     part.mounted = false;
     safely(target, () => part.instance.componentWillUnmount?.());
   }
-  detach(target, target.ref);
+  detach(target, false);
   for (const each of target.children) {
-    if (!gone && each.covered && each.tag === ACTIVITY) continue;
+    if (!gone && (each.flags & COVERED) !== 0 && each.tag === ACTIVITY) continue;
     disconnect(each, gone);
   }
 }
@@ -1563,11 +1669,13 @@ function start(target: Unit, hook: EffectHook): void {
   });
 }
 
-function detach(target: Unit, ref: unknown): void {
-  if (!target.refOn) return;
-  target.refOn = false;
-  const cleanup = target.refCleanup;
-  target.refCleanup = null;
+function detach(target: Unit, old: boolean): void {
+  const { refs } = target;
+  if (refs === null || !refs.on) return;
+  refs.on = false;
+  const { cleanup } = refs;
+  const ref = old ? refs.old : refs.now;
+  refs.cleanup = null;
   safely(target, () => {
     if (typeof cleanup === 'function') cleanup();
     else if (typeof ref === 'function') ref(null);
@@ -1576,14 +1684,15 @@ function detach(target: Unit, ref: unknown): void {
 }
 
 function attach(target: Unit): void {
-  const { ref, root } = target;
-  if (ref === null || target.refOn) return;
-  target.refOn = true;
-  const view = target.tag === CLASS ? target.part?.instance : root.host.instanceOf(target.node);
+  const { refs, root } = target;
+  if (refs === null || refs.now === null || refs.on) return;
+  refs.on = true;
+  const ref = refs.now;
+  const view = target.tag === CLASS ? partOf(target)?.instance : root.host.instanceOf(target.node);
   safely(target, () => {
     if (typeof ref === 'function') {
-      const cleanup = (ref as AnyFunction)(view);
-      target.refCleanup = typeof cleanup === 'function' ? cleanup : null;
+      const cleanup = ref(view);
+      refs.cleanup = typeof cleanup === 'function' ? cleanup : null;
     } else (ref as RefHook).current = view;
   });
 }
@@ -1600,7 +1709,7 @@ function safely(target: Unit, call: () => unknown): void {
 // ---- the root
 
 const schedule = (target: Unit): void => {
-  if (target.gone) return;
+  if ((target.flags & GONE) !== 0) return;
   if (target.root.nested > 50) {
     target.root.nested = 0;
     throw new Error(
@@ -1611,8 +1720,8 @@ const schedule = (target: Unit): void => {
     target.root.putOff(target);
     return;
   }
-  if (!target.dirty) {
-    target.dirty = true;
+  if ((target.flags & DIRTY) === 0) {
+    target.flags |= DIRTY;
     target.root.queue.push(target);
   }
   target.root.request();
@@ -1633,6 +1742,18 @@ const muchLater = (call: () => void) => {
   else setTimeout(call, 0);
 };
 
+function isBelowDirty(target: Unit): boolean {
+  for (let at = target.return; at !== null; at = at.return)
+    if ((at.flags & DIRTY) !== 0) return true;
+  return false;
+}
+
+function depthOf(target: Unit): number {
+  let depth = 0;
+  for (let at = target.return; at !== null; at = at.return) depth++;
+  return depth;
+}
+
 // Something a commit does at a unit: on the way down to its children, or on the way back up from them.
 type Step = { at: Unit; down: boolean; run: () => void };
 
@@ -1640,8 +1761,9 @@ type Step = { at: Unit; down: boolean; run: () => void };
 function order(a: Step, b: Step): number {
   let one = a.at;
   let two = b.at;
-  while (one.depth > two.depth) one = one.return as Unit;
-  while (two.depth > one.depth) two = two.return as Unit;
+  let above = depthOf(one) - depthOf(two);
+  for (; above > 0; above--) one = one.return as Unit;
+  for (; above < 0; above++) two = two.return as Unit;
   if (one === two) {
     if (a.at === b.at) return Number(b.down) - Number(a.down);
     if (a.at === one) return a.down ? -1 : 1;
@@ -1651,7 +1773,7 @@ function order(a: Step, b: Step): number {
     one = one.return as Unit;
     two = two.return as Unit;
   }
-  return one.slot - two.slot;
+  return one.index - two.index;
 }
 
 const walk = (steps: Step[]) => {
@@ -1688,16 +1810,16 @@ export class Root {
 
   constructor(readonly host: AnyHost) {
     followTransitions();
-    this.top = new Unit(ROOT, null, this, 0);
+    this.top = new Unit(ROOT, null, this);
   }
 
   // Draws the element now, with every update its effects ask for at once.
   render(element: ReactNode): void {
     if (isDev) refreshes(this, element !== null);
     this.top.props = { children: element };
-    this.top.stale = true;
-    if (!this.top.dirty) {
-      this.top.dirty = true;
+    this.top.flags |= STALE;
+    if ((this.top.flags & DIRTY) === 0) {
+      this.top.flags |= DIRTY;
       this.queue.push(this.top);
     }
     this.flush();
@@ -1707,7 +1829,7 @@ export class Root {
   give(context: unknown, value: unknown): void {
     const known = this.scopes.get(context as AnyContext);
     if (known === undefined) {
-      const scope = { context: context as AnyContext, value, readers: new Set<Unit>(), up: null };
+      const scope = { context: context as AnyContext, value, from: this.top, up: null };
       this.scopes.set(context as AnyContext, scope);
     } else if (!same(known.value, value)) provide(known, value);
   }
@@ -1727,7 +1849,7 @@ export class Root {
       this.cold.clear();
       warms = true;
       try {
-        this.drawAgain(units.filter((each) => each.covered));
+        this.drawAgain(units.filter((each) => (each.flags & COVERED) !== 0));
       } finally {
         warms = false;
       }
@@ -1749,19 +1871,19 @@ export class Root {
       for (const each of from.children) {
         look(each);
         if (each.tag !== FUNCTION && each.tag !== FORWARD && each.tag !== CLASS) continue;
-        const { type, compare } = resolve(each.elementType);
-        if (type === each.type && compare === each.compare) continue;
+        const type = resolve(each.elementType);
+        if (type === each.type && comparison === each.compare) continue;
         if (each.tag === CLASS || tagOf(type) !== each.tag) {
           restart(each);
           continue;
         }
         each.type = type;
-        each.compare = compare;
-        each.refreshed = true;
-        each.stale = true;
-        each.memoCache = null;
+        each.compare = comparison;
+        each.flags |= REFRESHED;
+        each.flags |= STALE;
         for (const hook of each.hooks ?? [])
           if (isEffect(hook) || hook.is === 'memo') hook.deps = undefined;
+          else if (hook.is === 'cache') hook.slots.fill(EMPTY_CACHE);
         schedule(each);
       }
     };
@@ -1771,9 +1893,9 @@ export class Root {
 
   private drawAgain(units: Unit[]): void {
     for (const each of units) {
-      if (each.gone || each.dirty) continue;
-      each.stale ||= each.tag === ACTIVITY || each.tag === SUSPENSE;
-      each.dirty = true;
+      if ((each.flags & GONE) !== 0 || (each.flags & DIRTY) !== 0) continue;
+      if (each.tag === ACTIVITY || each.tag === SUSPENSE) each.flags |= STALE;
+      each.flags |= DIRTY;
       this.queue.push(each);
     }
     this.flush();
@@ -1826,9 +1948,13 @@ export class Root {
     while (this.queue.length > 0) {
       const units = this.queue;
       this.queue = [];
-      if (units.length > 1) units.sort((a, b) => a.depth - b.depth);
       for (const each of units) {
-        if (!each.dirty || each.gone) continue;
+        if ((each.flags & (DIRTY | GONE)) !== DIRTY) continue;
+        // After the one above it, which can draw it too or take it away.
+        if (units.length > 1 && isBelowDirty(each)) {
+          this.queue.push(each);
+          continue;
+        }
         if (++places > 1) this.mixed = true;
         try {
           redraw(each, false, each.props, true);
@@ -1846,9 +1972,9 @@ export class Root {
     for (let at = from.return; at !== null; below = at, at = at.return) {
       try {
         if (error instanceof Waiting) {
-          below.stale = true;
-          if (at.tag === ACTIVITY && at.covered) {
-            at.stale = true;
+          below.flags |= STALE;
+          if (at.tag === ACTIVITY && (at.flags & COVERED) !== 0) {
+            at.flags |= STALE;
             retryAfter(at, error.promise);
             return;
           }
@@ -1856,7 +1982,7 @@ export class Root {
           cover(at, error.promise, false);
           return;
         }
-        if (at.gone || !takesErrors(at)) continue;
+        if ((at.flags & GONE) !== 0 || !takesErrors(at)) continue;
         this.mixed = true;
         capture(at, error);
         return;
@@ -1885,13 +2011,13 @@ export class Root {
     const { host, removed, conceals, reveals } = this;
     if (reveals.length > 0) {
       this.reveals = [];
-      for (const each of reveals) if (!each.gone) this.touchAll(each);
+      for (const each of reveals) if ((each.flags & GONE) === 0) this.touchAll(each);
       this.mixed = true;
     }
     // What waits for data is told nothing until it shows, when all of it is touched again.
     const touched = this.touched.filter((each) => {
-      const counts = !each.gone && !isWaiting(each);
-      if (!counts) each.touched = false;
+      const counts = (each.flags & GONE) === 0 && !isWaiting(each);
+      if (!counts) each.flags &= ~TOUCHED;
       return counts;
     });
     this.touched = [];
@@ -1908,19 +2034,26 @@ export class Root {
     else {
       // What waits keeps what it no longer has until it shows without it.
       this.removed = removed.filter((each) => isWaiting(each));
-      this.conceals = conceals.filter(({ from, all }) => all && !from.gone && isWaiting(from));
+      this.conceals = conceals.filter(
+        ({ from, all }) => all && (from.flags & GONE) === 0 && isWaiting(from),
+      );
       const steps: Step[] = touched.map((at) => ({ at, down: false, run: () => this.endOld(at) }));
       for (const each of removed) {
         if (this.removed.includes(each)) continue;
         let at = each.return as Unit;
-        while (at.gone) at = at.return as Unit;
+        while ((at.flags & GONE) !== 0) at = at.return as Unit;
         steps.push({ at, down: true, run: () => disconnect(each, true) });
         this.passiveEnds.push({ at, down: true, run: () => disconnectPassive(each) });
       }
       for (const each of conceals) {
         const { from, all } = each;
         // One that was hidden and shown again under a fallback has nothing to end.
-        if (from.gone || this.conceals.includes(each) || (all && !from.covered)) continue;
+        if (
+          (from.flags & GONE) !== 0 ||
+          this.conceals.includes(each) ||
+          (all && (from.flags & COVERED) === 0)
+        )
+          continue;
         const inside = (end: (each: Unit) => void) => () => {
           for (const each of from.children) end(each);
         };
@@ -1931,7 +2064,7 @@ export class Root {
     }
     for (const each of this.reshaped) {
       if (each === this.top) host.setRootChildren(hostsOf(each));
-      else if (!each.gone) host.setChildren(each.node, hostsOf(each));
+      else if ((each.flags & GONE) === 0) host.setChildren(each.node, hostsOf(each));
     }
     // Views that came into something hidden since.
     if (this.covers > 0 && this.reshaped.size > 0) this.hideCovered(this.top);
@@ -1943,7 +2076,7 @@ export class Root {
 
   private hideCovered(from: Unit): void {
     for (const each of from.children) {
-      if (!each.covered) this.hideCovered(each);
+      if ((each.flags & COVERED) === 0) this.hideCovered(each);
       else if (each.tag === ACTIVITY) hide(each, true);
       else {
         hide(each.children[0] as Unit, true);
@@ -1954,16 +2087,17 @@ export class Root {
 
   private touchAll(from: Unit): void {
     for (const each of from.children) {
-      if (each.covered && each.tag === ACTIVITY) continue;
+      if ((each.flags & COVERED) !== 0 && each.tag === ACTIVITY) continue;
       this.touchAll(each);
     }
-    if (from.hooks !== null || from.part !== null || from.ref !== null) touch(from);
+    if (from.hooks !== null || from.tag === CLASS || from.refs !== null) touch(from);
   }
 
   // Before anything of the last commit ends: snapshots, and the functions events and stores use from now on.
   private prepare(target: Unit): void {
-    const { hooks: own, part } = target;
-    if (target.gone) return;
+    const { hooks: own } = target;
+    const part = partOf(target);
+    if ((target.flags & GONE) !== 0) return;
     if (part?.before && part.instance.getSnapshotBeforeUpdate !== undefined) {
       const { before, instance } = part;
       safely(target, () => {
@@ -1978,11 +2112,12 @@ export class Root {
   }
 
   private endOld(target: Unit): void {
-    if (target.gone) return;
-    if (target.refChanged) {
-      target.refChanged = false;
-      detach(target, target.oldRef);
-      target.oldRef = null;
+    if ((target.flags & GONE) !== 0) return;
+    const { refs } = target;
+    if (refs?.changed) {
+      refs.changed = false;
+      detach(target, true);
+      refs.old = null;
     }
     const { hooks: own } = target;
     if (own === null) return;
@@ -1994,9 +2129,10 @@ export class Root {
   }
 
   private layout(target: Unit): void {
-    target.touched = false;
-    if (target.gone || isConcealed(target)) return;
-    const { hooks: own, part } = target;
+    target.flags &= ~TOUCHED;
+    if ((target.flags & GONE) !== 0 || isConcealed(target)) return;
+    const { hooks: own } = target;
+    const part = partOf(target);
     if (own !== null) {
       let waits = false;
       for (const hook of own) {
@@ -2045,7 +2181,7 @@ export class Root {
     if (passive.length === 0 && passiveEnds.length === 0) return;
     this.passive = [];
     this.passiveEnds = [];
-    const waits = (target: Unit) => !target.gone && !isConcealed(target);
+    const waits = (target: Unit) => (target.flags & GONE) === 0 && !isConcealed(target);
     const endOld = (target: Unit) => {
       if (!waits(target)) return;
       for (const hook of target.hooks ?? [])
