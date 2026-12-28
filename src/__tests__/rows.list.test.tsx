@@ -333,7 +333,12 @@ describe('nativeRows', () => {
       throw new Error('no data');
     };
     const rows: Record<string, ReactNode> = {
-      p0: <View style={{ zIndex: 1 }} />,
+      p0: (
+        <View>
+          <View style={{ zIndex: 1 }} />
+          <View />
+        </View>
+      ),
       p1: <Image source={{ uri: 'assets_logo' }} />,
       p2: <View onLayout={() => {}} />,
       p3: <Broken />,
@@ -644,14 +649,43 @@ describe('nativeRows', () => {
     });
   });
 
+  it('takes what a design system passes along and no native view reads', () => {
+    const extra = {
+      theme: { dark: true },
+      updateTheme: () => {},
+      android_ripple: { color: 'red' },
+    };
+    const rows: ReactNode[] = [
+      <View key="0" {...extra} style={{ borderStyle: 'solid', borderWidth: 1 }} />,
+      <View key="1" {...{ accessibilityIgnoresInvertColors: true }} />,
+      <Text key="2" style={{ writingDirection: 'rtl', textAlignVertical: 'top' }}>
+        text
+      </Text>,
+      <View key="3">
+        <View style={{ zIndex: 1 }} />
+        <View style={{ zIndex: 1 }} />
+        <View style={{ zIndex: 2 }} />
+      </View>,
+      <View key="4" style={{ borderStyle: 'dashed', borderWidth: 1 }} />,
+      <Text key="5" style={{ textAlignVertical: 'center' }}>
+        text
+      </Text>,
+      <View key="6" {...{ renderToHardwareTextureAndroid: true }} />,
+    ];
+    const renderItem = ({ index }: { index: number }) => rows[index];
+    const getItemType = (item: Post) => item.id;
+    mount(<NativeRows data={posts(7)} getItemType={getItemType} renderItem={renderItem} />);
+    idle();
+    const native = types().filter((type) => type.startsWith('native:'));
+    expect(native).toEqual(['native:p0', 'native:p1', 'native:p2', 'native:p3']);
+    expect(tree(0)).toEqual({ type: 'view', style: { borderWidth: 1 }, children: [] });
+    expect(tree(2)).toEqual({ type: 'text', text: 'text', style: {} });
+  });
+
   it('leaves handlers of touches a cell does not tell to React', () => {
     const Moving = Object.assign(() => <View style={{ opacity: 0 }} />, {
-      displayName: 'Animated(View)',
+      displayName: 'AnimatedComponent(View)',
     });
-    const Held = () => {
-      const ref = useRef(null);
-      return <Pressable ref={ref} onPress={() => {}} />;
-    };
     const rows: ReactNode[] = [
       <Pressable key="0" onPressIn={() => {}} />,
       <View key="1" onStartShouldSetResponder={() => true} onResponderMove={() => {}} />,
@@ -659,15 +693,107 @@ describe('nativeRows', () => {
       <Pressable key="3" accessible={false} onPress={() => {}} />,
       <Image key="4" source={{ uri: 'https://a.b/c.png' }} style={{ borderRadius: '50%' }} />,
       <Image key="5" source={{ uri: 'https://a.b/c.png' }} resizeMode="repeat" />,
-      <Held key="6" />,
-      <Pressable key="7" onPress={() => {}} />,
+      <Pressable key="6" onPress={() => {}} />,
     ];
     // Types of their own, as a type that never works is given up.
     const getItemType = (item: Post) => item.id;
     const renderItem = ({ index }: { index: number }) => rows[index];
-    mount(<NativeRows data={posts(8)} getItemType={getItemType} renderItem={renderItem} />);
+    mount(<NativeRows data={posts(7)} getItemType={getItemType} renderItem={renderItem} />);
     idle();
-    expect(types()).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'native:p7']);
+    expect(types()).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'native:p6']);
+  });
+
+  it('keeps a row with a ref native until the ref is used, and answers from the real view', () => {
+    type Measured = (x: number, y: number, width: number, height: number) => void;
+    let held: { current: unknown } = { current: null };
+    const Tip = () => {
+      const ref = useRef<{ measure: (done: Measured) => void }>(null);
+      const [height, setHeight] = useState(0);
+      held = ref;
+      return (
+        <View ref={ref as never}>
+          <Pressable onPress={() => ref.current?.measure((_x, _y, _w, tall) => setHeight(tall))}>
+            <Text>{height}</Text>
+          </Pressable>
+        </View>
+      );
+    };
+    mount(<NativeRows data={posts(1)} renderItem={() => <Tip />} />);
+    idle();
+    expect(types()).toEqual(['native:default']);
+    press(0);
+    idle();
+    expect(types()).toEqual(['default']);
+    const real = { measure: (done: Measured) => done(0, 0, 300, 44) };
+    const row = () => <>{given.renderItem({ item: given.data[0] as Row, index: 0 })}</>;
+    let drawn: ReactTestRenderer | undefined;
+    act(() => {
+      drawn = create(row(), { createNodeMock: () => real });
+    });
+    idle();
+    act(() => drawn?.update(row()));
+    expect(held.current).toBe(real);
+    expect(drawn?.root.findByType('RCTText' as never).props.children).toBe('44');
+  });
+
+  describe('Animated', () => {
+    // As Animated.View: it draws the values it has, and drives its view through the ref.
+    type Target = { _nativeTag: number; setNativeProps: (props: object) => void };
+    let target: Target | null = null;
+    const Animated = Object.assign(
+      ({ style, children }: { style: { opacity: { now: number } }; children?: ReactNode }) => {
+        const ref = (view: unknown) => {
+          target = view as Target | null;
+        };
+        return (
+          <View ref={ref} collapsable={false} style={{ opacity: style.opacity.now }}>
+            {children}
+          </View>
+        );
+      },
+      { displayName: 'Animated(View)' },
+    );
+    const value = { now: 1 };
+    const Likes = () => {
+      const [likes, setLikes] = useState(0);
+      return (
+        <Animated style={{ opacity: value }}>
+          <Pressable onPress={() => setLikes(likes + 1)}>
+            <Text>{likes}</Text>
+          </Pressable>
+        </Animated>
+      );
+    };
+    const opacity = () => tree(0)?.style?.opacity;
+
+    it('is a cell at rest, and follows an animation that JS drives', () => {
+      mount(<NativeRows data={posts(1)} renderItem={() => <Likes />} />);
+      idle();
+      expect([types()[0], opacity()]).toEqual(['native:default', 1]);
+      value.now = 0.5;
+      act(() => target?.setNativeProps({ style: { opacity: 0.5 } }));
+      expect([types()[0], opacity()]).toEqual(['native:default', 0.5]);
+      press(0);
+      idle();
+      expect([said(0), opacity()]).toEqual(['1', 0.5]);
+    });
+
+    it('is drawn by React with its state and its values once native drives it', () => {
+      mount(<NativeRows data={posts(1)} renderItem={() => <Likes />} />);
+      idle();
+      press(0);
+      idle();
+      act(() => {
+        // An animation reads the tag when it starts, and must not fail.
+        expect(target?._nativeTag).toBeGreaterThan(0);
+      });
+      idle();
+      expect(types()).toEqual(['default']);
+      const [first] = given.data;
+      const drawn = mount(given.renderItem({ item: first as Row, index: 0 }) as ReactElement);
+      expect(drawn.root.findByType(Animated).props.style.opacity).toBe(value);
+      expect(drawn.root.findByType('RCTText' as never).props.children).toBe('1');
+    });
   });
 
   it('draws a border on one side, and lets a button take touches past its edges', () => {

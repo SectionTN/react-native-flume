@@ -8,6 +8,8 @@ export type Fiber = {
   type: unknown;
   return: Fiber | null;
   ref: unknown;
+  refCleanup?: unknown;
+  alternate?: Fiber | null;
   memoizedProps: Record<string, unknown> | null;
 };
 export type HostNode = {
@@ -18,8 +20,8 @@ export type HostNode = {
   children: (HostNode | TextNode)[];
   up: HostNode | null;
   fiber: Fiber;
-  // The view React made for it, when the row is one that React draws from the nodes.
-  view?: unknown;
+  // Takes the view React made for it, when the row is one that React draws from the nodes, and null once it is gone.
+  readonly mounted: (view: unknown) => void;
   // Under a Suspense that shows its fallback, or in a hidden Activity.
   hidden?: boolean;
   // Something looked for its native view, such as a gesture that attaches to it.
@@ -49,22 +51,43 @@ const HOST_CONTEXT = {};
 const noop = () => {};
 const no = () => false;
 
+// Gives the ref of a view another view, as React does when it attaches one.
+function attach(fiber: Fiber, view: unknown): void {
+  const { ref, refCleanup } = fiber;
+  if (typeof ref === 'function') {
+    if (typeof refCleanup === 'function') refCleanup();
+    else ref(null);
+    const cleanup: unknown = ref(view);
+    fiber.refCleanup = typeof cleanup === 'function' ? cleanup : null;
+    if (fiber.alternate) fiber.alternate.refCleanup = fiber.refCleanup;
+  } else if (ref !== null && typeof ref === 'object') {
+    (ref as { current: unknown }).current = view;
+  }
+}
+
+// Animated's own components, whose views are at rest until an animation starts. The one of Reanimated is AnimatedComponent.
+const RESTING = /^Animated\((View|Text|Image)\)$/;
+
+export const isResting = (fiber: Fiber) =>
+  RESTING.test(String((fiber.type as { displayName?: unknown } | null)?.displayName));
+
+// The Animated component that a view comes from.
+export function animatedOf(node: HostNode): Fiber | undefined {
+  for (let at = node.fiber.return; at !== null && typeof at.type !== 'string'; at = at.return) {
+    if (isResting(at)) return at;
+  }
+  return undefined;
+}
+
 const isText = (node: HostNode | TextNode): node is TextNode => 'text' in node;
 
-// What a ref to a view of a row gets. A cell has no view to measure or to focus.
-const viewOf = (node: HostNode) => {
-  const call =
-    (name: string) =>
-    (...args: unknown[]) =>
-      (node.view as Record<string, ((...args: unknown[]) => unknown) | undefined> | null)?.[name]?.(
-        ...args,
-      );
-  return Object.fromEntries(
-    ['measure', 'measureInWindow', 'measureLayout', 'setNativeProps', 'focus', 'blur'].map(
-      (name) => [name, call(name)],
-    ),
-  );
-};
+// A tag of React Native's new architecture that no view gets. An animation that native drives runs there until the real view is mounted.
+const NOWHERE = 2_000_000_000;
+
+type RealView = { __nativeTag?: number; _nativeTag?: number } & Record<
+  string,
+  ((...args: unknown[]) => unknown) | undefined
+>;
 
 export type RowRoot = {
   readonly rows: ReadonlySet<HostNode>;
@@ -103,6 +126,11 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
     up: HostNode | null = null;
     hidden?: boolean;
     sought?: boolean;
+    view: RealView | undefined;
+    // The calls to a ref that wait for the view.
+    readonly waiting: ((view: RealView) => void)[] = [];
+    private handle: Handle | undefined;
+    private taken: ((view: unknown) => void) | undefined;
 
     constructor(
       readonly type: string,
@@ -112,13 +140,74 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
 
     // Where React Native's findNodeHandle looks for the native view of a component. It throws when it finds nothing.
     get canonical(): undefined {
-      if (this.sought !== true) {
-        this.sought = true;
-        mark(this);
-        tell();
-      }
+      this.seek();
       return undefined;
     }
+
+    seek(): void {
+      if (this.sought === true) return;
+      this.sought = true;
+      mark(this);
+      tell();
+    }
+
+    // What a ref to it holds.
+    get instance(): unknown {
+      this.handle ??= new Handle(this);
+      return this.view ?? this.handle;
+    }
+
+    // The same function each time, or React would take the view away and give it back on every render.
+    get mounted(): (view: unknown) => void {
+      this.taken ??= (view) => {
+        this.view = (view ?? undefined) as RealView | undefined;
+        // The component of Animated in the row keeps the handle, and React draws another one on the real view.
+        if (animatedOf(this) === undefined) attach(this.fiber, this.instance);
+        if (this.view !== undefined) for (const call of this.waiting.splice(0)) call(this.view);
+      };
+      return this.taken;
+    }
+  }
+
+  // What a ref to a view of a row gets. The view itself is there only once React draws the row.
+  class Handle {
+    constructor(private readonly node: Node) {}
+
+    private call(name: string, args: unknown[]): void {
+      const { view, waiting } = this.node;
+      if (view !== undefined) {
+        view[name]?.(...args);
+        return;
+      }
+      waiting.push((mounted) => mounted[name]?.(...args));
+      this.node.seek();
+    }
+
+    // Where findNodeHandle looks first, such as for an animation that native drives.
+    get _nativeTag(): number {
+      const { view } = this.node;
+      if (view === undefined) this.node.seek();
+      return view?.__nativeTag ?? view?._nativeTag ?? NOWHERE;
+    }
+
+    // Every step of an animation that JS drives comes here.
+    setNativeProps(props: HostNode['props']): void {
+      const { node } = this;
+      if (node.view !== undefined) {
+        node.view.setNativeProps?.(props);
+        return;
+      }
+      const style = [node.props.style, props.style];
+      node.props = { ...node.props, ...props, style };
+      mark(node);
+      tell();
+    }
+
+    measure = (...args: unknown[]) => this.call('measure', args);
+    measureInWindow = (...args: unknown[]) => this.call('measureInWindow', args);
+    measureLayout = (...args: unknown[]) => this.call('measureLayout', args);
+    focus = () => this.call('focus', []);
+    blur = () => this.call('blur', []);
   }
 
   const tell = () => {
@@ -158,7 +247,7 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
     cancelTimeout: clearTimeout,
     getRootHostContext: () => HOST_CONTEXT,
     getChildHostContext: (context: unknown) => context,
-    getPublicInstance: (node: HostNode | TextNode) => (isText(node) ? node : viewOf(node)),
+    getPublicInstance: (node: Node | TextNode) => (isText(node) ? node : node.instance),
     prepareForCommit: nothing,
     preparePortalMount: noop,
     resetAfterCommit: tell,

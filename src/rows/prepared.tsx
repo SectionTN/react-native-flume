@@ -1,6 +1,7 @@
 import {
   Activity,
   Component,
+  type ComponentType,
   type Context,
   createElement,
   memo,
@@ -16,7 +17,15 @@ import {
   useSeparators,
 } from '../separators';
 import { isDev } from '../store';
-import { FAILED, type HostNode, LINE, ROW, type RowRoot, type TextNode } from './renderer';
+import {
+  animatedOf,
+  FAILED,
+  type HostNode,
+  LINE,
+  ROW,
+  type RowRoot,
+  type TextNode,
+} from './renderer';
 import { type Built, NeedsViews, sameValue, treeOf } from './tree';
 
 // The rows around the view, run by React in a renderer that makes no views, and the table of rows native gets of them.
@@ -146,9 +155,18 @@ export function Mirror({ node }: { node: HostNode }): ReactNode {
   const drawn = (child: HostNode | TextNode, at: number): ReactNode => {
     if (child.hidden === true) return null;
     if ('text' in child) return child.text;
-    const ref = (view: unknown) => {
-      child.view = view;
-    };
+    const ref = child.mounted;
+    // On the same animated values, so an animation goes on where the cell left it.
+    const animated = animatedOf(child);
+    if (animated !== undefined) {
+      const { children: _own, ...props } = animated.memoizedProps ?? {};
+      const type = animated.type as ComponentType<object>;
+      return createElement(
+        type,
+        { ...props, key: at, ref } as object,
+        ...child.children.map(drawn),
+      );
+    }
     const { children: _elements, ...props } = child.props;
     return createElement(child.type, { ...props, key: at, ref }, ...child.children.map(drawn));
   };

@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import { SIDE_BY_SIDE } from '../separators';
 import type { CellChild, CellImageSource, CellNode, CellStyle, CellTextPiece } from '../types';
-import { FAILED, type HostNode, LINE, type TextNode } from './renderer';
+import { FAILED, type HostNode, isResting, LINE, type TextNode } from './renderer';
 
 // The cell tree of a row's nodes, as React Native's own components give them to a renderer.
 
@@ -39,6 +39,7 @@ const TEXT_KEYS = new Set(
     ' ',
   ),
 );
+const DIRECTIONS = new Set(['writingDirection', 'textAlignVertical', 'verticalAlign']);
 // Where a text sits in its parent, which its pressable takes over.
 const PLACE_KEYS =
   /^(flex|flexGrow|flexShrink|flexBasis|alignSelf|position|top|left|right|bottom|start|end|width|maxWidth|minWidth|margin.*)$/;
@@ -58,6 +59,18 @@ const QUIET =
 const TEXT_PROPS = ['numberOfLines', 'ellipsizeMode', 'allowFontScaling'];
 const HANDLERS = ['onPress', 'onLongPress', 'onPressIn', 'onPressOut', 'onPressMove'];
 
+// Every other prop that React Native's views act on. A design system passes more than these down, such as its theme, and nothing comes of them.
+const NATIVE_PROPS =
+  /^(on[A-Z].*|aria-.*|border.*|experimental_accessibilityOrder|accessibility(Label|Hint|Role|State|Value|Actions)|role|id|tabIndex|hitSlop|pointerEvents|opacity|transform|removeClippedSubviews|needsOffscreenAlphaCompositing|dynamicTypeRamp|maxFontSizeMultiplier|selectable|adjustsFontSizeToFit|minimumFontScale|dataDetectorType)$/;
+const IOS_PROPS =
+  /^(accessibility(Language|ViewIsModal|ElementsHidden|IgnoresInvertColors|ShowsLargeContentViewer|LargeContentTitle|RespondsToUserInteraction)|shouldRasterizeIOS|lineBreakStrategyIOS)$/;
+const ANDROID_PROPS =
+  /^(accessibility(LabelledBy|Collection|CollectionItem|LiveRegion)|importantForAccessibility|screenReaderFocusable|hasTVPreferredFocus|nextFocus.*|native(Background|Foreground)Android|renderToHardwareTextureAndroid|rotation|scale[XY]|translate[XY]|textBreakStrategy|android_hyphenationFrequency)$/;
+const isNative = (key: string) =>
+  NATIVE_PROPS.test(key) || (Platform.OS === 'ios' ? IOS_PROPS : ANDROID_PROPS).test(key);
+// Hebrew, Arabic and the other scripts that run from the right.
+const FROM_RIGHT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u200f]|[\ud802\ud803\ud83a\ud83b]/;
+
 const flatten = (style: unknown) => (StyleSheet.flatten(style as never) ?? {}) as Props;
 
 export function styleOf(style: unknown, text: boolean): CellStyle {
@@ -66,6 +79,9 @@ export function styleOf(style: unknown, text: boolean): CellStyle {
     if (value === undefined || value === null || SMALL_KEYS.has(key)) continue;
     // Every Text of React Native hides what overflows, as a cell's does.
     if (key === 'overflow' && (text || value === 'visible')) continue;
+    if (key === 'borderStyle' && value === 'solid') continue;
+    // treeOf looks at these where it knows the text and the other children.
+    if (key === 'zIndex' || (text && DIRECTIONS.has(key))) continue;
     if (!STYLE_KEYS.has(key) && !(text && TEXT_KEYS.has(key))) {
       throw new NeedsViews(`the style ${key}`);
     }
@@ -106,7 +122,8 @@ function common(props: Props, kind: string, known: readonly string[]): Props {
       throw new NeedsViews(`${key} on ${kind}`);
     }
     if (SAID.includes(key)) taken[key] = value;
-    else if (!QUIET.test(key) && !known.includes(key)) throw new NeedsViews(`${key} on ${kind}`);
+    else if (isNative(key) && !QUIET.test(key) && !known.includes(key))
+      throw new NeedsViews(`${key} on ${kind}`);
   }
   return taken;
 }
@@ -136,10 +153,30 @@ function piecesOf(node: HostNode, how: unknown): CellTextPiece[] {
       throw new NeedsViews('a Text with its own press or name inside Text');
     }
     const pieces = piecesOf(child, caseOf(flatten(child.props.style), how));
+    checkDirections(child.props.style, pieces);
     const style = styleOf(child.props.style, true);
     if (Object.keys(style).length === 0) return pieces;
     return [{ type: 'text', text: pieces, style }];
   });
+}
+
+const lettersOf = (text: CellTextPiece | CellTextPiece[]): string => {
+  if (Array.isArray(text)) return text.map(lettersOf).join('');
+  return typeof text === 'object' && text !== null
+    ? lettersOf(text.text as CellTextPiece | CellTextPiece[])
+    : String(text ?? '');
+};
+
+// React Native reads the direction on iOS only, and the vertical place on Android only. By itself a text runs as its first letter does.
+function checkDirections(style: unknown, pieces: CellTextPiece[]): void {
+  const { writingDirection = 'auto', textAlignVertical, verticalAlign } = flatten(style);
+  if (Platform.OS === 'ios') {
+    if (writingDirection === 'auto') return;
+    if (writingDirection === 'ltr' && !FROM_RIGHT.test(lettersOf(pieces))) return;
+    throw new NeedsViews('the style writingDirection');
+  }
+  const place = verticalAlign ?? textAlignVertical ?? 'auto';
+  if (place !== 'auto' && place !== 'top') throw new NeedsViews('the style textAlignVertical');
 }
 
 type Press = { props: Props; pressedOpacity: number };
@@ -153,7 +190,7 @@ function pressOf(node: HostNode): Press | undefined {
   for (let at = node.fiber.return; at !== null && typeof at.type !== 'string'; at = at.return) {
     const props = at.memoizedProps ?? {};
     const name = (at.type as { displayName?: unknown } | null)?.displayName;
-    if (typeof name === 'string' && name.startsWith('Animated')) animated = true;
+    if (typeof name === 'string' && name.startsWith('Animated') && !isResting(at)) animated = true;
     if (props.accessible === false) throw new NeedsViews('accessible={false}');
     if (at.type === TouchableHighlight) throw new NeedsViews('TouchableHighlight');
     if (at.type === TouchableOpacity) faded = (props.activeOpacity as number | undefined) ?? 0.2;
@@ -162,12 +199,10 @@ function pressOf(node: HostNode): Press | undefined {
       throw new NeedsViews('onPressIn or onPressOut');
     }
     if (props.onLongPress && props.delayLongPress != null) throw new NeedsViews('delayLongPress');
-    if (at.ref || props.ref || props.hostRef) throw new NeedsViews('a ref to a view');
     found ??= props;
   }
   // A TouchableOpacity is an animated view that only moves while it is pressed.
   if (animated && faded === undefined) throw new NeedsViews('an animated view');
-  if (!clicks && node.type === 'RCTView' && node.fiber.ref) throw new NeedsViews('a ref to a view');
   if (found === undefined || found.disabled === true) return undefined;
   if (typeof found.children === 'function') throw new NeedsViews('children that depend on pressed');
   if (typeof found.style !== 'function') return { props: found, pressedOpacity: faded ?? 1 };
@@ -195,7 +230,18 @@ export type Built = { tree: CellNode; presses: Map<string, HostNode> };
 
 export function treeOf(row: HostNode): Built {
   const presses = new Map<string, HostNode>();
-  const childrenOf = (node: HostNode) => shown(node).map(nodeOf);
+  const childrenOf = (node: HostNode) => {
+    const children = shown(node);
+    // A cell draws them in their order, which is the one zIndex asks for when it never goes down.
+    let top = Number.NEGATIVE_INFINITY;
+    for (const child of children) {
+      const { zIndex, position } = 'text' in child ? ({} as Props) : flatten(child.props.style);
+      const layer = position === 'static' ? 0 : Number(zIndex ?? 0);
+      if (layer < top) throw new NeedsViews('zIndex');
+      top = layer;
+    }
+    return children.map(nodeOf);
+  };
 
   const pressable = (node: HostNode): Props | undefined => {
     const press = pressOf(node);
@@ -233,6 +279,7 @@ export function treeOf(row: HostNode): Built {
         throw new NeedsViews('ellipsizeMode on Text');
       }
       const pieces = piecesOf(node, caseOf(flatten(props.style)));
+      checkDirections(props.style, pieces);
       const plain = pieces.every((piece) => typeof piece === 'string');
       const text = {
         type: 'text',
