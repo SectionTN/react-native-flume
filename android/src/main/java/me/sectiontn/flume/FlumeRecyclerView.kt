@@ -127,10 +127,16 @@ class FlumeRecyclerView(context: Context) :
     scrollBarStyle = View.SCROLLBARS_OUTSIDE_OVERLAY
   }
 
-  // Android sorts children by where they are on screen, so a screen reader would jump between the columns of a masonry list.
+  // The position of the row that lies under its pinned copy, -1 without one.
+  var coveredRow: () -> Int = { -1 }
+
+  // Android sorts children by where they are on screen, so a screen reader would jump between the columns of a masonry list. It reads a
+  // pinned row from its copy.
   override fun addChildrenForAccessibility(outChildren: ArrayList<View>) {
     val from = outChildren.size
     super.addChildrenForAccessibility(outChildren)
+    val covered = coveredRow()
+    if (covered >= 0) outChildren.subList(from, outChildren.size).removeAll { findContainingViewHolder(it)?.layoutPosition == covered }
     val manager = layoutManager as? FlumeMasonryLayoutManager ?: return
     val order = compareBy<View> { findContainingViewHolder(it)?.layoutPosition ?: NO_POSITION }
     outChildren.subList(from, outChildren.size).sortWith(if (manager.reversed) order.reversed() else order)

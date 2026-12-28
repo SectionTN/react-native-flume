@@ -527,6 +527,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     addView(sticky.pinnedView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     addView(sticky.reactPinned, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     addView(sticky.listHeader, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    recycler.coveredRow = { sticky.pinnedIndex }
     adapter.followsChange = { model.follows(it) }
     adapter.onDataChanged = { reset, trigger ->
       viewability.invalidate()
