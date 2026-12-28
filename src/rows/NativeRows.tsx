@@ -58,7 +58,7 @@ export function canRunRows(): boolean {
     renderer = rowRenderer();
     if (renderer === null && isDev) {
       console.error(
-        '[Flume] nativeRows needs the package react-reconciler, in the version for your React: 0.33 for React 19.2. The rows stay React rows without it.',
+        '[Flume] nativeRows needs the package react-reconciler, in the version for your React: 0.33 for React 19.2, 0.34 for React 19.3. The rows stay React rows without it.',
       );
     }
   }
