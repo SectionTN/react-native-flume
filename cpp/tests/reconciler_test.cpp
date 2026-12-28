@@ -512,6 +512,28 @@ int indexOf(const flume::OpBatch& batch, int code, int id) {
 
 }  // namespace
 
+TEST_CASE("a node with a layoutId tells its frame once, and again for another frame or another id") {
+  Rig rig;
+  const auto box = [](const char* id, int height) {
+    return obj({{"type", V("view")}, {"layoutId", V(id)}, {"style", obj({{"height", V(height)}})}});
+  };
+  const auto told = [&] {
+    std::string out;
+    for (const auto& op : decode(rig.batch)) {
+      if (op.op == 17) out += rig.batch.strings[op.ints[0]] + " " + std::to_string(static_cast<int>(op.floats[3])) + ";";
+    }
+    return out;
+  };
+  rig.bind(rowCell(box("a", 40), {}));
+  CHECK(told() == "a 40;");
+  rig.bind(rowCell(box("a", 40), {}));
+  CHECK(told() == "");
+  rig.bind(rowCell(box("a", 50), {}));
+  CHECK(told() == "a 50;");
+  rig.bind(rowCell(box("b", 50), {}));
+  CHECK(told() == "b 50;");
+}
+
 TEST_CASE("an image with another id is told of again, and one without an id has none") {
   Rig rig;
   const auto photo = [](const char* id) {

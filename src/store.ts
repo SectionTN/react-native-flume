@@ -88,6 +88,15 @@ export type FlumeHost = {
   // The number, address, width and height of images that ship with the app, for the cells that name one by its number.
   addImages(images: readonly (readonly [number, string, number, number])[]): void;
   setReporter(reporter: (level: number, message: string) => void): void;
+  // For each tree, the id, x, y, width and height of its nodes with a layoutId, one after the other. The sizes are the width and
+  // height of each in turn, NaN for its own. Null when native cannot measure.
+  layoutRows(
+    trees: readonly CellNode[],
+    sizes: readonly number[],
+    fontScale: number,
+    rightToLeft: boolean,
+    swapsSides: boolean,
+  ): (string | number)[][] | null;
   // The width and height of each tree in turn, NaN for one that is no cell. Null when native cannot measure.
   measureRows(
     trees: readonly CellNode[],
@@ -141,6 +150,7 @@ export function getHost(): FlumeHost {
     setStickyHeaderIndices: host.setStickyHeaderIndices,
     setReporter: host.setReporter,
     measureRows: host.measureRows,
+    layoutRows: host.layoutRows,
     readLayout: host.readLayout,
     readRow: host.readRow,
     addImages: host.addImages,

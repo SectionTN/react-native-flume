@@ -133,6 +133,7 @@ void copyProps(Mounted& mounted, Node& fresh) {
   mounted.nativeName = std::move(fresh.nativeName);
   mounted.part = fresh.part;
   mounted.nativeProps = std::move(fresh.nativeProps);
+  mounted.layoutId = std::move(fresh.layoutId);
   mounted.key = std::move(fresh.key);
   mounted.accessibilityLabel = std::move(fresh.accessibilityLabel);
   mounted.access = std::move(fresh.access);
@@ -285,6 +286,7 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
     mounted.access = std::move(fresh.access);
     emitAccessibility(holder, mounted, out);
   }
+  mounted.layoutId = std::move(fresh.layoutId);
   mounted.key = std::move(fresh.key);
   reconcileChildren(holder, mounted, fresh, out);
 }

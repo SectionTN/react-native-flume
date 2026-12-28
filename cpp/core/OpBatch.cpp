@@ -34,6 +34,12 @@ void OpBatch::frame(int id, float x, float y, float w, float h) {
   count_++;
 }
 
+void OpBatch::layout(int id, const std::string& layoutId, const std::array<float, 4>& frame) {
+  ints.insert(ints.end(), {code(Op::Layout), id, addString(layoutId)});
+  floats.insert(floats.end(), frame.begin(), frame.end());
+  count_++;
+}
+
 void OpBatch::sides(int id, const Style& s) {
   ints.insert(ints.end(), {code(Op::Sides), id});
   for (size_t i = 0; i < 4; i++) ints.push_back(color(s.sideColors[i], s.borderColor.value_or(0xFF000000u)));

@@ -115,6 +115,11 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
           i += 5
           f += 6
         }
+        17 -> {
+          views.layout(strings[ints[i + 2]], floats.copyOfRange(f, f + 4))
+          i += 3
+          f += 4
+        }
         16 -> {
           target(id)?.let { views.textPlace(it, ints[i + 2], floats[f] * density) }
           i += 3

@@ -2054,8 +2054,8 @@ export class Root {
     });
   }
 
-  // With counts, the errors that boundaries took before count on.
-  private flush(counts = false): void {
+  // Draws what waits, now. With counts, the errors that boundaries took before count on.
+  flush(counts = false): void {
     if (this.busy) return;
     this.busy = true;
     if (!counts) this.taken.clear();

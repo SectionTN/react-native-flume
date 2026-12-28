@@ -30,6 +30,7 @@ enum class Op : int32_t {
   Transform = 14,
   Clip = 15,
   TextPlace = 16,
+  Layout = 17,
 };
 enum class ViewKind : int32_t { View = 0, Text = 1, Image = 2, Pressable = 3, Native = 4, React = 5 };
 using Headers = std::vector<std::pair<std::string, std::string>>;
@@ -51,6 +52,7 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // ints [13, id, color of top, right, bottom, left]; floats [width of each, then the four radii of ViewStyle]
 // Transform 14: ints [14, id]; floats [the 16 of Transform.h's Matrix], after layout, the identity for a view that lost its own
 // TextPlace 16: ints [16, id, TextPlace]; floats [insetBottom], for a text that is not at the top of its box or was not
+// Layout 17: ints [17, id, layoutIdIdx]; floats [x, y, w, h], after the frame of a node whose layout the app listens to
 // Clip 15: ints [15, id, whether the box cuts what is inside it at its border], for a box whose overflow is hidden or was
 struct OpBatch {
   std::vector<int32_t> ints;
@@ -68,6 +70,7 @@ struct OpBatch {
   void create(int id, ViewKind kind, int parentId, int index);
   void remove(int id);
   void frame(int id, float x, float y, float w, float h);
+  void layout(int id, const std::string& layoutId, const std::array<float, 4>& frame);
   void viewStyle(int id, const Style& s);
   void sides(int id, const Style& s);
   void transform(int id, const Matrix& matrix);

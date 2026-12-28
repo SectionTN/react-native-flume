@@ -311,6 +311,7 @@ const INTERNAL_KEYS = [
   'partOver',
   'pressesById',
   'onCellImage',
+  'onCellLayout',
   'itemsAreTrees',
 ] as const satisfies readonly (keyof FlumeInternals)[];
 const NOT_HOST = new Set<string>([...OWN_KEYS, ...IGNORED_KEYS, ...MISSING, ...INTERNAL_KEYS]);

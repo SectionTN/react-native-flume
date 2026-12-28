@@ -133,6 +133,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     partOver,
     pressesById,
     onCellImage,
+    onCellLayout,
     itemsAreTrees,
     separatorBreaks,
     giveLinks,
@@ -1129,6 +1130,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       onCellPressIn={press(onPressIn)}
       onCellPressOut={press(onPressOut)}
       onCellImage={onCellImage && (({ nativeEvent }) => onCellImage(nativeEvent))}
+      onCellLayout={onCellLayout && (({ nativeEvent }) => onCellLayout(nativeEvent))}
       style={listStyle(style, flow === null ? null : horizontal ? 'row' : 'column')}
       onLayout={inColumn ? onFlowLayout : onLayout}
       testID={testID}

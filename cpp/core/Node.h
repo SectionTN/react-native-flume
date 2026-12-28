@@ -60,6 +60,7 @@ struct Node {
   std::string nativeName;  // the name a library registered its view under
   Value nativeProps;       // an object without nulls
   int part = 0;            // the React part that takes this place, whose children stand in until it has rendered
+  std::string layoutId;  // native tells the frame of a node that has one, whenever it is another
   std::string key;
   std::string accessibilityLabel;
   Access access;

@@ -330,6 +330,13 @@ void FLMCellViews::part(flume::ViewHandle handle, int part)
   }
 }
 
+void FLMCellViews::layout(const std::string &layoutId, const std::array<float, 4> &frame)
+{
+  if (onLayout != nil) {
+    onLayout(@(layoutId.c_str()), CGRectMake(frame[0], frame[1], frame[2], frame[3]));
+  }
+}
+
 void FLMCellViews::accessibility(flume::ViewHandle handle, const std::optional<std::string> &label, const flume::Access &access)
 {
   UIView *view = FLMUIView(handle);

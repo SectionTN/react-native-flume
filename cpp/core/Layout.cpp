@@ -158,6 +158,11 @@ void Layout::readFramesOf(Mounted& node, OpBatch& out) {
       out.frame(node.viewId, frame[0], frame[1], frame[2], frame[3]);
     }
   }
+  if (!node.layoutId.empty() && (node.toldLayoutId != node.layoutId || node.toldFrame != node.lastFrame)) {
+    node.toldLayoutId = node.layoutId;
+    node.toldFrame = node.lastFrame;
+    out.layout(node.viewId, node.layoutId, node.lastFrame);
+  }
   for (auto& child : node.children) readFramesOf(*child, out);
 }
 

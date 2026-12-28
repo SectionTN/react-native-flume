@@ -130,6 +130,12 @@ void CellTree::apply(const OpBatch& batch) {
         f += 7;
         break;
       }
+      case Op::Layout: {
+        views_.layout(string(ints[i + 2]), {floats[f], floats[f + 1], floats[f + 2], floats[f + 3]});
+        i += 3;
+        f += 4;
+        break;
+      }
       case Op::TextPlace: {
         // React Native on iOS leaves every text at the top.
         i += 3;

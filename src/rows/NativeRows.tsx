@@ -24,6 +24,7 @@ import { gridRowsOf, spansOf } from '../spans';
 import type {
   CellImageNews,
   CellInfo,
+  CellLayoutNews,
   CellNode,
   FlumeInternals,
   FlumeProps,
@@ -32,6 +33,7 @@ import type {
   SeparatorProps,
   ViewToken,
 } from '../types';
+import { tellLayout } from './layouts';
 import {
   type AnyContext,
   drawnFrom,
@@ -166,6 +168,14 @@ export function nativeRows(List: ListOf) {
     }, [prepared]);
     useLayoutEffect(() => {
       Object.assign(prepared.shared, { data, extraData, render: renderItem });
+      prepared.sizeAt = (index) => {
+        // A row can take more columns, and native has only the places of the data it shows.
+        if (columns > 1 && overrideItemLayout) return undefined;
+        // Rows in one column are all as wide.
+        const layout = handle.current?.getLayout(columns === 1 ? 0 : index);
+        if (layout === undefined) return undefined;
+        return horizontal ? [Number.NaN, layout.height] : [layout.width, Number.NaN];
+      };
       prepared.follow(inputs);
     });
     // The scrolls an effect of the app asks for before the list has the rows it was given. Null when it has them.
@@ -265,6 +275,10 @@ export function nativeRows(List: ListOf) {
       const node = prepared.nodeOf(key, id);
       if (node !== undefined) tellImage(node, news);
     };
+    const placed = ({ key, id, x, y, width, height }: CellLayoutNews) => {
+      const node = prepared.nodeOf(key, id);
+      if (node !== undefined) tellLayout(node, [x, y, width, height], 'screen');
+    };
 
     const inner = {
       ...rest,
@@ -310,6 +324,7 @@ export function nativeRows(List: ListOf) {
       nativePrefix: NATIVE,
       pressesById: true,
       onCellImage: heard,
+      onCellLayout: placed,
       giveLinks: takeLinks,
       ItemSeparatorComponent: useWrapped(separator, ofItems),
       itemsAreTrees: props.renderSeparatorCell == null,

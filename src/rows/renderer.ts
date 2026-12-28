@@ -85,6 +85,8 @@ export type RowRoot = {
   readonly rows: ReadonlySet<HostNode>;
   // Renders now, with every context at the place of its value. The rows it changed are in the calls of onChange before it returns.
   render: (element: ReactNode, contexts: readonly unknown[], values: readonly unknown[]) => void;
+  // Renders the updates that wait for the end of the task now.
+  flush: () => void;
 };
 
 let ids = 0;
@@ -260,6 +262,7 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
         });
         root.render(element);
       },
+      flush: () => root.flush(),
     };
   };
 }

@@ -63,6 +63,8 @@ const SMALL_KEYS = new Set(['borderCurve', 'textTransform', 'cursor', 'userSelec
 const QUIET =
   /^(children|style|key|ref|collapsable|collapsableChildren|nativeID|focusable|accessible|suppressHighlighting|isHighlighted|isPressable|disabled|selectionColor|onClick|onFocus|onBlur|onKey(Down|Up).*|on(Start|Move)ShouldSetResponder.*|onResponder.*|onMouse(Enter|Leave)|onPointer(Enter|Leave))$/;
 const TEXT_PROPS = ['numberOfLines', 'ellipsizeMode', 'allowFontScaling', 'maxFontSizeMultiplier'];
+// A Text inside another has no layout of its own.
+const OUTER_TEXT_PROPS = [...TEXT_PROPS, 'onLayout'];
 
 // Every other prop that React Native's views act on. A design system passes more than these down, such as its theme, and nothing comes of them.
 const NATIVE_PROPS =
@@ -401,7 +403,8 @@ function ordersItsOwn(props: Props): boolean {
   );
 }
 
-const PRESSED_PROPS = ['hitSlop', 'nativeBackgroundAndroid', 'nativeForegroundAndroid'];
+const VIEW_PROPS = ['hitSlop', 'onLayout'];
+const PRESSED_PROPS = [...VIEW_PROPS, 'nativeBackgroundAndroid', 'nativeForegroundAndroid'];
 
 type NativeRipple = {
   type: string;
@@ -453,17 +456,20 @@ export const sameValue = (a: unknown, b: unknown): boolean => {
   );
 };
 
-// The nodes that take presses, by the id native tells a press with.
 export type Built = {
   // The row's own, null once React no longer runs the row.
   node: HostNode | null;
   tree: CellNode;
-  presses: Map<string, HostNode>;
+  // The nodes native has something to tell of, by their id: a press, the load of an image or a layout.
+  heard: ReadonlyMap<string, HostNode>;
   followed: ReadonlyMap<string, Followed>;
+  // Something in the row listens to its layout.
+  measures: boolean;
 };
 
 export function treeOf(row: HostNode): Built {
-  const presses = new Map<string, HostNode>();
+  const heard = new Map<string, HostNode>();
+  let measures = false;
   const followed = new Map<string, Followed>();
   // The highest zIndex drawn so far among the views that are ordered together. A cell draws them as they come, which is the order
   // that zIndex asks for when it never goes down.
@@ -492,7 +498,7 @@ export function treeOf(row: HostNode): Built {
     if (shields > 0 || node.props.pointerEvents === 'none') return undefined;
     if (press === undefined) return undefined;
     const id = String(node.id);
-    presses.set(id, node);
+    heard.set(id, node);
     if (press.followed) followed.set(id, press.followed);
     const cell: Props = { type: 'pressable', id, pressedOpacity: press.pressedOpacity };
     const { hitSlop, onLongPress } = press.props;
@@ -507,6 +513,13 @@ export function treeOf(row: HostNode): Built {
     const ripple = rippleOf(node.props);
     if (ripple !== undefined) cell.android_ripple = ripple;
     return cell;
+  };
+
+  const listen = (cell: Props, node: HostNode): void => {
+    if (typeof node.props.onLayout !== 'function') return;
+    cell.layoutId = String(node.id);
+    heard.set(String(node.id), node);
+    measures = true;
   };
 
   function nodeOf(node: HostNode | TextNode): CellChild {
@@ -525,10 +538,11 @@ export function treeOf(row: HostNode): Built {
       const children = childrenOf(node);
       shields -= shield;
       // A disabled one has a ripple too, which never plays.
-      const known = typeof props.onClick === 'function' ? PRESSED_PROPS : ['hitSlop'];
+      const known = typeof props.onClick === 'function' ? PRESSED_PROPS : VIEW_PROPS;
       const cell: Props = press ?? { type: 'view' };
       say(cell, props, 'View', known);
       if (press !== undefined) cell.accessibilityRole ??= 'none';
+      listen(cell, node);
       cell.style = style;
       // A pressable is one element for a screen reader by itself. A disabled one and a group of views have to say it.
       if (press === undefined && props.accessible === true) cell.accessible = true;
@@ -549,8 +563,9 @@ export function treeOf(row: HostNode): Built {
       const style = styleOf(props.style, true) as Props;
       if (numberOfLines) style.numberOfLines = numberOfLines;
       const press = pressable(node);
-      say(press ?? text, props, 'Text', TEXT_PROPS);
+      say(press ?? text, props, 'Text', OUTER_TEXT_PROPS);
       if (press !== undefined) press.accessibilityRole ??= 'none';
+      listen(press ?? text, node);
       text.style = style;
       if (press === undefined) return text as CellNode;
       if (Platform.OS === 'ios' && props.suppressHighlighting !== true) {
@@ -572,17 +587,22 @@ export function treeOf(row: HostNode): Built {
     pressOf(node);
     if (type === 'RCTImageView') {
       const image = imageOf(props);
+      listen(image as Props, node);
       // Its id tells native that the app listens to it.
       if (hearsLoads(props)) {
         image.id = String(node.id);
-        presses.set(image.id, node);
+        heard.set(image.id, node);
       }
       return image;
     }
     if (shields > 0 && /Switch|Input|Slider|Button|Picker/.test(type)) {
       throw new NeedsViews(`pointerEvents around ${type}`);
     }
-    if (node.children.length === 0 || !isBackdrop(type)) return nativeOf(node);
+    if (node.children.length === 0 || !isBackdrop(type)) {
+      const native = nativeOf(node);
+      listen(native as Props, node);
+      return native;
+    }
     // It only draws behind what is in it, so a box holds both.
     const style = styleOf(props.style, false);
     const round: Props = { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 };
@@ -600,6 +620,7 @@ export function treeOf(row: HostNode): Built {
     shields += shield;
     around.children = [{ ...nativeOf(node, own), style: round }, ...childrenOf(node)];
     shields -= shield;
+    listen(around, node);
     return around as CellNode;
   }
 
@@ -608,7 +629,7 @@ export function treeOf(row: HostNode): Built {
     .map(inOrder) as CellNode[];
   if (row.props.beside === true) {
     const tree = { type: 'view', style: SIDE_BY_SIDE, children } as CellNode;
-    return { node: row, tree, presses, followed };
+    return { node: row, tree, heard, followed, measures };
   }
   const only = children[0];
   const alone =
@@ -616,8 +637,9 @@ export function treeOf(row: HostNode): Built {
   return {
     node: row,
     tree: alone ? (only as CellNode) : ({ type: 'view', children } as CellNode),
-    presses,
+    heard,
     followed,
+    measures,
   };
 }
 
@@ -625,6 +647,7 @@ const LOADS = ['onLoadStart', 'onLoad', 'onLoadEnd', 'onError'];
 export const hearsLoads = (props: Props) => LOADS.some((name) => typeof props[name] === 'function');
 const IMAGE_PROPS = [
   ...LOADS,
+  'onLayout',
   'source',
   'src',
   'resizeMode',
@@ -694,6 +717,8 @@ const isPlain = (value: unknown): boolean => {
 
 // What a view of a library that holds others says or takes as any view does.
 const OF_ANY_VIEW = /^(accessib|aria-|importantForAccessibility$|testID$|role$|pointerEvents$)/;
+// What the cell itself takes of a native view, not the view.
+const OUTSIDE = new Set(['children', 'style', 'ref', 'onLayout']);
 
 // Any other view a library registered, by its name. One that holds views or tells the app something needs React.
 function nativeOf(node: HostNode, given: Props = node.props): CellNode {
@@ -707,7 +732,7 @@ function nativeOf(node: HostNode, given: Props = node.props): CellNode {
   const config = fromExpo ? configOf(node.type) : undefined;
   const props: Props = {};
   for (const [key, value] of Object.entries(given)) {
-    if (value === undefined || key === 'children' || key === 'style' || key === 'ref') continue;
+    if (value === undefined || OUTSIDE.has(key)) continue;
     // Its own props, and those of any view.
     const ofViews = sortOf(key) !== 'quiet' || key === 'pointerEvents';
     if (fromExpo && !ofViews && !reaches(node, key, config)) continue;
