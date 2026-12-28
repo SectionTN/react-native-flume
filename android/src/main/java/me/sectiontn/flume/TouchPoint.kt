@@ -19,9 +19,13 @@ class TouchPoint(private val list: ViewGroup) {
   private var endedAt: Long? = null
 
   fun follow(event: MotionEvent) {
-    x = event.x
-    y = event.y
-    down = event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL
+    val canceled = event.actionMasked == MotionEvent.ACTION_CANCEL
+    // Android makes a cancel by itself, at 0 and 0.
+    if (!canceled) {
+      x = event.x
+      y = event.y
+    }
+    down = !canceled && event.actionMasked != MotionEvent.ACTION_UP
     if (!down) endedAt = SystemClock.uptimeMillis()
   }
 
