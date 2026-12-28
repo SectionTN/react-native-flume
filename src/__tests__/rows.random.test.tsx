@@ -334,6 +334,17 @@ function run(
       },
     ],
     [
+      'filter',
+      () => {
+        const kept = data.filter(() => pick(2) === 0);
+        if (kept.length < 10) return;
+        data = kept;
+        view = { start: Math.min(view.start, data.length - 9), end: 0 };
+        view.end = Math.min(data.length - 1, view.start + 8);
+        update();
+      },
+    ],
+    [
       'move',
       () => {
         const from = pick(data.length);

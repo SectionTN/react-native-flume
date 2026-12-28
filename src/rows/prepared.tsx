@@ -267,6 +267,8 @@ export class Prepared<T> {
   private readonly touchy = new Set<string>();
   // The row a finger is on, and its nodes once they need views.
   private held: string | undefined;
+  // Only onPressIn has run for the finger.
+  private began = false;
   private late: HostNode | undefined;
   private stopped = false;
   private returning = false;
@@ -419,11 +421,16 @@ export class Prepared<T> {
   hold(key: string): void {
     this.letGo();
     this.held = key;
+    this.began = true;
   }
 
-  // Before the next handler of a touch runs. What the first one asked of a view came too late for this finger, but not for the next.
+  // Before the next handler of a touch runs. What onPressIn asked of a view came too late for this finger, but not for the next. A later
+  // handler can wait for its answer.
   learn(): void {
-    if (this.late !== undefined) this.touchy.add((this.late.props.row as Row<T>).kind);
+    if (this.began && this.late !== undefined) {
+      this.touchy.add((this.late.props.row as Row<T>).kind);
+    }
+    this.began = false;
   }
 
   // True when the row had to wait for that, and is a React row now.
@@ -448,16 +455,19 @@ export class Prepared<T> {
     for (const row of plain) if (row.twin !== true) places.set(row.key, row.index);
     // How far the first row in view moved, and where the rows React runs are now.
     let shift: number | undefined;
+    // Of the last row above it, for when nothing from there on is left.
+    let above = 0;
     let low = plain.length;
     let high = -1;
     for (let index = this.from; index < this.to; index++) {
       const now = places.get(this.plain[index]?.key ?? '');
       if (now === undefined) continue;
       if (index >= this.first) shift ??= now - index;
+      else above = now - index;
       low = Math.min(low, now);
       high = Math.max(high, now);
     }
-    shift ??= 0;
+    shift ??= above;
     const before = this.plain;
     this.plain = plain;
     this.first = Math.max(0, this.first + shift);

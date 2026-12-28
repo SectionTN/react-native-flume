@@ -24,8 +24,14 @@
   return self;
 }
 
+// A button inside it has its own long press, or none.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch
 {
+  for (UIView *view = touch.view; view != nil && view != self; view = view.superview) {
+    if ([view isKindOfClass:FLMPressableView.class]) {
+      return NO;
+    }
+  }
   return !FLMTouchesPart(touch);
 }
 

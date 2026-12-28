@@ -244,6 +244,21 @@ describe('nativeRows', () => {
     expect(types()[229]).toBe('native:default');
   });
 
+  it('keeps the state of rows above the view when a filter leaves only them', () => {
+    const data = posts(400);
+    const list = (rows: Post[]) => (
+      <NativeRows data={rows} renderItem={() => <Counter />} keyExtractor={(p: Post) => p.id} />
+    );
+    const mounted = mount(list(data));
+    view = { start: 0, end: 8 };
+    idle();
+    for (const start of [80, 160, 240, 300]) scroll(start);
+    press(295);
+    expect(said(295)).toBe('1');
+    act(() => mounted.update(list(data.slice(290, 300))));
+    expect([types()[5], said(5)]).toEqual(['native:default', '1']);
+  });
+
   it('lets go of what is behind the rows it no longer runs, and of cells far away', () => {
     const pressed = vi.fn();
     const button = () => <Pressable onPress={pressed} />;
@@ -1370,6 +1385,25 @@ describe('nativeRows', () => {
       color: 'red',
     });
     expect(tree(1)?.style).toEqual({ overflow: 'hidden' });
+  });
+
+  it('leaves the other rows as cells when a tap only measures its button', () => {
+    const Menu = () => {
+      const ref = useRef<{ measureInWindow: (done: () => void) => void }>(null);
+      return (
+        <View ref={ref as never}>
+          <Pressable onPressIn={() => {}} onPress={() => ref.current?.measureInWindow(() => {})} />
+        </View>
+      );
+    };
+    mount(<NativeRows data={posts(80)} renderItem={() => <Menu />} />);
+    view = { start: 0, end: 8 };
+    idle();
+    touch(0, 'In');
+    press(0);
+    touch(0, 'Out');
+    scroll(40);
+    expect(types().filter((type) => type === 'default')).toHaveLength(1);
   });
 
   it('ends a touch whose long press needs the view, as native has no cell under the finger then', () => {
