@@ -25,7 +25,7 @@ TEST_CASE("the measure cache tells apart requests that differ in any field") {
       [](auto& r) { r.numberOfLines = 2; },         [](auto& r) { r.fontFamily = "Inter-Bold"; },
       [](auto& r) { r.italic = true; },             [](auto& r) { r.lineHeight = 20; },
       [](auto& r) { r.letterSpacing = 0.5f; },      [](auto& r) { r.textAlign = 3; },
-      [](auto& r) { r.decoration = 1; },            [](auto& r) { r.allowFontScaling = false; },
+      [](auto& r) { r.decoration = 1; },            [](auto& r) { r.fontScaling = 0; },
   };
   for (size_t i = 0; i < changes.size(); i++) {
     flume::TextMeasureRequest changed = base;
