@@ -69,6 +69,21 @@ describe('diffData types and keys', () => {
 });
 
 describe('diffData by type', () => {
+  it('names the rows that native drew and React draws now', () => {
+    const native = (type: string) => type === 'cell';
+    const typed = (types: string[]) => types.map((type, i) => ({ id: `r${i}`, type }));
+    const diff = (prev: Parameters<typeof diffData>[0], data: ReturnType<typeof typed>) =>
+      diffData(prev as never, data, defaultKey, (row) => row.type, native);
+    const first = diff(undefined, typed(['cell', 'react', 'cell', 'react']));
+    expect(first.turned).toEqual([]);
+    const second = diff(first.next as never, typed(['react', 'react', 'cell', 'cell']));
+    expect(second.turned).toEqual([0]);
+    const [r0, ...rest] = typed(['cell', 'cell', 'cell', 'cell']);
+    const moved = diff(first.next as never, [...rest, { id: 'r0', type: 'react' }]);
+    expect(moved.turned).toEqual([3]);
+    expect(diff(second.next as never, [r0 as never, ...rest]).turned).toEqual([]);
+  });
+
   it('sends only the items of types that render natively', () => {
     const items = [
       { id: 'a', t: 'w' },

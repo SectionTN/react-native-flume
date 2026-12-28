@@ -481,6 +481,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       }
     }
     adapter.onRebindAll = { animator.still = true }
+    adapter.onRowChanged = { animator.changed.add(it) }
     recycler.layoutManager = manager.views
     recycler.setRecycledViewPool(CellPool())
     recycler.adapter = adapter
@@ -855,6 +856,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     // A reload stopped the snap where it was.
     if (snapOwed && scrollState == RecyclerView.SCROLL_STATE_IDLE) post { if (scrollState == RecyclerView.SCROLL_STATE_IDLE && !snapsOn()) takeCard() }
     animator.still = false
+    animator.changed.clear()
     animator.holdsMoves = false
     positionPending = false
     laidOutAxisPx = axisLengthPx()

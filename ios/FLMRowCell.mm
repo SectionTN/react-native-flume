@@ -17,6 +17,12 @@
   return self;
 }
 
+- (void)prepareForReuse
+{
+  [super prepareForReuse];
+  self.hidden = NO;
+}
+
 - (void)setMirrored:(BOOL)mirrored
 {
   if (_mirrored == mirrored) {

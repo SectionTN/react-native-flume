@@ -22,6 +22,7 @@ class FlumeAdapter(
   private val density = context.resources.displayMetrics.density
   val geometry = ListGeometry(density)
   private val attached = AttachTracker()
+  var onRowChanged: ((id: Long) -> Unit)? = null
   var onPress: ((position: Int, pressId: String?, kind: PressKind) -> Unit)? = null
   var spans = LaneSpans(IntArray(0))
   var onFirstData: (() -> Unit)? = null
@@ -312,7 +313,11 @@ class FlumeAdapter(
 
   override fun moved(from: Int, to: Int) = notifyItemMoved(from + rows.headerCount, to + rows.headerCount)
 
-  override fun changed(index: Int) = notifyItemChanged(index + rows.headerCount)
+  override fun changed(index: Int) {
+    val position = index + rows.headerCount
+    onRowChanged?.invoke(getItemId(position))
+    notifyItemChanged(position)
+  }
 
   override fun getItemCount(): Int = rows.itemCount
 

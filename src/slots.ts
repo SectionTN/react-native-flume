@@ -94,6 +94,7 @@ export function slotsInFlow(
 export const INITIAL_SLOTS = 10;
 // The most rows a list without a height renders up front: native's pool keeps this many slots no cell shows.
 export const FLOW_ROWS = 20;
+const MAX_TURNED = 30;
 
 // Native's slots plus the pre-rendered ones it has not registered yet; ids below zero come from JS.
 export type SlotTable = {
@@ -158,6 +159,8 @@ export type PrerenderArgs = {
   // How many rows from start, INITIAL_SLOTS when absent.
   count?: number;
   nextId: number;
+  // The rows that were cells and are React rows now, which show in place of the cells at once.
+  turned?: readonly number[];
   // Whether a key renders as a React cell; every key does when absent.
   react?: (key: string) => boolean;
   // Every row, and the empty row with no data, for a short list that its rows size.
@@ -181,7 +184,7 @@ export function fillsColumn(table: SlotTable, keys: readonly string[], grows: bo
 // The cells native is about to show that have no slot: the keys now at the indices of the rows native binds, else
 // INITIAL_SLOTS rows from start; the header and footer once those rows reach them.
 export function prerender(args: PrerenderArgs): SlotEntry[] {
-  const { table, keys, header, footer, start, nextId, react, fill = false } = args;
+  const { table, keys, header, footer, start, nextId, react, fill = false, turned = [] } = args;
   const count = args.count ?? INITIAL_SLOTS;
   const rows = new Set<string>();
   let hasHeader = false;
@@ -210,6 +213,8 @@ export function prerender(args: PrerenderArgs): SlotEntry[] {
     const from = Math.max(0, Math.min(start, keys.length - count));
     for (let index = from; index < Math.min(keys.length, from + count); index++) shown.add(index);
   }
+  // More of them than fit on a screen come from new data, which shows as any other does.
+  if (turned.length <= MAX_TURNED) for (const index of turned) shown.add(index);
   const window = [...shown].sort((a, b) => a - b);
   const out: SlotEntry[] = [];
   const add = (kind: number, key: string, index: number) =>
