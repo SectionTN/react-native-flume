@@ -1250,6 +1250,28 @@ describe('nativeRows', () => {
     expect(drawn.root.findByType('RCTInput' as never)).toBe(input);
   });
 
+  it('asks for the photo of a cell as the cell did when React takes over its row', () => {
+    const source = { uri: 'https://a.b/c.png' };
+    const Photos = () => {
+      const [open, setOpen] = useState(false);
+      return (
+        <View>
+          <Pressable onPress={() => setOpen(true)} />
+          <Image source={source} style={{ width: 40, height: 30 }} />
+          <Image source={source} style={{ width: '100%', height: 30 }} fadeDuration={80} />
+          {open && createElement('RCTInput' as never, { onChange: () => {} })}
+        </View>
+      );
+    };
+    mount(<NativeRows data={posts(1)} renderItem={() => <Photos />} />);
+    press(0);
+    idle();
+    const drawn = mount(given.renderItem({ item: given.data[0] as Row, index: 0 }) as ReactElement);
+    const [sized, wide] = drawn.root.findAllByType('RCTImageView' as never);
+    expect(sized?.props).toMatchObject({ resizeMethod: 'resize', fadeDuration: 0 });
+    expect(wide?.props).toMatchObject({ resizeMethod: undefined, fadeDuration: 80 });
+  });
+
   it('gives a pressed text the box it has in React Native', () => {
     const style = { flex: 1, height: 44, display: 'none', backgroundColor: 'red', padding: 4 };
     // As React Native's Text gives it to its view.

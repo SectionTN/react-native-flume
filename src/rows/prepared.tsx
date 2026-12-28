@@ -8,6 +8,7 @@ import {
   type ReactNode,
   Suspense,
 } from 'react';
+import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import { defaultKey, type KeyExtractor, type TypeExtractor } from '../data';
 import { isDev } from '../dev';
 import {
@@ -156,6 +157,16 @@ const RenderedRow = memo(({ separator, trailing, lines, ...props }: RowProps & L
   return createElement(ROW, { row, beside: lines?.horizontal === true }, parts);
 });
 
+// On Android a cell decodes a photo at the size of its style and shows it without a fade. An Image that asks for the same finds it in the
+// memory, so it does not go blank when React takes over its row.
+function asInCell(node: HostNode): HostNode['props'] {
+  if (Platform.OS !== 'android' || node.type !== 'RCTImageView') return {};
+  const { width, height } = (StyleSheet.flatten(node.props.style as never) ?? {}) as ViewStyle;
+  const sized = typeof width === 'number' && typeof height === 'number';
+  const { resizeMethod = sized ? 'resize' : undefined, fadeDuration = 0 } = node.props;
+  return { resizeMethod, fadeDuration };
+}
+
 // The views of a row from its nodes, so the state stays in the renderer that has it.
 export function Mirror({ node }: { node: HostNode }): ReactNode {
   const drawn = (child: HostNode | TextNode): ReactNode => {
@@ -173,7 +184,8 @@ export function Mirror({ node }: { node: HostNode }): ReactNode {
         ...child.children.map(drawn),
       );
     }
-    const { children: _elements, ...props } = child.props;
+    const { children: _elements, ...given } = child.props;
+    const props = { ...given, ...asInCell(child) };
     return createElement(
       child.type,
       { ...props, key: child.id, ref },
