@@ -202,6 +202,33 @@ TEST_CASE("a pressable mounts with its id and pressed opacity") {
   CHECK(createdParent(rig.batch, 2) == 1);
 }
 
+TEST_CASE("a text is sent its place only when it is not at the top, or was not") {
+  Rig rig;
+  auto row = [](const char* key, const char* place) {
+    return obj({{"type", V("view")},
+                {"children", arr({obj({{"type", V("text")},
+                                       {"text", V("a")},
+                                       {"style", obj({{"height", V(40)}, {"paddingBottom", V(4)}, {key, V(place)}})}})})}});
+  };
+  auto places = [&rig] {
+    std::vector<std::pair<int, float>> sent;
+    for (const auto& op : decode(rig.batch))
+      if (op.op == 16) sent.emplace_back(op.ints[0], op.floats[0]);
+    return sent;
+  };
+  using Sent = std::vector<std::pair<int, float>>;
+  rig.bind(row("textAlignVertical", "top"));
+  CHECK(places().empty());
+  rig.bind(row("textAlignVertical", "center"));
+  CHECK(places() == Sent{{1, 4}});
+  rig.bind(row("verticalAlign", "middle"));
+  CHECK(places().empty());
+  rig.bind(row("verticalAlign", "bottom"));
+  CHECK(places() == Sent{{2, 4}});
+  rig.bind(row("textAlignVertical", "auto"));
+  CHECK(places() == Sent{{0, 0}});
+}
+
 TEST_CASE("a pressable is sent again when its ripple changes") {
   Rig rig;
   auto row = [](const char* color) {

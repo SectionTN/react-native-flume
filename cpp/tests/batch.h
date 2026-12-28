@@ -46,6 +46,7 @@ inline std::vector<DecodedOp> decode(const flume::OpBatch& batch) {
       case 13: takeInts(op, 4); takeFloats(op, 8); break;
       case 14: takeFloats(op, 16); break;
       case 15: takeInts(op, 1); break;
+      case 16: takeInts(op, 1); takeFloats(op, 1); break;
       default: return ops;
     }
     ops.push_back(std::move(op));

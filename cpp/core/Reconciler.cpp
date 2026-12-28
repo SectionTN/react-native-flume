@@ -384,6 +384,15 @@ void Reconciler::emitContentOf(Mounted& node, OpBatch& out) {
       node.emittedInsetTop = insetTop;
       node.emittedInsetRight = insetRight;
     }
+    const TextPlace place = node.style.textAlignVertical;
+    const float insetBottom = place == TextPlace::Top ? 0
+                                                      : YGNodeLayoutGetPadding(node.yoga, YGEdgeBottom) +
+                                                            YGNodeLayoutGetBorder(node.yoga, YGEdgeBottom);
+    if (place != node.emittedPlace || insetBottom != node.emittedInsetBottom) {
+      out.textPlace(node.viewId, place, insetBottom);
+      node.emittedPlace = place;
+      node.emittedInsetBottom = insetBottom;
+    }
   }
   if (node.type == NodeType::Image) {
     std::array<float, 4> insets{};

@@ -27,6 +27,8 @@ struct Dimension {
 
 // JustifyRight only comes from applyDirection: a justified text whose last line ends on the right.
 enum class TextAlign : uint8_t { Auto, Left, Right, Center, Justify, JustifyRight };
+// Where a text sits in a box taller than it. Android's, as in React Native.
+enum class TextPlace : uint8_t { Top, Center, Bottom };
 enum class ResizeMode : uint8_t { Cover, Contain, Stretch, Center };
 
 // Every field is the React Native style key of the same name, in dp.
@@ -59,6 +61,7 @@ struct Style {
   bool italic = false;
   std::optional<float> lineHeight, letterSpacing;
   TextAlign textAlign = TextAlign::Auto;
+  TextPlace textAlignVertical = TextPlace::Top;
   uint8_t decoration = 0;  // 1 underline, 2 line-through
 
   // Unknown keys and values that do not parse are skipped; unknown keys are collected when a vector is given.

@@ -130,6 +130,12 @@ void CellTree::apply(const OpBatch& batch) {
         f += 7;
         break;
       }
+      case Op::TextPlace: {
+        // React Native on iOS leaves every text at the top.
+        i += 3;
+        f += 1;
+        break;
+      }
       case Op::Image: {
         const int headerCount = ints[i + 6];
         if (ViewHandle view = target(id)) {
@@ -169,7 +175,8 @@ void CellTree::apply(const OpBatch& batch) {
           std::optional<std::string> label;
           if (ints[i + 2] >= 0) label = strings[ints[i + 2]];
           const auto word = [&](size_t at) { return ints[at] >= 0 ? strings[ints[at]] : std::string(); };
-          Access access{.testID = word(i + 3), .role = word(i + 4), .hint = word(i + 5), .state = ints[i + 6]};
+          Access access{.testID = word(i + 3), .role = word(i + 4), .hint = word(i + 5), .state = ints[i + 6] & ~kIgnoresInvertColors};
+          access.ignoresInvertColors = (ints[i + 6] & kIgnoresInvertColors) != 0;
           if (ints[i + 7] >= 0) access.accessible = ints[i + 7] == 1;
           views_.accessibility(view, label, access);
         }

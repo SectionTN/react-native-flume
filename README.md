@@ -258,7 +258,7 @@ cell.text(
 
 ### Accessibility
 
-Screen readers read the texts of a row, and a `cell.pressable` as a button. To say more, a cell takes React Native's `accessibilityLabel`, `accessibilityRole`, `accessibilityHint`, `accessibilityState` and `accessible`, and `testID` for tests:
+Screen readers read the texts of a row, and a `cell.pressable` as a button. To say more, a cell takes React Native's `accessibilityLabel`, `accessibilityRole`, `accessibilityHint`, `accessibilityState` and `accessible`, and `testID` for tests. On iOS, `accessibilityIgnoresInvertColors` keeps the colors of a photo when Smart Invert is on:
 
 ```tsx
 cell.pressable(

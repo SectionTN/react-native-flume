@@ -19,6 +19,8 @@ interface CellViews<V : Any> {
 
   fun viewStyle(view: V, backgroundColor: Int, borderColor: Int, opacity: Float, radiiPx: FloatArray, borderWidthPx: Float, elevationPx: Float)
 
+  // place is 0 for the top of the box, 1 for its middle and 2 for its bottom.
+  fun textPlace(view: V, place: Int, insetBottomPx: Float)
   fun text(view: V, spec: TextSpec, color: Int, insetLeftPx: Float, insetTopPx: Float, insetRightPx: Float)
 
   fun image(view: V, spec: ImageSpec)

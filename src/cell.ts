@@ -54,6 +54,7 @@ function said(props: CellStyle & CellAccessibilityProps, node: CellNode): CellNo
     accessibilityLabel,
     accessibilityRole,
     accessibilityHint,
+    accessibilityIgnoresInvertColors,
     accessibilityState,
     ...style
   } = props;
@@ -63,6 +64,8 @@ function said(props: CellStyle & CellAccessibilityProps, node: CellNode): CellNo
   if (accessibilityLabel !== undefined) node.accessibilityLabel = accessibilityLabel;
   if (accessibilityRole !== undefined) node.accessibilityRole = accessibilityRole;
   if (accessibilityHint !== undefined) node.accessibilityHint = accessibilityHint;
+  if (accessibilityIgnoresInvertColors !== undefined)
+    node.accessibilityIgnoresInvertColors = accessibilityIgnoresInvertColors;
   if (accessibilityState !== undefined) node.accessibilityState = accessibilityState;
   return node;
 }

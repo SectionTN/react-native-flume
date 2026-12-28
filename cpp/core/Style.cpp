@@ -221,6 +221,22 @@ const std::unordered_map<std::string_view, Setter>& setters() {
                                                {"justify", TextAlign::Justify}}))
            s.textAlign = *e;
        }},
+      {"textAlignVertical",
+       [](Style& s, const Value& v) {
+         if (auto e = enumValue<TextPlace>(v, {{"auto", TextPlace::Top},
+                                               {"top", TextPlace::Top},
+                                               {"center", TextPlace::Center},
+                                               {"bottom", TextPlace::Bottom}}))
+           s.textAlignVertical = *e;
+       }},
+      {"verticalAlign",
+       [](Style& s, const Value& v) {
+         if (auto e = enumValue<TextPlace>(v, {{"auto", TextPlace::Top},
+                                               {"top", TextPlace::Top},
+                                               {"middle", TextPlace::Center},
+                                               {"bottom", TextPlace::Bottom}}))
+           s.textAlignVertical = *e;
+       }},
       {"textDecorationLine",
        [](Style& s, const Value& v) {
          if (auto e = enumValue<uint8_t>(v, {{"none", 0}, {"underline", 1}, {"line-through", 2}, {"underline line-through", 3}}))
