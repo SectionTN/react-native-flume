@@ -614,7 +614,7 @@ export function treeOf(row: HostNode): Built {
       const image = imageOf(props);
       listen(image as Props, node);
       // Its id tells native that the app listens to it.
-      if (LOADS.some((name) => typeof props[name] === 'function')) {
+      if (hearsLoads(props)) {
         image.id = String(node.id);
         heard.set(image.id, node);
       }
@@ -669,6 +669,7 @@ export function treeOf(row: HostNode): Built {
 }
 
 const LOADS = ['onLoadStart', 'onLoad', 'onLoadEnd', 'onError'];
+export const hearsLoads = (props: Props) => LOADS.some((name) => typeof props[name] === 'function');
 const IMAGE_PROPS = [
   ...LOADS,
   'onLayout',
