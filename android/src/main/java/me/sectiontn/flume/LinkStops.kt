@@ -1,5 +1,6 @@
 package me.sectiontn.flume
 
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.View
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -8,8 +9,9 @@ import com.facebook.react.uimanager.ReactAccessibilityDelegate.AccessibilityRole
 import com.facebook.react.uimanager.ReactAccessibilityDelegate.Companion.setRole
 
 // Gives TalkBack the links inside a text as stops of their own, next to the text itself, as React Native's Text does.
-class LinkStops(private val text: FlumeTextView, access: CellAccess?) : ExploreByTouchHelper(text) {
-  private val said = access?.takeIf { it.saysMore }?.let { CellAccessDelegate(it) }
+class LinkStops(private val text: FlumeTextView) : ExploreByTouchHelper(text) {
+  // What the text itself says.
+  var said: CellAccessDelegate? = null
 
   override fun getVirtualViewAt(x: Float, y: Float): Int = text.linkInsideAt(x, y) ?: HOST_ID
 
@@ -18,6 +20,13 @@ class LinkStops(private val text: FlumeTextView, access: CellAccess?) : ExploreB
   }
 
   override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+    // TalkBack can ask for the link it was on after the text has fewer. A node needs words and a place.
+    if (id !in text.linksInside) {
+      node.contentDescription = ""
+      @Suppress("DEPRECATION")
+      node.setBoundsInParent(Rect(0, 0, 1, 1))
+      return
+    }
     node.contentDescription = text.wordsOf(id)
     node.isClickable = true
     node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
@@ -27,7 +36,7 @@ class LinkStops(private val text: FlumeTextView, access: CellAccess?) : ExploreB
   }
 
   override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: Bundle?): Boolean {
-    if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+    if (action != AccessibilityNodeInfoCompat.ACTION_CLICK || id !in text.linksInside) return false
     text.pressLink(id)
     return true
   }

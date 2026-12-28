@@ -496,6 +496,7 @@ class FlumeCellView(
       if (!CellTransform.into(child, at)) continue
       if (at[0] < 0 || at[0] >= child.width || at[1] < 0 || at[1] >= child.height) continue
       if (child is FlumePressable) return true
+      if (child is FlumeTextView && child.hasLinkAt(at[0], at[1])) return true
       if (child is FlumePartBox && child.touchesPart(at[0], at[1])) return true
       if (child is ViewGroup && findPressable(child, at[0].toInt(), at[1].toInt())) return true
     }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.text.Layout
 import android.text.StaticLayout
 import android.view.MotionEvent
 import android.view.SoundEffectConstants
@@ -33,21 +34,38 @@ class FlumeTextView(context: Context) : View(context) {
   private fun describe() {
     val said = label ?: words
     contentDescription = access?.described(said, context) ?: said
-    val current = access
-    stops = if (linksInside.isEmpty()) null else LinkStops(this, current)
-    accessibilityDelegate = if (current?.saysMore == true) CellAccessDelegate(current) else null
-    stops?.let { ViewCompat.setAccessibilityDelegate(this, it) }
+    val more = access?.takeIf { it.saysMore }?.let { CellAccessDelegate(it) }
+    if (links.none { !it.wholeBox }) {
+      // The stops made it focusable.
+      if (stops != null) isFocusable = false
+      stops = null
+      accessibilityDelegate = more
+      return
+    }
+    // The same one as long as there are links, as it knows which of them has the focus.
+    val current = stops ?: LinkStops(this).also {
+      stops = it
+      ViewCompat.setAccessibilityDelegate(this, it)
+    }
+    current.said = more
+    current.invalidateRoot()
   }
 
   // The places in links of those that are not the text itself.
   val linksInside: List<Int> get() = links.indices.filter { !links[it].wholeBox }
   private var stops: LinkStops? = null
 
-  override fun dispatchHoverEvent(event: MotionEvent): Boolean = stops?.dispatchHoverEvent(event) == true || super.dispatchHoverEvent(event)
+  // Not for a text that a screen reader skips, itself or with what is around it.
+  override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+    (isImportantForAccessibility && stops?.dispatchHoverEvent(event) == true) || super.dispatchHoverEvent(event)
 
   fun linkInsideAt(x: Float, y: Float): Int? = linkAt(x, y)?.takeIf { !it.wholeBox }?.let { links.indexOf(it) }
 
-  fun wordsOf(link: Int): CharSequence = layout?.text?.subSequence(links[link].start, links[link].end) ?: ""
+  fun wordsOf(link: Int): CharSequence {
+    val text = layout?.text ?: return ""
+    val start = links[link].start.coerceAtMost(text.length)
+    return text.subSequence(start, links[link].end.coerceIn(start, text.length))
+  }
 
   // Of its first line.
   fun boundsOf(link: Int): Rect {
@@ -55,7 +73,11 @@ class FlumeTextView(context: Context) : View(context) {
     val (start, end) = links[link]
     val line = current.getLineForOffset(start)
     val from = current.getPrimaryHorizontal(start)
-    val to = if (end < current.getLineEnd(line)) current.getPrimaryHorizontal(end) else current.getLineRight(line)
+    val to = when {
+      end < current.getLineEnd(line) -> current.getPrimaryHorizontal(end)
+      current.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT -> current.getLineLeft(line)
+      else -> current.getLineRight(line)
+    }
     val left = insetLeft + (width - insetLeft - insetRight - current.width) * side
     val top = insetTop + floor(max(0f, height - insetTop - insetBottom - current.height) * place / 2)
     val bounds = Rect((left + minOf(from, to)).toInt(), (top + current.getLineTop(line)).toInt(), (left + maxOf(from, to)).toInt(), (top + current.getLineBottom(line)).toInt())
@@ -99,8 +121,11 @@ class FlumeTextView(context: Context) : View(context) {
   // Its links are pressed by themselves, and a touch anywhere else goes to what is around the text.
   var links: List<TextLink> = emptyList()
     set(value) {
+      // The words before a pressed link can change under the finger. Without that link the touch is over.
+      val same = value.firstOrNull { it.id == pressed?.id }
+      if (same == null) letGo()
       field = value
-      pressed = null
+      if (same != null) pressed = same
       describe()
     }
   var onPress: ((id: String, kind: PressKind) -> Unit)? = null
@@ -114,6 +139,13 @@ class FlumeTextView(context: Context) : View(context) {
   }
 
   private fun linkAt(x: Float, y: Float): TextLink? = if (links.isEmpty()) null else TextLink.over(links, letterAt(x, y))
+
+  // Whether a finger is still on a link, also over another one inside it.
+  private fun TextLink.holds(x: Float, y: Float): Boolean {
+    if (wholeBox) return x >= 0 && x < width && y >= 0 && y < height
+    val letter = letterAt(x, y) ?: return false
+    return letter >= start && letter < end
+  }
 
   // The letter under a point, null past the end of its line. Its place is the one onDraw gives the text.
   private fun letterAt(x: Float, y: Float): Int? {
@@ -140,20 +172,18 @@ class FlumeTextView(context: Context) : View(context) {
         if (link.takesLong) postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
       }
       MotionEvent.ACTION_MOVE -> {
-        if (pressed == null) return super.onTouchEvent(event)
-        tell(linkAt(event.x, event.y) == pressed)
+        val link = pressed ?: return super.onTouchEvent(event)
+        tell(link.holds(event.x, event.y))
         if (!on) removeCallbacks(hold)
       }
       MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
         val link = pressed ?: return super.onTouchEvent(event)
-        removeCallbacks(hold)
         if (event.actionMasked == MotionEvent.ACTION_UP && on && !held) {
           if (!link.silent) playSoundEffect(SoundEffectConstants.CLICK)
           onPress?.invoke(link.id, PressKind.PRESS)
         }
         // The press before its Out, as a pressable tells it.
-        tell(false)
-        pressed = null
+        letGo()
       }
     }
     return true
@@ -166,12 +196,18 @@ class FlumeTextView(context: Context) : View(context) {
     onPress?.invoke(link.id, if (now) PressKind.IN else PressKind.OUT)
   }
 
-  override fun onDetachedFromWindow() {
-    super.onDetachedFromWindow()
+  private fun letGo() {
     removeCallbacks(hold)
     tell(false)
     pressed = null
   }
+
+  override fun onDetachedFromWindow() {
+    super.onDetachedFromWindow()
+    letGo()
+  }
+
+  fun hasLinkAt(x: Float, y: Float): Boolean = linkAt(x, y) != null
 
   override fun onDraw(canvas: Canvas) {
     // Its box cuts a text, as React Native's does, and the box around it does not.

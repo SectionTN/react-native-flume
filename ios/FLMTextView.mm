@@ -1,5 +1,7 @@
 #import "FLMTextView.h"
 
+#import <React/RCTLocalizationProvider.h>
+
 #import "FLMPressableView.h"
 #import "FLMText.h"
 
@@ -25,6 +27,54 @@ BOOL FLMTakesPress(UIView *view)
 
 @end
 
+// A text that has links inside, for VoiceOver. It says what its view says.
+@interface FLMWholeTextElement : UIAccessibilityElement
+@property (nonatomic, copy) NSString *linksHint;
+@end
+
+@implementation FLMWholeTextElement
+
+- (NSString *)accessibilityLabel
+{
+  return ((UIView *)self.accessibilityContainer).accessibilityLabel;
+}
+
+- (NSString *)accessibilityValue
+{
+  return ((UIView *)self.accessibilityContainer).accessibilityValue;
+}
+
+- (UIAccessibilityTraits)accessibilityTraits
+{
+  return ((UIView *)self.accessibilityContainer).accessibilityTraits;
+}
+
+- (NSString *)accessibilityHint
+{
+  return ((UIView *)self.accessibilityContainer).accessibilityHint ?: _linksHint;
+}
+
+// At its corner, as in React Native, so a double tap on the text presses no link in its middle.
+- (CGPoint)accessibilityActivationPoint
+{
+  const CGRect frame = self.accessibilityFrame;
+  return CGPointMake(CGRectGetMinX(frame) + 1, CGRectGetMinY(frame) + 1);
+}
+
+@end
+
+// React Native's own words, in the languages it has them in.
+static NSString *FLMLinksHint(NSInteger links)
+{
+  if (links == 1) {
+    return [RCTLocalizationProvider RCTLocalizedString:@"One link found, swipe to move to the link."
+                                       withDescription:@"accessibility hint for one link inside text"];
+  }
+  NSString *many = [RCTLocalizationProvider RCTLocalizedString:@"%ld links found, swipe to move to the first link."
+                                               withDescription:@"accessibility hint for multiple links inside text"];
+  return [NSString stringWithFormat:many, static_cast<long>(links)];
+}
+
 @implementation FLMTextView {
   NSTextStorage *_storage;
   UIEdgeInsets _insets;
@@ -35,6 +85,8 @@ BOOL FLMTakesPress(UIView *view)
   BOOL _held;          // after its long press
   CGPoint _finger;
   CAShapeLayer *_highlight;
+  NSArray *_elements;  // for VoiceOver, made for a size
+  CGSize _elementsSize;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
@@ -72,12 +124,12 @@ BOOL FLMTakesPress(UIView *view)
   if (![super isAccessibilityElement] || ![self hasLinksInside]) {
     return nil;
   }
-  NSMutableArray *elements = [NSMutableArray new];
-  UIAccessibilityElement *whole = [[UIAccessibilityElement alloc] initWithAccessibilityContainer:self];
-  whole.accessibilityLabel = self.accessibilityLabel;
-  whole.accessibilityTraits = self.accessibilityTraits;
-  whole.accessibilityHint = self.accessibilityHint;
-  whole.accessibilityValue = self.accessibilityValue;
+  // The same ones until the text is another, or VoiceOver loses its place among them.
+  if (_elements != nil && CGSizeEqualToSize(_elementsSize, self.bounds.size)) {
+    return _elements;
+  }
+  NSMutableArray<UIAccessibilityElement *> *elements = [NSMutableArray new];
+  FLMWholeTextElement *whole = [[FLMWholeTextElement alloc] initWithAccessibilityContainer:self];
   whole.accessibilityFrameInContainerSpace = self.bounds;
   [elements addObject:whole];
   NSLayoutManager *layoutManager = _storage.layoutManagers.firstObject;
@@ -103,6 +155,14 @@ BOOL FLMTakesPress(UIView *view)
     };
     [elements addObject:element];
   }
+  const long links = static_cast<long>(elements.count) - 1;
+  whole.linksHint = FLMLinksHint(links);
+  NSString *place = [RCTLocalizationProvider RCTLocalizedString:@"Link %ld of %ld." withDescription:@"index of the link"];
+  for (long i = 1; i <= links; i++) {
+    elements[i].accessibilityHint = [NSString stringWithFormat:place, i, links];
+  }
+  _elements = elements;
+  _elementsSize = self.bounds.size;
   return elements;
 }
 
@@ -120,6 +180,7 @@ BOOL FLMTakesPress(UIView *view)
 {
   _storage = FLMTextStorage(text, maxWidth, lines);
   _insets = insets;
+  _elements = nil;
   [self setNeedsDisplay];
 }
 
@@ -158,14 +219,23 @@ BOOL FLMTakesPress(UIView *view)
 
 - (void)setLinks:(const std::vector<flume::TextLink> &)links
 {
-  [self letGo];
+  // The words before a pressed link can change under the finger. Without that link the touch is over.
+  NSInteger same = NSNotFound;
+  for (size_t i = 0; i < links.size() && _pressed != NSNotFound; i++) {
+    if (links[i].id == _links[_pressed].id) {
+      same = static_cast<NSInteger>(i);
+    }
+  }
+  if (same == NSNotFound) {
+    [self letGo];
+  }
   _links = links;
+  _pressed = same;
+  _elements = nil;
 }
 
-// The innermost link under a point, as one inside another comes after it.
-- (NSInteger)linkAt:(CGPoint)point
+- (NSInteger)letterAt:(CGPoint)point
 {
-  NSInteger letter = NSNotFound;
   NSLayoutManager *layoutManager = _storage.layoutManagers.firstObject;
   NSTextContainer *container = layoutManager.textContainers.firstObject;
   if (container != nil && _storage.length > 0) {
@@ -174,9 +244,16 @@ BOOL FLMTakesPress(UIView *view)
     const NSUInteger glyph = [layoutManager glyphIndexForPoint:at inTextContainer:container];
     // The nearest letter, which can be far away.
     if (CGRectContainsPoint([layoutManager boundingRectForGlyphRange:NSMakeRange(glyph, 1) inTextContainer:container], at)) {
-      letter = static_cast<NSInteger>([layoutManager characterIndexForGlyphAtIndex:glyph]);
+      return static_cast<NSInteger>([layoutManager characterIndexForGlyphAtIndex:glyph]);
     }
   }
+  return NSNotFound;
+}
+
+// The innermost link under a point, as one inside another comes after it.
+- (NSInteger)linkAt:(CGPoint)point
+{
+  const NSInteger letter = [self letterAt:point];
   for (NSInteger i = static_cast<NSInteger>(_links.size()) - 1; i >= 0; i--) {
     const flume::TextLink &link = _links[i];
     if (link.wholeBox || (letter != NSNotFound && letter >= link.start && letter < link.end)) {
@@ -184,6 +261,20 @@ BOOL FLMTakesPress(UIView *view)
     }
   }
   return NSNotFound;
+}
+
+// Whether the finger is still on the pressed link, also over another one inside it.
+- (BOOL)holds:(CGPoint)point
+{
+  if (_pressed == NSNotFound) {
+    return NO;
+  }
+  const flume::TextLink &link = _links[_pressed];
+  if (link.wholeBox) {
+    return CGRectContainsPoint(self.bounds, point);
+  }
+  const NSInteger letter = [self letterAt:point];
+  return letter != NSNotFound && letter >= link.start && letter < link.end;
 }
 
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event
@@ -249,7 +340,7 @@ BOOL FLMTakesPress(UIView *view)
     return;
   }
   _finger = [touches.anyObject locationInView:self];
-  const BOOL on = _pressed != NSNotFound && [self linkAt:_finger] == _pressed;
+  const BOOL on = [self holds:_finger];
   if (!on) {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hold) object:nil];
   }
@@ -264,7 +355,7 @@ BOOL FLMTakesPress(UIView *view)
   }
   _finger = [touches.anyObject locationInView:self];
   // The press before its Out, as a pressable tells it.
-  if (_on && !_held) {
+  if (_on && !_held && [self holds:_finger]) {
     [self tell:FLMPressKindPress];
   }
   [self letGo];
