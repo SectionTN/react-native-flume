@@ -35,6 +35,14 @@ type Cell = (item: unknown) => unknown;
 const measured: unknown[] = [];
 const separated: unknown[] = [];
 const setData = vi.fn((..._args: unknown[]) => [1]);
+// The same as setData, for the rows it had.
+const changeItems = (
+  id: number,
+  indices: number[],
+  keys: string[],
+  items: unknown[],
+  ...rest: unknown[]
+) => setData(id, keys, [], [], indices, items, true, ...rest);
 const setCell = vi.fn();
 const setCellKinds = vi.fn();
 const setSeparatorCell = vi.fn();
@@ -54,6 +62,7 @@ beforeEach(() => {
       return trees.flatMap(() => [100, 20]);
     },
     setData,
+    changeItems,
     setCell,
     setCellKinds,
     setSeparatorCell,
