@@ -24,6 +24,8 @@ export type DataDiff<T> = {
   duplicates: string[];
   // Same keys, types and native items as the previous state, so native needs no call.
   sameForNative: boolean;
+  // The keys of the changed rows, when the rows are the ones from before in the same order. Native then gets those items alone.
+  changedKeys?: string[];
   // Native gets each distinct type once and an index per key, so no per-key string crosses JSI.
   typeTable: string[];
   typeIds: Int32Array;
@@ -65,11 +67,67 @@ export function diffData<T>(
   getItemType?: TypeExtractor<T>,
   sendsItem?: NativeItems,
   unwrap?: (item: T) => unknown,
+  // The keys can move rows, and do not stand for the places of the items.
+  keysAreStable = true,
 ): DataDiff<T> {
+  const same = keysAreStable
+    ? sameRows(prev, data, keyExtractor, getItemType, sendsItem, unwrap)
+    : undefined;
   return (
+    same ??
     scan(prev, data, keyExtractor, getItemType, sendsItem, unwrap, false) ??
     (scan(prev, data, keyExtractor, getItemType, sendsItem, unwrap, true) as DataDiff<T>)
   );
+}
+
+const typeText = (raw: string | number | null | undefined) =>
+  raw == null ? 'default' : typeof raw === 'string' ? raw : String(raw);
+
+// The rows from before in the same order, as when a message of a chat grows. Their index stays, and native hears of the changed
+// ones only, so a long list costs little more than a short one.
+function sameRows<T>(
+  prev: DataState<T> | undefined,
+  data: readonly T[],
+  keyExtractor: KeyExtractor<T> | undefined,
+  getItemType: TypeExtractor<T> | undefined,
+  sendsItem: NativeItems | undefined,
+  unwrap: ((item: T) => unknown) | undefined,
+): DataDiff<T> | undefined {
+  if (prev === undefined || prev.keys.length !== data.length) return undefined;
+  const userKeys = keyExtractor !== undefined && keyExtractor !== defaultKey;
+  const { keys, types, items, index } = prev as DataState<T> & { keys: string[]; types: string[] };
+  const changedIndices: number[] = [];
+  const changedItems: unknown[] = [];
+  const changedKeys: string[] = [];
+  for (let i = 0; i < data.length; i++) {
+    const item = data[i] as T;
+    const key = userKeys ? String(keyExtractor(item, i)) : ownKey(item);
+    if (key === undefined || keys[i] !== key) return undefined;
+    const type = getItemType === undefined ? 'default' : typeText(getItemType(item, i));
+    if (types[i] !== type) return undefined;
+    const before = items[i] as T;
+    if (item === before || sendsItem === 'none') continue;
+    if (sendsItem !== undefined && !sendsItem(type)) continue;
+    const sent = unwrap === undefined ? item : unwrap(item);
+    if (unwrap !== undefined && unwrap(before) === sent) continue;
+    changedIndices.push(i);
+    changedItems.push(sent);
+    changedKeys.push(key);
+  }
+  return {
+    keys,
+    types,
+    changedIndices,
+    changedItems,
+    turned: [],
+    next: { keys, types, items: data, index },
+    stableKeys: true,
+    duplicates: [],
+    sameForNative: changedIndices.length === 0,
+    changedKeys,
+    typeTable: [],
+    typeIds: new Int32Array(0),
+  };
 }
 
 const SHORT_TABLE = 8;
@@ -124,8 +182,7 @@ function scan<T>(
     }
     index.set(key, i);
     keys[i] = key;
-    const raw = getItemType?.(item, i);
-    const type = raw == null ? 'default' : typeof raw === 'string' ? raw : String(raw);
+    const type = typeText(getItemType?.(item, i));
     types[i] = type;
     // Lists switch type often and have few types: a short table is searched in place, a long one through the map.
     if (type !== idType) {

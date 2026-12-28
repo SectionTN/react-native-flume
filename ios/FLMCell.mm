@@ -53,6 +53,10 @@
         [cell setNeedsLayout];
       }
     };
+    _views->takesLongPress = ^BOOL {
+      FLMCell *cell = weakSelf;
+      return cell.takesLongPress != nil && cell.takesLongPress();
+    };
     _tree = std::make_unique<flume::CellTree>(*_views);
   }
   return self;

@@ -40,6 +40,18 @@ export type FlumeHost = {
     // A length for each row in dp, -1 for one to measure, or empty.
     lengths: readonly number[],
   ): readonly number[];
+  // The same rows in the same order, with new items for these ones. The rest is as in setData.
+  changeItems(
+    storeId: number,
+    indices: number[],
+    keys: string[],
+    items: unknown[],
+    deferred: boolean,
+    sticky: number[],
+    separatorBreaks: number[],
+    wide: number[],
+    lengths: readonly number[],
+  ): readonly number[];
   // Null when the items are the trees of their rows already.
   setCell(
     storeId: number,
@@ -131,6 +143,7 @@ export function getHost(): FlumeHost {
     createStore: host.createStore,
     releaseStore: host.releaseStore,
     setData: host.setData,
+    changeItems: host.changeItems,
     setCell: host.setCell,
     setSeparatorCell: host.setSeparatorCell,
     setCellKinds: host.setCellKinds,

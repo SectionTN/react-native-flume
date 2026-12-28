@@ -525,6 +525,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.tellsPressed = value
   }
 
+  @ReactProp(name = "takesLongPress")
+  override fun setTakesLongPress(view: FlumeView, value: Boolean) {
+    view.takesLongPress = value
+  }
+
   @ReactProp(name = "rowsPressable")
   override fun setRowsPressable(view: FlumeView, value: Boolean) {
     view.rowsPressable = value
