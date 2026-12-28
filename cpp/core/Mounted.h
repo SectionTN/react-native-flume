@@ -30,6 +30,7 @@ struct Mounted {
   std::string pressId;
   float pressedOpacity = 0.7f;
   std::array<float, 4> hitSlop{};
+  Ripple ripple;
   std::string nativeName;
   Value nativeProps;
   int part = 0;

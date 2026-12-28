@@ -29,10 +29,10 @@
   if (self = [super initWithFrame:frame]) {
     _views = std::make_unique<FLMCellViews>(self.contentView);
     __weak FLMCell *weakSelf = self;
-    _views->onPress = ^(NSString *pressId, BOOL longPress) {
+    _views->onPress = ^(NSString *pressId, FLMPressKind kind) {
       FLMCell *cell = weakSelf;
       if (cell.onPress != nil) {
-        cell.onPress(cell, pressId, longPress);
+        cell.onPress(cell, pressId, kind);
       }
     };
     _tree = std::make_unique<flume::CellTree>(*_views);
@@ -59,8 +59,24 @@
 
 - (void)setHighlighted:(BOOL)highlighted
 {
+  const BOOL changes = highlighted != self.highlighted;
   [super setHighlighted:highlighted];
+  if (changes && highlighted) {
+    [self tellPress:FLMPressKindIn];
+  } else if (changes) {
+    // UIKit selects the row, which is the press, right after this.
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [self tellPress:FLMPressKindOut];
+    });
+  }
   self.contentView.alpha = highlighted && self.rowPressId != nil ? _views->rowPressedOpacity : 1;
+}
+
+- (void)tellPress:(FLMPressKind)kind
+{
+  if (_onPress != nil) {
+    _onPress(self, self.rowPressId, kind);
+  }
 }
 
 - (BOOL)hasParts

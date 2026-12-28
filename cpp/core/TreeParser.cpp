@@ -1,5 +1,7 @@
 #include "core/TreeParser.h"
 
+#include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "core/Color.h"
@@ -19,6 +21,30 @@ std::optional<ResizeMode> resizeModeOf(const std::string& name) {
   if (name == "stretch") return ResizeMode::Stretch;
   if (name == "center") return ResizeMode::Center;
   return std::nullopt;
+}
+
+// As Pressable does, a ripple without a color, a radius or borderless is none.
+void parseRipple(const Value& value, Ripple& ripple) {
+  if (const Value* flag = value.get("borderless"); flag != nullptr && flag->kind() == Value::Kind::Bool) {
+    ripple.shown = true;
+    ripple.borderless = flag->asBool();
+  }
+  if (const Value* flag = value.get("foreground"); flag != nullptr && flag->kind() == Value::Kind::Bool) {
+    ripple.foreground = flag->asBool();
+  }
+  if (const Value* radius = value.get("radius"); radius != nullptr && radius->kind() == Value::Kind::Number) {
+    ripple.shown = true;
+    ripple.radius = static_cast<float>(radius->asNumber());
+  }
+  const std::string* name = stringAt(value, "color");
+  if (name == nullptr) return;
+  ripple.shown = true;
+  ripple.color = parseColor(*name);
+  const Value* alpha = value.get("alpha");
+  if (!ripple.color || alpha == nullptr || alpha->kind() != Value::Kind::Number) return;
+  const double part = std::clamp(alpha->asNumber(), 0.0, 1.0);
+  const auto opacity = static_cast<uint32_t>(std::lround((*ripple.color >> 24) * part));
+  ripple.color = (*ripple.color & 0x00ffffffu) | (opacity << 24);
 }
 
 // One number for every side, or a number for some of them.
@@ -179,6 +205,8 @@ std::unique_ptr<Node> parseNode(const Value& value, Parsing& parsing) {
     node->pressedOpacity = static_cast<float>(opacity->asNumber());
   }
   if (const Value* slop = value.get("hitSlop"); slop != nullptr) parseHitSlop(*slop, *node);
+  if (const Value* ripple = value.get("android_ripple"); ripple != nullptr) parseRipple(*ripple, node->ripple);
+  node->ripple.alone = node->ripple.shown && value.get("pressedOpacity") == nullptr;
   if (const std::string* label = stringAt(value, "accessibilityLabel")) node->accessibilityLabel = *label;
   parseAccess(value, node->access);
   if (const Value* source = value.get("source"); source != nullptr) parseSource(*source, *node, parsing);

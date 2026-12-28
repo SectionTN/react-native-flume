@@ -80,8 +80,7 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
   }
 
   override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> = mutableMapOf(
-    FlumePressEvent.PRESS to mapOf("registrationName" to "onCellPress"),
-    FlumePressEvent.LONG_PRESS to mapOf("registrationName" to "onCellLongPress"),
+    *PressKind.entries.map { it.eventName to mapOf("registrationName" to it.registration) }.toTypedArray(),
     ScrollKind.SCROLL.eventName to mapOf("registrationName" to "onScroll"),
     ScrollKind.BEGIN_DRAG.eventName to mapOf("registrationName" to "onScrollBeginDrag"),
     ScrollKind.END_DRAG.eventName to mapOf("registrationName" to "onScrollEndDrag"),
@@ -513,6 +512,11 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
 
   @ReactProp(name = "keyboardShouldPersistTaps")
   override fun setKeyboardShouldPersistTaps(view: FlumeView, value: String?) = view.setKeyboardShouldPersistTaps(value)
+
+  @ReactProp(name = "tellsPressed")
+  override fun setTellsPressed(view: FlumeView, value: Boolean) {
+    view.tellsPressed = value
+  }
 
   @ReactProp(name = "rowsPressable")
   override fun setRowsPressable(view: FlumeView, value: Boolean) {
