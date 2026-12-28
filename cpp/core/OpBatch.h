@@ -29,6 +29,7 @@ enum class Op : int32_t {
   Sides = 13,
   Transform = 14,
   Clip = 15,
+  TextPlace = 16,
 };
 enum class ViewKind : int32_t { View = 0, Text = 1, Image = 2, Pressable = 3, Native = 4, React = 5 };
 using Headers = std::vector<std::pair<std::string, std::string>>;
@@ -41,7 +42,7 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // Text 5: ints [5, id, textIdx, color, weight, lines, familyIdx (-1 none), italic, align, decoration, fontScaling, runsIdx (-1 none, TextRuns.h)]; floats [fontSize, maxWidth, lineHeight (0 none), letterSpacing, insetLeft, insetTop, insetRight]
 // Image 6: ints [6, id, uriIdx, resizeMode, hasTint, tint, headerCount, (keyIdx, valueIdx)...]; floats [w, h, rTL, rTR, rBR, rBL] (the bitmap's radii, the box's less the border)
 // Pressable 7: ints [7, id, pressIdIdx, ripple (1 shown, 2 borderless, 4 foreground, 8 has a color, 16 in place of the opacity), its color]; floats [pressedOpacity, hitSlop top, right, bottom, left, the ripple's radius (-1 none)]
-// Accessibility 8: ints [8, id, labelIdx, testIdIdx, roleIdx, hintIdx (each -1 none), state (Access in Node.h), accessible (-1 unset, 0, 1)]
+// Accessibility 8: ints [8, id, labelIdx, testIdIdx, roleIdx, hintIdx (each -1 none), state (Access in Node.h, with kIgnoresInvertColors), accessible (-1 unset, 0, 1)]
 // Move 9: ints [9, id, index]
 // ImageInsets 10: ints [10, id]; floats [left, top, right, bottom], the padding and border around an image's bitmap
 // Native 11: ints [11, id, nameIdx, valueIdx], the props that changed as an object, null for one that is gone
@@ -49,6 +50,7 @@ using Headers = std::vector<std::pair<std::string, std::string>>;
 // Sides 13, right after the ViewStyle of a box whose border differs by side. A ViewStyle alone takes it away.
 // ints [13, id, color of top, right, bottom, left]; floats [width of each, then the four radii of ViewStyle]
 // Transform 14: ints [14, id]; floats [the 16 of Transform.h's Matrix], after layout, the identity for a view that lost its own
+// TextPlace 16: ints [16, id, TextPlace]; floats [insetBottom], for a text that is not at the top of its box or was not
 // Clip 15: ints [15, id, whether the box cuts what is inside it at its border], for a box whose overflow is hidden or was
 struct OpBatch {
   std::vector<int32_t> ints;
@@ -74,6 +76,7 @@ struct OpBatch {
             float insetTop, float insetRight);
   void image(int id, const std::string& uri, const Style& s, ResizeMode mode, std::optional<uint32_t> tint,
              const Headers& headers);
+  void textPlace(int id, TextPlace place, float insetBottom);
   void pressable(int id, const std::string& pressId, float pressedOpacity, const std::array<float, 4>& hitSlop = {},
                  const Ripple& ripple = {});
   // A pressable is a button unless it has a role of its own.
