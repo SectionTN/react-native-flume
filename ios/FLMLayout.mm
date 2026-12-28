@@ -67,6 +67,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   BOOL _placesChanged;  // the batch moves rows along with the changed ones
   int _changedCut;  // the item with new data in the row that the start of the viewport cuts, until it measures, -1 for none
   std::unordered_map<int, CGRect> _placesBefore;  // of the rows that a change can let in, for the way they come
+  NSMutableIndexSet *_reloaded;  // the rows that the batch reloads
   CGFloat _lead;  // how far the rows stand after their place in the content, until that batch
 }
 
@@ -1525,6 +1526,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     attributes.frame = before->second;
     return attributes;
   }
+  // UIKit would fade the new cell in.
+  if ([_reloaded containsIndex:indexPath.item]) {
+    return [[self layoutAttributesForItemAtIndexPath:indexPath] copy];
+  }
   // The kept offset is a float, so one that did not move can be off by a hair.
   if (std::fabs(_appearShift) < 0.1) {
     return nil;
@@ -1544,12 +1549,19 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 {
   [super prepareForCollectionViewUpdates:updateItems];
   _updating = YES;
+  _reloaded = [NSMutableIndexSet new];
+  for (UICollectionViewUpdateItem *item in updateItems) {
+    if (item.updateAction == UICollectionUpdateActionReload) {
+      [_reloaded addIndex:item.indexPathBeforeUpdate.item];
+    }
+  }
 }
 
 - (void)finalizeCollectionViewUpdates
 {
   [super finalizeCollectionViewUpdates];
   _updating = NO;
+  _reloaded = nil;
   _placesChanged = NO;
   _placesBefore.clear();
   _update.reset();
