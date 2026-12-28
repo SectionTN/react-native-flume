@@ -45,7 +45,7 @@ struct Node {
   Style style;
   std::string text;
   std::string runs;  // the parts of the text that look different, as TextRuns.h writes them, empty without any
-  bool allowFontScaling = true;
+  int fontScaling = 1;  // see fontScaleOf in TextMeasurer.h
   std::string imageUri;
   std::string imageId;  // native tells what becomes of an image that has one
   ResizeMode resizeMode = ResizeMode::Cover;

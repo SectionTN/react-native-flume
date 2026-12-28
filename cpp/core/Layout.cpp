@@ -171,7 +171,7 @@ static TextMeasureRequest requestOf(const Mounted& text, float maxWidth) {
   return {text.text,  s.fontSize,       s.fontWeight,
           maxWidth,   s.numberOfLines,  s.fontFamily,
           s.italic,   s.lineHeight.value_or(0), s.letterSpacing.value_or(0),
-          static_cast<int>(s.textAlign), static_cast<int>(s.decoration), text.allowFontScaling,
+          static_cast<int>(s.textAlign), static_cast<int>(s.decoration), text.fontScaling,
           text.runs};
 }
 

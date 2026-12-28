@@ -22,8 +22,11 @@ struct TextPieces {
   std::string runs;
 };
 
+// What allowFontScaling and maxFontSizeMultiplier make of a text or a piece of one, given what the text around it has.
+int fontScalingOf(const Value& text, int around);
+
 // Sets error when a piece is not words or a text.
-TextPieces flatten(const Value& pieces, const Style& style, bool allowFontScaling, std::string& error,
+TextPieces flatten(const Value& pieces, const Style& style, int fontScaling, std::string& error,
                    std::vector<std::string>* unknownKeys);
 
 }  // namespace flume

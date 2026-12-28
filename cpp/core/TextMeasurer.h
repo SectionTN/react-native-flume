@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <string_view>
 #include <vector>
 
@@ -9,6 +10,13 @@ struct TextMetrics {
   float width;
   float height;
 };
+
+// The font scale of a text. 0 keeps its sizes in dp whatever the user picked, 1 follows the user, and from 1000 on it follows up
+// to that many thousandths, as maxFontSizeMultiplier does.
+inline float fontScaleOf(int fontScaling, float scale) {
+  if (fontScaling == 0) return 1;
+  return fontScaling == 1 ? scale : std::min(scale, static_cast<float>(fontScaling) / 1000);
+}
 
 // Everything the platform needs to build the same text layout it draws; sizes in dp.
 struct TextMeasureRequest {
@@ -23,7 +31,7 @@ struct TextMeasureRequest {
   float letterSpacing;
   int textAlign;   // TextAlign
   int decoration;  // 1 underline, 2 line-through
-  bool allowFontScaling = true;  // false keeps the sizes in dp whatever the font scale
+  int fontScaling = 1;  // see fontScaleOf
   std::string_view runs{};       // the parts that look different, as TextRuns.h writes them
 };
 

@@ -1583,6 +1583,21 @@ describe('nativeRows', () => {
     expect(wide?.props).toMatchObject({ resizeMethod: undefined, fadeDuration: 80 });
   });
 
+  it('keeps the font size limit of a text and of the words inside it', () => {
+    const Row = () => (
+      <Text maxFontSizeMultiplier={1.5}>
+        Total <Text maxFontSizeMultiplier={0}>12</Text>
+        <Text>.00</Text>
+      </Text>
+    );
+    mount(<NativeRows data={posts(1)} renderItem={() => <Row />} />);
+    expect(types()).toEqual(['native:default']);
+    expect(tree(0)).toMatchObject({
+      maxFontSizeMultiplier: 1.5,
+      text: ['Total ', { type: 'text', text: ['12'], maxFontSizeMultiplier: 0 }, '.00'],
+    });
+  });
+
   it('gives a pressed text the box it has in React Native', () => {
     const style = { flex: 1, height: 44, display: 'none', backgroundColor: 'red', padding: 4 };
     // As React Native's Text gives it to its view.

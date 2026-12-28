@@ -617,10 +617,15 @@ int ListLayout::anchorFor(int index, double viewportStart, float viewportLength)
 }
 
 std::optional<double> ListLayout::readingMove(int index, float length, double viewportStart, float viewportLength) const {
-  if (index < 0 || index >= count() || bottomAnchored() || walls()) return std::nullopt;
+  if (index < 0 || index >= count() || walls()) return std::nullopt;
   const int row = rowOf_[index];
   const double start = startOf(row, viewportLength);
   const double end = start + rows_[row].length;
+  if (bottomAnchored()) {
+    const double viewportEnd = viewportStart + viewportLength;
+    if (start >= viewportEnd || end <= viewportEnd + kEdgeSlop) return std::nullopt;
+    return start + length > viewportStart ? 0 : start - viewportStart;
+  }
   if (start >= viewportStart - kEdgeSlop || end <= viewportStart) return std::nullopt;
   if (std::min(end, start + length) - viewportStart >= viewportLength / 2) return 0;
   if (end > viewportStart + viewportLength + kEdgeSlop) return start - viewportStart;
