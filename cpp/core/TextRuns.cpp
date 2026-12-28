@@ -139,7 +139,7 @@ TextLink linkOf(const Value& element, std::string id) {
     const Value* given = element.get(key);
     return given != nullptr && given->kind() == Value::Kind::Bool && given->asBool() == value;
   };
-  return {.id = std::move(id), .takesLong = !is("longPress", false), .silent = is("silent", true), .highlights = !is("highlight", false)};
+  return {.id = std::move(id), .takesLong = !is("longPress", false), .silent = is("silent", true), .highlights = !is("suppressHighlighting", true)};
 }
 
 TextPieces flatten(const Value& pieces, const Style& style, bool allowFontScaling, std::string& error,

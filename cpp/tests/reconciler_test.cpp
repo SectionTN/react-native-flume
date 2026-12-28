@@ -565,7 +565,7 @@ TEST_CASE("a piece of a text with an id is a link over its words, one inside ano
   const auto text = [](const char* words) {
     return obj({{"type", V("text")},
                 {"id", V("post")},
-                {"highlight", V(false)},
+                {"suppressHighlighting", V(true)},
                 {"text", arr({V("h\xC3\xA9 "), obj({{"type", V("text")}, {"id", V("user")}, {"longPress", V(false)},
                                                  {"text", arr({V(words), obj({{"type", V("text")}, {"id", V("tag")}, {"text", V("!")}})})}})})}});
   };

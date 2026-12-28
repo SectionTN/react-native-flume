@@ -114,6 +114,23 @@ describe('cell builders', () => {
   });
 });
 
+it('makes a text inside another one a link', () => {
+  const mention = cell.text('@bob', { color: 'blue' }, { id: 'bob', suppressHighlighting: true });
+  expect(cell.text(['Hi ', mention])).toEqual({
+    type: 'text',
+    text: [
+      'Hi ',
+      {
+        type: 'text',
+        text: '@bob',
+        style: { color: 'blue' },
+        id: 'bob',
+        suppressHighlighting: true,
+      },
+    ],
+  });
+});
+
 it('writes a number in a text as words', () => {
   expect(cell.text(['likes: ', 12, null]).text).toEqual(['likes: ', '12', null]);
   expect(cell.text(12).text).toBe('12');

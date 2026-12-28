@@ -1672,7 +1672,7 @@ describe('nativeRows', () => {
         mount(<NativeRows data={posts(2)} renderItem={renderItem} />);
         const id = expect.any(String);
         const link = { type: 'text', text: 'Open', style: {}, id, longPress: false };
-        expect([tree(0), tree(1)]).toEqual([link, { ...link, highlight: false }]);
+        expect([tree(0), tree(1)]).toEqual([link, { ...link, suppressHighlighting: true }]);
       });
     });
   });

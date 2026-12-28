@@ -200,7 +200,13 @@ export type CellTextNode = CellNode & { type: 'text' };
 // A part of a text: words, or a cell.text with a look of its own, which keeps what it does not set from the text around it.
 export type CellTextPiece = string | number | CellTextNode | null | undefined | false;
 
-export type CellTextOptions = CellAccessibilityProps & { allowFontScaling?: boolean };
+export type CellTextOptions = CellAccessibilityProps & {
+  allowFontScaling?: boolean;
+  // Makes the text a link, also one inside another text: a press calls the list's onPress and onLongPress with this id.
+  id?: string;
+  // iOS: a link turns grey while it is pressed, unless this is true.
+  suppressHighlighting?: boolean;
+};
 
 export type CellImageProps = CellStyle &
   CellAccessibilityProps & {

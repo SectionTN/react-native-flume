@@ -550,7 +550,8 @@ export function treeOf(row: HostNode): Built {
   // A pressed Text turns grey on iOS.
   const linkOf: Linked = (text) => {
     const cell = pressIn(text)?.cell;
-    if (cell !== undefined && text.props.suppressHighlighting === true) cell.highlight = false;
+    if (cell !== undefined && text.props.suppressHighlighting === true)
+      cell.suppressHighlighting = true;
     return cell;
   };
 
