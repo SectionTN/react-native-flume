@@ -132,12 +132,40 @@ struct Flattening {
 
 }  // namespace
 
+void readSides(const Value& value, std::array<float, 4>& sides) {
+  if (value.kind() == Value::Kind::Number) {
+    sides.fill(static_cast<float>(value.asNumber()));
+    return;
+  }
+  if (value.kind() != Value::Kind::Object) return;
+  size_t side = 0;
+  for (const char* name : {"top", "right", "bottom", "left"}) {
+    const Value* length = value.get(name);
+    if (length != nullptr && length->kind() == Value::Kind::Number) sides[side] = static_cast<float>(length->asNumber());
+    side++;
+  }
+}
+
+PressRules pressRulesOf(const Value& element) {
+  PressRules rules;
+  const auto read = [&](const char* key, int& into) {
+    const Value* given = element.get(key);
+    if (given != nullptr && given->kind() == Value::Kind::Number) into = static_cast<int>(std::clamp(given->asNumber(), 0.0, 1e6));
+  };
+  read("delayPressIn", rules.delayIn);
+  read("delayPressOut", rules.delayOut);
+  read("delayLongPress", rules.delayLong);
+  read("minPressDuration", rules.least);
+  if (const Value* offset = element.get("pressRetentionOffset"); offset != nullptr) readSides(*offset, rules.retention);
+  return rules;
+}
+
 TextLink linkOf(const Value& element, std::string id) {
   const auto is = [&](const char* key, bool value) {
     const Value* given = element.get(key);
     return given != nullptr && given->kind() == Value::Kind::Bool && given->asBool() == value;
   };
-  return {.id = std::move(id), .takesLong = !is("longPress", false), .silent = is("silent", true), .highlights = !is("suppressHighlighting", true)};
+  return {.id = std::move(id), .takesLong = !is("longPress", false), .silent = is("silent", true), .highlights = !is("suppressHighlighting", true), .rules = pressRulesOf(element)};
 }
 
 int fontScalingOf(const Value& text, int around) {

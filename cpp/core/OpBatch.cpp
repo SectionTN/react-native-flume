@@ -55,6 +55,15 @@ void OpBatch::textLinks(int id, const std::vector<TextLink>& links) {
     ints.insert(ints.end(), {link.start, link.end, addString(link.id), flags});
   }
   count_++;
+  for (size_t i = 0; i < links.size(); i++) {
+    if (links[i].rules != PressRules{}) pressRules(id, static_cast<int>(i), links[i].rules);
+  }
+}
+
+void OpBatch::pressRules(int id, int link, const PressRules& rules) {
+  ints.insert(ints.end(), {code(Op::PressRules), id, link, rules.delayIn, rules.delayOut, rules.delayLong, rules.least});
+  floats.insert(floats.end(), rules.retention.begin(), rules.retention.end());
+  count_++;
 }
 
 void OpBatch::sides(int id, const Style& s) {

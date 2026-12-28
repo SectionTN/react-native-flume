@@ -53,21 +53,6 @@ void parseRipple(const Value& value, Ripple& ripple) {
   ripple.color = (*ripple.color & 0x00ffffffu) | (opacity << 24);
 }
 
-// One number for every side, or a number for some of them.
-void parseHitSlop(const Value& value, Node& node) {
-  if (value.kind() == Value::Kind::Number) {
-    node.hitSlop.fill(static_cast<float>(value.asNumber()));
-    return;
-  }
-  if (value.kind() != Value::Kind::Object) return;
-  size_t side = 0;
-  for (const char* name : {"top", "right", "bottom", "left"}) {
-    const Value* length = value.get(name);
-    if (length != nullptr && length->kind() == Value::Kind::Number) node.hitSlop[side] = static_cast<float>(length->asNumber());
-    side++;
-  }
-}
-
 // AccessibilityState as Access packs it.
 int packedState(const Value& value) {
   int packed = 0;
@@ -231,7 +216,8 @@ std::unique_ptr<Node> parseNode(const Value& value, Parsing& parsing) {
   if (const Value* silent = value.get("silent"); silent != nullptr && silent->kind() == Value::Kind::Bool) {
     node->silent = silent->asBool();
   }
-  if (const Value* slop = value.get("hitSlop"); slop != nullptr) parseHitSlop(*slop, *node);
+  if (const Value* slop = value.get("hitSlop"); slop != nullptr) readSides(*slop, node->hitSlop);
+  if (node->type == NodeType::Pressable) node->rules = pressRulesOf(value);
   if (const Value* ripple = value.get("android_ripple"); ripple != nullptr) parseRipple(*ripple, node->ripple);
   node->ripple.alone = node->ripple.shown && value.get("pressedOpacity") == nullptr;
   if (const std::string* label = stringAt(value, "accessibilityLabel")) node->accessibilityLabel = *label;

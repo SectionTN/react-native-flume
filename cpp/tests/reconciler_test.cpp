@@ -243,6 +243,19 @@ TEST_CASE("a pressable is sent again when its ripple changes") {
   CHECK(static_cast<uint32_t>(op.ints[2]) == 0xff00ff00u);
 }
 
+TEST_CASE("the press rules of a pressable are sent when they are not the defaults, and again after a change") {
+  Rig rig;
+  const auto bind = [&](std::optional<int> delay) {
+    auto button = obj({{"type", V("pressable")}, {"id", V("like")}, {"delayPressIn", delay ? V(*delay) : flume::Value()}});
+    rig.bind(rowCell(std::move(button), {}));
+    const std::vector<int> ops = opsOf(rig.batch);
+    return std::count(ops.begin(), ops.end(), 20);
+  };
+  CHECK(bind(std::nullopt) == 0);
+  CHECK(bind(40) == 1);
+  CHECK(bind(40) == 0);
+}
+
 TEST_CASE("a pressable without a label reads as the texts inside it") {
   auto row = [](const char* text) {
     return rowCell(obj({{"type", V("pressable")}, {"id", V("like")}, {"children", arr({textNode(text, 14, "#0066ff")})}}), {});

@@ -31,6 +31,7 @@ struct Mounted {
   std::string pressId;
   float pressedOpacity = 0.7f;
   std::array<float, 4> hitSlop{};
+  PressRules rules;
   Ripple ripple;
   bool takesLong = true;
   bool silent = false;

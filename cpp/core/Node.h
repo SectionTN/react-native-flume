@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/Press.h"
 #include "core/Style.h"
 #include "core/TextRuns.h"
 #include "core/Value.h"
@@ -64,6 +65,7 @@ struct Node {
   std::string pressId;
   float pressedOpacity = 0.7f;
   std::array<float, 4> hitSlop{};  // top, right, bottom and left, how far past its box a pressable takes a touch
+  PressRules rules;
   Ripple ripple;
   bool takesLong = true;  // a finger that stays down on a pressable without it still gives a press when it lets go
   bool silent = false;  // Android: no click sound for its press

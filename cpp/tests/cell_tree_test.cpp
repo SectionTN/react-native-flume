@@ -93,6 +93,8 @@ class FakeViews : public CellViews {
     log.push_back("pressable " + name(view) + " " + pressId + " " + number(pressedOpacity) + past);
   }
   void textLinks(ViewHandle, const std::vector<TextLink>& links) override { lastLinks = links; }
+  std::vector<std::pair<int, flume::PressRules>> rules;
+  void pressRules(ViewHandle, int link, const flume::PressRules& given) override { rules.emplace_back(link, given); }
   void textLines(const std::string& linesId, const std::vector<float>& lines) override { lastLines = {linesId, lines}; }
   void layout(const std::string& layoutId, const std::array<float, 4>& frame) override {
     lastLayout = {layoutId, frame};
@@ -350,6 +352,22 @@ TEST_CASE("a pressable says whether it takes a long press, next to its ripple") 
   batch.pressable(1, "like", 0.5f, {}, {.shown = true});
   tree.apply(batch);
   CHECK(views.lastTakesLong);
+}
+
+TEST_CASE("the press rules of a pressable and of a link reach their view, and the op after them still applies") {
+  const PressRules slow{.retention = {1, 2, 3, 4}, .delayIn = 50, .delayOut = 60, .delayLong = 700, .least = 0};
+  OpBatch batch;
+  batch.create(1, ViewKind::Text, 0, 0);
+  batch.pressRules(1, -1, slow);
+  batch.textLinks(1, {{.end = 2, .id = "a"}, {.start = 2, .end = 4, .id = "b", .rules = slow}});
+  batch.part(1, 5);
+  FakeViews views;
+  CellTree tree(views);
+  tree.apply(batch);
+  REQUIRE(views.rules.size() == 2);
+  CHECK(views.rules[0] == std::pair(-1, slow));
+  CHECK(views.rules[1] == std::pair(1, slow));
+  CHECK(views.log.back() == "part v1 5");
 }
 
 TEST_CASE("an unknown op code stops the batch") {

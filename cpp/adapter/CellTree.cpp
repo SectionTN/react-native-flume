@@ -143,6 +143,19 @@ void CellTree::apply(const OpBatch& batch) {
         i += 3 + 4 * count;
         break;
       }
+      case Op::PressRules: {
+        if (ViewHandle view = target(id)) {
+          views_.pressRules(view, ints[i + 2],
+                            {.retention = {floats[f], floats[f + 1], floats[f + 2], floats[f + 3]},
+                             .delayIn = ints[i + 3],
+                             .delayOut = ints[i + 4],
+                             .delayLong = ints[i + 5],
+                             .least = ints[i + 6]});
+        }
+        i += 7;
+        f += 4;
+        break;
+      }
       case Op::TextLines: {
         const auto count = static_cast<size_t>(ints[i + 3]) * 10;
         views_.textLines(string(ints[i + 2]), std::vector<float>(floats.begin() + f, floats.begin() + f + count));
