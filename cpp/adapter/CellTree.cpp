@@ -130,6 +130,13 @@ void CellTree::apply(const OpBatch& batch) {
         f += 7;
         break;
       }
+      case Op::TextLines: {
+        const auto count = static_cast<size_t>(ints[i + 3]) * 10;
+        views_.textLines(string(ints[i + 2]), std::vector<float>(floats.begin() + f, floats.begin() + f + count));
+        i += 4;
+        f += count;
+        break;
+      }
       case Op::Layout: {
         views_.layout(string(ints[i + 2]), {floats[f], floats[f + 1], floats[f + 2], floats[f + 3]});
         i += 3;

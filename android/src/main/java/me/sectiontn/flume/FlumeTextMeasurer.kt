@@ -2,6 +2,7 @@ package me.sectiontn.flume
 
 import android.content.Context
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Build
 import android.text.Layout
@@ -54,6 +55,60 @@ class FlumeTextMeasurer(private val context: Context) {
     val width = ceil(widest.toDouble()).toFloat() / density
     val height = layout.height / density
     return (width.toRawBits().toLong() shl 32) or (height.toRawBits().toLong() and 0xffffffffL)
+  }
+
+  // The lines as React Native's onTextLayout tells them, 10 numbers for each: where its words start and end, x, y, width, height,
+  // descender, capHeight, ascender and xHeight. The box is as wide as the text's own view.
+  @DoNotStrip
+  fun lines(
+    text: String,
+    fontSizeDp: Float,
+    fontWeight: Int,
+    maxWidthDp: Float,
+    numberOfLines: Int,
+    fontFamily: String,
+    italic: Boolean,
+    lineHeightDp: Float,
+    letterSpacingDp: Float,
+    textAlign: Int,
+    decoration: Int,
+    allowFontScaling: Boolean,
+    runs: String?,
+    boxWidthDp: Float,
+  ): FloatArray {
+    val spec = TextSpec(text, fontSizeDp, fontWeight, fontFamily.ifEmpty { null }, italic, lineHeightDp, letterSpacingDp, textAlign, decoration, maxWidthDp, numberOfLines, allowFontScaling, runs)
+    val layout = layoutFor(spec)
+    val capHeight = heightOf("T", layout.paint)
+    val xHeight = heightOf("x", layout.paint)
+    val shift = (boxWidthDp * density - layout.width) * spec.side
+    val out = FloatArray(layout.lineCount * 10)
+    val bounds = Rect()
+    for (line in 0 until layout.lineCount) {
+      val start = layout.getLineStart(line)
+      val end = layout.getLineEnd(line)
+      layout.getLineBounds(line, bounds)
+      // A line that ends in a new line has it in its width.
+      val width = if (end > start && text[end - 1] == '\n') layout.getLineMax(line) else layout.getLineWidth(line)
+      val at = line * 10
+      out[at] = start.toFloat()
+      out[at + 1] = end.toFloat()
+      out[at + 2] = (layout.getLineLeft(line) + shift) / density
+      out[at + 3] = bounds.top / density
+      out[at + 4] = width / density
+      out[at + 5] = bounds.height() / density
+      out[at + 6] = layout.getLineDescent(line) / density
+      out[at + 7] = capHeight / density
+      out[at + 8] = -layout.getLineAscent(line) / density
+      out[at + 9] = xHeight / density
+    }
+    return out
+  }
+
+  // Read from a letter 100 times as large, as Android gives whole pixels.
+  private fun heightOf(letter: String, paint: TextPaint): Float {
+    val bounds = Rect()
+    TextPaint(paint).apply { textSize *= 100f }.getTextBounds(letter, 0, letter.length, bounds)
+    return bounds.height() / 100f
   }
 
   // Sizes in sp move with the font scale, so a viewport change drops every layout and paint.

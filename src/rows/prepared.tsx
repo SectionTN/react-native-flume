@@ -19,7 +19,7 @@ import {
   useSeparators,
 } from '../separators';
 import type { CellNode } from '../types';
-import { layoutsOf, type RowSize, tellLayout } from './layouts';
+import { layoutsOf, type RowSize, tellLayout, tellLines } from './layouts';
 import {
   animatedOf,
   FAILED,
@@ -584,7 +584,11 @@ export class Prepared<T> {
     let news = false;
     try {
       layouts.forEach((row, at) => {
-        for (const [id, frame] of row) {
+        for (const [id, lines] of row.texts) {
+          const node = rows[at]?.heard.get(id);
+          if (node !== undefined && tellLines(node, lines, 'ahead')) news = true;
+        }
+        for (const [id, frame] of row.layouts) {
           const node = rows[at]?.heard.get(id);
           if (node !== undefined && tellLayout(node, frame, 'ahead')) news = true;
         }

@@ -26,6 +26,7 @@ import type {
   CellInfo,
   CellLayoutNews,
   CellNode,
+  CellTextLinesNews,
   FlumeInternals,
   FlumeProps,
   FlumeRef,
@@ -34,7 +35,7 @@ import type {
   SeparatorProps,
   ViewToken,
 } from '../types';
-import { tellLayout } from './layouts';
+import { tellLayout, tellLines } from './layouts';
 import {
   type AnyContext,
   drawnFrom,
@@ -277,6 +278,10 @@ export function nativeRows(List: ListOf) {
       const node = prepared.nodeOf(key, id);
       if (node !== undefined) tellImage(node, news);
     };
+    const read = ({ key, id, lines }: CellTextLinesNews) => {
+      const node = prepared.nodeOf(key, id);
+      if (node !== undefined) tellLines(node, lines, 'screen');
+    };
     const placed = ({ key, id, x, y, width, height }: CellLayoutNews) => {
       const node = prepared.nodeOf(key, id);
       if (node !== undefined) tellLayout(node, [x, y, width, height], 'screen');
@@ -327,6 +332,7 @@ export function nativeRows(List: ListOf) {
       pressesById: true,
       onCellImage: heard,
       onCellLayout: placed,
+      onCellTextLines: read,
       giveLinks: takeLinks,
       ItemSeparatorComponent: useWrapped(separator, ofItems),
       itemsAreTrees: props.renderSeparatorCell == null,

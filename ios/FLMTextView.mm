@@ -53,33 +53,11 @@
   }
   NSRange glyphs = [layoutManager glyphRangeForTextContainer:container];
   const CGFloat unused = CGRectGetWidth(self.bounds) - _insets.left - _insets.right - container.size.width;
-  const CGFloat side = [self sideIn:layoutManager glyphs:glyphs];
+  const CGFloat side = FLMTextSide(_storage);
   self.contentMode = side == 1 ? UIViewContentModeTopRight : side == 0 ? UIViewContentModeTopLeft : UIViewContentModeTop;
   const CGPoint at = CGPointMake(_insets.left + unused * side, _insets.top);
   [layoutManager drawBackgroundForGlyphRange:glyphs atPoint:at];
   [layoutManager drawGlyphsForGlyphRange:glyphs atPoint:at];
-}
-
-// 0 for left, 0.5 for the middle and 1 for right. The text is laid out in the width its row offered, and this view is only
-// as wide as the text, so a text that ends on the right moves back into view.
-- (CGFloat)sideIn:(NSLayoutManager *)layoutManager glyphs:(NSRange)glyphs
-{
-  if (glyphs.length == 0) {
-    return 0;
-  }
-  NSParagraphStyle *style = [_storage attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:nil];
-  switch (style.alignment) {
-    case NSTextAlignmentRight:
-      return 1;
-    case NSTextAlignmentCenter:
-      return 0.5;
-    case NSTextAlignmentJustified:
-    case NSTextAlignmentNatural:
-      // Its script picks the side.
-      return CGRectGetMinX([layoutManager lineFragmentUsedRectForGlyphAtIndex:glyphs.location effectiveRange:nil]) > 0.5 ? 1 : 0;
-    default:
-      return 0;
-  }
 }
 
 @end

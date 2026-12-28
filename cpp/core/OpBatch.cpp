@@ -40,6 +40,14 @@ void OpBatch::layout(int id, const std::string& layoutId, const std::array<float
   count_++;
 }
 
+void OpBatch::textLines(int id, const std::string& linesId, const std::vector<TextLine>& lines) {
+  ints.insert(ints.end(), {code(Op::TextLines), id, addString(linesId), static_cast<int32_t>(lines.size())});
+  for (const TextLine& l : lines) {
+    floats.insert(floats.end(), {l.start, l.end, l.x, l.y, l.width, l.height, l.descender, l.capHeight, l.ascender, l.xHeight});
+  }
+  count_++;
+}
+
 void OpBatch::sides(int id, const Style& s) {
   ints.insert(ints.end(), {code(Op::Sides), id});
   for (size_t i = 0; i < 4; i++) ints.push_back(color(s.sideColors[i], s.borderColor.value_or(0xFF000000u)));

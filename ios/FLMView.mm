@@ -1519,6 +1519,9 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
     cell.onLayout = ^(const std::string &key, NSString *layoutId, CGRect frame) {
       [weakSelf emitLayout:layoutId of:key frame:frame];
     };
+    cell.onTextLines = ^(const std::string &key, NSString *linesId, const std::vector<float> &lines) {
+      [weakSelf emitTextLines:lines ofText:linesId of:key];
+    };
     cell.onPlace = ^(FLMCell *placed, NSInteger position) {
       [weakSelf rebindCell:placed placedAt:position];
     };
@@ -2692,6 +2695,13 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
   if (auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter)) {
     emitter->onCellImage({key, std::string(imageId.UTF8String), static_cast<int>(stage), size.width, size.height,
                           std::string(error.UTF8String)});
+  }
+}
+
+- (void)emitTextLines:(const std::vector<float> &)lines ofText:(NSString *)linesId of:(const std::string &)key
+{
+  if (auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter)) {
+    emitter->onCellTextLines({key, std::string(linesId.UTF8String), std::vector<double>(lines.begin(), lines.end())});
   }
 }
 

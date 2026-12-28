@@ -26,6 +26,9 @@ class Layout {
   void readFrames(Mounted& root, OpBatch& out);  // Frame ops for nodes with a new layout, root size into out
   // Lays the root out again at a new main length, its cross length and text measures kept. NaN gives its own length.
   void relayout(Mounted& root, bool horizontal, float main);
+  // The lines of a text after a layout, as it is drawn.
+  std::vector<TextLine> linesOf(const Mounted& text);
+  static float widthOf(const Mounted& text);  // the one it was laid out in
   MeasureCache& cache() { return cache_; }
 
   int measureCalls = 0;  // reset by the caller per bind

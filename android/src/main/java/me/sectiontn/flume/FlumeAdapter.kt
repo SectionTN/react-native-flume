@@ -26,6 +26,7 @@ class FlumeAdapter(
   var onPress: ((position: Int, pressId: String?, kind: PressKind, pressed: View) -> Unit)? = null
   var onImage: ((key: String, news: ImageNews) -> Unit)? = null
   var onNodeLayout: ((key: String, id: String, frame: FloatArray) -> Unit)? = null
+  var onTextLines: ((key: String, id: String, lines: FloatArray) -> Unit)? = null
   var spans = LaneSpans(IntArray(0))
   var onFirstData: (() -> Unit)? = null
   // Every row binds again at the same data, which the list lays out without item animations.
@@ -375,6 +376,7 @@ class FlumeAdapter(
     val holder = Holder(cell)
     cell.onImage = { key, news -> onImage?.invoke(key, news) }
     cell.onNodeLayout = { key, id, frame -> onNodeLayout?.invoke(key, id, frame) }
+    cell.onTextLines = { key, id, lines -> onTextLines?.invoke(key, id, lines) }
     // The position is read at click time, so a recycled holder reports the item it shows now.
     cell.onPress = { pressId, kind, pressed ->
       val position = holder.bindingAdapterPosition

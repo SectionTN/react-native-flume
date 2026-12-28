@@ -105,7 +105,8 @@ jsi::Value measureRows(jsi::Runtime& rt, RowMeasurer& measurer, const AppImages*
   return jsi::Value(rt, out);
 }
 
-// For each row, the id, x, y, width and height of its nodes with a layoutId, one after the other.
+// For each row, the id, x, y, width and height of its nodes with a layoutId, one after the other, then the id and the numbers of
+// each text with a linesId.
 jsi::Value layoutRows(jsi::Runtime& rt, RowMeasurer& measurer, const jsi::Value* args) {
   jsi::Array rows = args[0].asObject(rt).asArray(rt);
   jsi::Array sizes = args[1].asObject(rt).asArray(rt);
@@ -115,21 +116,33 @@ jsi::Value layoutRows(jsi::Runtime& rt, RowMeasurer& measurer, const jsi::Value*
   for (size_t i = 0; i < size; i++) {
     const float width = static_cast<float>(sizes.getValueAtIndex(rt, i * 2).asNumber());
     const float height = static_cast<float>(sizes.getValueAtIndex(rt, i * 2 + 1).asNumber());
-    std::vector<RowMeasurer::Heard> heard;
+    RowMeasurer::Heard heard;
     if (std::unique_ptr<Node> row = treeOf(rt, rows.getValueAtIndex(rt, i), nullptr)) {
       applyDirection(*row, direction);
       // A width of its own is a row of a horizontal list.
       if (direction.rightToLeft && !std::isnan(width)) row = placeOnRight(std::move(row));
-      heard = measurer.layouts(std::move(row), width, height);
+      heard = measurer.hear(std::move(row), width, height);
     }
-    jsi::Array told(rt, heard.size() * 5);
-    for (size_t at = 0; at < heard.size(); at++) {
-      told.setValueAtIndex(rt, at * 5, jsi::String::createFromUtf8(rt, heard[at].layoutId));
-      for (size_t side = 0; side < 4; side++) {
-        told.setValueAtIndex(rt, at * 5 + 1 + side, jsi::Value(static_cast<double>(heard[at].frame[side])));
+    jsi::Array layouts(rt, heard.layouts.size() * 5);
+    size_t at = 0;
+    for (const auto& [id, frame] : heard.layouts) {
+      layouts.setValueAtIndex(rt, at++, jsi::String::createFromUtf8(rt, id));
+      for (float side : frame) layouts.setValueAtIndex(rt, at++, jsi::Value(static_cast<double>(side)));
+    }
+    jsi::Array texts(rt, heard.lines.size() * 2);
+    at = 0;
+    for (const auto& [id, lines] : heard.lines) {
+      std::vector<double> all;
+      for (const TextLine& l : lines) {
+        all.insert(all.end(), {l.start, l.end, l.x, l.y, l.width, l.height, l.descender, l.capHeight, l.ascender, l.xHeight});
       }
+      texts.setValueAtIndex(rt, at++, jsi::String::createFromUtf8(rt, id));
+      texts.setValueAtIndex(rt, at++, numbers(rt, all));
     }
-    out.setValueAtIndex(rt, i, std::move(told));
+    jsi::Array row(rt, 2);
+    row.setValueAtIndex(rt, 0, std::move(layouts));
+    row.setValueAtIndex(rt, 1, std::move(texts));
+    out.setValueAtIndex(rt, i, std::move(row));
   }
   return jsi::Value(rt, out);
 }

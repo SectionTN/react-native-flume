@@ -534,6 +534,28 @@ TEST_CASE("a node with a layoutId tells its frame once, and again for another fr
   CHECK(told() == "b 50;");
 }
 
+TEST_CASE("a text with a linesId tells its lines once, and again for other words or another id") {
+  Rig rig;
+  const auto words = [](const char* id, const char* text) {
+    return obj({{"type", V("text")}, {"text", V(text)}, {"linesId", V(id)}});
+  };
+  const auto told = [&] {
+    std::string out;
+    for (const auto& op : decode(rig.batch)) {
+      if (op.op == 18) out += rig.batch.strings[op.ints[0]] + " " + std::to_string(op.ints[1]) + ";";
+    }
+    return out;
+  };
+  rig.bind(rowCell(words("a", "one"), {}), 60);
+  CHECK(told() == "a 1;");
+  rig.bind(rowCell(words("a", "one"), {}), 60);
+  CHECK(told() == "");
+  rig.bind(rowCell(words("a", "one two three"), {}), 60);
+  CHECK(told().starts_with("a "));
+  rig.bind(rowCell(words("b", "one two three"), {}), 60);
+  CHECK(told().starts_with("b "));
+}
+
 TEST_CASE("an image with another id is told of again, and one without an id has none") {
   Rig rig;
   const auto photo = [](const char* id) {

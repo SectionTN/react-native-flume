@@ -3,8 +3,9 @@ import { getHost } from '../store';
 import type { CellNode } from '../types';
 import type { HostNode } from './renderer';
 import { pressEvent } from './touches';
+import { wordsOf } from './tree';
 
-// The layout of the views in rows that no view shows yet, for the rows that listen to it.
+// The layout of the views and the texts in rows that no view shows yet, for the rows that listen to it.
 
 // The x, y, width and height of a view in its parent.
 export type Frame = readonly [number, number, number, number];
@@ -38,8 +39,43 @@ export function tellLayout(node: HostNode, frame: Frame, from: From): boolean {
   return true;
 }
 
-// The frame of each view of a row that listens to it, by its id. Null when native cannot measure.
-export function layoutsOf(trees: CellNode[], sizes: RowSize[]): [id: string, Frame][][] | null {
+const toldLines = new WeakMap<HostNode, { words: string; lines: readonly number[] }>();
+// The numbers of one line: where its words start and end, its frame, and its font's sizes.
+const LINE = 10;
+
+// Calls the onTextLayout of a Text whose lines are not the ones it heard of last. True when it did.
+export function tellLines(node: HostNode, lines: readonly number[], from: From): boolean {
+  const { onTextLayout } = node.props;
+  if (typeof onTextLayout !== 'function') return false;
+  const words = wordsOf(node);
+  const before = toldLines.get(node);
+  const same =
+    before?.words === words &&
+    before.lines.length === lines.length &&
+    before.lines.every((number, at) => Math.abs(number - (lines[at] as number)) < SAME);
+  if (same || !counts(node, from, before?.words === words)) return false;
+  toldLines.set(node, { words, lines });
+  const told = [];
+  for (let at = 0; at < lines.length; at += LINE) {
+    const [start, end, x, y, width, height, descender, capHeight, ascender, xHeight] = lines.slice(
+      at,
+      at + LINE,
+    );
+    const text = words.slice(start, end);
+    told.push({ text, x, y, width, height, descender, capHeight, ascender, xHeight });
+  }
+  onTextLayout({ ...pressEvent(node.instance), nativeEvent: { lines: told } });
+  return true;
+}
+
+// What the views of a row have to hear, by their id.
+export type Heard = {
+  layouts: [id: string, frame: Frame][];
+  texts: [id: string, lines: readonly number[]][];
+};
+
+// Null when native cannot measure.
+export function layoutsOf(trees: CellNode[], sizes: RowSize[]): Heard[] | null {
   const { isRTL, doLeftAndRightSwapInRTL } = I18nManager;
   const rows = getHost().layoutRows(
     trees,
@@ -48,13 +84,15 @@ export function layoutsOf(trees: CellNode[], sizes: RowSize[]): [id: string, Fra
     isRTL,
     isRTL && doLeftAndRightSwapInRTL,
   );
-  return (
-    rows?.map((row) => {
-      const found: [string, Frame][] = [];
-      for (let at = 0; at < row.length; at += 5) {
-        found.push([row[at] as string, row.slice(at + 1, at + 5) as unknown as Frame]);
-      }
-      return found;
-    }) ?? null
-  );
+  if (rows === null) return null;
+  return rows.map(([frames, lines]) => {
+    const heard: Heard = { layouts: [], texts: [] };
+    for (let at = 0; at < frames.length; at += 5) {
+      heard.layouts.push([frames[at] as string, frames.slice(at + 1, at + 5) as unknown as Frame]);
+    }
+    for (let at = 0; at < lines.length; at += 2) {
+      heard.texts.push([lines[at] as string, lines[at + 1] as readonly number[]]);
+    }
+    return heard;
+  });
 }

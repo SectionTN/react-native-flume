@@ -15,6 +15,8 @@ export function expoApp(): string | undefined {
 }
 
 // The host object the native side installs as globalThis.__flume on the React runtime.
+export type RowLayouts = [layouts: (string | number)[], texts: (string | readonly number[])[]];
+
 export type FlumeHost = {
   install(): void;
   setScheduler(holder: object): void;
@@ -76,15 +78,15 @@ export type FlumeHost = {
   // The number, address, width and height of images that ship with the app, for the cells that name one by its number.
   addImages(images: readonly (readonly [number, string, number, number])[]): void;
   setReporter(reporter: (level: number, message: string) => void): void;
-  // For each tree, the id, x, y, width and height of its nodes with a layoutId, one after the other. The sizes are the width and
-  // height of each in turn, NaN for its own. Null when native cannot measure.
+  // For each tree, the id, x, y, width and height of its nodes with a layoutId, one after the other, then the id and the lines of its
+  // texts with a linesId. The sizes are the width and height of each in turn, NaN for its own. Null when native cannot measure.
   layoutRows(
     trees: readonly CellNode[],
     sizes: readonly number[],
     fontScale: number,
     rightToLeft: boolean,
     swapsSides: boolean,
-  ): (string | number)[][] | null;
+  ): RowLayouts[] | null;
   // The width and height of each tree in turn, NaN for one that is no cell. Null when native cannot measure.
   measureRows(
     trees: readonly CellNode[],

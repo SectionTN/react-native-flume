@@ -336,6 +336,13 @@ void FLMCellViews::layout(const std::string &layoutId, const std::array<float, 4
   }
 }
 
+void FLMCellViews::textLines(const std::string &linesId, const std::vector<float> &lines)
+{
+  if (onTextLines != nil) {
+    onTextLines(@(linesId.c_str()), lines);
+  }
+}
+
 void FLMCellViews::accessibility(flume::ViewHandle handle, const std::optional<std::string> &label, const flume::Access &access)
 {
   UIView *view = FLMUIView(handle);

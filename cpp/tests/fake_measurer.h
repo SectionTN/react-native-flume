@@ -15,4 +15,16 @@ struct FakeMeasurer : flume::TextMeasurer {
     float lines = std::max(1.0f, std::ceil(textWidth / request.maxWidth));
     return {std::min(request.maxWidth, textWidth), lines * (request.fontSize + 4)};
   }
+
+  std::vector<flume::TextLine> lines(const flume::TextMeasureRequest& request, float boxWidth) override {
+    const float each = std::max(1.0f, std::floor(request.maxWidth * 2 / request.fontSize));
+    const float size = static_cast<float>(request.text.size());
+    std::vector<flume::TextLine> out;
+    for (float at = 0; at < size; at += each) {
+      const float end = std::min(size, at + each);
+      const float top = static_cast<float>(out.size()) * (request.fontSize + 4);
+      out.push_back({at, end, 0, top, boxWidth, request.fontSize + 4, 0, 0, 0, 0});
+    }
+    return out;
+  }
 };

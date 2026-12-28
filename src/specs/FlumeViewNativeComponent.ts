@@ -224,6 +224,11 @@ export interface NativeProps extends ViewProps {
   onCellLongPress?: CodegenTypes.DirectEventHandler<PressEvent>;
   onCellPressIn?: CodegenTypes.DirectEventHandler<PressEvent>;
   onCellPressOut?: CodegenTypes.DirectEventHandler<PressEvent>;
+  // The lines of a text that has a linesId, the 10 numbers of TextLine in cpp/core/TextMeasurer.h for each.
+  onCellTextLines?: CodegenTypes.DirectEventHandler<
+    // The codegen knows an array of an event only as this.
+    Readonly<{ key: string; id: string; lines: CodegenTypes.Double[] }>
+  >;
   // The frame of a node that has a layoutId, in its parent, when its row is shown and whenever it changes.
   onCellLayout?: CodegenTypes.DirectEventHandler<
     Readonly<{
