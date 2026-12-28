@@ -130,6 +130,19 @@ void CellTree::apply(const OpBatch& batch) {
         f += 7;
         break;
       }
+      case Op::TextLinks: {
+        const int count = ints[i + 2];
+        if (ViewHandle view = target(id)) {
+          std::vector<TextLink> links;
+          for (int at = i + 3; at < i + 3 + 4 * count; at += 4) {
+            const int flags = ints[at + 3];
+            links.push_back({ints[at], ints[at + 1], string(ints[at + 2]), (flags & 1) == 0, (flags & 2) != 0, (flags & 4) == 0, (flags & 8) != 0});
+          }
+          views_.textLinks(view, links);
+        }
+        i += 3 + 4 * count;
+        break;
+      }
       case Op::TextLines: {
         const auto count = static_cast<size_t>(ints[i + 3]) * 10;
         views_.textLines(string(ints[i + 2]), std::vector<float>(floats.begin() + f, floats.begin() + f + count));

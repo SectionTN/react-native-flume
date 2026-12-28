@@ -126,7 +126,7 @@ type LayoutRows = (trees: CellNode[], sizes: number[]) => RowLayouts[] | null;
 const { layoutRows } = vi.hoisted(() => ({ layoutRows: vi.fn<LayoutRows>() }));
 vi.mock('../store', () => ({ isDev: false, getHost: () => ({ layoutRows }) }));
 
-const { Image, Pressable, Text, TouchableOpacity, View } = await import('react-native');
+const { Image, Platform, Pressable, Text, TouchableOpacity, View } = await import('react-native');
 const { canRunRows, nativeRows } = await import('../rows/NativeRows');
 canRunRows();
 
@@ -1675,6 +1675,71 @@ describe('nativeRows', () => {
     expect(sized?.props).toMatchObject({ resizeMethod: 'resize', fadeDuration: 0 });
     expect(heard?.props).toMatchObject({ resizeMethod: undefined, fadeDuration: 0 });
     expect(wide?.props).toMatchObject({ resizeMethod: undefined, fadeDuration: 80 });
+  });
+
+  describe('a pressed text', () => {
+    // As React Native's Text gives its handlers to its view.
+    type Pressed = { onPress?: () => void; onLongPress?: () => void };
+    const Mention = ({ onPress = () => {}, children }: Pressed & { children: ReactNode }) =>
+      createElement('RCTText' as never, { onClick: onPress, accessibilityRole: 'link' }, children);
+    const on = (os: string, check: () => void) => {
+      (Platform as { OS: string }).OS = os;
+      try {
+        check();
+      } finally {
+        (Platform as { OS: string }).OS = 'android';
+      }
+    };
+
+    it('is a link inside another text, which hears its own touches', () => {
+      const said: string[] = [];
+      const say = (word: string) => () => said.push(word);
+      const Row = () => (
+        <Pressable onPress={say('row')}>
+          <Text>
+            Hi <Mention onPress={say('bob')}>@bob</Mention>
+            {' and '}
+            <Mention onLongPress={say('hold')}>#tag</Mention>
+          </Text>
+        </Pressable>
+      );
+      mount(<NativeRows data={posts(1)} renderItem={() => <Row />} />);
+      expect(types()).toEqual(['native:default']);
+      const [text] = (tree(0)?.children ?? []) as CellNode[];
+      const id = expect.any(String);
+      // A component that is not React Native's Text counts its presses by itself.
+      const own = { longPress: false, silent: true };
+      const pieces = (text?.text ?? []) as unknown as { id: string }[];
+      const [bob, tag] = pieces.filter((piece) => typeof piece === 'object');
+      expect(bob).toEqual({ type: 'text', text: ['@bob'], style: {}, id, ...own });
+      expect(tag).toEqual({ type: 'text', text: ['#tag'], style: {}, id, ...own });
+      const info = (link?: { id: string }) => ({
+        item: given.data[0] as Row,
+        index: 0,
+        id: link?.id,
+      });
+      act(() => given.onPressIn(info(bob)));
+      act(() => given.onPress(info(bob)));
+      act(() => given.onPressOut(info(bob)));
+      act(() => given.onLongPress(info(tag)));
+      expect(said).toEqual(['bob', 'hold']);
+    });
+
+    it('is a link over its whole box on iOS, where it turns grey', () => {
+      const words = (props: object) =>
+        createElement('RCTText' as never, { onClick: () => {}, ...props }, 'Open');
+      const Link = (props: Pressed & { quiet?: boolean }) =>
+        words({ suppressHighlighting: props.quiet === true });
+      const renderItem = ({ index }: { index: number }) => (
+        <Link onPress={() => {}} quiet={index === 1} />
+      );
+      on('ios', () => {
+        mount(<NativeRows data={posts(2)} renderItem={renderItem} />);
+        const id = expect.any(String);
+        const link = { type: 'text', text: 'Open', style: {}, id, longPress: false };
+        expect([tree(0), tree(1)]).toEqual([link, { ...link, highlight: false }]);
+      });
+    });
   });
 
   it('keeps the font size limit of a text and of the words inside it', () => {

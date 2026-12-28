@@ -105,6 +105,8 @@ flume::ViewHandle FLMCellViews::create(flume::ViewKind kind)
   switch (kind) {
     case flume::ViewKind::Text:
       view = [FLMTextView new];
+      ((FLMTextView *)view).onPress = onPress;
+      ((FLMTextView *)view).takesLongPress = takesLongPress;
       break;
     case flume::ViewKind::Image: {
       FLMImageView *image = [FLMImageView new];
@@ -334,6 +336,14 @@ void FLMCellViews::layout(const std::string &layoutId, const std::array<float, 4
 {
   if (onLayout != nil) {
     onLayout(@(layoutId.c_str()), CGRectMake(frame[0], frame[1], frame[2], frame[3]));
+  }
+}
+
+void FLMCellViews::textLinks(flume::ViewHandle handle, const std::vector<flume::TextLink> &links)
+{
+  UIView *view = FLMUIView(handle);
+  if ([view isKindOfClass:FLMTextView.class]) {
+    [(FLMTextView *)view setLinks:links];
   }
 }
 

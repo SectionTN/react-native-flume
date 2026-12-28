@@ -37,6 +37,7 @@ struct Mounted {
   std::string nativeName;
   Value nativeProps;
   int part = 0;
+  std::vector<TextLink> links;
   std::string linesId;
   std::string toldLinesId;  // whose lines the last TextLines op told, empty once the text is another
   std::string layoutId;

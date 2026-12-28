@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/Style.h"
+#include "core/TextRuns.h"
 #include "core/Value.h"
 
 namespace flume {
@@ -62,6 +63,7 @@ struct Node {
   std::string nativeName;  // the name a library registered its view under
   Value nativeProps;       // an object without nulls
   int part = 0;            // the React part that takes this place, whose children stand in until it has rendered
+  std::vector<TextLink> links;  // the parts of a text that take a press of their own
   std::string linesId;   // of a text whose lines native tells, whenever they are others
   std::string layoutId;  // native tells the frame of a node that has one, whenever it is another
   std::string key;

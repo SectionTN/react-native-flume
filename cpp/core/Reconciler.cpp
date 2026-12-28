@@ -135,6 +135,7 @@ void copyProps(Mounted& mounted, Node& fresh) {
   mounted.nativeProps = std::move(fresh.nativeProps);
   mounted.layoutId = std::move(fresh.layoutId);
   mounted.linesId = std::move(fresh.linesId);
+  mounted.links = std::move(fresh.links);
   mounted.key = std::move(fresh.key);
   mounted.accessibilityLabel = std::move(fresh.accessibilityLabel);
   mounted.access = std::move(fresh.access);
@@ -221,6 +222,7 @@ std::unique_ptr<Mounted> Reconciler::mountNew(Holder& holder, Node& fresh, int v
   if (mounted->type == NodeType::React) out.part(viewId, mounted->part);
   if (hasAccessibility(*mounted)) emitAccessibility(holder, *mounted, out);
   if (mounted->type == NodeType::Text) mounted->textDirty = true;
+  if (!mounted->links.empty()) out.textLinks(viewId, mounted->links);
   mounted->children.reserve(fresh.children.size());
   for (size_t i = 0; i < fresh.children.size(); i++) {
     auto child = mountNew(holder, *fresh.children[i], holder.nextViewId++, viewId, static_cast<int>(i), out);
@@ -290,6 +292,10 @@ void Reconciler::reconcileNode(Holder& holder, Mounted& mounted, Node& fresh, Op
   }
   mounted.layoutId = std::move(fresh.layoutId);
   mounted.linesId = std::move(fresh.linesId);
+  if (mounted.links != fresh.links) {
+    mounted.links = std::move(fresh.links);
+    out.textLinks(mounted.viewId, mounted.links);
+  }
   mounted.key = std::move(fresh.key);
   reconcileChildren(holder, mounted, fresh, out);
 }

@@ -1,6 +1,7 @@
 #import "FLMPressableView.h"
 
 #import "FLMPartBox.h"
+#import "FLMTextView.h"
 
 @implementation FLMPressableView {
   CGFloat _restingAlpha;
@@ -25,11 +26,11 @@
   return self;
 }
 
-// A button inside it has its own long press, or none.
+// A button or a link inside it has its own long press, or none.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch
 {
   for (UIView *view = touch.view; view != nil && view != self; view = view.superview) {
-    if ([view isKindOfClass:FLMPressableView.class]) {
+    if (FLMTakesPress(view)) {
       return NO;
     }
   }

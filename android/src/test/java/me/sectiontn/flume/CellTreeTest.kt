@@ -73,6 +73,12 @@ class FakeViews : CellViews<FakeView> {
 
   var placed: Pair<String, List<Float>>? = null
 
+  var links: List<TextLink>? = null
+
+  override fun textLinks(view: FakeView, links: List<TextLink>) {
+    this.links = links
+  }
+
   var told: Pair<String, List<Float>>? = null
 
   override fun textLines(id: String, lines: FloatArray) {
@@ -152,6 +158,20 @@ class CellTreeTest {
   fun aHiddenViewSaysSoNextToItsState() {
     tree.apply(batch(intArrayOf(1, 1, 0, 0, 0, 8, 1, -1, -1, -1, -1, 2 or (1 shl 16) or (1 shl 17), -1), floatArrayOf(), first = true))
     assertEquals(CellAccess(null, null, null, 2, -1, hidden = true), views.said!!.second)
+  }
+
+  @Test
+  fun theLinksOfATextReachItAndTheInnermostOneIsPressed() {
+    val ints = intArrayOf(1, 1, 1, 0, 0, 19, 1, 3, 0, 0, 0, 8, 4, 12, 1, 1, 6, 8, 2, 2, 12, 1, 5)
+    tree.apply(batch(ints, floatArrayOf(), first = true, strings = arrayOf("post", "user", "tag")))
+    val post = TextLink(0, 0, "post", takesLong = true, silent = false, wholeBox = true)
+    val user = TextLink(4, 12, "user", takesLong = false, silent = false, wholeBox = false)
+    val tag = TextLink(6, 8, "tag", takesLong = true, silent = true, wholeBox = false)
+    val links = views.links!!
+    assertEquals(listOf(post, user, tag), links)
+    assertEquals(listOf(post, user, tag, user, post, post), listOf(3, 4, 7, 8, 12, null).map { TextLink.over(links, it) })
+    assertEquals(null, TextLink.over(listOf(user), 12))
+    assertEquals(5, views.created[0].part)
   }
 
   @Test

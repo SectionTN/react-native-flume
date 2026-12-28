@@ -26,6 +26,7 @@
 #import "FLMSlots.h"
 #import "FLMStoreListener.h"
 #import "FLMText.h"
+#import "FLMTextView.h"
 #import "FLMTouchCancel.h"
 
 #include <algorithm>
@@ -2759,7 +2760,7 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
     return YES;
   }
   for (UIView *view = touch.view; view != nil && view != _collectionView; view = view.superview) {
-    if ([view isKindOfClass:FLMPressableView.class] || [view isKindOfClass:FLMSlotCell.class] ||
+    if (FLMTakesPress(view) || [view isKindOfClass:FLMSlotCell.class] ||
         (_rowsPressable && [view isKindOfClass:FLMCell.class] &&
          (!_pressesById || ((FLMCell *)view).rowPressId != nil))) {
       return YES;
@@ -2855,7 +2856,7 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
   }
   for (UIView *view = touch.view; view != nil && view != _collectionView; view = view.superview) {
     // A React row emits no row press, and a recognized long press would cancel its own controls' touches.
-    if ([view isKindOfClass:FLMPressableView.class] || [view isKindOfClass:FLMSlotCell.class]) {
+    if (FLMTakesPress(view) || [view isKindOfClass:FLMSlotCell.class]) {
       return NO;
     }
   }

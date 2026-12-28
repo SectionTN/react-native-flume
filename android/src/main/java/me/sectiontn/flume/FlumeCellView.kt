@@ -247,7 +247,10 @@ class FlumeCellView(
   fun eachPart(run: (FlumePartBox) -> Unit) = tree.frames { view, _, _, _, _ -> (view as? FlumePartBox)?.let(run) }
 
   override fun create(kind: Int): View = when (kind) {
-    1 -> FlumeTextView(context)
+    1 -> FlumeTextView(context).also { text ->
+      text.onPress = { id, kind -> onPress?.invoke(id, kind, text) }
+      text.takesLongPress = { takesLongPress }
+    }
     2 -> FlumeImages.create(context)
     3 -> FlumePressable(context).also { pressable ->
       pressable.setOnClickListener { onPress?.invoke(pressable.pressId, PressKind.PRESS, pressable) }
@@ -386,6 +389,10 @@ class FlumeCellView(
     frames.clear()
   }
 
+  override fun textLinks(view: View, links: List<TextLink>) {
+    (view as? FlumeTextView)?.links = links
+  }
+
   override fun textLines(id: String, lines: FloatArray) {
     onTextLines?.invoke(keyOfRow(), id, lines)
   }
@@ -447,7 +454,8 @@ class FlumeCellView(
     // As one stop with what is inside it, as accessible means in React Native.
     ViewCompat.setScreenReaderFocusable(view, access.accessible == 1)
     // RecyclerView goes on asking the last delegate a row's own view had, so that one is replaced and never taken away.
-    view.accessibilityDelegate = if (access.saysMore || view === this) CellAccessDelegate(access) else null
+    // A text sets its own, as its links can be stops too.
+    if (view !is FlumeTextView) view.accessibilityDelegate = if (access.saysMore || view === this) CellAccessDelegate(access) else null
     announce(view, access)
   }
 
@@ -498,6 +506,7 @@ class FlumeCellView(
       if (!CellTransform.into(child, at)) continue
       if (at[0] < 0 || at[0] >= child.width || at[1] < 0 || at[1] >= child.height) continue
       if (child is FlumePressable) return true
+      if (child is FlumeTextView && child.hasLinkAt(at[0], at[1])) return true
       if (child is FlumePartBox && child.touchesPart(at[0], at[1])) return true
       if (child is ViewGroup && findPressable(child, at[0].toInt(), at[1].toInt())) return true
     }
