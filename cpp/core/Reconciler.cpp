@@ -440,7 +440,8 @@ void Reconciler::emitContentOf(Mounted& node, OpBatch& out) {
 void Reconciler::emitRootLabel(Holder& holder, OpBatch& out) {
   const Mounted& root = *holder.root;
   std::string label = root.accessibilityLabel;
-  if (label.empty() && !holdsPart(root)) appendTexts(root, label);
+  // A row that is no element of its own leaves its words to its texts.
+  if (label.empty() && root.access.accessible.value_or(true) && !holdsPart(root)) appendTexts(root, label);
   const bool single = root.type == NodeType::Pressable && !root.access.accessible && !holdsControl(root);
   if (label == holder.rootLabel && single == holder.rootIsSingle) return;
   holder.rootLabel = label;

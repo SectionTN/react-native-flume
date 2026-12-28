@@ -964,6 +964,30 @@ TEST_CASE("a row's joined label goes while it holds a part, since only the platf
   CHECK(rootLabel(rig.batch) == "Title");
 }
 
+TEST_CASE("a row that is no element of its own leaves the words to its texts") {
+  const auto row = [](bool silent) {
+    flume::Value::Object props{{"type", V("view")},
+                               {"children", arr({obj({{"type", V("text")}, {"text", V("Title")}, {"accessible", V(true)}})})}};
+    if (silent) props.emplace_back("accessible", V(false));
+    return flume::Value(std::move(props));
+  };
+  const auto said = [](const flume::OpBatch& batch, int id) {
+    std::string label = "not sent";
+    for (const auto& op : decode(batch)) {
+      if (op.op == 8 && op.id == id) label = (op.ints[0] < 0 ? "" : batch.strings[op.ints[0]]) + " " + std::to_string(op.ints[5]);
+    }
+    return label;
+  };
+  Rig rig;
+  rig.bind(row(true));
+  CHECK(said(rig.batch, 0) == " 0");
+  CHECK(said(rig.batch, 1) == " 1");
+  rig.bind(row(false));
+  CHECK(said(rig.batch, 0) == "Title -1");
+  rig.bind(row(true));
+  CHECK(said(rig.batch, 0) == " 0");
+}
+
 TEST_CASE("a row that is a pressable gives its id to the row's view, and another kind of row takes it back") {
   const auto pressOf = [](const flume::OpBatch& batch) {
     std::string id = "not sent";
