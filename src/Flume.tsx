@@ -617,6 +617,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       footer: footer !== null,
       start: opening.start,
       count: opening.count,
+      turned: commit.diff.turned,
       nextId: nextSlot.current,
       fill: flows && (horizontal ? next.keys.length === 0 : fillsColumn(table, next.keys, grows)),
       empty: empty !== null,

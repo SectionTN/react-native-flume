@@ -17,6 +17,8 @@ export type DataDiff<T> = {
   types: string[];
   changedIndices: number[];
   changedItems: unknown[];
+  // The rows native drew and React draws from now on.
+  turned: number[];
   next: DataState<T>;
   stableKeys: boolean;
   duplicates: string[];
@@ -91,6 +93,7 @@ function scan<T>(
   const index = new Map<string, number>();
   const changedIndices: number[] = [];
   const changedItems: unknown[] = [];
+  const turned: number[] = [];
   const duplicates: string[] = [];
   const sendsAll = sendsItem === undefined;
   const sendsNone = sendsItem === 'none';
@@ -137,7 +140,13 @@ function scan<T>(
     }
     typeIds[i] = typeId;
     if (same && (prev?.keys[i] !== key || prev?.types[i] !== type)) same = false;
-    if (!sendsById[typeId]) continue;
+    if (!sendsById[typeId]) {
+      if (prev === undefined || sendsNone) continue;
+      const previous = prev.keys[i] === key ? i : prev.index.get(key);
+      const was = previous === undefined ? type : (prev.types[previous] as string);
+      if (was !== type && (sendsItem as (type: string) => boolean)(was)) turned.push(i);
+      continue;
+    }
     const sent = unwrap === undefined ? item : unwrap(item);
     let changed = true;
     if (prev !== undefined) {
@@ -159,6 +168,7 @@ function scan<T>(
     types,
     changedIndices,
     changedItems,
+    turned,
     next: { keys, types, items: data, index },
     stableKeys,
     duplicates,

@@ -16,6 +16,10 @@ class FlumeItemAnimator : DefaultItemAnimator() {
   // Set for a layout that keeps the visual end in view: rows already shown land in place, and only new ones fade in.
   var holdsMoves = false
 
+  // The ids of the rows whose data changed, until the layout that shows them. When a row changes its kind, RecyclerView lets go of
+  // the old holder before anything can be animated and takes the new one for a new row, which would fade in.
+  val changed = HashSet<Long>()
+
   // The rows whose boxes wait for the moves to start, each with its ride, and the animations of those on their way.
   private val held = ArrayList<Pair<FlumeCellView, Int>>()
   private val running = HashSet<ValueAnimator>()
@@ -34,7 +38,8 @@ class FlumeItemAnimator : DefaultItemAnimator() {
   }
 
   override fun animateAppearance(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo?, post: ItemHolderInfo): Boolean =
-    if (still || (holdsMoves && pre != null)) settle(holder) else super.animateAppearance(holder, pre, post)
+    if (still || (holdsMoves && pre != null) || (pre == null && holder.itemId in changed)) settle(holder)
+    else super.animateAppearance(holder, pre, post)
 
   override fun animateDisappearance(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo, post: ItemHolderInfo?): Boolean =
     if (still || holdsMoves) settle(holder) else super.animateDisappearance(holder, pre, post)
