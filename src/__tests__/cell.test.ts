@@ -51,6 +51,16 @@ describe('cell builders', () => {
     });
   });
 
+  it('pressable separates what decides when a touch is a press from the style', () => {
+    const times = { pressRetentionOffset: { left: 4 }, delayPressIn: 0, delayLongPress: 800 };
+    expect(cell.pressable({ id: 'like', padding: 8, ...times })).toEqual({
+      type: 'pressable',
+      id: 'like',
+      ...times,
+      style: { padding: 8 },
+    });
+  });
+
   it('every builder takes the accessibility props, apart from the style', () => {
     const says = {
       testID: 'like',
