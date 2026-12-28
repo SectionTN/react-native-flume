@@ -14,9 +14,9 @@ static void FLMOnMain(void (^block)(void))
   }
 }
 
-static NSString *FLMCacheKey(NSURL *url, CGSize size, RCTResizeMode mode)
+static NSString *FLMCacheKey(NSURL *url, CGSize size, RCTResizeMode mode, BOOL uncut)
 {
-  return [NSString stringWithFormat:@"%@|%gx%g|%ld", url.absoluteString, size.width, size.height, (long)mode];
+  return [NSString stringWithFormat:@"%@|%gx%g|%ld", url.absoluteString, size.width, size.height, uncut ? -1 : (long)mode];
 }
 
 @implementation FLMImages {
@@ -51,10 +51,11 @@ static NSString *FLMCacheKey(NSURL *url, CGSize size, RCTResizeMode mode)
 - (dispatch_block_t)load:(NSURLRequest *)request
                     size:(CGSize)size
               resizeMode:(RCTResizeMode)mode
+                   uncut:(BOOL)uncut
               completion:(void (^)(UIImage *image, BOOL whole, NSError *error))completion
 {
   NSURL *url = request.URL;
-  NSString *key = FLMCacheKey(url, size, mode);
+  NSString *key = FLMCacheKey(url, size, mode, uncut);
   UIImage *cached = [_cache objectForKey:key];
   if (cached != nil) {
     FLMOnMain(^{
@@ -77,8 +78,8 @@ static NSString *FLMCacheKey(NSURL *url, CGSize size, RCTResizeMode mode)
     return [loader loadImageWithURLRequest:request
         size:size
         scale:RCTScreenScale()
-        clipped:YES
-        resizeMode:mode
+        clipped:!uncut
+        resizeMode:uncut ? RCTResizeModeStretch : mode
         progressBlock:^(int64_t, int64_t) {
         }
         partialLoadBlock:^(UIImage *image) {
