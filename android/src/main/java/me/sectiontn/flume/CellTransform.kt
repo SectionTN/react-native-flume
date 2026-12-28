@@ -87,9 +87,7 @@ class CellTransform(private val density: Float) {
     fun into(view: View, point: FloatArray): Boolean {
       point[0] -= view.left.toFloat()
       point[1] -= view.top.toFloat()
-      // Android draws a view through its flat matrix first and its properties after.
-      val flat = if (Build.VERSION.SDK_INT >= 29) view.animationMatrix else null
-      return (flat == null || back(flat, point)) && back(view.matrix, point)
+      return back(view.matrix, point)
     }
 
     private fun back(matrix: Matrix, point: FloatArray): Boolean {
@@ -100,10 +98,16 @@ class CellTransform(private val density: Float) {
       return true
     }
 
-    // Moves a point of a view this one is in into its own space.
-    fun into(view: View, ancestor: View, point: FloatArray): Boolean {
+    // Moves a point of a view this one is in to where it is on what is drawn. Android looks for touches without the slant, which into
+    // above does too.
+    fun intoDrawn(view: View, ancestor: View, point: FloatArray): Boolean {
       val parent = view.parent as? View ?: return false
-      return (parent === ancestor || into(parent, ancestor, point)) && into(view, point)
+      if (parent !== ancestor && !intoDrawn(parent, ancestor, point)) return false
+      point[0] -= view.left.toFloat()
+      point[1] -= view.top.toFloat()
+      // Android draws a view through its flat matrix first and its properties after.
+      val flat = if (Build.VERSION.SDK_INT >= 29) view.animationMatrix else null
+      return (flat == null || back(flat, point)) && back(view.matrix, point)
     }
 
     // From a view's own space to that of a view it is in.

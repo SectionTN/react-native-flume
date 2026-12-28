@@ -36,7 +36,7 @@ class TouchPoint(private val list: ViewGroup) {
     val onList = floatArrayOf(x, y)
     val inside = floatArrayOf(x, y)
     val recent = down || endedAt?.let { SystemClock.uptimeMillis() - it < TOUCH_MS } == true
-    val touched = recent && CellTransform.into(pressed, list, inside)
+    val touched = recent && CellTransform.intoDrawn(pressed, list, inside)
     if (!touched) {
       inside[0] = pressed.width / 2f
       inside[1] = pressed.height / 2f

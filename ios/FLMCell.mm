@@ -224,8 +224,14 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
 // A control of a part takes touches past the part's box too, by its hitSlop, as in any React Native view.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
 {
-  // Only a new touch looks for its view.
-  _touchedView = -1;
+  // A second finger leaves the view of the first one as it is.
+  BOOL first = YES;
+  for (UITouch *touch in event.allTouches) {
+    first = first && (touch.phase == UITouchPhaseEnded || touch.phase == UITouchPhaseCancelled || ![touch.view isDescendantOfView:self]);
+  }
+  if (first) {
+    _touchedView = -1;
+  }
   if (self.hasParts && !self.hidden && self.userInteractionEnabled && [self pointInside:point withEvent:event]) {
     for (FLMPartBox *box in _views->parts()) {
       const CGPoint at = [self convertPoint:point toView:box];
