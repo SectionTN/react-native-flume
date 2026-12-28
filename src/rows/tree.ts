@@ -287,6 +287,9 @@ const isDisabled = (props: Props, touchable: boolean) =>
       (props.accessibilityState as Props | undefined)?.disabled)
     : props.disabled) === true;
 
+// Whether the row that is read has a view of Animated.
+let rests = false;
+
 // What the components between a view and the next one above it want from it: presses, and a look while it is pressed.
 function pressOf(node: HostNode): Press | undefined {
   const presser = presserFiber(node);
@@ -297,7 +300,10 @@ function pressOf(node: HostNode): Press | undefined {
   for (let at = node.fiber.return; at !== null && typeof at.type !== 'string'; at = at.return) {
     const props = at.memoizedProps ?? {};
     const name = (at.type as { displayName?: unknown } | null)?.displayName;
-    if (typeof name === 'string' && name.startsWith('Animated') && !isResting(at)) animated = true;
+    if (typeof name === 'string' && name.startsWith('Animated')) {
+      if (!isResting(at)) animated = true;
+      else if (touchable === undefined) rests = true;
+    }
     if (props.accessible === false) throw new NeedsViews('accessible={false}');
     if (at.type === TouchableHighlight) throw new NeedsViews('TouchableHighlight');
   }
@@ -403,6 +409,10 @@ export const sameValue = (a: unknown, b: unknown): boolean => {
 // The nodes that take presses, by the id native tells a press with.
 export type Built = {
   tree: CellNode;
+  // The row's own.
+  node: HostNode;
+  // A finger can start an animation of a view in it, which runs on the real view only.
+  moves: boolean;
   presses: Map<string, HostNode>;
   followed: ReadonlyMap<string, Followed>;
 };
@@ -410,6 +420,8 @@ export type Built = {
 export function treeOf(row: HostNode): Built {
   const presses = new Map<string, HostNode>();
   const followed = new Map<string, Followed>();
+  let starts = false;
+  rests = false;
   // The highest zIndex drawn so far among the views that are ordered together. A cell draws them as they come, which is the order
   // that zIndex asks for when it never goes down.
   let top = Number.NEGATIVE_INFINITY;
@@ -437,6 +449,7 @@ export function treeOf(row: HostNode): Built {
     const id = String(node.id);
     presses.set(id, node);
     if (press.followed) followed.set(id, press.followed);
+    if (press.props.onPressIn) starts = true;
     const cell: Props = { type: 'pressable', id, pressedOpacity: press.pressedOpacity };
     const { hitSlop, onLongPress } = press.props;
     if (hitSlop != null) cell.hitSlop = hitSlop;
@@ -451,7 +464,8 @@ export function treeOf(row: HostNode): Built {
   function nodeOf(node: HostNode | TextNode): CellChild {
     if ('text' in node) throw new NeedsViews('a text outside of Text');
     const { type, props } = node;
-    if (node.sought === true) throw new NeedsViews('something that attaches to a native view');
+    if (node.sought === true || node.driven === true)
+      throw new NeedsViews('something that attaches to a native view');
     if (type === 'RCTView') {
       const press = pressable(node);
       const { pointerEvents } = props;
@@ -536,15 +550,18 @@ export function treeOf(row: HostNode): Built {
     .flatMap((child) => ('type' in child && child.type === LINE ? shown(child) : child))
     .map(nodeOf) as CellNode[];
   if (row.props.beside === true) {
-    return { tree: { type: 'view', style: SIDE_BY_SIDE, children } as CellNode, presses, followed };
+    const tree = { type: 'view', style: SIDE_BY_SIDE, children } as CellNode;
+    return { node: row, tree, presses, followed, moves: rests && starts };
   }
   const only = children[0];
   const alone =
     children.length === 1 && !Object.keys(only?.style ?? {}).some((key) => IN_PARENT.test(key));
   return {
+    node: row,
     tree: alone ? (only as CellNode) : ({ type: 'view', children } as CellNode),
     presses,
     followed,
+    moves: rests && starts,
   };
 }
 
