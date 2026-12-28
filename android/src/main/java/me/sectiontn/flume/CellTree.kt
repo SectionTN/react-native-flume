@@ -133,7 +133,7 @@ class CellTree<V : Any>(private val views: CellViews<V>, private val density: Fl
         }
         8 -> {
           fun word(at: Int): String? = if (ints[at] >= 0) strings[ints[at]] else null
-          target(id)?.let { views.accessibility(it, word(i + 2), CellAccess(word(i + 3), word(i + 4), word(i + 5), ints[i + 6] and 0xffff, ints[i + 7])) }
+          target(id)?.let { views.accessibility(it, word(i + 2), CellAccess(word(i + 3), word(i + 4), word(i + 5), ints[i + 6] and 0xffff, ints[i + 7], ints[i + 6] and (1 shl 17) != 0)) }
           i += 8
         }
         9 -> {

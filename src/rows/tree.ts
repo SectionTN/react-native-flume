@@ -210,6 +210,16 @@ function say(cell: Props, props: Props, kind: string, known: readonly string[]):
     if (value === undefined || value === null || value === false) continue;
     const sort = sortOf(key);
     if (sort === 'quiet') continue;
+    // A screen reader skips what is in it. Each platform reads its own prop, and the other values say what a cell does anyway.
+    if (key === 'accessibilityElementsHidden' && sort === 'native') {
+      cell.accessibilityElementsHidden = true;
+      continue;
+    }
+    if (key === 'importantForAccessibility' && sort === 'native') {
+      if (value === 'no-hide-descendants') cell.accessibilityElementsHidden = true;
+      else if (value === 'no') cell.accessible = false;
+      continue;
+    }
     if (sort === 'state') {
       // React Native's components name every state, most of them undefined. An unchecked one is false.
       const states = Object.entries(value as Props).filter(([, state]) => state != null);

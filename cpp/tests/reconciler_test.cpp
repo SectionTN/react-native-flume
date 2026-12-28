@@ -295,6 +295,32 @@ TEST_CASE("an image op carries resize mode, tint and headers") {
   CHECK(op.floats[3] == 0.0f);
 }
 
+TEST_CASE("a hidden part is no part of the row's label, and its button is no other stop") {
+  Rig rig;
+  const auto words = [](const char* text) { return obj({{"type", V("text")}, {"text", V(text)}}); };
+  const auto row = [&](bool hidden) {
+    return obj({{"type", V("pressable")},
+                {"id", V("open")},
+                {"children", arr({words("Name"), obj({{"type", V("view")},
+                                                      {"accessibilityElementsHidden", V(hidden)},
+                                                      {"children", arr({words("icon"), obj({{"type", V("pressable")}, {"id", V("x")}})})}})})}});
+  };
+  const auto label = [&] {
+    std::string found;
+    for (const auto& op : decode(rig.batch)) {
+      if (op.op == 8 && op.id == 0) found = (op.ints[0] < 0 ? "" : rig.batch.strings[op.ints[0]]) + (op.ints[5] == 1 ? " one stop" : "");
+    }
+    return found;
+  };
+  rig.bind(row(true));
+  CHECK(label() == "Name one stop");
+  bool told = false;
+  for (const auto& op : decode(rig.batch)) told = told || (op.op == 8 && (op.ints[4] & flume::kHidden) != 0);
+  CHECK(told);
+  rig.bind(row(false));
+  CHECK(label() == "Name, icon");
+}
+
 TEST_CASE("the root label joins the texts in order") {
   Rig rig;
   rig.bind(chatCell());

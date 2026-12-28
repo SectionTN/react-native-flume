@@ -10,7 +10,7 @@ import com.facebook.react.uimanager.ReactAccessibilityDelegate.AccessibilityRole
 import com.facebook.react.uimanager.ReactAccessibilityDelegate.Companion.setRole
 
 // What a cell tells a screen reader and a test about a view, besides its label. The state is packed as in cpp/core/Node.h.
-data class CellAccess(val testId: String?, val role: String?, val hint: String?, val state: Int, val accessible: Int) {
+data class CellAccess(val testId: String?, val role: String?, val hint: String?, val state: Int, val accessible: Int, val hidden: Boolean = false) {
   val saysMore get() = testId != null || role != null || hint != null || state != 0
   val disabled get() = isTrue(0)
   val selected get() = isTrue(1)

@@ -86,6 +86,10 @@ void parseAccess(const Value& value, Access& access) {
       ignores != nullptr && ignores->kind() == Value::Kind::Bool) {
     access.ignoresInvertColors = ignores->asBool();
   }
+  if (const Value* hidden = value.get("accessibilityElementsHidden");
+      hidden != nullptr && hidden->kind() == Value::Kind::Bool) {
+    access.hidden = hidden->asBool();
+  }
   if (const Value* accessible = value.get("accessible");
       accessible != nullptr && accessible->kind() == Value::Kind::Bool) {
     access.accessible = accessible->asBool();

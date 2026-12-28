@@ -17,6 +17,7 @@ enum class NodeType : uint8_t { View, Text, Image, Pressable, Native, React };
 // What a node tells a screen reader and a test, besides its label.
 // Next to Access::state in an Accessibility op.
 inline constexpr int kIgnoresInvertColors = 1 << 16;
+inline constexpr int kHidden = 1 << 17;
 
 struct Access {
   std::string testID;
@@ -25,6 +26,7 @@ struct Access {
   int state = 0;  // two bits each for disabled, selected, checked, busy and expanded: 0 unset, 1 false, 2 true, 3 mixed
   std::optional<bool> accessible;
   bool ignoresInvertColors = false;  // iOS: keeps its colors when Smart Invert is on
+  bool hidden = false;  // a screen reader skips it and what is inside it
   bool operator==(const Access&) const = default;
 };
 

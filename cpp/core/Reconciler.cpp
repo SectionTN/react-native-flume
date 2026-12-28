@@ -143,7 +143,7 @@ void copyProps(Mounted& mounted, Node& fresh) {
 
 // What stands in for a React part is not read, since the part says what it is.
 void appendTexts(const Mounted& node, std::string& out) {
-  if (node.separator || node.type == NodeType::React) return;
+  if (node.separator || node.access.hidden || node.type == NodeType::React) return;
   // A view with a label reads as that, whatever is inside it.
   const std::string& own = node.accessibilityLabel.empty() && node.type == NodeType::Text ? node.text : node.accessibilityLabel;
   if (!own.empty()) {
@@ -161,14 +161,15 @@ void appendTexts(const Mounted& node, std::string& out) {
 // Only the platform knows what React drew, so what holds a part gets no joined label and reads as its views.
 bool holdsPart(const Mounted& node) {
   return node.type == NodeType::React || std::any_of(node.children.begin(), node.children.end(), [](const auto& child) {
-           return !child->separator && holdsPart(*child);
+           return !child->separator && !child->access.hidden && holdsPart(*child);
          });
 }
 
 // Whether something else in the node can be pressed.
 bool holdsControl(const Mounted& node) {
   return std::any_of(node.children.begin(), node.children.end(), [](const auto& child) {
-    return !child->separator && (child->type == NodeType::Pressable || child->type == NodeType::React || holdsControl(*child));
+    return !child->separator && !child->access.hidden &&
+           (child->type == NodeType::Pressable || child->type == NodeType::React || holdsControl(*child));
   });
 }
 
