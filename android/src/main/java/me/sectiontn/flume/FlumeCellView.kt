@@ -37,8 +37,8 @@ class FlumeCellView(
   var cellId = 0
   var horizontal = false
 
-  // Receives the pressable id (null for the cell itself) and what happened to it.
-  var onPress: ((id: String?, kind: PressKind) -> Unit)? = null
+  // Receives the pressable id (null for the cell itself), what happened to it, and its view.
+  var onPress: ((id: String?, kind: PressKind, pressed: View) -> Unit)? = null
   var onImage: ((key: String, news: ImageNews) -> Unit)? = null
   var onNodeLayout: ((key: String, id: String, frame: FloatArray) -> Unit)? = null
 
@@ -80,9 +80,9 @@ class FlumeCellView(
         }
       }
     }
-    setOnClickListener { onPress?.invoke(rowPressId, PressKind.PRESS) }
+    setOnClickListener { onPress?.invoke(rowPressId, PressKind.PRESS, this) }
     setOnLongClickListener {
-      onPress?.invoke(rowPressId, PressKind.LONG)
+      onPress?.invoke(rowPressId, PressKind.LONG, this)
       true
     }
     // Setting the listeners made the cell clickable; rowsPressable decides that.
@@ -249,12 +249,12 @@ class FlumeCellView(
     1 -> FlumeTextView(context)
     2 -> FlumeImages.create(context)
     3 -> FlumePressable(context).also { pressable ->
-      pressable.setOnClickListener { onPress?.invoke(pressable.pressId, PressKind.PRESS) }
+      pressable.setOnClickListener { onPress?.invoke(pressable.pressId, PressKind.PRESS, pressable) }
       pressable.setOnLongClickListener {
-        if (takesLongPress) onPress?.invoke(pressable.pressId, PressKind.LONG)
+        if (takesLongPress) onPress?.invoke(pressable.pressId, PressKind.LONG, pressable)
         takesLongPress
       }
-      pressable.onPressed = { onPress?.invoke(pressable.pressId, if (it) PressKind.IN else PressKind.OUT) }
+      pressable.onPressed = { onPress?.invoke(pressable.pressId, if (it) PressKind.IN else PressKind.OUT, pressable) }
     }
     4 -> natives.create(context)
     5 -> parts.create(context).also { boxes++ }
@@ -397,7 +397,7 @@ class FlumeCellView(
   override fun setPressed(pressed: Boolean) {
     val changes = pressed != isPressed
     super.setPressed(pressed)
-    if (changes) onPress?.invoke(rowPressId, if (pressed) PressKind.IN else PressKind.OUT)
+    if (changes) onPress?.invoke(rowPressId, if (pressed) PressKind.IN else PressKind.OUT, this)
   }
 
   override fun drawableStateChanged() {

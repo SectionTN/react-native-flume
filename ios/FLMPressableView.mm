@@ -5,6 +5,7 @@
 @implementation FLMPressableView {
   CGFloat _restingAlpha;
   BOOL _pressed;
+  CGPoint _finger;
   BOOL _held;  // after its long press, until the finger lets go
   UILongPressGestureRecognizer *_longPress;
 }
@@ -82,24 +83,27 @@
 - (void)tell:(FLMPressKind)kind
 {
   if (_onPress != nil) {
-    _onPress(_pressId, kind);
+    _onPress(_pressId, kind, self, _finger);
   }
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
+  _finger = [touches.anyObject locationInView:self];
   [self dim:YES];
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  [self dim:[self takesTouchAt:[touches.anyObject locationInView:self]]];
+  _finger = [touches.anyObject locationInView:self];
+  [self dim:[self takesTouchAt:_finger]];
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
+  _finger = [touches.anyObject locationInView:self];
   // The press before its Out, as on Android.
-  if ([self takesTouchAt:[touches.anyObject locationInView:self]]) {
+  if ([self takesTouchAt:_finger]) {
     [self tell:FLMPressKindPress];
   }
   [self dim:NO];
@@ -119,7 +123,8 @@
     _held = YES;
     [self tell:FLMPressKindLong];
   } else if (recognizer.state == UIGestureRecognizerStateChanged) {
-    [self dim:[self takesTouchAt:[recognizer locationInView:self]]];
+    _finger = [recognizer locationInView:self];
+    [self dim:[self takesTouchAt:_finger]];
   } else if (_held) {
     _held = NO;
     [self dim:NO];

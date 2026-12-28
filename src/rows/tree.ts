@@ -283,19 +283,21 @@ function checkDirection(style: unknown, pieces: CellTextPiece[]): void {
 }
 
 // A pressable that has to hear of every touch: its own state draws how it looks while pressed, or only its handlers want to know.
-export type Followed = { type: 'state' | 'handlers'; props: Props };
+export type Followed =
+  | { type: 'state'; props: Props }
+  | { type: 'handlers'; props: Props; least: number };
 type Press = { props: Props; pressedOpacity: number; followed?: Followed };
 
 // React Native's components that take the touches of the view they draw, whether they do something with them or not, and how it shows.
 // Made when the first row asks, as an app that has none need not load them.
-type Presser = 'press' | 'fade' | 'highlight';
+type Presser = 'press' | 'touch' | 'fade' | 'highlight';
 let pressers: Map<unknown, Presser> | undefined;
 const makePressers = () =>
   new Map<unknown, Presser>([
     [(Pressable as { type?: unknown }).type ?? Pressable, 'press'],
     [Pressable, 'press'],
     [Text, 'press'],
-    [TouchableWithoutFeedback, 'press'],
+    [TouchableWithoutFeedback, 'touch'],
     [TouchableOpacity, 'fade'],
     [TouchableHighlight, 'highlight'],
   ]);
@@ -358,7 +360,11 @@ function pressOf(node: HostNode): Press | undefined {
   if (typeof found.children === 'function')
     return { props: found, pressedOpacity: 1, followed: state };
   const listens = found.onPressIn || found.onPressOut;
-  const heard: Followed | undefined = listens ? { type: 'handlers', props: found } : undefined;
+  // A Pressable stays pressed for at least 130 ms, and the older ones do not.
+  const least = sort === 'press' ? 130 : 0;
+  const heard: Followed | undefined = listens
+    ? { type: 'handlers', props: found, least }
+    : undefined;
   if (typeof found.style !== 'function') {
     // It fades to an opacity of its own, whatever it has at rest.
     const { opacity: rest = 1 } = flatten(found.style);

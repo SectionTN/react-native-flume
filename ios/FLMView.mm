@@ -6,6 +6,7 @@
 #import <React/RCTConversions.h>
 #import <React/RCTI18nUtil.h>
 #import <React/RCTMountingTransactionObserving.h>
+#import <React/RCTSurfaceView.h>
 #import <React/RCTUtils.h>
 
 #import "FLMBindStats.h"
@@ -218,6 +219,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 }
 
 }  // namespace
+
+// A point on the page as React Native counts it, from the corner of the surface. A modal has the window's.
+static CGPoint FLMPagePoint(UIView *view, CGPoint point)
+{
+  UIView *surface = view;
+  while (surface != nil && ![surface isKindOfClass:RCTSurfaceView.class]) {
+    surface = surface.superview;
+  }
+  return [view convertPoint:point toView:surface];
+}
 
 @interface FLMView () <RCTFlumeViewViewProtocol,
                        UICollectionViewDataSource,
@@ -1498,14 +1509,14 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     cell.holderId = ++_nextHolderId;
     // The index is read at press time, so a reused cell reports the row it shows now.
     __weak FLMView *weakSelf = self;
-    cell.onPress = ^(FLMCell *pressed, NSString *pressId, FLMPressKind kind) {
+    cell.onPress = ^(FLMCell *row, NSString *pressId, FLMPressKind kind, UIView *pressed, CGPoint at) {
       FLMView *view = weakSelf;
       if (view == nil) {
         return;
       }
-      NSIndexPath *path = [view->_collectionView indexPathForCell:pressed];
+      NSIndexPath *path = [view->_collectionView indexPathForCell:row];
       if (path != nil) {
-        [view emitPress:path.item pressId:pressId kind:kind];
+        [view emitPress:path.item pressId:pressId kind:kind in:pressed at:at];
       }
     };
     cell.onImage = ^(const std::string &key, NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) {
@@ -2702,7 +2713,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
 }
 
-- (void)emitPress:(NSInteger)position pressId:(NSString *)pressId kind:(FLMPressKind)kind
+- (void)emitPress:(NSInteger)position
+          pressId:(NSString *)pressId
+             kind:(FLMPressKind)kind
+               in:(UIView *)pressed
+               at:(CGPoint)at
 {
   if (!_tellsPressed && (kind == FLMPressKindIn || kind == FLMPressKindOut)) {
     return;
@@ -2714,15 +2729,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   std::string key = flume::Engine::instance().keyAt(_storeId, row);
   std::string id = pressId.length > 0 ? std::string(pressId.UTF8String) : std::string();
+  const CGPoint page = FLMPagePoint(pressed, at);
   switch (kind) {
     case FLMPressKindPress:
-      return emitter->onCellPress({row, key, id});
+      return emitter->onCellPress({row, key, id, page.x, page.y, at.x, at.y});
     case FLMPressKindLong:
-      return emitter->onCellLongPress({row, key, id});
+      return emitter->onCellLongPress({row, key, id, page.x, page.y, at.x, at.y});
     case FLMPressKindIn:
-      return emitter->onCellPressIn({row, key, id});
+      return emitter->onCellPressIn({row, key, id, page.x, page.y, at.x, at.y});
     case FLMPressKindOut:
-      return emitter->onCellPressOut({row, key, id});
+      return emitter->onCellPressOut({row, key, id, page.x, page.y, at.x, at.y});
   }
 }
 
@@ -2787,7 +2803,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   [collectionView deselectItemAtIndexPath:indexPath animated:NO];
   if (![self reactRowAt:indexPath]) {
-    [self emitPress:indexPath.item pressId:[self rowPressIdAt:indexPath] kind:FLMPressKindPress];
+    FLMCell *cell = [self cellAt:indexPath];
+    [self emitPress:indexPath.item pressId:[self rowPressIdAt:indexPath] kind:FLMPressKindPress in:cell at:cell.finger];
   }
 }
 
@@ -2798,7 +2815,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     if (path != nil && ![self reactRowAt:path] && [self takesPressAt:path]) {
       _heldCell = [self cellAt:path];
       _heldCell.held = YES;
-      [self emitPress:path.item pressId:[self rowPressIdAt:path] kind:FLMPressKindLong];
+      [self emitPress:path.item
+              pressId:[self rowPressIdAt:path]
+                 kind:FLMPressKindLong
+                   in:_heldCell
+                   at:[recognizer locationInView:_heldCell]];
     }
   } else if (recognizer.state != UIGestureRecognizerStateChanged) {
     _heldCell.held = NO;

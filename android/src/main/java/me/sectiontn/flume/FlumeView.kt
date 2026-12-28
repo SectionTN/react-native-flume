@@ -508,9 +508,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     recycler.clipToPadding = false
     // A row composed with its separator draws its shadow from a child view, which a clipping cell would cut.
     recycler.clipChildren = false
-    adapter.onPress = { position, pressId, kind ->
+    adapter.onPress = { position, pressId, kind, pressed ->
       val index = rows.dataIndex(position)
-      if (index >= 0) emitPress(index, FlumeJni.keyAt(storeId, index), pressId, kind)
+      if (index >= 0) emitPress(index, FlumeJni.keyAt(storeId, index), pressId, kind, pressed)
     }
     adapter.onImage = { key, news -> dispatch(FlumeImageEvent(UIManagerHelper.getSurfaceId(this), id, key, news)) }
     adapter.onNodeLayout = { key, node, frame -> dispatch(FlumeLayoutEvent(UIManagerHelper.getSurfaceId(this), id, key, node, frame)) }
@@ -2256,9 +2256,11 @@ class FlumeView(context: Context) : FrameLayout(context) {
     commands.begin(id)
   }
 
-  fun emitPress(index: Int, key: String, pressId: String?, kind: PressKind) {
+  private val touch = TouchPoint(this)
+
+  fun emitPress(index: Int, key: String, pressId: String?, kind: PressKind, pressed: View) {
     if (!tellsPressed && (kind == PressKind.IN || kind == PressKind.OUT)) return
-    dispatch(FlumePressEvent(UIManagerHelper.getSurfaceId(this), id, kind, index, key, pressId))
+    dispatch(FlumePressEvent(UIManagerHelper.getSurfaceId(this), id, kind, index, key, pressId, touch.on(pressed)))
   }
 
   // From the content's start, and from the left in a horizontal list that starts at the right, as ScrollView says it.
@@ -2277,6 +2279,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // ScrollView's drag end carries the finger's velocity at release, read before RecyclerView ends the drag inside super.
   override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+    touch.follow(e)
     val tracker = finger ?: VelocityTracker.obtain().also { finger = it }
     if (e.actionMasked == MotionEvent.ACTION_DOWN) {
       velocity.touchStarted()

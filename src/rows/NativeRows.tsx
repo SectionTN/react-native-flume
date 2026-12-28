@@ -30,6 +30,7 @@ import type {
   FlumeProps,
   FlumeRef,
   PressInfo,
+  PressPoint,
   SeparatorProps,
   ViewToken,
 } from '../types';
@@ -90,6 +91,7 @@ class Above extends Component<{ children: (contexts: readonly AnyContext[]) => R
   }
 }
 
+type Touched<T> = PressInfo<T> & { at?: PressPoint };
 type AnyHandler = ((...args: unknown[]) => unknown) | null | undefined;
 type Viewable = { viewableItems: ViewToken[]; changed: ViewToken[] };
 
@@ -227,20 +229,20 @@ export function nativeRows(List: ListOf) {
     }, [data, prepared]);
 
     const [touches] = useState(() => new Touches());
-    const touched = ({ item: { key }, id }: PressInfo<Row<T>>) => {
+    const touched = ({ item: { key }, id, at }: Touched<Row<T>>) => {
       const node = id === undefined ? undefined : prepared.nodeOf(key, id);
       if (node === undefined || id === undefined) return;
       prepared.hold(key);
-      touches.in(node, id, prepared.followed(key, id));
+      touches.in(node, id, prepared.followed(key, id), at);
     };
-    const released = ({ id }: PressInfo<Row<T>>) => {
+    const released = ({ id, at }: Touched<Row<T>>) => {
       prepared.learn();
-      if (id !== undefined) touches.out(id);
+      if (id !== undefined) touches.out(id, at);
       prepared.letGo();
     };
     const press = (long: boolean) => {
       const given = (long ? props.onLongPress : props.onPress) as AnyHandler;
-      return ({ item: row, id }: PressInfo<Row<T>>) => {
+      return ({ item: row, id, at }: Touched<Row<T>>) => {
         if (id === undefined) {
           given?.({ item: row.item, index: row.index, id });
           return;
@@ -248,12 +250,15 @@ export function nativeRows(List: ListOf) {
         const node = prepared.nodeOf(row.key, id);
         if (node === undefined) return;
         prepared.learn();
-        const event = pressEvent(node.instance);
+        const event = pressEvent(node.instance, at);
         if (long) {
           (presserOf(node)?.onLongPress as AnyHandler)?.(event);
           // No press can follow, so what the handler asks of the view need not wait. The finger is off the cell once React has the row.
-          if (prepared.letGo()) touches.out(id);
-        } else if (!touches.press(id)) (node.props.onClick as AnyHandler)?.(event);
+          if (prepared.letGo()) touches.out(id, at);
+        } else if (!touches.press(id, at)) {
+          if (touches.endsFirst(id)) touches.out(id, at);
+          (node.props.onClick as AnyHandler)?.(event);
+        }
       };
     };
     const drawn = useCallback(

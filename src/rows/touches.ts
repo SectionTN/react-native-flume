@@ -1,12 +1,12 @@
-import type { CellImageNews } from '../types';
+import type { CellImageNews, PressPoint } from '../types';
 import type { HostNode } from './renderer';
 import { type Followed, sameValue } from './tree';
 
 // What a handler written for React Native gets, as native tells only which row was pressed.
-export const pressEvent = (target: unknown) => ({
+export const pressEvent = (target: unknown, at?: PressPoint) => ({
   currentTarget: target,
   target,
-  nativeEvent: {},
+  nativeEvent: { ...at },
   preventDefault() {},
   stopPropagation() {},
   persist() {},
@@ -59,37 +59,43 @@ function during(node: HostNode, call: () => void): void {
 
 // Hands the touches native tells of to the pressables of the rows that have to hear of them. One at a time goes down.
 export class Touches {
-  private readonly down = new Map<string, { node: HostNode; how: Followed }>();
+  private readonly down = new Map<string, { node: HostNode; how: Followed; since: number }>();
 
-  in(node: HostNode, id: string, how: Followed | undefined): void {
+  in(node: HostNode, id: string, how: Followed | undefined, at?: PressPoint): void {
     if (how === undefined) return;
-    this.down.set(id, { node, how });
-    if (how.type === 'handlers') (how.props.onPressIn as Call)?.(pressEvent(node.instance));
+    this.down.set(id, { node, how, since: Date.now() });
+    if (how.type === 'handlers') (how.props.onPressIn as Call)?.(pressEvent(node.instance, at));
     else
       during(node, () =>
-        (node.props.onResponderGrant as Call)?.(pressEvent(unmeasured(node.instance))),
+        (node.props.onResponderGrant as Call)?.(pressEvent(unmeasured(node.instance), at)),
       );
   }
 
   // The finger left without a press, or a press was told before.
-  out(id: string): void {
+  out(id: string, at?: PressPoint): void {
     const touch = this.down.get(id);
     if (touch === undefined) return;
     this.down.delete(id);
     const { node, how } = touch;
-    const event = pressEvent(node.instance);
+    const event = pressEvent(node.instance, at);
     if (how.type === 'handlers') (how.props.onPressOut as Call)?.(event);
     else during(node, () => (node.props.onResponderTerminate as Call)?.(event));
   }
 
+  // React Native tells the end of a touch before its press, unless the finger was down for less than a press lasts there.
+  endsFirst(id: string): boolean {
+    const touch = this.down.get(id);
+    return touch?.how.type === 'handlers' && Date.now() - touch.since >= touch.how.least;
+  }
+
   // True when the pressable makes the press itself out of the end of its touch.
-  press(id: string): boolean {
+  press(id: string, at?: PressPoint): boolean {
     const touch = this.down.get(id);
     const release = touch?.node.props.onResponderRelease as Call;
     if (touch?.how.type !== 'state' || typeof release !== 'function') return false;
     this.down.delete(id);
     const { node } = touch;
-    during(node, () => release(pressEvent(node.instance)));
+    during(node, () => release(pressEvent(node.instance, at)));
     return true;
   }
 }

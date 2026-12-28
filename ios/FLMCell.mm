@@ -34,10 +34,10 @@
   if (self = [super initWithFrame:frame]) {
     _views = std::make_unique<FLMCellViews>(self.contentView);
     __weak FLMCell *weakSelf = self;
-    _views->onPress = ^(NSString *pressId, FLMPressKind kind) {
+    _views->onPress = ^(NSString *pressId, FLMPressKind kind, UIView *pressed, CGPoint at) {
       FLMCell *cell = weakSelf;
       if (cell.onPress != nil) {
-        cell.onPress(cell, pressId, kind);
+        cell.onPress(cell, pressId, kind, pressed, at);
       }
     };
     _views->onImage = ^(NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) {
@@ -95,6 +95,24 @@
   [self showPress];
 }
 
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+  _finger = [touches.anyObject locationInView:self];
+  [super touchesBegan:touches withEvent:event];
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+  _finger = [touches.anyObject locationInView:self];
+  [super touchesMoved:touches withEvent:event];
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+  _finger = [touches.anyObject locationInView:self];
+  [super touchesEnded:touches withEvent:event];
+}
+
 - (BOOL)rowTakesLong
 {
   return _views->rowTakesLong;
@@ -124,7 +142,7 @@
 - (void)tellPress:(FLMPressKind)kind
 {
   if (_onPress != nil) {
-    _onPress(self, self.rowPressId, kind);
+    _onPress(self, self.rowPressId, kind, self, _finger);
   }
 }
 

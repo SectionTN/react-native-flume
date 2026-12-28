@@ -690,6 +690,14 @@ export type CellImageNews = Readonly<{
   error: string;
 }>;
 
+// Where the finger of a press is, as React Native's touches say it. Only for the rows that nativeRows draws.
+export type PressPoint = Readonly<{
+  pageX: number;
+  pageY: number;
+  locationX: number;
+  locationY: number;
+}>;
+
 export type CellLayoutNews = Readonly<{
   key: string;
   id: string;
