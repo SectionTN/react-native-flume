@@ -14,20 +14,24 @@ const refresh = (
 // The newest version of a component of the app.
 export const latest = (type: unknown): unknown => refresh?.getFamilyByType(type)?.current ?? type;
 
-const drawn = new Set<{ refresh: () => void }>();
+// Weakly, since a list that is gone does not say so.
+const drawn = new Set<WeakRef<{ refresh: () => void }>>();
 let listens = false;
 
-// Refreshes what draws until it is given back with false.
-export function refreshes(root: { refresh: () => void }, draws: boolean): void {
+// Refreshes a root for as long as something else holds it.
+export function refreshes(root: { refresh: () => void }): void {
   if (refresh === undefined) return;
-  if (!draws) drawn.delete(root);
-  else drawn.add(root);
+  drawn.add(new WeakRef(root));
   if (listens) return;
   listens = true;
   const { performReactRefresh } = refresh;
   refresh.performReactRefresh = () => {
     const result = performReactRefresh();
-    for (const each of drawn) each.refresh();
+    for (const each of drawn) {
+      const known = each.deref();
+      if (known === undefined) drawn.delete(each);
+      else known.refresh();
+    }
     return result;
   };
 }

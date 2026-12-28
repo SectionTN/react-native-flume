@@ -90,9 +90,9 @@ type StateHook = {
   // The first update that waits for an action and all after it, with the value they start from.
   rest: Update[] | null;
   base: unknown;
+  // The actions it asked to be told about.
+  asks: unknown;
   dispatch: AnyFunction;
-  // In development, the plain value it started with.
-  first?: unknown;
 };
 type Phase = 'insertion' | 'layout' | 'passive';
 type EffectHook = {
@@ -136,6 +136,10 @@ type ClassPart = {
   // The props of the element that the ones of the instance were made from.
   given: Props;
   queue: ClassUpdate[];
+  // As in a state hook.
+  rest: ClassUpdate[] | null;
+  base: unknown;
+  asks: unknown;
   done: AnyFunction[];
   // Of the last commit, for componentDidUpdate.
   before: { props: Props; state: unknown; snapshot?: unknown } | null;
@@ -163,14 +167,17 @@ const KEPT = 64;
 const REFRESHED = 128;
 // Its children were given another order that no commit has seen.
 const MOVED = 256;
+// A Suspense that tries again after its promise.
+const RETRIES = 512;
+
+// Of a Suspense or an Activity.
+type Waits = { promises: WeakSet<object>; tries: number };
 
 type RefState = {
   now: unknown;
-  // The one of the last commit, when this one replaces it.
-  old: unknown;
+  // The one that has the view.
+  given: unknown;
   changed: boolean;
-  // It has its view.
-  on: boolean;
   cleanup: unknown;
 };
 
@@ -197,12 +204,12 @@ export class Unit {
   // Of a host with one text in it and nothing else, which has no unit of its own.
   words: unknown = null;
   flags = 0;
-  readonly return: Unit | null;
+  return: Unit | null;
 
   constructor(
     readonly tag: number,
     parent: Unit | null,
-    readonly root: Root,
+    public root: Root,
   ) {
     this.return = parent;
   }
@@ -254,6 +261,7 @@ let again = false;
 let changed = false;
 
 const same = Object.is;
+const noop = () => {};
 
 // Lists of two lengths are compared as far as the shorter one goes, as in React.
 function equalDeps(
@@ -261,6 +269,7 @@ function equalDeps(
   b: readonly unknown[] | null | undefined,
 ): boolean {
   if (!a || !b) return false;
+  if (a === b) return true;
   const length = Math.min(a.length, b.length);
   for (let at = 0; at < length; at++) if (!same(a[at], b[at])) return false;
   return true;
@@ -282,11 +291,6 @@ const running = (): Unit => {
 
 // Thrown where a refreshed component does not have the hooks it had.
 class Restart {}
-const isPlain = (value: unknown) =>
-  value === null || (typeof value !== 'object' && typeof value !== 'function');
-const isAlike = (a: Hook, b: Hook): boolean =>
-  a.is === b.is &&
-  (a.is !== 'state' || !isPlain((b as StateHook).value) || same(a.first, (b as StateHook).value));
 
 function hookOf<H extends Hook>(make: (owner: Unit) => H): H {
   const owner = running();
@@ -294,7 +298,7 @@ function hookOf<H extends Hook>(make: (owner: Unit) => H): H {
   const at = cursor++;
   const known = owner.hooks[at];
   if (known !== undefined) {
-    if (isDev && (owner.flags & REFRESHED) !== 0 && !isAlike(known, make(owner)))
+    if (isDev && (owner.flags & REFRESHED) !== 0 && known.is !== make(owner).is)
       throw new Restart();
     return known as H;
   }
@@ -316,9 +320,11 @@ function dispatch(owner: Unit, hook: StateHook, action: unknown): void {
     again = true;
     return;
   }
-  const update: Update = { action, eager: false, next: undefined, late: shared.T !== null };
+  const update: Update = { action, eager: false, next: undefined, late: false };
+  noteLate(update);
   if (hook.queue === null) {
-    if (!update.late && hook.rest === null) {
+    // Only useState skips a value it has. The next reducer can answer otherwise.
+    if (!update.late && hook.rest === null && hook.reducer === basic) {
       try {
         update.next = hook.reducer(hook.value, action);
         update.eager = true;
@@ -342,9 +348,9 @@ function stateHook(reducer: AnyFunction, first: () => unknown): StateHook {
       queue: null,
       rest: null,
       base: undefined,
+      asks: null,
       dispatch: (action) => dispatch(owner, made, action),
     };
-    if (isDev && isPlain(made.value)) made.first = made.value;
     return made;
   });
   const { queue } = hook;
@@ -364,7 +370,8 @@ function stateHook(reducer: AnyFunction, first: () => unknown): StateHook {
       value =
         eager && hook.reducer === reducer && value === hook.value ? next : reducer(value, action);
     }
-    if (rest !== null && hook.rest === null) {
+    if (rest !== null && hook.asks !== ends) {
+      hook.asks = ends;
       const owner = running();
       atEnd(() => {
         hook.queue ??= [];
@@ -399,7 +406,7 @@ function effect(is: Phase, create: AnyFunction, deps?: readonly unknown[] | null
 
 function memo<T>(make: () => T, deps?: readonly unknown[] | null): T {
   const hook = hookOf<MemoHook>(() => ({ is: 'memo', value: make(), deps }));
-  if (hook.deps !== deps && !equalDeps(hook.deps, deps)) {
+  if (!equalDeps(hook.deps, deps)) {
     hook.value = make();
     hook.deps = deps;
   }
@@ -434,9 +441,31 @@ class Waiting {
 // A promise that is thrown, as libraries did before use().
 const asWaiting = (error: unknown) => (isThenable(error) ? new Waiting(error) : error);
 
+// The promises a unit waits for, by their place in it. One that is made in the render is another one each time, so a Suspense
+// that tries again goes on with those from before, as in React.
+const attempts = new WeakMap<Unit, Map<number, Thenable>>();
+let retries = false;
+let usesAt = 0;
+
+function takePromise(owner: Unit, place: number, given: Thenable): unknown {
+  const before =
+    retries && given.status === undefined ? attempts.get(owner)?.get(place) : undefined;
+  // Nobody else hears when the new one fails.
+  if (before !== undefined) given.then(noop, noop);
+  const promise = before ?? given;
+  try {
+    return track(promise);
+  } catch (error) {
+    if (error instanceof Waiting) {
+      const known = attempts.get(owner);
+      if (known === undefined) attempts.set(owner, new Map([[place, promise]]));
+      else known.set(place, promise);
+    }
+    throw error;
+  }
+}
+
 function track(promise: Thenable): unknown {
-  if (promise.status === 'fulfilled') return promise.value;
-  if (promise.status === 'rejected') throw promise.reason;
   if (promise.status === undefined) {
     promise.status = 'pending';
     promise.then(
@@ -450,11 +479,15 @@ function track(promise: Thenable): unknown {
       },
     );
   }
+  // A thenable can answer at once.
+  const { status } = promise as Thenable;
+  if (status === 'fulfilled') return promise.value;
+  if (status === 'rejected') throw promise.reason;
   throw new Waiting(promise);
 }
 
 function readUsable(usable: unknown): unknown {
-  if (isThenable(usable)) return track(usable);
+  if (isThenable(usable)) return takePromise(running(), usesAt++, usable);
   if ((usable as AnyContext | null)?.$$typeof === CONTEXT) return readContext(usable as AnyContext);
   throw new Error(`An unsupported type was passed to use(): ${String(usable)}`);
 }
@@ -465,11 +498,23 @@ function readUsable(usable: unknown): unknown {
 let open = 0;
 let ends: (() => void)[] = [];
 
+// What was set in a transition. It does not wait for an action that starts after these are over.
+let lates: { late: boolean }[] = [];
+
 function endAll(): void {
   if (open > 0) return;
+  for (const update of lates) update.late = false;
+  lates = [];
   const runs = ends;
   ends = [];
   for (const run of runs) run();
+}
+
+function noteLate(update: { late: boolean }): void {
+  if (shared.T === null) return;
+  update.late = true;
+  lates.push(update);
+  if (open === 0) later(endAll);
 }
 
 function atEnd(run: () => void): void {
@@ -618,8 +663,10 @@ const hooks = {
     hook.next = read;
     effect('passive', () => {
       const check = () => checkStore(owner, hook);
+      const end = subscribe(check);
+      // It can have changed before that, or by it.
       check();
-      return subscribe(check);
+      return end;
     }, [subscribe]);
     return value;
   },
@@ -637,7 +684,7 @@ const hooks = {
           schedule(owner);
         };
         // Outside of an action it lasts for one render.
-        if (shared.T === null) later(done);
+        if (shared.T === null && open === 0) later(done);
         else atEnd(done);
       },
       [],
@@ -717,8 +764,12 @@ const hooks = {
     return hook.call;
   },
   // The cache of React Compiler.
-  useMemoCache: (size: number): unknown[] =>
-    hookOf<CacheHook>(() => ({ is: 'cache', slots: new Array(size).fill(EMPTY_CACHE) })).slots,
+  useMemoCache: (size: number): unknown[] => {
+    const hook = hookOf<CacheHook>(() => ({ is: 'cache', slots: [] }));
+    // Empty at first, and after Fast Refresh, when the component can need more of them.
+    if (hook.slots.length !== size) hook.slots = new Array(size).fill(EMPTY_CACHE);
+    return hook.slots;
+  },
 };
 
 function checkStore(owner: Unit, hook: StoreHook): void {
@@ -765,6 +816,7 @@ function run(owner: Unit, component: AnyFunction, props: Props, second?: unknown
       }
       again = false;
       cursor = 0;
+      usesAt = 0;
       result = component(props, second);
     } while (again);
     if (known !== undefined && known > cursor) {
@@ -1022,10 +1074,9 @@ function takeRef(target: Unit): void {
   const { refs } = target;
   if (refs === null) {
     if (ref === null) return;
-    target.refs = { now: ref, old: null, changed: true, on: false, cleanup: null };
+    target.refs = { now: ref, given: null, changed: true, cleanup: null };
   } else {
     if (ref === refs.now) return;
-    if (!refs.changed) refs.old = refs.now;
     refs.changed = true;
     refs.now = ref;
   }
@@ -1075,7 +1126,7 @@ function listOf(given: unknown): readonly unknown[] {
   return [given];
 }
 
-function childOf(parent: Unit, given: unknown): unknown {
+function childOf(parent: Unit, given: unknown, at: number): unknown {
   if (isEmpty(given)) return null;
   switch (typeof given) {
     case 'string':
@@ -1086,14 +1137,15 @@ function childOf(parent: Unit, given: unknown): unknown {
     case 'object': {
       if (isElement(given)) return given;
       const kind = (given as { $$typeof?: symbol }).$$typeof;
-      if (kind === LAZY) return childOf(parent, resolveLazy(given));
+      if (kind === LAZY) return childOf(parent, resolveLazy(given), at);
       if (kind === CONTEXT)
         return childOf(
           parent,
           asUnit(parent, () => readUsable(given)),
+          at,
         );
       if (kind === PORTAL) throw new Error('A portal cannot be drawn in a row.');
-      if (isThenable(given)) return childOf(parent, track(given));
+      if (isThenable(given)) return childOf(parent, takePromise(parent, -1 - at, given), at);
       if (Array.isArray(given) || Symbol.iterator in (given as object)) return listOf(given);
       throw new Error(
         `Objects are not valid as a React child (found: object with keys {${Object.keys(given as object).join(', ')}}). If you meant to render a collection of children, use an array instead.`,
@@ -1142,7 +1194,7 @@ function openAll(parent: Unit, content: unknown): void {
     parent.children = children;
     let waiting: Waiting | null = null;
     for (let index = 0; index < list.length; index++) {
-      const child = childOf(parent, list[index]);
+      const child = childOf(parent, list[index], index);
       if (child === null) continue;
       const target = create(parent, child, index);
       children.push(target);
@@ -1181,6 +1233,12 @@ function reconcile(parent: Unit, given: unknown, isNew: boolean): void {
   let moved = (parent.flags & MOVED) !== 0;
   let last = -1;
   let waiting: Waiting | null = null;
+  // One child alone is known by its key wherever it was, as in React.
+  if (isElement(content) && !(old[0]?.index === 0 && old[0].key === content.key)) {
+    const { key } = content;
+    const mate = old.find((each) => each.key === key);
+    left = new Map(mate === undefined ? [] : [[key ?? 0, mate]]);
+  }
   const rest = () => {
     const units = new Map<string | number, Unit>();
     for (; at < old.length; at++) {
@@ -1191,7 +1249,7 @@ function reconcile(parent: Unit, given: unknown, isNew: boolean): void {
   };
   try {
     for (let index = 0; index < list.length; index++) {
-      const child = childOf(parent, list[index]);
+      const child = childOf(parent, list[index], index);
       const key = keyOf(child);
       let known: Unit | undefined;
       if (left === null && at < old.length) {
@@ -1261,7 +1319,7 @@ const updater = {
 function enqueue(instance: Instance, update: ClassUpdate): void {
   const target = instance._reactInternals;
   if ((target.flags & GONE) !== 0) return;
-  update.late = shared.T !== null;
+  noteLate(update);
   partOf(target)?.queue.push(update);
   schedule(target);
 }
@@ -1312,6 +1370,9 @@ function drawClass(target: Unit, isNew: boolean, wasStale: boolean, failed?: boo
         instance,
         given: target.props,
         queue: [],
+        rest: null,
+        base: undefined,
+        asks: null,
         done: [],
         before: null,
         mounted: false,
@@ -1393,8 +1454,11 @@ function capture(target: Unit, error: unknown, isNew = false): void {
   const { getDerivedStateFromError } = target.type as ClassType;
   part.caught.push(error);
   if (getDerivedStateFromError !== undefined) {
+    const { instance } = part;
+    const { props, state } = instance;
+    if (part.mounted) part.before ??= { props, state };
     const more = getDerivedStateFromError(error);
-    if (more != null) part.instance.state = { ...(part.instance.state as object), ...more };
+    if (more != null) instance.state = { ...(state as object), ...more };
   }
   target.flags &= ~STALE;
   drawClass(target, isNew, true, true);
@@ -1431,29 +1495,38 @@ function derive(type: ClassType, instance: Instance, props: Props): void {
   if (more != null) instance.state = { ...(instance.state as object), ...more };
 }
 
-// True when one of them forces an update.
+// True when one of them forces an update. One of an action waits for its end, and those after it run once more then.
 function takeUpdates(part: ClassPart, props: Props): boolean {
   const { instance, queue } = part;
-  if (queue.length === 0) return false;
+  // Those that wait stay as they are while nothing was let go.
+  if (queue.length === 0 && (part.rest === null || part.asks === ends)) return false;
   part.queue = [];
   let forced = false;
-  for (const update of queue) {
+  let state = part.rest === null ? instance.state : part.base;
+  let rest: ClassUpdate[] | null = null;
+  for (const update of part.rest === null ? queue : part.rest.concat(queue)) {
     const { payload, done, replaces, forces, late } = update;
-    if (late && open > 0) {
-      if (part.queue.length === 0) atEnd(() => schedule(instance._reactInternals));
-      part.queue.push(update);
-      continue;
+    const waits = late && open > 0;
+    if (rest === null && waits) {
+      rest = [];
+      part.base = state;
     }
+    rest?.push(update);
+    if (waits) continue;
     if (forces) forced = true;
     else {
-      const more =
-        typeof payload === 'function' ? payload.call(instance, instance.state, props) : payload;
-      if (more != null) {
-        instance.state = replaces ? more : { ...(instance.state as object), ...(more as object) };
-      }
+      const more = typeof payload === 'function' ? payload.call(instance, state, props) : payload;
+      if (more != null) state = replaces ? more : { ...(state as object), ...(more as object) };
     }
     if (done != null) part.done.push(done);
+    update.done = null;
   }
+  if (rest !== null && part.asks !== ends) {
+    part.asks = ends;
+    atEnd(() => schedule(instance._reactInternals));
+  }
+  part.rest = rest;
+  instance.state = state;
   return forced;
 }
 
@@ -1472,6 +1545,9 @@ function drawSuspense(target: Unit, isNew: boolean): void {
   const { children } = target.props;
   const content = target.children[0] ?? groupIn(target, 0);
   if (target.children.length === 0) target.children = [content];
+  const outer = retries;
+  retries = (target.flags & RETRIES) !== 0 || warms;
+  target.flags &= ~RETRIES;
   try {
     content.props = { children };
     reconcile(content, children, isNew);
@@ -1479,9 +1555,12 @@ function drawSuspense(target: Unit, isNew: boolean): void {
     if (!(error instanceof Waiting)) throw error;
     cover(target, error.promise, isNew);
     return;
+  } finally {
+    retries = outer;
   }
   content.flags &= ~STALE;
   target.flags |= SHOWN;
+  target.node = null;
   if ((target.flags & COVERED) === 0) return;
   uncover(target);
   // The fallback has served.
@@ -1492,14 +1571,10 @@ function drawSuspense(target: Unit, isNew: boolean): void {
   if (!isNew) reshape(target);
 }
 
-// Shows the fallback of a Suspense until the promise is settled. Content that was on screen stays under it, with its state.
+// Shows the fallback of a Suspense until the promise is settled. The content stays under it, with its state.
 function cover(target: Unit, promise: Thenable, isNew: boolean): void {
   const { root } = target;
   const [content] = target.children as [Unit];
-  if ((target.flags & SHOWN) === 0) {
-    for (const each of content.children) remove(each);
-    content.children = NONE;
-  }
   content.flags |= STALE;
   if ((target.flags & COVERED) === 0) {
     target.flags |= COVERED;
@@ -1524,16 +1599,21 @@ function cover(target: Unit, promise: Thenable, isNew: boolean): void {
 
 // Draws what waits once more when the promise is settled.
 function retryAfter(target: Unit, promise: Thenable): void {
-  target.node ??= new WeakSet();
-  const waits = target.node as WeakSet<object>;
-  if (waits.has(promise)) return;
-  waits.add(promise);
-  const retry = () => {
-    waits.delete(promise);
+  target.node ??= { promises: new WeakSet(), tries: 0 } satisfies Waits;
+  const waits = target.node as Waits;
+  if (waits.promises.has(promise)) return;
+  waits.promises.add(promise);
+  const again = () => {
     if ((target.flags & GONE) !== 0 || (target.flags & COVERED) === 0) return;
-    target.flags |= STALE;
+    target.flags |= STALE | RETRIES;
     if (target.tag === ACTIVITY) target.root.putOff(target);
     else schedule(target);
+  };
+  const retry = () => {
+    waits.promises.delete(promise);
+    // Content that asks for something new on every try must not keep everything else from running.
+    if (++waits.tries > 5) muchLater(again);
+    else again();
   };
   promise.then(retry, retry);
 }
@@ -1542,6 +1622,7 @@ function uncover(target: Unit): void {
   target.flags &= ~COVERED;
   target.root.covers--;
   target.root.reveals.push(target.tag === SUSPENSE ? (target.children[0] as Unit) : target);
+  if (target.tag === ACTIVITY) target.root.takeUp(target);
 }
 
 function drawActivity(target: Unit, isNew: boolean): void {
@@ -1584,17 +1665,15 @@ function isConcealed(target: Unit): boolean {
   return false;
 }
 
-// Whether a unit is in what a Suspense shows its fallback for, or in a hidden Activity that could not be drawn to its end.
-function isWaiting(target: Unit): boolean {
-  if (target.root.covers === 0) return false;
+// The Suspense that shows its fallback for a unit, or the hidden Activity around it that could not be drawn to its end.
+function waitsAround(target: Unit): Unit | null {
+  if (target.root.covers === 0) return null;
   let from = target;
-  for (let at = target.return; at !== null; from = at, at = at.return)
-    if (
-      (at.flags & COVERED) !== 0 &&
-      (at.tag === ACTIVITY ? (at.flags & STALE) !== 0 : at.children[0] === from)
-    )
-      return true;
-  return false;
+  for (let at = target.return; at !== null; from = at, at = at.return) {
+    if ((at.flags & COVERED) === 0) continue;
+    if (at.tag === ACTIVITY ? (at.flags & STALE) !== 0 : at.children[0] === from) return at;
+  }
+  return null;
 }
 
 // Whether a hidden Activity is around a unit.
@@ -1633,9 +1712,18 @@ function disconnect(target: Unit, gone: boolean): void {
   }
   if (part?.mounted) {
     part.mounted = false;
-    safely(target, () => part.instance.componentWillUnmount?.());
+    const { instance, before } = part;
+    const { props, state } = instance;
+    // Of a pass that did not go through, it never heard.
+    if (before !== null) {
+      instance.props = before.props;
+      instance.state = before.state;
+    }
+    safely(target, () => instance.componentWillUnmount?.());
+    instance.props = props;
+    instance.state = state;
   }
-  detach(target, false);
+  detach(target);
   for (const each of target.children) {
     if (!gone && (each.flags & COVERED) !== 0 && each.tag === ACTIVITY) continue;
     disconnect(each, gone);
@@ -1647,6 +1735,23 @@ function disconnectPassive(target: Unit): void {
   for (const hook of target.hooks ?? [])
     if (isEffect(hook) && hook.is === 'passive' && hook.on) stop(target, hook);
   for (const each of target.children) disconnectPassive(each);
+}
+
+// A press handler or a setState that somebody keeps leads here, and must not hold the row and the list around it.
+function letGo(target: Unit): void {
+  for (const each of target.children) letGo(each);
+  target.children = NONE;
+  target.hooks = null;
+  target.props = NO_PROPS;
+  target.node = null;
+  target.element = null;
+  target.scope = null;
+  target.reads = null;
+  target.refs = null;
+  target.words = null;
+  target.return = null;
+  // Whoever gets here asks for GONE first.
+  target.root = null as never;
 }
 
 function stop(target: Unit, hook: EffectHook): void {
@@ -1669,25 +1774,24 @@ function start(target: Unit, hook: EffectHook): void {
   });
 }
 
-function detach(target: Unit, old: boolean): void {
+function detach(target: Unit): void {
   const { refs } = target;
-  if (refs === null || !refs.on) return;
-  refs.on = false;
-  const { cleanup } = refs;
-  const ref = old ? refs.old : refs.now;
+  if (refs === null || refs.given === null) return;
+  const { cleanup, given: ref } = refs;
+  refs.given = null;
   refs.cleanup = null;
   safely(target, () => {
     if (typeof cleanup === 'function') cleanup();
     else if (typeof ref === 'function') ref(null);
-    else if (ref !== null) (ref as RefHook).current = null;
+    else (ref as RefHook).current = null;
   });
 }
 
 function attach(target: Unit): void {
   const { refs, root } = target;
-  if (refs === null || refs.now === null || refs.on) return;
-  refs.on = true;
+  if (refs === null || refs.now === null || refs.given !== null) return;
   const ref = refs.now;
+  refs.given = ref;
   const view = target.tag === CLASS ? partOf(target)?.instance : root.host.instanceOf(target.node);
   safely(target, () => {
     if (typeof ref === 'function') {
@@ -1702,19 +1806,25 @@ function safely(target: Unit, call: () => unknown): void {
   try {
     call();
   } catch (error) {
-    target.root.failed.push({ target, error });
+    // From the first unit that stays, since what is taken away is let go before.
+    let from = target;
+    while (from.return !== null && (from.return.flags & GONE) !== 0) from = from.return;
+    target.root.failed.push({ from, above: from.return, error });
   }
 }
 
 // ---- the root
 
+const tooDeep = () =>
+  new Error(
+    'Maximum update depth exceeded. This can happen when a component repeatedly calls setState inside componentWillUpdate or componentDidUpdate. React limits the number of nested updates to prevent infinite loops.',
+  );
+
 const schedule = (target: Unit): void => {
   if ((target.flags & GONE) !== 0) return;
   if (target.root.nested > 50) {
     target.root.nested = 0;
-    throw new Error(
-      'Maximum update depth exceeded. This can happen when a component repeatedly calls setState inside componentWillUpdate or componentDidUpdate. React limits the number of nested updates to prevent infinite loops.',
-    );
+    throw tooDeep();
   }
   if (inHidden(target)) {
     target.root.putOff(target);
@@ -1795,7 +1905,7 @@ export class Root {
   readonly reshaped = new Set<Unit>();
   conceals: { from: Unit; all: boolean }[] = [];
   reveals: Unit[] = [];
-  failed: { target: Unit; error: unknown }[] = [];
+  failed: { from: Unit; above: Unit | null; error: unknown }[] = [];
   private passive: Unit[] = [];
   // The passive effects that end with what was taken away or hidden.
   private passiveEnds: Step[] = [];
@@ -1810,12 +1920,12 @@ export class Root {
 
   constructor(readonly host: AnyHost) {
     followTransitions();
+    if (isDev) refreshes(this);
     this.top = new Unit(ROOT, null, this);
   }
 
   // Draws the element now, with every update its effects ask for at once.
   render(element: ReactNode): void {
-    if (isDev) refreshes(this, element !== null);
     this.top.props = { children: element };
     this.top.flags |= STALE;
     if ((this.top.flags & DIRTY) === 0) {
@@ -1843,7 +1953,8 @@ export class Root {
     } finally {
       this.busy = false;
     }
-    if (this.queue.length > 0 || this.failed.length > 0) this.flush();
+    const failed = this.failed.length > 0;
+    if (failed || this.queue.length > 0) this.flush(failed);
     if (this.cold.size > 0) {
       const units = [...this.cold];
       this.cold.clear();
@@ -1883,7 +1994,7 @@ export class Root {
         each.flags |= STALE;
         for (const hook of each.hooks ?? [])
           if (isEffect(hook) || hook.is === 'memo') hook.deps = undefined;
-          else if (hook.is === 'cache') hook.slots.fill(EMPTY_CACHE);
+          else if (hook.is === 'cache') hook.slots = [];
         schedule(each);
       }
     };
@@ -1916,6 +2027,17 @@ export class Root {
     this.askPassive();
   }
 
+  // What was put off in an Activity that shows again is drawn in the same pass.
+  takeUp(shown: Unit): void {
+    for (const each of [...this.hidden]) {
+      let at: Unit | null = each;
+      while (at !== null && at !== shown) at = at.return;
+      if (at === null) continue;
+      this.hidden.delete(each);
+      if (each !== shown) schedule(each);
+    }
+  }
+
   request(): void {
     if (this.busy || this.asked) return;
     this.asked = true;
@@ -1925,9 +2047,11 @@ export class Root {
     });
   }
 
-  private flush(): void {
+  // With counts, the errors that boundaries took before count on.
+  private flush(counts = false): void {
     if (this.busy) return;
     this.busy = true;
+    if (!counts) this.taken.clear();
     try {
       let turns = 0;
       while (this.queue.length > 0 || this.failed.length > 0) {
@@ -1959,17 +2083,27 @@ export class Root {
         try {
           redraw(each, false, each.props, true);
         } catch (error) {
-          this.recover(each, error);
+          this.recover(each, each.return, error);
+          continue;
+        }
+        // It can be what its Suspense waits for.
+        const around = waitsAround(each);
+        if (around === null) continue;
+        around.flags |= STALE;
+        if (around.tag === ACTIVITY) this.putOff(around);
+        else if ((around.flags & DIRTY) === 0) {
+          around.flags |= DIRTY;
+          this.queue.push(around);
         }
       }
     }
   }
 
   // Finds who takes what a unit threw, from the unit up.
-  private recover(from: Unit, thrown: unknown): void {
+  private recover(from: Unit, above: Unit | null, thrown: unknown): void {
     let error = thrown;
     let below = from;
-    for (let at = from.return; at !== null; below = at, at = at.return) {
+    for (let at = above; at !== null; below = at, at = at.return) {
       try {
         if (error instanceof Waiting) {
           below.flags |= STALE;
@@ -1983,6 +2117,13 @@ export class Root {
           return;
         }
         if ((at.flags & GONE) !== 0 || !takesErrors(at)) continue;
+        // One whose fallback fails too would take errors for ever.
+        const taken = this.taken.get(at) ?? 0;
+        if (taken > 50) {
+          error = tooDeep();
+          continue;
+        }
+        this.taken.set(at, taken + 1);
         this.mixed = true;
         capture(at, error);
         return;
@@ -2004,7 +2145,7 @@ export class Root {
   }
 
   private takeFailed(): void {
-    for (const { target, error } of this.failed.splice(0)) this.recover(target, error);
+    for (const { from, above, error } of this.failed.splice(0)) this.recover(from, above, error);
   }
 
   private commit(): void {
@@ -2016,9 +2157,8 @@ export class Root {
     }
     // What waits for data is told nothing until it shows, when all of it is touched again.
     const touched = this.touched.filter((each) => {
-      const counts = (each.flags & GONE) === 0 && !isWaiting(each);
-      if (!counts) each.flags &= ~TOUCHED;
-      return counts;
+      each.flags &= ~TOUCHED;
+      return (each.flags & GONE) === 0 && waitsAround(each) === null;
     });
     this.touched = [];
     if (this.mixed && touched.length > 1) {
@@ -2033,9 +2173,9 @@ export class Root {
       for (const each of touched) this.endOld(each);
     else {
       // What waits keeps what it no longer has until it shows without it.
-      this.removed = removed.filter((each) => isWaiting(each));
+      this.removed = removed.filter((each) => waitsAround(each) !== null);
       this.conceals = conceals.filter(
-        ({ from, all }) => all && (from.flags & GONE) === 0 && isWaiting(from),
+        ({ from, all }) => all && (from.flags & GONE) === 0 && waitsAround(from) !== null,
       );
       const steps: Step[] = touched.map((at) => ({ at, down: false, run: () => this.endOld(at) }));
       for (const each of removed) {
@@ -2043,7 +2183,11 @@ export class Root {
         let at = each.return as Unit;
         while ((at.flags & GONE) !== 0) at = at.return as Unit;
         steps.push({ at, down: true, run: () => disconnect(each, true) });
-        this.passiveEnds.push({ at, down: true, run: () => disconnectPassive(each) });
+        const end = () => {
+          disconnectPassive(each);
+          letGo(each);
+        };
+        this.passiveEnds.push({ at, down: true, run: end });
       }
       for (const each of conceals) {
         const { from, all } = each;
@@ -2116,8 +2260,7 @@ export class Root {
     const { refs } = target;
     if (refs?.changed) {
       refs.changed = false;
-      detach(target, true);
-      refs.old = null;
+      detach(target);
     }
     const { hooks: own } = target;
     if (own === null) return;
@@ -2129,7 +2272,6 @@ export class Root {
   }
 
   private layout(target: Unit): void {
-    target.flags &= ~TOUCHED;
     if ((target.flags & GONE) !== 0 || isConcealed(target)) return;
     const { hooks: own } = target;
     const part = partOf(target);
@@ -2139,7 +2281,7 @@ export class Root {
         if (hook.is === 'layout' && !hook.on) start(target, hook);
         if (hook.is === 'passive' && (hook.next !== null || !hook.on)) waits = true;
         // A store can have changed since it was read.
-        if (hook.is === 'store') checkStore(target, hook);
+        if (hook.is === 'store') safely(target, () => checkStore(target, hook));
       }
       if (waits) this.passive.push(target);
     }
@@ -2168,6 +2310,8 @@ export class Root {
     }
   }
 
+  // How many errors each boundary took, one after the other.
+  private readonly taken = new Map<Unit, number>();
   private passiveAsked = false;
   private askPassive(): void {
     if (this.passiveAsked) return;

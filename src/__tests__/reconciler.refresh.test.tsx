@@ -89,14 +89,9 @@ describe('Fast Refresh in the rows', () => {
     let add: () => void = () => {};
     const versions: Record<string, ComponentType> = {
       first: () => {
-        const [n, set] = useState(0);
-        add = () => set(n + 1);
-        return `first ${n}`;
-      },
-      'another start': () => {
         const [n, set] = useState(10);
         add = () => set(n + 1);
-        return `another start ${n}`;
+        return `first ${n}`;
       },
       'one more hook': () => {
         const [n, set] = useState(10);

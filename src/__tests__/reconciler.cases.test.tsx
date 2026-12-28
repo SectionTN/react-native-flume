@@ -1,6 +1,5 @@
 import {
   Activity,
-  act,
   Component,
   createContext,
   createRef,
@@ -31,69 +30,8 @@ import {
   useTransition,
 } from 'react';
 import * as compiler from 'react/compiler-runtime';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ours, print, reacts, type Tree } from './twoReconcilers';
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-type Log = (...said: unknown[]) => void;
-// Draws an element, or runs something, and notes what shows after it.
-type Do = (what: ReactNode | (() => unknown)) => Promise<void>;
-type Case = (run: Do, log: Log) => Promise<void> | void;
-
-const View = 'view' as unknown as (props: {
-  id?: string;
-  ref?: unknown;
-  children?: ReactNode;
-}) => ReactNode;
-
-async function told(tree: Tree, scenario: Case): Promise<string[]> {
-  const lines: string[] = [];
-  const log: Log = (...said) => {
-    lines.push(said.join(' '));
-  };
-  const run: Do = async (what) => {
-    const errors = tree.errors;
-    // React gives act what no boundary took.
-    try {
-      await act(async () => {
-        if (typeof what === 'function') await what();
-        else tree.render(what);
-      });
-    } catch (error) {
-      for (const each of error instanceof AggregateError ? error.errors : [error])
-        errors.push(each.message);
-    }
-    lines.push(`= ${print(tree.children, false)}`);
-    for (const error of errors.splice(0)) lines.push(`! ${error}`);
-  };
-  await scenario(run, log);
-  return lines;
-}
-
-const both = (name: string, scenario: Case) =>
-  it(name, async () => {
-    const react = await told(reacts(), scenario);
-    expect(await told(ours(), scenario)).toEqual(react);
-    // A case that says nothing proves nothing.
-    expect(react.length).toBeGreaterThan(1);
-  });
-
-class Boundary extends Component<{ log?: Log; children?: ReactNode }, { error: unknown }> {
-  override state = { error: null as unknown };
-  static getDerivedStateFromError(error: unknown) {
-    return { error };
-  }
-  override componentDidCatch(error: unknown) {
-    this.props.log?.('caught', (error as Error).message);
-  }
-  override render() {
-    const { error } = this.state;
-    return error === null ? this.props.children : `failed: ${(error as Error).message}`;
-  }
-}
-
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+import { afterEach, beforeEach, describe, vi } from 'vitest';
+import { Boundary, both, View, wait } from './bothReconcilers';
 
 describe('the reconciler of the rows, next to React', () => {
   beforeEach(() => {
