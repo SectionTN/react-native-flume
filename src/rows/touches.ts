@@ -1,6 +1,6 @@
 import type { CellImageNews } from '../types';
 import type { HostNode } from './renderer';
-import type { Followed } from './tree';
+import { type Followed, sameValue } from './tree';
 
 // What a handler written for React Native gets, as native tells only which row was pressed.
 export const pressEvent = (target: unknown) => ({
@@ -14,16 +14,28 @@ export const pressEvent = (target: unknown) => ({
 
 type Call = ((event: object) => unknown) | null | undefined;
 
-// Calls the handlers of an Image in the order React Native does.
+// What each Image was told of its source.
+const told = new WeakMap<HostNode, { source: unknown; started: boolean; end: number }>();
+
+// Calls the handlers of an Image in the order React Native does. A row that comes back on the screen loads its images again, and React
+// Native, whose views stay, tells it once.
 export function tellImage(node: HostNode, news: Omit<CellImageNews, 'key' | 'id'>): void {
   const { props, instance } = node;
   const tell = (name: string, nativeEvent: object) =>
     (props[name] as Call)?.({ ...pressEvent(instance), nativeEvent });
   const { stage, width, height, error } = news;
+  let before = told.get(node);
+  if (before === undefined || !sameValue(before.source, props.source)) {
+    before = { source: props.source, started: false, end: 0 };
+    told.set(node, before);
+  }
   if (stage === 0) {
-    tell('onLoadStart', {});
+    if (!before.started) tell('onLoadStart', {});
+    before.started = true;
     return;
   }
+  if (before.end === stage) return;
+  before.end = stage;
   if (stage === 1) {
     const [source] = [props.source].flat() as ({ uri?: string } | undefined)[];
     tell('onLoad', { source: { uri: source?.uri, width, height } });

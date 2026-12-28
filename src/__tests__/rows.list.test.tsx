@@ -818,6 +818,40 @@ describe('nativeRows', () => {
     expect(said).toHaveLength(3);
   });
 
+  it('tells an Image once of a source that native loads again when the row comes back', () => {
+    const said: string[] = [];
+    const say = (word: string) => () => said.push(word);
+    let show: (page: string) => void = () => {};
+    const Photo = () => {
+      const [page, setPage] = useState('a');
+      show = setPage;
+      return (
+        <Image
+          source={{ uri: `https://a.b/${page}.png` }}
+          onLoadStart={say('start') as never}
+          onLoad={say('load') as never}
+          onError={say('error') as never}
+          onLoadEnd={say('end')}
+        />
+      );
+    };
+    mount(<NativeRows data={posts(1)} renderItem={() => <Photo />} />);
+    const load = (...stages: number[]) => {
+      said.length = 0;
+      const id = tree(0)?.id as string;
+      const news = { key: 'p0', id, width: 4, height: 3, error: '' };
+      for (const stage of stages) act(() => given.onCellImage({ ...news, stage }));
+      return said.join(' ');
+    };
+    expect(load(0, 2)).toBe('start error end');
+    expect(load(0, 2)).toBe('');
+    // It is there the next time.
+    expect(load(0, 1)).toBe('load end');
+    expect(load(0, 1)).toBe('');
+    act(() => show('b'));
+    expect(load(0, 1)).toBe('start load end');
+  });
+
   describe('a view of an Expo module', () => {
     // As expo-modules-core makes the component around a view, which looks up the view when it mounts.
     const adapterOf = (name: string) =>
