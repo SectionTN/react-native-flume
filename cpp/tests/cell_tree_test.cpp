@@ -213,7 +213,7 @@ TEST_CASE("text and image ops decode their specs") {
   batch.create(1, ViewKind::Text, 0, 0);
   batch.text(1, "Hi", "runs", t, 200, false, 3, 4, 5);
   batch.create(2, ViewKind::Image, 0, 1);
-  batch.image(2, "a.png", i, ResizeMode::Contain, 0xFF0000FFu, {{"A", "1"}, {"B", "2"}});
+  batch.image(2, "a.png", i, ResizeMode::Contain, 0xFF0000FFu, {{"A", "1"}, {"B", "2"}}, "7");
   FakeViews views;
   CellTree tree(views);
   tree.apply(batch);
@@ -234,6 +234,7 @@ TEST_CASE("text and image ops decode their specs") {
   CHECK(views.insetTop == 4);
   CHECK(views.insetRight == 5);
   CHECK(views.lastImage.uri == "a.png");
+  CHECK(views.lastImage.id == "7");
   CHECK(views.lastImage.resizeMode == static_cast<int>(ResizeMode::Contain));
   CHECK(views.lastImage.tint == std::optional<uint32_t>{0xFF0000FFu});
   CHECK(views.lastImage.headers == Headers{{"A", "1"}, {"B", "2"}});

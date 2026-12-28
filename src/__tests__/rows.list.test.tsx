@@ -24,7 +24,7 @@ import {
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSeparatorLinks, type SeparatorLinks } from '../separators';
-import type { CellNode, SeparatorProps, Separators } from '../types';
+import type { CellImageNews, CellNode, SeparatorProps, Separators } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const flatten = (style: unknown): object =>
@@ -123,6 +123,7 @@ type Given = {
   data: Row[];
   getItemType: (row: Row) => string;
   nativeItem: (row: Row) => CellNode | undefined;
+  onCellImage: (news: CellImageNews) => void;
   renderItem: (info: { item: Row; index: number }) => ReactNode;
   onPress: (info: { item: Row; index: number; id?: string }) => void;
   onPressIn: (info: { item: Row; index: number; id?: string }) => void;
@@ -630,6 +631,84 @@ describe('nativeRows', () => {
       props: { startColor: 'processed red', angle: 4 },
       style: { height: 8 },
     });
+  });
+
+  it('tells an Image of the row what becomes of it, in the order React Native does', () => {
+    const said: unknown[] = [];
+    const uri = 'https://a.b/c.png';
+    const hear = (name: string) => (event: { nativeEvent: object }) =>
+      said.push([name, event.nativeEvent]);
+    const Photo = () => {
+      const [ready, setReady] = useState(false);
+      return (
+        <View>
+          <Image
+            source={{ uri }}
+            onLoadStart={hear('start') as never}
+            onLoad={hear('load') as never}
+            onError={hear('error') as never}
+            onLoadEnd={() => setReady(true)}
+          />
+          <Text>{ready ? 'there' : 'loading'}</Text>
+        </View>
+      );
+    };
+    const renderItem = ({ index }: { index: number }) =>
+      index === 0 ? <Photo /> : <Image source={{ uri }} />;
+    mount(<NativeRows data={posts(2)} renderItem={renderItem} getItemType={(p: Post) => p.id} />);
+    idle();
+    expect(types()).toEqual(['native:p0', 'native:p1']);
+    const cells = tree(0)?.children as CellNode[] | undefined;
+    const [image, text] = cells ?? [];
+    expect([image?.id, tree(1)?.id]).toEqual([expect.any(String), undefined]);
+    expect(text?.text).toBe('loading');
+    const news = { key: 'p0', id: image?.id as string, width: 0, height: 0, error: '' };
+    act(() => given.onCellImage({ ...news, stage: 0 }));
+    act(() => given.onCellImage({ ...news, stage: 2, error: 'gone' }));
+    act(() => given.onCellImage({ ...news, stage: 1, width: 40, height: 30 }));
+    expect(said).toEqual([
+      ['start', {}],
+      ['error', { error: 'gone' }],
+      ['load', { source: { uri, width: 40, height: 30 } }],
+    ]);
+    expect((tree(0)?.children as CellNode[] | undefined)?.[1]?.text).toBe('there');
+    // The row of an image that is gone hears nothing.
+    act(() => given.onCellImage({ ...news, key: 'none', stage: 1 }));
+    expect(said).toHaveLength(3);
+  });
+
+  it('tells an Image once of a source that native loads again when the row comes back', () => {
+    const said: string[] = [];
+    const say = (word: string) => () => said.push(word);
+    let show: (page: string) => void = () => {};
+    const Photo = () => {
+      const [page, setPage] = useState('a');
+      show = setPage;
+      return (
+        <Image
+          source={{ uri: `https://a.b/${page}.png` }}
+          onLoadStart={say('start') as never}
+          onLoad={say('load') as never}
+          onError={say('error') as never}
+          onLoadEnd={say('end')}
+        />
+      );
+    };
+    mount(<NativeRows data={posts(1)} renderItem={() => <Photo />} />);
+    const load = (...stages: number[]) => {
+      said.length = 0;
+      const id = tree(0)?.id as string;
+      const news = { key: 'p0', id, width: 4, height: 3, error: '' };
+      for (const stage of stages) act(() => given.onCellImage({ ...news, stage }));
+      return said.join(' ');
+    };
+    expect(load(0, 2)).toBe('start error end');
+    expect(load(0, 2)).toBe('');
+    // It is there the next time.
+    expect(load(0, 1)).toBe('load end');
+    expect(load(0, 1)).toBe('');
+    act(() => show('b'));
+    expect(load(0, 1)).toBe('start load end');
   });
 
   describe('a view of an Expo module', () => {
@@ -1310,6 +1389,7 @@ describe('nativeRows', () => {
           <Pressable onPress={() => setOpen(true)} />
           <Image source={source} style={{ width: 40, height: 30 }} />
           <Image source={source} style={{ width: '100%', height: 30 }} fadeDuration={80} />
+          <Image source={source} style={{ width: 40, height: 30 }} onLoad={() => {}} />
           {open && createElement('RCTInput' as never, { onChange: () => {} })}
         </View>
       );
@@ -1318,8 +1398,9 @@ describe('nativeRows', () => {
     press(0);
     idle();
     const drawn = mount(given.renderItem({ item: given.data[0] as Row, index: 0 }) as ReactElement);
-    const [sized, wide] = drawn.root.findAllByType('RCTImageView' as never);
+    const [sized, wide, heard] = drawn.root.findAllByType('RCTImageView' as never);
     expect(sized?.props).toMatchObject({ resizeMethod: 'resize', fadeDuration: 0 });
+    expect(heard?.props).toMatchObject({ resizeMethod: undefined, fadeDuration: 0 });
     expect(wide?.props).toMatchObject({ resizeMethod: undefined, fadeDuration: 80 });
   });
 

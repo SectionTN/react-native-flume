@@ -35,10 +35,23 @@ static UIViewContentMode FLMContentMode(int resizeMode)
 
 @end
 
+// As React Native tells it, not in points.
+static CGSize pixelsOf(UIImage *image)
+{
+  return CGSizeMake(image.size.width * image.scale, image.size.height * image.scale);
+}
+
 @implementation FLMImageView {
   FLMImageContentView *_content;
   UIEdgeInsets _insets;
   NSString *_uri;
+  NSString *_imageId;
+  BOOL _uncut;  // onLoad tells the size of the picture, so it is not cut to the box
+  BOOL _whole;
+  NSString *_failure;  // why the image is not there
+  // What was told of the image, as it loads again for another size of the view.
+  BOOL _toldStart;
+  BOOL _toldEnd;
   CGSize _size;
   int _resizeMode;
   dispatch_block_t _cancel;
@@ -77,10 +90,26 @@ static UIViewContentMode FLMContentMode(int resizeMode)
   FLMSetRadii(_content, spec.radii);
   NSString *uri = @(spec.uri.c_str());
   const CGSize size = CGSizeMake(spec.width, spec.height);
-  if ([uri isEqualToString:_uri] && CGSizeEqualToSize(size, _size) && spec.resizeMode == _resizeMode) {
+  NSString *imageId = spec.id.empty() ? nil : @(spec.id.c_str());
+  const BOOL another = imageId != nil && ![imageId isEqualToString:_imageId];
+  _imageId = imageId;
+  if (another || ![uri isEqualToString:_uri]) {
+    _toldStart = _toldEnd = NO;
+  }
+  const BOOL uncut = imageId != nil;
+  if ([uri isEqualToString:_uri] && CGSizeEqualToSize(size, _size) && spec.resizeMode == _resizeMode && uncut == _uncut) {
     if (_content.image != nil) {
       _content.image = [_content.image imageWithRenderingMode:_tinted ? UIImageRenderingModeAlwaysTemplate
                                                                       : UIImageRenderingModeAutomatic];
+    }
+    // The next row shows the same picture, which is there already.
+    if (another) {
+      [self tell:FLMImageStageStarted size:CGSizeZero error:nil];
+      if (_whole) {
+        [self tell:FLMImageStageLoaded size:pixelsOf(_content.image) error:nil];
+      } else if (_failure != nil) {
+        [self tell:FLMImageStageFailed size:CGSizeZero error:_failure];
+      }
     }
     return;
   }
@@ -94,10 +123,15 @@ static UIViewContentMode FLMContentMode(int resizeMode)
   }
   _uri = uri;
   _size = size;
+  _uncut = uncut;
   _resizeMode = spec.resizeMode;
+  _whole = NO;
+  _failure = nil;
   // As React Native reads it: iOS 15 and 16 take no space or accent in a plain NSURL, and a path of the app can have both.
   NSURL *url = uri.length > 0 ? [RCTConvert NSURL:uri] : nil;
+  [self tell:FLMImageStageStarted size:CGSizeZero error:nil];
   if (url == nil) {
+    [self fail:@"The image has no address"];
     return;
   }
   NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
@@ -109,14 +143,41 @@ static UIViewContentMode FLMContentMode(int resizeMode)
   _cancel = [FLMImages.shared load:request
                               size:size
                         resizeMode:static_cast<RCTResizeMode>(FLMContentMode(spec.resizeMode))
-                        completion:^(UIImage *image) {
+                             uncut:uncut
+                        completion:^(UIImage *image, BOOL whole, NSError *error) {
                           FLMImageView *view = weakSelf;
-                          if (view == nil || view->_request != token || image == nil) {
+                          if (view == nil || view->_request != token) {
+                            return;
+                          }
+                          if (image == nil) {
+                            if (whole) {
+                              [view fail:error.localizedDescription];
+                            }
                             return;
                           }
                           view->_content.image = view->_tinted ? [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]
                                                                : image;
+                          view->_whole = whole;
+                          if (whole) {
+                            [view tell:FLMImageStageLoaded size:pixelsOf(image) error:nil];
+                          }
                         }];
+}
+
+- (void)fail:(NSString *)error
+{
+  _failure = error ?: @"";
+  [self tell:FLMImageStageFailed size:CGSizeZero error:_failure];
+}
+
+- (void)tell:(FLMImageStage)stage size:(CGSize)size error:(NSString *)error
+{
+  BOOL &told = stage == FLMImageStageStarted ? _toldStart : _toldEnd;
+  if (told || _imageId == nil || _onStage == nil) {
+    return;
+  }
+  told = YES;
+  _onStage(_imageId, stage, size, error ?: @"");
 }
 
 - (void)layoutSubviews
@@ -127,6 +188,11 @@ static UIViewContentMode FLMContentMode(int resizeMode)
   }];
   FLMFollowSize(_content.layer, self.layer);
   FLMLayoutShape(self);
+}
+
+- (UIImage *)picture
+{
+  return _content.image;
 }
 
 @end

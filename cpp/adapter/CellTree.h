@@ -54,6 +54,7 @@ struct TextSpec {
 struct ImageSpec {
   std::string uri;
   int resizeMode = 0;  // ResizeMode
+  std::string id;      // of an image somebody listens to
   std::optional<uint32_t> tint;
   Headers headers;
   float width = 0;

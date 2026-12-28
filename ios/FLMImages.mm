@@ -14,9 +14,9 @@ static void FLMOnMain(void (^block)(void))
   }
 }
 
-static NSString *FLMCacheKey(NSURL *url, CGSize size, RCTResizeMode mode)
+static NSString *FLMCacheKey(NSURL *url, CGSize size, RCTResizeMode mode, BOOL uncut)
 {
-  return [NSString stringWithFormat:@"%@|%gx%g|%ld", url.absoluteString, size.width, size.height, (long)mode];
+  return [NSString stringWithFormat:@"%@|%gx%g|%ld", url.absoluteString, size.width, size.height, uncut ? -1 : (long)mode];
 }
 
 @implementation FLMImages {
@@ -51,25 +51,26 @@ static NSString *FLMCacheKey(NSURL *url, CGSize size, RCTResizeMode mode)
 - (dispatch_block_t)load:(NSURLRequest *)request
                     size:(CGSize)size
               resizeMode:(RCTResizeMode)mode
-              completion:(void (^)(UIImage *image))completion
+                   uncut:(BOOL)uncut
+              completion:(void (^)(UIImage *image, BOOL whole, NSError *error))completion
 {
   NSURL *url = request.URL;
-  NSString *key = FLMCacheKey(url, size, mode);
+  NSString *key = FLMCacheKey(url, size, mode, uncut);
   UIImage *cached = [_cache objectForKey:key];
   if (cached != nil) {
     FLMOnMain(^{
-      completion(cached);
+      completion(cached, YES, nil);
     });
     return ^{
     };
   }
   __weak FLMImages *weakSelf = self;
-  void (^done)(UIImage *) = ^(UIImage *image) {
+  void (^done)(UIImage *, NSError *) = ^(UIImage *image, NSError *error) {
     if (image != nil) {
       [weakSelf keep:image forKey:key];
     }
     FLMOnMain(^{
-      completion(image);
+      completion(image, YES, error);
     });
   };
   id<RCTImageLoaderProtocol> loader = self.loader;
@@ -77,23 +78,23 @@ static NSString *FLMCacheKey(NSURL *url, CGSize size, RCTResizeMode mode)
     return [loader loadImageWithURLRequest:request
         size:size
         scale:RCTScreenScale()
-        clipped:YES
-        resizeMode:mode
+        clipped:!uncut
+        resizeMode:uncut ? RCTResizeModeStretch : mode
         progressBlock:^(int64_t, int64_t) {
         }
         partialLoadBlock:^(UIImage *image) {
           FLMOnMain(^{
-            completion(image);
+            completion(image, NO, nil);
           });
         }
         completionBlock:^(NSError *error, UIImage *image) {
-          done(image);
+          done(image, error);
         }];
   }
   NSURLSessionDataTask *task = [NSURLSession.sharedSession
       dataTaskWithRequest:request
         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-          done(data != nil ? [UIImage imageWithData:data scale:RCTScreenScale()] : nil);
+          done(data != nil ? [UIImage imageWithData:data scale:RCTScreenScale()] : nil, error);
         }];
   [task resume];
   return ^{

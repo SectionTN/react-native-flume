@@ -680,6 +680,16 @@ export type RowScroll = Omit<Parameters<FlumeRef['scrollToIndex']>[0], 'index'> 
 };
 
 // What SectionList tells the list it draws on, not for apps.
+// stage: 0 it started to load, 1 it is there, 2 it failed.
+export type CellImageNews = Readonly<{
+  key: string;
+  id: string;
+  stage: number;
+  width: number;
+  height: number;
+  error: string;
+}>;
+
 export type FlumeInternals<T = never> = {
   // False when the keys of this data can name other rows than before.
   stableKeys?: boolean;
@@ -695,6 +705,8 @@ export type FlumeInternals<T = never> = {
   itemsAreTrees?: boolean;
   // Only the rows that are a pressable themselves take presses.
   pressesById?: boolean;
+  // Hears what becomes of the images in the rows that have an id.
+  onCellImage?: (news: CellImageNews) => void;
   // Hands over what reaches the separators, for rows drawn outside of the list.
   giveLinks?: (links: import('./separators').SeparatorLinks) => void;
   // Gives a part of a row what its component takes.

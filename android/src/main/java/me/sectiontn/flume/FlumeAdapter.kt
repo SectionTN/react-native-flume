@@ -27,6 +27,7 @@ class FlumeAdapter(
   // Of the cells that are React rows from the next layout on, by the id of the row.
   val pictures = HashMap<Long, Pictures>()
   var onPress: ((position: Int, pressId: String?, kind: PressKind) -> Unit)? = null
+  var onImage: ((key: String, news: ImageNews) -> Unit)? = null
   var spans = LaneSpans(IntArray(0))
   var onFirstData: (() -> Unit)? = null
   // Every row binds again at the same data, which the list lays out without item animations.
@@ -376,6 +377,7 @@ class FlumeAdapter(
     cell.takesLongPress = takesLongPress
     orient(cell)
     val holder = Holder(cell)
+    cell.onImage = { key, news -> onImage?.invoke(key, news) }
     // The position is read at click time, so a recycled holder reports the item it shows now.
     cell.onPress = { pressId, kind ->
       val position = holder.bindingAdapterPosition
@@ -433,7 +435,7 @@ class FlumeAdapter(
     cell.takesLongPress = takesLongPress
     val start = if (BindStats.enabled) SystemClock.elapsedRealtimeNanos() else 0L
     val batch = FlumeJni.bind(storeId, cell.cellId, index, geometry.cellWidthDp(spans.of(position, geometry.numColumns)), geometry.cellHeightDp()) ?: return
-    cell.storeId = storeId
+    cell.showRow(storeId, index)
     cell.apply(batch)
     if (cell.hasParts) cell.bindParts(FlumeJni.keyAt(storeId, index), index)
     batch.stats?.let { BindStats.record(SystemClock.elapsedRealtimeNanos() - start, it) }

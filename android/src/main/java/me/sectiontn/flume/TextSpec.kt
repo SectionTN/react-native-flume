@@ -36,4 +36,6 @@ data class ImageSpec(
   val widthPx: Int,
   val heightPx: Int,
   val radiiPx: FloatArray,
+  // Of an image somebody listens to.
+  val id: String? = null,
 )

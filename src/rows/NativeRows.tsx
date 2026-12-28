@@ -22,6 +22,7 @@ import { ascendingIndices, isMasonry } from '../props';
 import type { SeparatorLinks, SeparatorOf } from '../separators';
 import { gridRowsOf, spansOf } from '../spans';
 import type {
+  CellImageNews,
   CellInfo,
   CellNode,
   FlumeInternals,
@@ -44,7 +45,7 @@ import {
   type Shown,
 } from './prepared';
 import { type Fiber, rowRenderer } from './renderer';
-import { pressEvent, Touches } from './touches';
+import { pressEvent, Touches, tellImage } from './touches';
 import { presserOf } from './tree';
 
 // Draws the rows of renderItem as cells. React runs the rows around the view in a renderer that makes no views, and native gets the
@@ -260,6 +261,10 @@ export function nativeRows(List: ListOf) {
       [prepared],
     );
     const { onFirstVisibleItemChanged } = props;
+    const heard = ({ key, id, ...news }: CellImageNews) => {
+      const node = prepared.nodeOf(key, id);
+      if (node !== undefined) tellImage(node, news);
+    };
 
     const inner = {
       ...rest,
@@ -304,6 +309,7 @@ export function nativeRows(List: ListOf) {
       nativeItem: rowTree,
       nativePrefix: NATIVE,
       pressesById: true,
+      onCellImage: heard,
       giveLinks: takeLinks,
       ItemSeparatorComponent: useWrapped(separator, ofItems),
       itemsAreTrees: props.renderSeparatorCell == null,

@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 
+#import "FLMImageView.h"
 #import "FLMPressKind.h"
 #include "adapter/CellTree.h"
 
@@ -47,6 +48,7 @@ class FLMCellViews final : public flume::CellViews {
   FLMNativeSource *nativeSource = nil;  // the list's, before its first native view
   void (^onPress)(NSString *pressId, FLMPressKind kind) = nil;  // given to every pressable the tree creates
   BOOL (^takesLongPress)(void) = nil;  // this too
+  void (^onImage)(NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) = nil;  // and to every image
 
  private:
   __weak UIView *root_;

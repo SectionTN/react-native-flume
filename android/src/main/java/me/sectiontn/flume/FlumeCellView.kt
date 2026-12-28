@@ -39,6 +39,7 @@ class FlumeCellView(
 
   // Receives the pressable id (null for the cell itself) and what happened to it.
   var onPress: ((id: String?, kind: PressKind) -> Unit)? = null
+  var onImage: ((key: String, news: ImageNews) -> Unit)? = null
 
   // Rows are clickable only when the list has a press handler, so TalkBack and the keyboard see them right.
   var rowsPressable = false
@@ -96,6 +97,19 @@ class FlumeCellView(
 
   // A list's own cell, which can stretch to its grid row. The pinned copy and the measuring holder keep 0.
   var storeId = 0
+    private set
+  private var rowIndex = -1
+  private var rowKey: String? = null
+
+  // Before the batch of the row, during which an image from the memory is there already.
+  fun showRow(storeId: Int, index: Int) {
+    this.storeId = storeId
+    rowIndex = index
+    rowKey = null
+  }
+
+  // Asked for only by a row that something listens to, while its index is the bound one.
+  private fun keyOfRow(): String = rowKey ?: FlumeJni.keyAt(storeId, rowIndex).also { rowKey = it }
   private var naturalHeightPx = 0
   private var naturalHeightDp = 0f
   private var stretchedPx = 0
@@ -348,7 +362,9 @@ class FlumeCellView(
   }
 
   override fun image(view: View, spec: ImageSpec) {
-    (view as? FlumeImageView)?.let { FlumeImages.bind(it, spec) }
+    val tell = onImage.takeIf { spec.id != null }
+    val key = if (tell == null) "" else keyOfRow()
+    (view as? FlumeImageView)?.let { image -> FlumeImages.bind(image, spec) { tell?.invoke(key, it) } }
   }
 
   override fun imageInsets(view: View, leftPx: Float, topPx: Float, rightPx: Float, bottomPx: Float) {

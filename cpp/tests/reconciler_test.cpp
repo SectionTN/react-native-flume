@@ -289,8 +289,8 @@ TEST_CASE("an image op carries resize mode, tint and headers") {
   CHECK(op.ints[1] == 2);
   CHECK(op.ints[2] == 1);
   CHECK(static_cast<uint32_t>(op.ints[3]) == 0xFFFF0000u);
-  CHECK(op.ints[4] == 1);
-  CHECK(rig.batch.strings[op.ints[5]] == "A");
+  CHECK(op.ints[5] == 1);
+  CHECK(rig.batch.strings[op.ints[6]] == "A");
   CHECK(op.floats[2] == 8.0f);
   CHECK(op.floats[3] == 0.0f);
 }
@@ -511,6 +511,27 @@ int indexOf(const flume::OpBatch& batch, int code, int id) {
 }
 
 }  // namespace
+
+TEST_CASE("an image with another id is told of again, and one without an id has none") {
+  Rig rig;
+  const auto photo = [](const char* id) {
+    flume::Value::Object image{{"type", V("image")}, {"source", V("u")}};
+    if (id != nullptr) image.emplace_back("id", V(id));
+    return flume::Value(std::move(image));
+  };
+  const auto idOf = [&] {
+    const auto op = firstOp(rig.batch, 6, 1);
+    return op.ints[4] < 0 ? std::string("none") : rig.batch.strings[op.ints[4]];
+  };
+  rig.bind(rowCell(photo("a"), {}));
+  CHECK(idOf() == "a");
+  rig.bind(rowCell(photo("a"), {}));
+  CHECK(indexOf(rig.batch, 6, 1) == -1);
+  rig.bind(rowCell(photo("b"), {}));
+  CHECK(idOf() == "b");
+  rig.bind(rowCell(photo(nullptr), {}));
+  CHECK(idOf() == "none");
+}
 
 TEST_CASE("an image's background and border reach it as a view style before its image op") {
   Rig rig;

@@ -137,21 +137,22 @@ void CellTree::apply(const OpBatch& batch) {
         break;
       }
       case Op::Image: {
-        const int headerCount = ints[i + 6];
+        const int headerCount = ints[i + 7];
         if (ViewHandle view = target(id)) {
           ImageSpec image;
           image.uri = string(ints[i + 2]);
           image.resizeMode = ints[i + 3];
           if (ints[i + 4] == 1) image.tint = static_cast<uint32_t>(ints[i + 5]);
           for (int h = 0; h < headerCount; h++) {
-            image.headers.emplace_back(string(ints[i + 7 + 2 * h]), string(ints[i + 8 + 2 * h]));
+            image.headers.emplace_back(string(ints[i + 8 + 2 * h]), string(ints[i + 9 + 2 * h]));
           }
+          image.id = string(ints[i + 6]);
           image.width = floats[f];
           image.height = floats[f + 1];
           image.radii = {floats[f + 2], floats[f + 3], floats[f + 4], floats[f + 5]};
           views_.image(view, image);
         }
-        i += 7 + 2 * headerCount;
+        i += 8 + 2 * headerCount;
         f += 6;
         break;
       }

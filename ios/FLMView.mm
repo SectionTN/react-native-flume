@@ -1508,6 +1508,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
         [view emitPress:path.item pressId:pressId kind:kind];
       }
     };
+    cell.onImage = ^(const std::string &key, NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) {
+      [weakSelf emitImage:imageId of:key stage:stage size:size error:error];
+    };
     cell.takesLongPress = ^BOOL {
       FLMView *view = weakSelf;
       return view != nil && view->_takesLongPress;
@@ -2675,6 +2678,18 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 }
 
 #pragma mark - Presses
+
+- (void)emitImage:(NSString *)imageId
+               of:(const std::string &)key
+            stage:(FLMImageStage)stage
+             size:(CGSize)size
+            error:(NSString *)error
+{
+  if (auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter)) {
+    emitter->onCellImage({key, std::string(imageId.UTF8String), static_cast<int>(stage), size.width, size.height,
+                          std::string(error.UTF8String)});
+  }
+}
 
 - (void)emitPress:(NSInteger)position pressId:(NSString *)pressId kind:(FLMPressKind)kind
 {

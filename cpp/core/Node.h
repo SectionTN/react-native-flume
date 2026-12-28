@@ -47,6 +47,7 @@ struct Node {
   std::string runs;  // the parts of the text that look different, as TextRuns.h writes them, empty without any
   int fontScaling = 1;  // see fontScaleOf in TextMeasurer.h
   std::string imageUri;
+  std::string imageId;  // native tells what becomes of an image that has one
   ResizeMode resizeMode = ResizeMode::Cover;
   std::optional<uint32_t> tintColor;
   std::vector<std::pair<std::string, std::string>> imageHeaders;

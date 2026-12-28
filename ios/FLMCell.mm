@@ -23,6 +23,7 @@
   CGFloat _natural;  // the root's own height from the last bind, what the cell reports for self-sizing
   CGFloat _stretched;  // the height the root is laid out at, 0 for its own
   BOOL _told;  // that a finger is on the row
+  std::string _key;  // of the row it shows
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
@@ -34,6 +35,12 @@
       FLMCell *cell = weakSelf;
       if (cell.onPress != nil) {
         cell.onPress(cell, pressId, kind);
+      }
+    };
+    _views->onImage = ^(NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) {
+      FLMCell *cell = weakSelf;
+      if (cell.onImage != nil) {
+        cell.onImage(cell->_key, imageId, stage, size, error);
       }
     };
     _views->takesLongPress = ^BOOL {
@@ -231,6 +238,7 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
   if (!flume::Engine::instance().bind(storeId, _holderId, static_cast<int>(index), width, height, _batch)) {
     return NO;
   }
+  _key = flume::Engine::instance().keyAt(storeId, static_cast<int>(index));
   _tree->apply(_batch);
   [self placeRoot];
   if (_batch.timed) {
