@@ -35,6 +35,12 @@ static UIViewContentMode FLMContentMode(int resizeMode)
 
 @end
 
+// As React Native tells it, not in points.
+static CGSize pixelsOf(UIImage *image)
+{
+  return CGSizeMake(image.size.width * image.scale, image.size.height * image.scale);
+}
+
 @implementation FLMImageView {
   FLMImageContentView *_content;
   UIEdgeInsets _insets;
@@ -98,7 +104,7 @@ static UIViewContentMode FLMContentMode(int resizeMode)
     if (another) {
       [self tell:FLMImageStageStarted size:CGSizeZero error:nil];
       if (_whole) {
-        [self tell:FLMImageStageLoaded size:_content.image.size error:nil];
+        [self tell:FLMImageStageLoaded size:pixelsOf(_content.image) error:nil];
       } else if (_failure != nil) {
         [self tell:FLMImageStageFailed size:CGSizeZero error:_failure];
       }
@@ -149,7 +155,7 @@ static UIViewContentMode FLMContentMode(int resizeMode)
                                                                : image;
                           view->_whole = whole;
                           if (whole) {
-                            [view tell:FLMImageStageLoaded size:image.size error:nil];
+                            [view tell:FLMImageStageLoaded size:pixelsOf(image) error:nil];
                           }
                         }];
 }
