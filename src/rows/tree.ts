@@ -35,11 +35,11 @@ const STYLE_KEYS = new Set(
   ).split(' '),
 );
 const TEXT_KEYS = new Set(
-  'color fontSize fontWeight fontFamily fontStyle lineHeight letterSpacing textAlign textDecorationLine'.split(
-    ' ',
-  ),
+  (
+    'color fontSize fontWeight fontFamily fontStyle lineHeight letterSpacing textAlign textDecorationLine ' +
+    'textAlignVertical verticalAlign'
+  ).split(' '),
 );
-const DIRECTIONS = new Set(['writingDirection', 'textAlignVertical', 'verticalAlign']);
 // Where a text sits in its parent, which its pressable takes over.
 const PLACE_KEYS =
   /^(flex|flexGrow|flexShrink|flexBasis|alignSelf|position|top|left|right|bottom|start|end|width|maxWidth|minWidth|margin.*)$/;
@@ -81,7 +81,7 @@ export function styleOf(style: unknown, text: boolean): CellStyle {
     if (key === 'overflow' && (text || value === 'visible')) continue;
     if (key === 'borderStyle' && value === 'solid') continue;
     // treeOf looks at these where it knows the text and the other children.
-    if (key === 'zIndex' || (text && DIRECTIONS.has(key))) continue;
+    if (key === 'zIndex' || (text && key === 'writingDirection')) continue;
     if (!STYLE_KEYS.has(key) && !(text && TEXT_KEYS.has(key))) {
       throw new NeedsViews(`the style ${key}`);
     }
@@ -103,7 +103,13 @@ const isEmpty = (value: unknown): boolean =>
   value === 'none' ||
   (typeof value === 'object' && !Array.isArray(value) && Object.values(value).every(isEmpty));
 
-const SAID = ['testID', 'accessibilityLabel', 'accessibilityRole', 'accessibilityHint'];
+const SAID = [
+  'testID',
+  'accessibilityLabel',
+  'accessibilityRole',
+  'accessibilityHint',
+  'accessibilityIgnoresInvertColors',
+];
 
 // Takes what a cell says about any node, and stops at a prop it has no word for.
 function common(props: Props, kind: string, known: readonly string[]): Props {
@@ -153,7 +159,7 @@ function piecesOf(node: HostNode, how: unknown): CellTextPiece[] {
       throw new NeedsViews('a Text with its own press or name inside Text');
     }
     const pieces = piecesOf(child, caseOf(flatten(child.props.style), how));
-    checkDirections(child.props.style, pieces);
+    checkDirection(child.props.style, pieces);
     const style = styleOf(child.props.style, true);
     if (Object.keys(style).length === 0) return pieces;
     return [{ type: 'text', text: pieces, style }];
@@ -167,16 +173,16 @@ const lettersOf = (text: CellTextPiece | CellTextPiece[]): string => {
     : String(text ?? '');
 };
 
-// React Native reads the direction on iOS only, and the vertical place on Android only. By itself a text runs as its first letter does.
-function checkDirections(style: unknown, pieces: CellTextPiece[]): void {
-  const { writingDirection = 'auto', textAlignVertical, verticalAlign } = flatten(style);
-  if (Platform.OS === 'ios') {
-    if (writingDirection === 'auto') return;
-    if (writingDirection === 'ltr' && !FROM_RIGHT.test(lettersOf(pieces))) return;
-    throw new NeedsViews('the style writingDirection');
-  }
-  const place = verticalAlign ?? textAlignVertical ?? 'auto';
-  if (place !== 'auto' && place !== 'top') throw new NeedsViews('the style textAlignVertical');
+// The letters that run from the left, and any letter that has a direction.
+const DIRECTED = /[A-Za-z\u00aa-\u02b8\u0370-\u058f\u0590-\u1fff\u2c00-\ud83f\uf900-\uffdc]/;
+
+// React Native reads it on iOS only, where a text runs as its first letter does without it.
+function checkDirection(style: unknown, pieces: CellTextPiece[]): void {
+  const { writingDirection = 'auto' } = flatten(style);
+  if (Platform.OS !== 'ios' || writingDirection === 'auto') return;
+  const first = DIRECTED.exec(lettersOf(pieces))?.[0];
+  const own = first !== undefined && FROM_RIGHT.test(first) ? 'rtl' : 'ltr';
+  if (writingDirection !== own) throw new NeedsViews('the style writingDirection');
 }
 
 // A pressable that has to hear of every touch: its own state draws how it looks while pressed, or only its handlers want to know.
@@ -347,7 +353,7 @@ export function treeOf(row: HostNode): Built {
         throw new NeedsViews('ellipsizeMode on Text');
       }
       const pieces = piecesOf(node, caseOf(flatten(props.style)));
-      checkDirections(props.style, pieces);
+      checkDirection(props.style, pieces);
       const plain = pieces.every((piece) => typeof piece === 'string');
       const text = {
         type: 'text',

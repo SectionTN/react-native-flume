@@ -788,9 +788,7 @@ describe('nativeRows', () => {
         <View style={{ zIndex: 2 }} />
       </View>,
       <View key="4" style={{ borderStyle: 'dashed', borderWidth: 1 }} />,
-      <Text key="5" style={{ textAlignVertical: 'center' }}>
-        text
-      </Text>,
+      <View key="5" {...{ importantForAccessibility: 'no-hide-descendants' }} />,
       <View key="6" {...{ renderToHardwareTextureAndroid: true }} />,
     ];
     const renderItem = ({ index }: { index: number }) => rows[index];
@@ -800,7 +798,7 @@ describe('nativeRows', () => {
     const native = types().filter((type) => type.startsWith('native:'));
     expect(native).toEqual(['native:p0', 'native:p1', 'native:p2', 'native:p3']);
     expect(tree(0)).toEqual({ type: 'view', style: { borderWidth: 1 }, children: [] });
-    expect(tree(2)).toEqual({ type: 'text', text: 'text', style: {} });
+    expect(tree(2)).toEqual({ type: 'text', text: 'text', style: { textAlignVertical: 'top' } });
   });
 
   it('takes the presses away that pointerEvents keeps out', () => {
