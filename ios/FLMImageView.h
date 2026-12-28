@@ -24,5 +24,5 @@ typedef NS_ENUM(NSInteger, FLMImageStage) {
 
 @end
 
-// Gives the pictures of a cell to the React row that takes its place. React Native's images start empty and load them again.
+// Gives the pictures of a cell to the React row that takes its place. The images of React Native and Expo start empty and load again.
 void FLMHandOverPictures(UIView *cell, UIView *row);
