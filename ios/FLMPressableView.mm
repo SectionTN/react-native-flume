@@ -5,6 +5,7 @@
 @implementation FLMPressableView {
   CGFloat _restingAlpha;
   BOOL _pressed;
+  BOOL _held;  // after its long press, until the finger lets go
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
@@ -23,9 +24,20 @@
   return self;
 }
 
+// A button inside it has its own long press.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch
 {
+  for (UIView *view = touch.view; view != nil && view != self; view = view.superview) {
+    if ([view isKindOfClass:FLMPressableView.class]) {
+      return NO;
+    }
+  }
   return !FLMTouchesPart(touch);
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer
+{
+  return _takesLongPress != nil && _takesLongPress();
 }
 
 - (BOOL)takesTouchAt:(CGPoint)point
@@ -85,13 +97,21 @@
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  [self dim:NO];
+  if (!_held) {
+    [self dim:NO];
+  }
 }
 
 - (void)longPressed:(UILongPressGestureRecognizer *)recognizer
 {
+  // The recognizer cancels the touch it takes, and follows the finger from there.
   if (recognizer.state == UIGestureRecognizerStateBegan) {
+    _held = YES;
     [self tell:FLMPressKindLong];
+  } else if (recognizer.state == UIGestureRecognizerStateChanged) {
+    [self dim:[self takesTouchAt:[recognizer locationInView:self]]];
+  } else if (_held) {
+    _held = NO;
     [self dim:NO];
   }
 }
