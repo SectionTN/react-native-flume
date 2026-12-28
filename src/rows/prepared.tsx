@@ -8,8 +8,15 @@ import {
   Suspense,
 } from 'react';
 import { defaultKey, type KeyExtractor, type TypeExtractor } from '../data';
+import {
+  createSeparatorLinks,
+  type SeparatorLinks,
+  type SeparatorOf,
+  separatorAfter,
+  useSeparators,
+} from '../separators';
 import { isDev } from '../store';
-import { FAILED, type HostNode, ROW, type RowRoot, type TextNode } from './renderer';
+import { FAILED, type HostNode, LINE, ROW, type RowRoot, type TextNode } from './renderer';
 import { type Built, NeedsViews, sameValue, treeOf } from './tree';
 
 // The rows around the view, run by React in a renderer that makes no views, and the table of rows native gets of them.
@@ -89,35 +96,50 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 
 // What every row reads and no row gets as a prop: a development build of React compares props in depth, and data is long.
-export type Shared = { data: unknown; extraData: unknown; render: Render };
+export type Shared = { data: unknown; extraData: unknown; render: Render; links: SeparatorLinks };
 type RowProps = { row: Row<unknown>; look: number; shared: Shared };
+// The separator after the row, null where none is drawn, and where it goes.
+type LineProps = { separator: SeparatorOf | null; trailing: unknown; lines: Lines | null };
+// The separators of a list, and on which side of their row they are.
+export type Lines = { separator: SeparatorOf; inverted: boolean; horizontal: boolean };
 
-const NO_SEPARATORS = { highlight() {}, unhighlight() {}, updateProps() {} };
-
-const Drawn = ({ row, shared }: RowProps): ReactNode =>
-  shared.render({
+// Apart from the separator, so a row that only gains or loses its separator does not render again.
+const Drawn = memo(({ row, shared }: RowProps): ReactNode => {
+  const separators = useSeparators(shared.links, row.key);
+  return shared.render({
     item: row.item,
     index: row.index,
     type: row.kind,
     target: 'Cell',
     data: shared.data,
     extraData: shared.extraData,
-    separators: NO_SEPARATORS,
+    separators,
   });
+});
 
 // Rendered again for the reasons a React row of the list is: its item, its place, or a new look. New data alone is none.
 // One that waits for data waits alone.
-const RenderedRow = memo((props: RowProps) =>
-  createElement(
-    ROW,
-    { row: props.row },
-    <Boundary>
-      <Suspense fallback={createElement(FAILED)}>
-        <Drawn {...props} />
-      </Suspense>
-    </Boundary>,
-  ),
-);
+const RenderedRow = memo(({ separator, trailing, lines, ...props }: RowProps & LineProps) => {
+  const { row, shared } = props;
+  const guarded = (key: string, content: ReactNode) => (
+    <Boundary key={key}>
+      <Suspense fallback={createElement(FAILED)}>{content}</Suspense>
+    </Boundary>
+  );
+  const parts = [guarded('row', <Drawn {...props} />)];
+  if (separator !== null) {
+    const { key, item } = row;
+    const line = separatorAfter(separator, {
+      itemKey: key,
+      links: shared.links,
+      leadingItem: item,
+      trailingItem: trailing,
+    });
+    parts.push(createElement(LINE, { key: 'separator' }, guarded('separator', line)));
+  }
+  if (lines?.inverted) parts.reverse();
+  return createElement(ROW, { row, beside: lines?.horizontal === true }, parts);
+});
 
 // The views of a row from its nodes, so the state stays in the renderer that has it.
 export function Mirror({ node }: { node: HostNode }): ReactNode {
@@ -130,7 +152,8 @@ export function Mirror({ node }: { node: HostNode }): ReactNode {
     const { children: _elements, ...props } = child.props;
     return createElement(child.type, { ...props, key: at, ref }, ...child.children.map(drawn));
   };
-  return node.children.map(drawn);
+  // The list draws the separator of a React row itself.
+  return node.children.filter((child) => 'text' in child || child.type !== LINE).map(drawn);
 }
 
 const differs = (a: readonly unknown[], b: readonly unknown[]) =>
@@ -142,6 +165,9 @@ export type Inputs<T> = {
   render: Render;
   extraData: unknown;
   values: readonly unknown[];
+  lines: Lines | null;
+  // The first row that has no separator.
+  lastLine: number;
 };
 // What native gets: the prepared rows as cells, the others as React rows, and what they were drawn from.
 export type Shown<T> = { table: readonly Row<T>[]; from: Inputs<T> };
@@ -150,10 +176,17 @@ export const drawnFrom = <T,>(shown: Shown<T>, now: Inputs<T>) =>
   shown.from.plain === now.plain &&
   shown.from.render === now.render &&
   Object.is(shown.from.extraData, now.extraData) &&
+  shown.from.lines === now.lines &&
+  shown.from.lastLine === now.lastLine &&
   !differs(shown.from.values, now.values);
 
 export class Prepared<T> {
-  readonly shared: Shared = { data: undefined, extraData: undefined, render: () => null };
+  readonly shared: Shared = {
+    data: undefined,
+    extraData: undefined,
+    render: () => null,
+    links: createSeparatorLinks({ current: { keys: [], index: new Map() } }),
+  };
   private shown: Shown<T> | undefined;
   private readonly root: RowRoot;
   private readonly changed = new Set<HostNode>();
@@ -225,14 +258,23 @@ export class Prepared<T> {
     const newLook =
       inputs.render !== before?.render || !Object.is(inputs.extraData, before.extraData);
     const newValues = before === undefined || differs(inputs.values, before.values);
-    if (!newData && !newLook && !newValues && !this.returning) return;
+    const newLines = inputs.lines !== (before?.lines ?? null);
+    const lastLine = before?.lastLine ?? 0;
+    const newLast = inputs.lines !== null && inputs.lastLine !== lastLine;
+    if (!newData && !newLook && !newValues && !newLines && !newLast && !this.returning) return;
     this.returning = false;
     this.inputs = inputs;
-    if (newData) this.move(inputs.plain);
+    if (newData) this.move(inputs.plain, inputs.lines !== null);
     if (newLook) this.looks++;
-    if (newLook || newValues) {
+    if (newLook || newValues || newLines) {
       // The rows React no longer runs have the old look.
       for (const { key, index } of this.rows.values()) if (!this.runs(index)) this.rows.delete(key);
+    }
+    if (newLast) {
+      // The rows that gained or lost their separator.
+      const first = Math.min(lastLine, inputs.lastLine);
+      for (const { key, index } of this.rows.values())
+        if (index >= first && !this.runs(index)) this.rows.delete(key);
     }
     this.draw(this.from, this.to);
     this.publish();
@@ -292,7 +334,7 @@ export class Prepared<T> {
   }
 
   // Takes new data. The rows React runs stay the ones around the view, wherever the data put them.
-  private move(plain: readonly Row<T>[]): void {
+  private move(plain: readonly Row<T>[], lined: boolean): void {
     const places = new Map<string, number>();
     for (const row of plain) if (row.twin !== true) places.set(row.key, row.index);
     let shift = 0;
@@ -302,6 +344,7 @@ export class Prepared<T> {
       shift = now - index;
       break;
     }
+    const before = this.plain;
     this.plain = plain;
     this.first = Math.max(0, this.first + shift);
     // A few rows more or less only widen it, as they can come from anywhere near.
@@ -312,7 +355,11 @@ export class Prepared<T> {
     this.to = Math.min(plain.length, Math.max(to, this.from + AT_ONCE));
     for (const [key, row] of this.rows) {
       const index = places.get(key);
-      const old = index !== row.index || plain[index]?.item !== row.item;
+      // A separator shows the row after it too.
+      const old =
+        index !== row.index ||
+        plain[index]?.item !== row.item ||
+        (lined && plain[index + 1]?.item !== before[index + 1]?.item);
       // React draws the ones it runs again. Another cell shows only the item and the place it was drawn for.
       if (index === undefined || (old && !this.runs(index))) this.rows.delete(key);
     }
@@ -328,13 +375,25 @@ export class Prepared<T> {
   private draw(from: number, to: number): void {
     this.from = Math.max(0, from);
     this.to = Math.min(this.plain.length, to);
+    const { lines, lastLine } = this.inputs ?? { lines: null, lastLine: 0 };
     const elements: ReactNode[] = [];
     for (let index = this.from; index < this.to; index++) {
       const row = this.plain[index] as Row<T>;
       const { key, kind, twin } = row;
       if (twin === true || this.inView.has(key) || this.refused.has(key)) continue;
       if ((this.misses.get(kind) ?? 0) >= TRIES) continue;
-      elements.push(<RenderedRow key={key} row={row} look={this.looks} shared={this.shared} />);
+      const lined = lines !== null && index < lastLine;
+      elements.push(
+        <RenderedRow
+          key={key}
+          row={row}
+          look={this.looks}
+          shared={this.shared}
+          separator={lined ? lines.separator : null}
+          trailing={lined ? this.plain[index + 1]?.item : undefined}
+          lines={lines}
+        />,
+      );
     }
     this.elements = elements;
     this.render();

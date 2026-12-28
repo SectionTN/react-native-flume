@@ -53,7 +53,7 @@ import {
 } from './props';
 import { layoutReader, type SentData, sentData } from './reading';
 import { canRunRows, nativeRows } from './rows/NativeRows';
-import { createSeparatorLinks } from './separators';
+import { createSeparatorLinks, type SeparatorOf } from './separators';
 import {
   applySnapshot,
   fillsColumn,
@@ -86,7 +86,6 @@ import type {
   ReactCell,
   RowScroll,
   ScrollResponder,
-  SeparatorProps,
   ViewToken,
 } from './types';
 import { type Watcher, watchersOf } from './viewability';
@@ -134,6 +133,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     pressesById,
     itemsAreTrees,
     separatorBreaks,
+    giveLinks,
   } = given as FlumeInternals<T>;
   const {
     data,
@@ -264,6 +264,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     index: new Map(),
   });
   const links = useMemo(() => createSeparatorLinks(separatorKeys), []);
+  useInsertionEffect(() => giveLinks?.(links), [giveLinks, links]);
 
   // Each distinct message reports once per mount, in development only.
   const report = useCallback((level: 'warn' | 'error', message: string) => {
@@ -286,6 +287,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   }
   if (
     ItemSeparatorComponent != null &&
+    nativePrefix === undefined &&
     renderCell !== undefined &&
     renderSeparatorCell == null &&
     !walls
@@ -815,10 +817,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const cellRenderer = (CellRendererComponent ?? null) as ComponentType<
     CellRendererProps<unknown>
   > | null;
-  const separator = ((walls ? null : ItemSeparatorComponent) ?? null) as
-    | ComponentType<SeparatorProps<unknown>>
-    | ReactElement
-    | null;
+  const separator = ((walls ? null : ItemSeparatorComponent) ?? null) as SeparatorOf | null;
   const cells = entries.map((entry) => {
     if (entry.kind >= PART_KIND) {
       // A part that waits for a row the data no longer has unmounts. One in a row that animates out is still bound.
@@ -1210,8 +1209,7 @@ function FlumeWithRows<T>(props: FlumeProps<T>, ref: Ref<FlumeRef<T>>): ReactEle
     props.renderCell != null ||
     props.reactCells != null ||
     props.ListItemComponent != null ||
-    props.CellRendererComponent != null ||
-    props.ItemSeparatorComponent != null;
+    props.CellRendererComponent != null;
   const runs =
     props.nativeRows === true && props.renderItem != null && !drawsOtherwise && canRunRows();
   if (runs) return <NativeRows {...(props as Record<string, unknown>)} listRef={ref} />;

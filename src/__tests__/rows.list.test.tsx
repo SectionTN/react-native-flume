@@ -11,6 +11,7 @@ import {
   useContext,
   useEffect,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -18,7 +19,8 @@ import {
 } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CellNode } from '../types';
+import { createSeparatorLinks, type SeparatorLinks } from '../separators';
+import type { CellNode, SeparatorProps, Separators } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const flatten = (style: unknown): object =>
@@ -88,6 +90,8 @@ type Given = {
   onPress: (info: { item: Row; index: number; id?: string }) => void;
   onLongPress: (info: { item: Row; index: number; id?: string }) => void;
   ref: Ref<unknown>;
+  ItemSeparatorComponent?: ComponentType<SeparatorProps<unknown>>;
+  giveLinks: (links: SeparatorLinks) => void;
   onFirstVisibleItemChanged: (info: { index: number; item: Row; key: string }) => void;
 };
 let given: Given;
@@ -102,9 +106,13 @@ const NativeRows = nativeRows(((props: Given) => {
   renders++;
   sent.push(props.data.map((row) => props.getItemType(row)));
   const rows = useRef(0);
+  const keys = useRef({ keys: [] as string[], index: new Map<string, number>() });
   useLayoutEffect(() => {
     rows.current = props.data.length;
+    const all = props.data.map((row) => row.key);
+    keys.current = { keys: all, index: new Map(all.map((key, at) => [key, at])) };
   });
+  useInsertionEffect(() => props.giveLinks(createSeparatorLinks(keys)), [props.giveLinks]);
   useImperativeHandle(props.ref, () => ({
     getState: () => view,
     scrollToIndex: ({ index }: { index: number }) => {
@@ -896,6 +904,154 @@ describe('nativeRows', () => {
     const mounted = mount(<App data={posts(3)} />);
     act(() => mounted.update(<App data={posts(4)} />));
     expect(scrolls).toEqual(['2 of 3', '3 of 4']);
+  });
+
+  describe('ItemSeparatorComponent', () => {
+    const Line = ({ leadingItem, trailingItem, highlighted }: SeparatorProps<Post>) => (
+      <Text>{`${leadingItem.id}-${trailingItem?.id}${highlighted ? ' lit' : ''}`}</Text>
+    );
+    const parts = (index: number) => {
+      const { type, style, children } = tree(index) as CellNode;
+      if (type === 'text') return [tree(index)?.text];
+      return [
+        ...(style === undefined ? [] : [style]),
+        ...(children as CellNode[]).map((c) => c.text),
+      ];
+    };
+    const all = () => given.data.map((_, index) => parts(index));
+
+    it('draws the separator in the cell of every row but the last', () => {
+      let drawn = 0;
+      const Counted = ({ item }: { item: Post }) => {
+        drawn++;
+        return <Text>{item.title}</Text>;
+      };
+      const renderItem = ({ item }: { item: Post }) => <Counted item={item} />;
+      const list = (data: Post[]) => (
+        <NativeRows data={data} renderItem={renderItem} ItemSeparatorComponent={Line} />
+      );
+      const data = posts(3);
+      const mounted = mount(list(data.slice(0, 2)));
+      expect(all()).toEqual([['Post 0', 'p0-p1'], ['Post 1']]);
+      act(() => mounted.update(list(data)));
+      expect(all()).toEqual([['Post 0', 'p0-p1'], ['Post 1', 'p1-p2'], ['Post 2']]);
+      expect(drawn).toBe(3);
+      act(() => mounted.update(list([data[0] as Post, { id: 'new', title: 'New' }])));
+      expect(all()).toEqual([['Post 0', 'p0-new'], ['New']]);
+    });
+
+    it('puts it before the row in an inverted list, and beside it in a horizontal one', () => {
+      const list = (props: object) => (
+        <NativeRows data={posts(2)} renderItem={row} ItemSeparatorComponent={Line} {...props} />
+      );
+      const mounted = mount(list({ inverted: true }));
+      expect(all()).toEqual([['p0-p1', 'Post 0'], ['Post 1']]);
+      act(() => mounted.update(list({ horizontal: true })));
+      const beside = { flexDirection: 'row', alignSelf: 'flex-start' };
+      expect(all()).toEqual([
+        [beside, 'Post 0', 'p0-p1'],
+        [beside, 'Post 1'],
+      ]);
+      act(() => mounted.update(list({ ItemSeparatorComponent: undefined })));
+      expect(all()).toEqual([['Post 0'], ['Post 1']]);
+    });
+
+    it('draws none after the last row of a grid', () => {
+      mount(
+        <NativeRows
+          data={posts(5)}
+          numColumns={2}
+          renderItem={row}
+          ItemSeparatorComponent={Line}
+        />,
+      );
+      expect(all().map((one) => one.length)).toEqual([2, 2, 2, 2, 1]);
+    });
+
+    it('lets a row light up the separators around it', () => {
+      const reach: Separators[] = [];
+      const renderItem = ({ index, separators }: { index: number; separators: Separators }) => {
+        reach[index] = separators;
+        return <Text>{index}</Text>;
+      };
+      mount(<NativeRows data={posts(4)} renderItem={renderItem} ItemSeparatorComponent={Line} />);
+      idle();
+      act(() => reach[1]?.highlight());
+      idle();
+      expect(all()).toEqual([['0', 'p0-p1 lit'], ['1', 'p1-p2 lit'], ['2', 'p2-p3'], ['3']]);
+      act(() => reach[1]?.unhighlight());
+      idle();
+      expect(all()[0]).toEqual(['0', 'p0-p1']);
+    });
+
+    it('drops a cell React no longer runs when the row after it is another one', () => {
+      const data = posts(500);
+      const list = (rows: Post[]) => (
+        <NativeRows data={rows} renderItem={row} ItemSeparatorComponent={Line} />
+      );
+      const mounted = mount(list(data));
+      view = { start: 0, end: 8 };
+      idle();
+      scroll(300);
+      const edited = data.map((post) => (post.id === 'p3' ? { ...post, id: 'n3' } : post));
+      act(() => mounted.update(list([...edited, { id: 'end', title: 'End' }])));
+      expect([1, 2, 3, 4].map((index) => types()[index])).toEqual([
+        'native:default',
+        'default',
+        'default',
+        'native:default',
+      ]);
+    });
+
+    it('drops the cells of the last line of a grid once another line follows', () => {
+      const data = posts(500);
+      const list = (rows: Post[]) => (
+        <NativeRows data={rows} numColumns={2} renderItem={row} ItemSeparatorComponent={Line} />
+      );
+      const mounted = mount(list(data));
+      view = { start: 0, end: 8 };
+      idle();
+      scroll(300);
+      scroll(400);
+      scroll(200);
+      expect(parts(498)).toEqual(['Post 498']);
+      act(() => mounted.update(list([...data, { id: 'end', title: 'End' }])));
+      expect([types()[497], types()[498]]).toEqual(['native:default', 'default']);
+    });
+
+    it('leaves the separator of a row React draws to the list, with the items of the app', () => {
+      const Opens = () => {
+        const [open, setOpen] = useState(false);
+        return (
+          <Pressable onPress={() => setOpen(true)}>
+            <Text ellipsizeMode={open ? 'head' : undefined} numberOfLines={1}>
+              text
+            </Text>
+          </Pressable>
+        );
+      };
+      mount(
+        <NativeRows
+          data={posts(2)}
+          renderItem={() => <Opens />}
+          ItemSeparatorComponent={Line as never}
+        />,
+      );
+      press(0);
+      idle();
+      expect(types()).toEqual(['default', 'native:default']);
+      const Separator = given.ItemSeparatorComponent as ComponentType<SeparatorProps<unknown>>;
+      const [first, second] = given.data;
+      const drawn = mount(
+        <>
+          {given.renderItem({ item: first as Row, index: 0 })}
+          <Separator leadingItem={first} trailingItem={second} highlighted={false} />
+        </>,
+      );
+      expect(drawn.root.findAllByType('RCTText' as never).map((one) => one.props.children)).toEqual(
+        ['text', 'p0-p1'],
+      );
+    });
   });
 
   it('stops the rows of a list React rendered and never showed', () => {

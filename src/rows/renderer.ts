@@ -27,6 +27,8 @@ export type TextNode = { text: string; up: HostNode | null; hidden?: boolean };
 
 // The host element around a row, with the row's key.
 export const ROW = 'FlumeRow';
+// The host element around the separator of a row, inside of ROW.
+export const LINE = 'FlumeLine';
 // What a row whose component threw holds.
 export const FAILED = 'FlumeFailed';
 

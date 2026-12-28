@@ -2,7 +2,6 @@ import {
   type ComponentType,
   createElement,
   Fragment,
-  isValidElement,
   memo,
   type ReactElement,
   type ReactNode,
@@ -10,19 +9,18 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
 } from 'react';
 import { Keyboard, View } from 'react-native';
-import type { SeparatorLinks } from './separators';
+import {
+  type SeparatorLinks,
+  type SeparatorOf,
+  SIDE_BY_SIDE,
+  separatorAfter,
+  useSeparators,
+} from './separators';
 import { SlotKind, type SlotLayout, slotStyle } from './slots';
 import FlumeSlotViewNativeComponent from './specs/FlumeSlotViewNativeComponent';
-import type {
-  CellPartProps,
-  CellRendererProps,
-  ReactCell,
-  SeparatorProps,
-  Separators,
-} from './types';
+import type { CellPartProps, CellRendererProps, ReactCell } from './types';
 
 type FlumeSlotProps = {
   slot: number;
@@ -44,7 +42,7 @@ type FlumeSlotProps = {
   element: ReactElement | null;
   extraData: unknown;
   keyboardTaps: 'always' | 'never' | 'handled';
-  separator: ComponentType<SeparatorProps<unknown>> | ReactElement | null;
+  separator: SeparatorOf | null;
   // The row is in the last grid row, so it draws no separator.
   last: boolean;
   trailingItem: unknown;
@@ -52,25 +50,6 @@ type FlumeSlotProps = {
   links: SeparatorLinks;
   cellRenderer: ComponentType<CellRendererProps<unknown>> | null;
 };
-
-type SeparatorCellProps = {
-  component: ComponentType<SeparatorProps<unknown>>;
-  itemKey: string;
-  links: SeparatorLinks;
-  leadingItem: unknown;
-  trailingItem: unknown;
-};
-
-// Holds what highlight and updateProps sent, so they re-render the separator alone.
-const SeparatorCell = memo(function SeparatorCell(props: SeparatorCellProps): ReactElement {
-  const { component, itemKey, links, leadingItem, trailingItem } = props;
-  const [sent, setSent] = useState<Record<string, unknown>>({});
-  useLayoutEffect(
-    () => links.register(itemKey, (update) => setSent((current) => ({ ...current, ...update }))),
-    [links, itemKey],
-  );
-  return createElement(component, { leadingItem, trailingItem, highlighted: false, ...sent });
-});
 
 type Shown = {
   item?: unknown;
@@ -87,8 +66,6 @@ type Shown = {
 const claimsTap = () => Keyboard.isVisible();
 const closeKeyboard = () => Keyboard.dismiss();
 
-// FlashList's horizontal cell: the row keeps its height and the separator stretches to it.
-const SIDE_BY_SIDE = { flexDirection: 'row', alignSelf: 'flex-start' } as const;
 const ROW = { flexDirection: 'row' } as const;
 
 // One React cell. A key that left the data keeps its last item and renderer while native still lists the slot.
@@ -118,14 +95,7 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
     links,
     cellRenderer,
   } = props;
-  const separators = useMemo<Separators>(
-    () => ({
-      highlight: () => links.highlight(itemKey, true),
-      unhighlight: () => links.highlight(itemKey, false),
-      updateProps: (select, newProps) => links.update(itemKey, select, newProps),
-    }),
-    [links, itemKey],
-  );
+  const separators = useSeparators(links, itemKey);
   const snapshot = useRef<Shown>({});
   // A row that left the data renders its exit with what it last committed, type and data included.
   const live = item !== undefined && render !== undefined;
@@ -175,15 +145,12 @@ export const FlumeSlot = memo(function FlumeSlot(props: FlumeSlotProps): ReactEl
   if (cell) {
     const drawn =
       separator !== null && shown.last === false
-        ? isValidElement(separator)
-          ? separator
-          : createElement(SeparatorCell, {
-              component: separator,
-              itemKey,
-              links,
-              leadingItem: shown.item,
-              trailingItem: shown.trailingItem,
-            })
+        ? separatorAfter(separator, {
+            itemKey,
+            links,
+            leadingItem: shown.item,
+            trailingItem: shown.trailingItem,
+          })
         : null;
     // Keyed, so the row keeps its state when its separator or the separator prop comes or goes.
     const parts = [

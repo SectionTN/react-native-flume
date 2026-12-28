@@ -5,8 +5,9 @@ import {
   TouchableHighlight,
   TouchableOpacity,
 } from 'react-native';
+import { SIDE_BY_SIDE } from '../separators';
 import type { CellChild, CellImageSource, CellNode, CellStyle, CellTextPiece } from '../types';
-import { FAILED, type HostNode, type TextNode } from './renderer';
+import { FAILED, type HostNode, LINE, type TextNode } from './renderer';
 
 // The cell tree of a row's nodes, as React Native's own components give them to a renderer.
 
@@ -258,7 +259,12 @@ export function treeOf(row: HostNode): Built {
     return type === 'RCTImageView' ? imageOf(props) : nativeOf(node);
   }
 
-  const children = childrenOf(row) as CellNode[];
+  const children = shown(row)
+    .flatMap((child) => ('type' in child && child.type === LINE ? shown(child) : child))
+    .map(nodeOf) as CellNode[];
+  if (row.props.beside === true) {
+    return { tree: { type: 'view', style: SIDE_BY_SIDE, children } as CellNode, presses };
+  }
   const only = children[0];
   const alone =
     children.length === 1 && !Object.keys(only?.style ?? {}).some((key) => IN_PARENT.test(key));

@@ -670,6 +670,8 @@ export type FlumeInternals<T = never> = {
   itemsAreTrees?: boolean;
   // Only the rows that are a pressable themselves take presses.
   pressesById?: boolean;
+  // Hands over what reaches the separators, for rows drawn outside of the list.
+  giveLinks?: (links: import('./separators').SeparatorLinks) => void;
   // Gives a part of a row what its component takes.
   // biome-ignore lint/suspicious/noExplicitAny: each part is typed by the rows it is in
   partOver?: (component: ComponentType<any>) => ComponentType<CellPartProps<T>>;

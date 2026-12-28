@@ -2,6 +2,7 @@ import {
   Component,
   type ComponentType,
   createElement,
+  isValidElement,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -15,6 +16,9 @@ import {
   useState,
 } from 'react';
 import { hasOwnKey } from '../data';
+import { ascendingIndices, isMasonry } from '../props';
+import type { SeparatorLinks, SeparatorOf } from '../separators';
+import { gridRowsOf, spansOf } from '../spans';
 import { isDev } from '../store';
 import type {
   CellInfo,
@@ -23,11 +27,13 @@ import type {
   FlumeProps,
   FlumeRef,
   PressInfo,
+  SeparatorProps,
   ViewToken,
 } from '../types';
 import {
   type AnyContext,
   drawnFrom,
+  type Lines,
   Mirror,
   NATIVE,
   Prepared,
@@ -132,7 +138,31 @@ export function nativeRows(List: ListOf) {
       () => keyExtractor != null || Array.from(data).every(hasOwnKey),
       [data, keyExtractor],
     );
-    const inputs = { plain, render: renderItem as unknown as Render, extraData, values };
+    const { horizontal = false, inverted = false, numColumns = 1 } = props;
+    const given = (isMasonry(props) ? null : (props.ItemSeparatorComponent ?? null)) as unknown;
+    const separator = given as SeparatorOf | null;
+    const lines = useMemo<Lines | null>(
+      () =>
+        separator === null
+          ? null
+          : { separator, inverted: inverted === true, horizontal: horizontal === true },
+      [separator, inverted, horizontal],
+    );
+    const { stickyHeaderIndices, overrideItemLayout } = props;
+    const columns = horizontal ? 1 : numColumns;
+    const lined = lines !== null;
+    const lastLine = useMemo(() => {
+      if (!lined) return 0;
+      const spans = spansOf(data, overrideItemLayout, columns, extraData);
+      return gridRowsOf(
+        data.length,
+        columns,
+        ascendingIndices(stickyHeaderIndices ?? undefined),
+        spans,
+      ).last;
+    }, [lined, data, columns, stickyHeaderIndices, overrideItemLayout, extraData]);
+    const render = renderItem as unknown as Render;
+    const inputs = { plain, render, extraData, values, lines, lastLine };
     const ready = shown !== null && drawnFrom(shown, inputs);
 
     // The rows run once the list is there. What they give comes in a second render, and React Native shows the two as one.
@@ -219,6 +249,12 @@ export function nativeRows(List: ListOf) {
       },
       [renderItem, prepared],
     );
+    const takeLinks = useCallback(
+      (links: SeparatorLinks) => {
+        prepared.shared.links = links;
+      },
+      [prepared],
+    );
     const { onFirstVisibleItemChanged } = props;
 
     const inner = {
@@ -262,6 +298,8 @@ export function nativeRows(List: ListOf) {
       nativeItem: rowTree,
       nativePrefix: NATIVE,
       pressesById: true,
+      giveLinks: takeLinks,
+      ItemSeparatorComponent: useWrapped(separator, ofItems),
       itemsAreTrees: props.renderSeparatorCell == null,
     } as unknown as FlumeProps<Row<T>> & FlumeInternals<Row<T>>;
     const list = createElement(List as ComponentType<typeof inner>, inner);
@@ -285,6 +323,19 @@ export function nativeRows(List: ListOf) {
 }
 
 const NO_DATA: readonly never[] = [];
+
+// The app's separator for the rows React draws, given the app's items.
+const ofItems = (separator: SeparatorOf): SeparatorOf => {
+  if (isValidElement(separator)) return separator;
+  const Given = separator as ComponentType<SeparatorProps<unknown>>;
+  return ({ leadingItem, trailingItem, ...sent }) => (
+    <Given
+      {...sent}
+      leadingItem={itemOf(leadingItem)}
+      trailingItem={trailingItem === undefined ? undefined : itemOf(trailingItem)}
+    />
+  );
+};
 
 const rowKey = (row: Row<unknown>) => row.key;
 const rowType = (row: Row<unknown>) => row.type;
