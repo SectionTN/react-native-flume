@@ -41,6 +41,10 @@ static UIViewContentMode FLMContentMode(int resizeMode)
   NSString *_uri;
   NSString *_imageId;
   BOOL _whole;
+  NSString *_failure;  // why the image is not there
+  // What was told of the image, as it loads again for another size of the view.
+  BOOL _toldStart;
+  BOOL _toldEnd;
   CGSize _size;
   int _resizeMode;
   dispatch_block_t _cancel;
@@ -82,6 +86,9 @@ static UIViewContentMode FLMContentMode(int resizeMode)
   NSString *imageId = spec.id.empty() ? nil : @(spec.id.c_str());
   const BOOL another = imageId != nil && ![imageId isEqualToString:_imageId];
   _imageId = imageId;
+  if (another || ![uri isEqualToString:_uri]) {
+    _toldStart = _toldEnd = NO;
+  }
   if ([uri isEqualToString:_uri] && CGSizeEqualToSize(size, _size) && spec.resizeMode == _resizeMode) {
     if (_content.image != nil) {
       _content.image = [_content.image imageWithRenderingMode:_tinted ? UIImageRenderingModeAlwaysTemplate
@@ -92,6 +99,8 @@ static UIViewContentMode FLMContentMode(int resizeMode)
       [self tell:FLMImageStageStarted size:CGSizeZero error:nil];
       if (_whole) {
         [self tell:FLMImageStageLoaded size:_content.image.size error:nil];
+      } else if (_failure != nil) {
+        [self tell:FLMImageStageFailed size:CGSizeZero error:_failure];
       }
     }
     return;
@@ -108,11 +117,12 @@ static UIViewContentMode FLMContentMode(int resizeMode)
   _size = size;
   _resizeMode = spec.resizeMode;
   _whole = NO;
+  _failure = nil;
   // As React Native reads it: iOS 15 and 16 take no space or accent in a plain NSURL, and a path of the app can have both.
   NSURL *url = uri.length > 0 ? [RCTConvert NSURL:uri] : nil;
   [self tell:FLMImageStageStarted size:CGSizeZero error:nil];
   if (url == nil) {
-    [self tell:FLMImageStageFailed size:CGSizeZero error:@"The image has no address"];
+    [self fail:@"The image has no address"];
     return;
   }
   NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
@@ -131,7 +141,7 @@ static UIViewContentMode FLMContentMode(int resizeMode)
                           }
                           if (image == nil) {
                             if (whole) {
-                              [view tell:FLMImageStageFailed size:CGSizeZero error:error.localizedDescription];
+                              [view fail:error.localizedDescription];
                             }
                             return;
                           }
@@ -144,11 +154,20 @@ static UIViewContentMode FLMContentMode(int resizeMode)
                         }];
 }
 
+- (void)fail:(NSString *)error
+{
+  _failure = error ?: @"";
+  [self tell:FLMImageStageFailed size:CGSizeZero error:_failure];
+}
+
 - (void)tell:(FLMImageStage)stage size:(CGSize)size error:(NSString *)error
 {
-  if (_imageId != nil && _onStage != nil) {
-    _onStage(_imageId, stage, size, error ?: @"");
+  BOOL &told = stage == FLMImageStageStarted ? _toldStart : _toldEnd;
+  if (told || _imageId == nil || _onStage == nil) {
+    return;
   }
+  told = YES;
+  _onStage(_imageId, stage, size, error ?: @"");
 }
 
 - (void)layoutSubviews

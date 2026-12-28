@@ -20,8 +20,14 @@ import com.facebook.react.views.imagehelper.ImageSource
 
 // The bitmap fills the padding, set to the content insets, so a border draws beside it as in React Native's iOS Image.
 class FlumeImageView(context: Context, hierarchy: GenericDraweeHierarchy) : SimpleDraweeView(context, hierarchy) {
-  // Of the image it shows, when somebody listens to it.
-  var imageId: String? = null
+  // The load of the image it shows, when somebody listens to it.
+  var load: Load? = null
+
+  // What was told of it, as the image loads again for another size or tint of the view.
+  class Load(val id: String, val uri: String) {
+    var started = false
+    var ended = false
+  }
 
   fun setInsets(left: Int, top: Int, right: Int, bottom: Int) {
     if (left != paddingLeft || top != paddingTop || right != paddingRight || bottom != paddingBottom) {
@@ -41,7 +47,8 @@ object FlumeImages {
   }
 
   fun bind(view: FlumeImageView, spec: ImageSpec, tell: (ImageNews) -> Unit = {}) {
-    view.imageId = spec.id
+    val load = spec.id?.let { id -> view.load?.takeIf { it.id == id && it.uri == spec.uri } ?: FlumeImageView.Load(id, spec.uri) }
+    view.load = load
     val hierarchy = view.hierarchy
     // Kotlin 2.2 reads actualImageScaleType as a val, so the setter is called directly.
     hierarchy.setActualImageScaleType(
@@ -64,14 +71,17 @@ object FlumeImages {
     view.controller = Fresco.newDraweeControllerBuilder()
       .setImageRequest(request)
       .setOldController(view.controller)
-      .setControllerListener(spec.id?.let { listener(view, it, tell) })
+      .setControllerListener(load?.let { listener(view, it, tell) })
       .build()
   }
 
   // A view can show another image by the time one is there.
-  private fun listener(view: FlumeImageView, id: String, tell: (ImageNews) -> Unit) = object : BaseControllerListener<ImageInfo>() {
+  private fun listener(view: FlumeImageView, load: FlumeImageView.Load, tell: (ImageNews) -> Unit) = object : BaseControllerListener<ImageInfo>() {
     private fun say(stage: ImageStage, width: Int = 0, height: Int = 0, error: String = "") {
-      if (view.imageId == id) tell(ImageNews(id, stage, width, height, error))
+      val known = if (stage == ImageStage.STARTED) load.started else load.ended
+      if (view.load !== load || known) return
+      if (stage == ImageStage.STARTED) load.started = true else load.ended = true
+      tell(ImageNews(load.id, stage, width, height, error))
     }
 
     override fun onSubmit(request: String, callerContext: Any?) = say(ImageStage.STARTED)
