@@ -161,10 +161,14 @@ const Divider = ({ highlighted }: SeparatorProps<ReactRow>) => (
 );
 const ChipDivider = () => <View style={styles.chipDivider} />;
 
+const MODES = ['react', 'native', 'mixed'] as const;
+type Mode = (typeof MODES)[number];
+
 export default function ReactScreen() {
   const all = useMemo(() => makeReactRows(), []);
   const [rows, setRows] = useState(all);
-  const [mode, setMode] = useState<'react' | 'mixed'>('react');
+  // The same rows as React rows, as cells with nativeRows, or next to worklet cells.
+  const [mode, setMode] = useState<Mode>('react');
   const [pad, setPad] = useState(16);
   const [columns, setColumns] = useState(1);
   const [inverted, setInverted] = useState(false);
@@ -216,7 +220,10 @@ export default function ReactScreen() {
   };
   const mixed = { card: renderRow, swipe: renderRow, section: renderRow };
   const controls: [string, () => void][] = [
-    [`Mode ${mode}`, () => setMode((value) => (value === 'react' ? 'mixed' : 'react'))],
+    [
+      `Mode ${mode}`,
+      () => setMode((value) => MODES[(MODES.indexOf(value) + 1) % MODES.length] as Mode),
+    ],
     ['Block JS 3 s', () => blockJs(3000)],
     ['Prepend', prepend],
     ['Append', append],
@@ -267,7 +274,8 @@ export default function ReactScreen() {
       <Flume
         ref={list}
         data={rows}
-        renderItem={mode === 'react' ? renderRow : undefined}
+        renderItem={mode === 'mixed' ? undefined : renderRow}
+        nativeRows={mode === 'native'}
         renderCell={mode === 'mixed' ? renderPlain : undefined}
         reactCells={mode === 'mixed' ? mixed : undefined}
         getItemType={kindOf}
