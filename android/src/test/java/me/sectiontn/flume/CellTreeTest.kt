@@ -262,7 +262,7 @@ class CellTreeTextTest {
     val spec = views.created[0].text
     assertEquals("hello", spec?.text)
     assertEquals("runs", spec?.runs)
-    assertEquals(false, spec?.allowFontScaling)
+    assertEquals(0, spec?.fontScaling)
   }
 
   @Test
