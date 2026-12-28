@@ -496,8 +496,12 @@ export function treeOf(row: HostNode): Built {
     const { hitSlop, onLongPress } = press.props;
     if (hitSlop != null) cell.hitSlop = hitSlop;
     // Without it, a finger that stays down still gives a press when it lets go. Pressability tells the two apart by itself.
-    if (typeof onLongPress !== 'function' || press.followed?.type === 'state')
-      cell.longPress = false;
+    const counts = press.followed?.type === 'state';
+    if (typeof onLongPress !== 'function' || counts) cell.longPress = false;
+    // Pressability plays the click of a press that it makes by itself, and only for an onPress.
+    const { onPress, android_disableSound, touchSoundDisabled } = press.props;
+    const plays = typeof onPress === 'function' && !android_disableSound && !touchSoundDisabled;
+    if (Platform.OS === 'android' && (!plays || counts)) cell.silent = true;
     const ripple = rippleOf(node.props);
     if (ripple !== undefined) cell.android_ripple = ripple;
     return cell;

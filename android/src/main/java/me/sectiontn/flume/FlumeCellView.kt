@@ -364,8 +364,9 @@ class FlumeCellView(
     if (rowPressId != null) alpha = if (isPressed) rowOpacity * rowPressedOpacity else rowOpacity
   }
 
-  override fun pressable(view: View, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?, takesLong: Boolean) {
+  override fun pressable(view: View, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?, takesLong: Boolean, silent: Boolean) {
     (view as? FlumeGroup)?.ripple(ripple)
+    view.isSoundEffectsEnabled = !silent
     if (view === this) {
       rowPressId = id.ifEmpty { null }
       rowTakesLong = takesLong

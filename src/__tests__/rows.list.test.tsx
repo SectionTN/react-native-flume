@@ -1208,6 +1208,19 @@ describe('nativeRows', () => {
     expect(said).toEqual(['long', 'out']);
   });
 
+  it('plays the click of a press once, and not where the app turned it off', () => {
+    const tap = () => {};
+    const rows: Record<string, ReactNode> = {
+      p0: <Pressable onPress={tap} />,
+      p1: <Pressable onPress={tap} android_disableSound />,
+      p2: <Pressable onPress={tap} style={({ pressed }) => ({ width: pressed ? 4 : 8 })} />,
+      p3: <Pressable onLongPress={tap} />,
+    };
+    mount(<NativeRows data={posts(4)} renderItem={({ item }: { item: Post }) => rows[item.id]} />);
+    const silent = [0, 1, 2, 3].map((index) => (tree(index) as { silent?: boolean }).silent);
+    expect(silent).toEqual([undefined, true, true, true]);
+  });
+
   it('is pressable without a handler, as it keeps the touch from what is around it', () => {
     const renderItem = () => (
       <Pressable onPress={() => {}}>

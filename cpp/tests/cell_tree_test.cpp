@@ -331,7 +331,8 @@ TEST_CASE("move reorders a child within its parent") {
 TEST_CASE("a pressable says whether it takes a long press, next to its ripple") {
   OpBatch batch;
   batch.create(1, ViewKind::Pressable, 0, 0);
-  batch.pressable(1, "like", 0.5f, {}, {.shown = true, .color = 0xffff0000u}, false);
+  batch.pressable(1, "like", 0.5f, {}, {.shown = true, .color = 0xffff0000u}, false, true);
+  CHECK(batch.ints[8] == (1 | 8 | 32 | 64));
   FakeViews views;
   CellTree tree(views);
   tree.apply(batch);
