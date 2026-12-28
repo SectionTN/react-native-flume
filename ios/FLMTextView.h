@@ -14,6 +14,7 @@
 - (void)setLinks:(const std::vector<flume::TextLink> &)links;
 @property (nonatomic, readonly) BOOL hasLinks;  // it is hit only on one of them then
 @property (nonatomic, copy) FLMPressBlock onPress;
+@property (nonatomic, copy) BOOL (^takesLongPress)(void);  // as on a pressable
 
 @end
 

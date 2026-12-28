@@ -62,7 +62,7 @@ const SMALL_KEYS = new Set(['borderCurve', 'textTransform', 'cursor', 'userSelec
 // Props that a cell shows in its own way, or that change nothing a person sees or hears. Handlers of touches come through onClick.
 const QUIET =
   /^(children|style|key|ref|collapsable|collapsableChildren|nativeID|focusable|accessible|suppressHighlighting|isHighlighted|isPressable|disabled|selectionColor|onClick|onFocus|onBlur|onKey(Down|Up).*|on(Start|Move)ShouldSetResponder.*|onResponder.*|onMouse(Enter|Leave)|onPointer(Enter|Leave))$/;
-const TEXT_PROPS = ['numberOfLines', 'ellipsizeMode', 'allowFontScaling'];
+const TEXT_PROPS = ['numberOfLines', 'ellipsizeMode', 'allowFontScaling', 'maxFontSizeMultiplier'];
 // A Text inside another has no layout and no lines of its own.
 const OUTER_TEXT_PROPS = [...TEXT_PROPS, 'onLayout', 'onTextLayout'];
 
@@ -273,8 +273,10 @@ function piecesOf(node: HostNode, how: unknown, linked: Linked): CellTextPiece[]
     const pieces = piecesOf(child, caseOf(flatten(child.props.style), how), linked);
     checkDirection(child.props.style, pieces);
     const style = styleOf(child.props.style, true);
-    if (link === undefined && Object.keys(style).length === 0) return pieces;
-    return [{ type: 'text', text: pieces, style, ...link }];
+    const most = child.props.maxFontSizeMultiplier as number | null | undefined;
+    const limit = most != null ? { maxFontSizeMultiplier: most } : undefined;
+    if (link === undefined && limit === undefined && Object.keys(style).length === 0) return pieces;
+    return [{ type: 'text', text: pieces, style, ...limit, ...link }];
   });
 }
 
@@ -590,7 +592,7 @@ export function treeOf(row: HostNode): Built {
       return cell as CellNode;
     }
     if (type === 'RCTText') {
-      const { numberOfLines, ellipsizeMode, allowFontScaling } = props;
+      const { numberOfLines, ellipsizeMode, allowFontScaling, maxFontSizeMultiplier } = props;
       if (numberOfLines && ellipsizeMode !== undefined && ellipsizeMode !== 'tail') {
         throw new NeedsViews('ellipsizeMode on Text');
       }
@@ -599,6 +601,7 @@ export function treeOf(row: HostNode): Built {
       const plain = pieces.every((piece) => typeof piece === 'string');
       const text: Props = { type: 'text', text: plain ? pieces.join('') : pieces };
       if (allowFontScaling === false) text.allowFontScaling = false;
+      if (maxFontSizeMultiplier != null) text.maxFontSizeMultiplier = maxFontSizeMultiplier;
       const style = styleOf(props.style, true) as Props;
       if (numberOfLines) style.numberOfLines = numberOfLines;
       // On iOS its press is a link over the whole text, which draws the highlight.

@@ -169,6 +169,7 @@ export type CellNode = {
   children?: CellChild[];
   text?: string | readonly CellTextPiece[];
   allowFontScaling?: boolean;
+  maxFontSizeMultiplier?: number;
   source?: CellImageSource;
   resizeMode?: 'cover' | 'contain' | 'stretch' | 'center';
   tintColor?: string;
@@ -202,6 +203,8 @@ export type CellTextPiece = string | number | CellTextNode | null | undefined | 
 
 export type CellTextOptions = CellAccessibilityProps & {
   allowFontScaling?: boolean;
+  // The most the system font size can scale the text. Less than 1 is no limit, as in React Native.
+  maxFontSizeMultiplier?: number;
   // Makes the text a link, also one inside another text: a press calls the list's onPress and onLongPress with this id.
   id?: string;
   // iOS: a link turns grey while it is pressed, unless this is true.

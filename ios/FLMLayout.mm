@@ -963,25 +963,39 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
   const float viewportLength = static_cast<float>(viewport.length);
   if (const auto move = _model->readingMove(cut->first, length, viewport.start, viewportLength)) {
-    const float edge = static_cast<float>(_model->anchorEdgeOf(cut->first, viewportLength) - *move);
+    // The edge of a list anchored at its bottom is the row's end, which moves with its length.
+    const float grown = _model->bottomAnchored() ? length - [self rowLengthOf:cut->first] : 0;
+    const float edge = static_cast<float>(_model->anchorEdgeOf(cut->first, viewportLength) + grown - *move);
     _update->items.insert(_update->items.begin(), {cut->first, edge});
   }
 }
 
-// An item with new data in the row that the start of the viewport cuts, before and after the ops. None when they move it away from
-// the first row that starts in view.
+- (float)rowLengthOf:(int)index
+{
+  const flume::IndexRange items = _model->itemsOfRows(_model->rowOf(index), _model->rowOf(index));
+  float length = 0;
+  for (int item = items.first; item <= items.last; item++) {
+    length = std::max(length, _model->itemLength(item));
+  }
+  return length;
+}
+
+// An item with new data in the row that the start of the viewport cuts, or its end when the list is anchored there, before and
+// after the ops. None when they move it away from the first row that starts in view.
 - (std::optional<std::pair<int, int>>)changedCutRow
 {
   if (!_update || _update->items.empty()) {
     return std::nullopt;
   }
   const flume::ListOps &ops = _update->ops;
-  const double start = [self viewportFor:self.collectionView.bounds].start;
+  const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
+  const BOOL atEnd = _model->bottomAnchored();
   const int anchor = _update->items.front().first;
   const std::optional<int> anchorNext = flume::mapIndex(ops, anchor);
   for (const auto &[index, edge] : _update->items) {
     const std::optional<int> next = flume::mapIndex(ops, index);
-    if (edge < start - 0.5 && next && std::find(ops.changed.begin(), ops.changed.end(), *next) != ops.changed.end() &&
+    const BOOL isCut = atEnd ? edge > viewport.start + viewport.length + 0.5 : edge < viewport.start - 0.5;
+    if (isCut && next && std::find(ops.changed.begin(), ops.changed.end(), *next) != ops.changed.end() &&
         (!anchorNext || *anchorNext - *next == anchor - index)) {
       return std::pair<int, int>{index, *next};
     }
@@ -1580,6 +1594,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const double start = [self viewportFor:self.collectionView.bounds].start;
   const BOOL reads = index == _changedCut || (_model->measured(index) && _readsOn != nil && _readsOn());
   std::optional<double> move;
+  float grown = 0;  // the end of the row, which is the anchor of a list anchored at its bottom
   if (reads) {
     float row = length;
     const flume::IndexRange items = _model->itemsOfRows(_model->rowOf(index), _model->rowOf(index));
@@ -1587,13 +1602,16 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
       row = other == index ? row : std::max(row, _model->itemLength(other));
     }
     move = _model->readingMove(index, row, start, viewportLength);
+    grown = _model->bottomAnchored() ? row - [self rowLengthOf:index] : 0;
   }
   if (index == _changedCut) {
     _changedCut = -1;
   }
   flume::LengthChange change =
       _model->setLength(index, length, move ? index : _model->anchorFor(index, start, viewportLength), viewportLength);
-  change.anchorMoved += move.value_or(0);
+  if (move) {
+    change.anchorMoved += *move - grown;
+  }
   return change;
 }
 

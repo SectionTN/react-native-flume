@@ -129,6 +129,7 @@ class FlumeTextView(context: Context) : View(context) {
       describe()
     }
   var onPress: ((id: String, kind: PressKind) -> Unit)? = null
+  var takesLongPress: () -> Boolean = { false }
   private var pressed: TextLink? = null
   private var on = false
   private var held = false
@@ -169,7 +170,7 @@ class FlumeTextView(context: Context) : View(context) {
         pressed = link
         held = false
         tell(true)
-        if (link.takesLong) postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+        if (link.takesLong && takesLongPress()) postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
       }
       MotionEvent.ACTION_MOVE -> {
         val link = pressed ?: return super.onTouchEvent(event)

@@ -15,7 +15,7 @@ class TextRunTest {
     assertEquals(0 to 3, first.start to first.end)
     assertEquals(0xffff0000.toInt(), first.color)
     assertEquals(0xff00ff00.toInt(), first.background)
-    assertEquals(text.copy(fontSizeDp = 16.5f, fontWeight = 700, italic = true, letterSpacingDp = 0.5f, decoration = 1, lineHeightDp = 30f, allowFontScaling = false, fontFamily = "Inter"), first.spec)
+    assertEquals(text.copy(fontSizeDp = 16.5f, fontWeight = 700, italic = true, letterSpacingDp = 0.5f, decoration = 1, lineHeightDp = 30f, fontScaling = 0, fontFamily = "Inter"), first.spec)
     assertEquals(4 to 9, second.start to second.end)
     assertEquals(text, second.spec)
   }

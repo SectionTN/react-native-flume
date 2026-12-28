@@ -12,7 +12,7 @@ namespace {
 
 struct Look {
   Style style;
-  bool scaling;
+  int scaling;
 
   bool operator==(const Look& other) const {
     const Style &a = style, &b = other.style;
@@ -65,7 +65,7 @@ std::string written(const std::vector<Run>& runs) {
           std::string(s.italic ? "1" : "0"), number(s.letterSpacing.value_or(0)), std::to_string(static_cast<int>(s.decoration)),
           std::to_string(faded(s.color.value_or(0xFF000000u), opacity)),
           std::to_string(faded(s.backgroundColor.value_or(0), opacity)), number(s.lineHeight.value_or(0)),
-          std::string(look.scaling ? "1" : "0"), familyName(s.fontFamily)}) {
+          std::to_string(look.scaling), familyName(s.fontFamily)}) {
       out += field;
       out += kFieldEnd;
     }
@@ -116,9 +116,7 @@ struct Flattening {
     if (const Value* style = piece.get("style"); style != nullptr && style->kind() == Value::Kind::Object) {
       own.style.apply(*style, unknownKeys);
     }
-    if (const Value* scaling = piece.get("allowFontScaling"); scaling != nullptr && scaling->kind() == Value::Kind::Bool) {
-      own.scaling = scaling->asBool();
-    }
+    own.scaling = fontScalingOf(piece, look.scaling);
     const Value* id = piece.get("id");
     if (id == nullptr || id->kind() != Value::Kind::String) {
       add(*words, own);
@@ -142,10 +140,24 @@ TextLink linkOf(const Value& element, std::string id) {
   return {.id = std::move(id), .takesLong = !is("longPress", false), .silent = is("silent", true), .highlights = !is("suppressHighlighting", true)};
 }
 
-TextPieces flatten(const Value& pieces, const Style& style, bool allowFontScaling, std::string& error,
+int fontScalingOf(const Value& text, int around) {
+  const Value* allows = text.get("allowFontScaling");
+  const Value* most = text.get("maxFontSizeMultiplier");
+  const bool scales = allows != nullptr && allows->kind() == Value::Kind::Bool ? allows->asBool() : around != 0;
+  // Less than 1 is no limit, also where the text around it has one.
+  int limit = around >= 1000 ? around : 0;
+  if (most != nullptr && most->kind() == Value::Kind::Number) {
+    const double given = most->asNumber();
+    limit = given >= 1 ? static_cast<int>(std::lround(std::min(given, 1000.0) * 1000)) : 0;
+  }
+  if (!scales) return 0;
+  return limit > 0 ? limit : 1;
+}
+
+TextPieces flatten(const Value& pieces, const Style& style, int fontScaling, std::string& error,
                    std::vector<std::string>* unknownKeys) {
   // The background and the opacity of the whole text are its box's, and only a piece has them on its words.
-  Look outer{style, allowFontScaling};
+  Look outer{style, fontScaling};
   outer.style.backgroundColor.reset();
   outer.style.opacity.reset();
   Flattening flattening{outer, error, unknownKeys, {}, {}, 0};
