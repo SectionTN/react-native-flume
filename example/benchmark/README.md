@@ -1,14 +1,15 @@
 # Benchmark
 
-The benchmark flings through a chat and a feed built with five lists on an Android phone, then jumps far into them with `scrollToIndex`. It reports dropped frames, blank area, memory and Flume's own bind and `setData` times.
+The benchmark flings through a chat and a feed built with six lists on an Android phone, then jumps far into them with `scrollToIndex`. It reports dropped frames, blank area, memory and Flume's own bind and `setData` times.
 
 ## Lists
 
-All five render the same rows from the same data:
+All six render the same rows from the same data:
 
 | Name | List | Cells |
 | --- | --- | --- |
 | `flume` | Flume | Worklet cells through `renderCell`. |
+| `flume-rows` | Flume | The same `renderItem` as `flume-react`, with `nativeRows`. |
 | `flume-react` | Flume | React cells through `renderItem`. |
 | `flashlist` | FlashList 2.3.3 | React cells through `renderItem`. |
 | `legendlist` | LegendList 3.9.4 | React cells through `renderItem`, with `recycleItems`. |

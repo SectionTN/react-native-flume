@@ -54,6 +54,7 @@ class FlumeAdapter(
     private set
   val parts = RowParts(slots, ::allocateHolderId)
   var rowsPressable = false
+  var pressesById = false
   var takesLongPress = false
   var anchorConfig = AnchorConfig()
   // The end follow keeps the visual bottom itself, so anchoring's bottom autoscroll stays out of its way.
@@ -367,6 +368,7 @@ class FlumeAdapter(
     }
     val cell = FlumeCellView(context, measurer, natives, parts)
     cell.cellId = nextCellId++
+    cell.pressesById = pressesById
     cell.rowsPressable = rowsPressable
     cell.takesLongPress = takesLongPress
     orient(cell)
@@ -422,6 +424,7 @@ class FlumeAdapter(
     val cell = holder.cell ?: return
     val index = rows.dataIndex(position).takeIf { it >= 0 } ?: return
     if (cell.horizontal != geometry.horizontal) orient(cell)
+    cell.pressesById = pressesById
     cell.rowsPressable = rowsPressable
     cell.takesLongPress = takesLongPress
     val start = if (BindStats.enabled) SystemClock.elapsedRealtimeNanos() else 0L

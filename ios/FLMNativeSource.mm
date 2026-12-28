@@ -4,6 +4,7 @@
 #import <React/RCTFabricComponentsPlugins.h>
 #import <React/RCTUnimplementedViewComponentView.h>
 #import <react/renderer/componentregistry/ComponentDescriptorProvider.h>
+#import <react/renderer/componentregistry/componentNameByReactViewName.h>
 
 #include <unordered_map>
 
@@ -15,7 +16,9 @@ static Class<RCTComponentViewProtocol> FLMViewClassNamed(NSString *name)
 {
   // The table goes away with the React Native instance made last, so a class stays known once it is found.
   static NSMutableDictionary<NSString *, Class> *found = [NSMutableDictionary dictionary];
-  Class viewClass = found[name] ?: (Class)RCTFabricComponentsProvider(name.UTF8String);
+  // React Native calls its own views RCTName in JS and Name in this table.
+  const std::string own = componentNameByReactViewName(name.UTF8String);
+  Class viewClass = found[name] ?: (Class)RCTFabricComponentsProvider(own.c_str());
   if (viewClass == nil) {
     id<RCTComponentViewFactoryComponentProvider> libraries =
         RCTComponentViewFactory.currentComponentViewFactory.thirdPartyFabricComponentsProvider;

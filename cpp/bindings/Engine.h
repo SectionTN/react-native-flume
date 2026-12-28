@@ -120,6 +120,7 @@ class Engine {
   std::vector<uint64_t> sentData(const std::shared_ptr<Store>& store, bool deferred);
   static bool applyPending(Store& store, bool always);
   void bindOnRuntime(facebook::jsi::Runtime& rt, int index);
+  void bindTree(Store& store, int index);
   void composeOnRuntime(facebook::jsi::Runtime& rt, Store& store, int index);
   void releaseOnRuntime(int storeId);
   void logLine(const std::string& message);

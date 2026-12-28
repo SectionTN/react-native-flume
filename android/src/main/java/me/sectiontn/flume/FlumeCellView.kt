@@ -44,16 +44,22 @@ class FlumeCellView(
   var rowsPressable = false
     set(value) {
       field = value
-      isClickable = value
-      isLongClickable = value && takesLongPress
+      updateClickable()
     }
 
   // Without it, a finger that stays down on the cell or a pressable in it still gives a click when it lets go.
   var takesLongPress = false
     set(value) {
       field = value
-      isLongClickable = value && rowsPressable
+      updateClickable()
     }
+  var pressesById = false
+
+  private fun updateClickable() {
+    val takes = rowsPressable && (!pressesById || rowPressId != null)
+    isClickable = takes
+    isLongClickable = takes && takesLongPress
+  }
 
   // The root's box, background and border: drawn in its Yoga frame, which can be smaller than the cell.
   private var rootPaint: Drawable? = null
@@ -367,6 +373,7 @@ class FlumeCellView(
     (view as? FlumeGroup)?.ripple(ripple)
     if (view === this) {
       rowPressId = id.ifEmpty { null }
+      updateClickable()
       rowPressedOpacity = pressedOpacity
     }
     (view as? FlumePressable)?.let {

@@ -52,7 +52,8 @@ import {
   settleProps,
 } from './props';
 import { layoutReader, type SentData, sentData } from './reading';
-import { createSeparatorLinks } from './separators';
+import { canRunRows, nativeRows } from './rows/NativeRows';
+import { createSeparatorLinks, type SeparatorOf } from './separators';
 import {
   applySnapshot,
   fillsColumn,
@@ -85,7 +86,6 @@ import type {
   ReactCell,
   RowScroll,
   ScrollResponder,
-  SeparatorProps,
   ViewToken,
 } from './types';
 import { type Watcher, watchersOf } from './viewability';
@@ -130,7 +130,10 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     nativeItem,
     nativePrefix,
     partOver,
+    pressesById,
+    itemsAreTrees,
     separatorBreaks,
+    giveLinks,
   } = given as FlumeInternals<T>;
   const {
     data,
@@ -263,6 +266,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     index: new Map(),
   });
   const links = useMemo(() => createSeparatorLinks(separatorKeys), []);
+  useInsertionEffect(() => giveLinks?.(links), [giveLinks, links]);
 
   // Each distinct message reports once per mount, in development only.
   const report = useCallback((level: 'warn' | 'error', message: string) => {
@@ -285,6 +289,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   }
   if (
     ItemSeparatorComponent != null &&
+    nativePrefix === undefined &&
     renderCell !== undefined &&
     renderSeparatorCell == null &&
     !walls
@@ -326,13 +331,15 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // Declared before the data effect so the cell is in place when the first data lands.
   useLayoutEffect(() => {
     // The native side extracts a SerializableJSRef, which only createSerializable produces.
-    if (renderCell !== undefined) {
+    if (itemsAreTrees === true) {
+      host.setCell(storeId, null);
+    } else if (renderCell !== undefined) {
       const sent = createSerializable(renderCell);
       // Reading what the cell captures can require an image for the first time.
       sendImages(host);
       host.setCell(storeId, sent);
     }
-  }, [host, storeId, renderCell]);
+  }, [host, storeId, renderCell, itemsAreTrees]);
 
   // The store that holds a separator worklet, so null is sent only to clear one.
   const separatorStore = useRef<number | null>(null);
@@ -829,10 +836,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const cellRenderer = (CellRendererComponent ?? null) as ComponentType<
     CellRendererProps<unknown>
   > | null;
-  const separator = ((walls ? null : ItemSeparatorComponent) ?? null) as
-    | ComponentType<SeparatorProps<unknown>>
-    | ReactElement
-    | null;
+  const separator = ((walls ? null : ItemSeparatorComponent) ?? null) as SeparatorOf | null;
   const cells = entries.map((entry) => {
     if (entry.kind >= PART_KIND) {
       // A part that waits for a row the data no longer has unmounts. One in a row that animates out is still bound.
@@ -1115,6 +1119,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       ref={nativeRef}
       onScrollCommandEnd={endCommand}
       storeId={storeId}
+      pressesById={pressesById === true}
       expoApp={expoApp()}
       itemAnimations={itemAnimations}
       onCellPress={press(onPress)}
@@ -1215,4 +1220,21 @@ type FlumeComponent = {
   <T>(props: FlumeProps<T> & { ref?: Ref<FlumeRef<NoInfer<T>>> }): ReactElement;
 };
 
-export const Flume = forwardRef(FlumeInner) as FlumeComponent;
+const List = forwardRef(FlumeInner) as FlumeComponent;
+const NativeRows = nativeRows(List as never) as ComponentType<Record<string, unknown>>;
+
+// A wrapper around the list, or the list alone.
+function FlumeWithRows<T>(props: FlumeProps<T>, ref: Ref<FlumeRef<T>>): ReactElement {
+  // Each of these draws or wraps rows itself, which a prepared row does not know yet.
+  const drawsOtherwise =
+    props.renderCell != null ||
+    props.reactCells != null ||
+    props.ListItemComponent != null ||
+    props.CellRendererComponent != null;
+  const runs =
+    props.nativeRows === true && props.renderItem != null && !drawsOtherwise && canRunRows();
+  if (runs) return <NativeRows {...(props as Record<string, unknown>)} listRef={ref} />;
+  return createElement(List as ComponentType<object>, { ...props, ref } as object);
+}
+
+export const Flume = forwardRef(FlumeWithRows) as FlumeComponent;

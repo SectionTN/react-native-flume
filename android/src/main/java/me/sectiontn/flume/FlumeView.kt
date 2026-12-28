@@ -334,6 +334,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   var keyboardDismissOnDrag = false
 
+  // The list keeps it for life.
+  var pressesById = false
+    set(value) {
+      field = value
+      adapter.pressesById = value
+      sticky.pinnedView.pressesById = value
+    }
+
   // JS listens to a finger going down on a pressable and letting go.
   var tellsPressed = false
 

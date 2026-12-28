@@ -1,3 +1,15 @@
+import {
+  type ComponentType,
+  createElement,
+  isValidElement,
+  memo,
+  type ReactElement,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
+import type { SeparatorProps, Separators } from './types';
+
 export type SeparatorUpdate = (props: Record<string, unknown>) => void;
 
 export type SeparatorLinks = {
@@ -39,3 +51,51 @@ export function createSeparatorLinks(data: { readonly current: DataKeys }): Sepa
     },
   };
 }
+
+export type SeparatorOf = ComponentType<SeparatorProps<unknown>> | ReactElement;
+
+type SeparatorCellProps = {
+  component: ComponentType<SeparatorProps<unknown>>;
+  itemKey: string;
+  links: SeparatorLinks;
+  leadingItem: unknown;
+  trailingItem: unknown;
+};
+
+// Holds what highlight and updateProps sent, so they re-render the separator alone.
+const SeparatorCell = memo(function SeparatorCell(props: SeparatorCellProps): ReactElement {
+  const { component, itemKey, links, leadingItem, trailingItem } = props;
+  const [sent, setSent] = useState<Record<string, unknown>>({});
+  useLayoutEffect(
+    () => links.register(itemKey, (update) => setSent((current) => ({ ...current, ...update }))),
+    [links, itemKey],
+  );
+  return createElement(component, { leadingItem, trailingItem, highlighted: false, ...sent });
+});
+
+export function separatorAfter(
+  separator: SeparatorOf,
+  row: Omit<SeparatorCellProps, 'component'>,
+): ReactElement {
+  return isValidElement(separator)
+    ? separator
+    : createElement(SeparatorCell, {
+        component: separator as ComponentType<SeparatorProps<unknown>>,
+        ...row,
+      });
+}
+
+// What renderItem gets to reach the separators around its row.
+export function useSeparators(links: SeparatorLinks, itemKey: string): Separators {
+  return useMemo(
+    () => ({
+      highlight: () => links.highlight(itemKey, true),
+      unhighlight: () => links.highlight(itemKey, false),
+      updateProps: (select, newProps) => links.update(itemKey, select, newProps),
+    }),
+    [links, itemKey],
+  );
+}
+
+// FlashList's horizontal cell: the row keeps its height and the separator stretches to it.
+export const SIDE_BY_SIDE = { flexDirection: 'row', alignSelf: 'flex-start' } as const;

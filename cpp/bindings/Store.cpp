@@ -14,8 +14,14 @@ Store::~Store() {
 
 void Store::setRenderCell(std::shared_ptr<worklets::Serializable> renderCell) {
   std::lock_guard<std::mutex> lock(mutex_);
+  itemsAreTrees_ = renderCell == nullptr;
   renderCell_ = std::move(renderCell);
   renderCellVersion_++;
+}
+
+bool Store::itemsAreTrees() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return itemsAreTrees_;
 }
 
 std::shared_ptr<worklets::Serializable> Store::renderCell() const {

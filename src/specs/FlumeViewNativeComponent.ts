@@ -182,6 +182,8 @@ export interface NativeProps extends ViewProps {
   keyboardShouldPersistTaps?: CodegenTypes.WithDefault<'always' | 'never' | 'handled', 'never'>;
   // Rows are clickable only when the list has a press handler.
   rowsPressable?: CodegenTypes.WithDefault<boolean, false>;
+  // Of the pressable rows, only those with a press id of their own are.
+  pressesById?: CodegenTypes.WithDefault<boolean, false>;
   // Native tells of a finger going down on a pressable, and letting go, only when JS listens.
   tellsPressed?: CodegenTypes.WithDefault<boolean, false>;
   // Without it, a finger that stays down on a row still gives a press when it lets go.
