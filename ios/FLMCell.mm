@@ -25,16 +25,17 @@
   CGFloat _natural;  // the root's own height from the last bind, what the cell reports for self-sizing
   CGFloat _stretched;  // the height the root is laid out at, 0 for its own
   BOOL _told;  // that a finger is on the row
-  int _touchedView;  // the engine's id of the view the finger went down on, -1 without one
+  __weak UITouch *_touch;  // the first finger on the row
   std::string _key;  // of the row it shows
   // Of the views in the row that something listens to. A grid stretches the row after its bind, so they wait for that.
   std::map<std::string, CGRect> _frames;
 }
 
+@synthesize touchedView = _touchedView;
+
 - (instancetype)initWithFrame:(CGRect)frame
 {
   if (self = [super initWithFrame:frame]) {
-    _touchedView = -1;
     _views = std::make_unique<FLMCellViews>(self.contentView);
     __weak FLMCell *weakSelf = self;
     _views->onPress = ^(NSString *pressId, FLMPressKind kind, UIView *pressed, CGPoint at) {
@@ -104,28 +105,45 @@
   [self showPress];
 }
 
+- (void)follow:(NSSet<UITouch *> *)touches
+{
+  if ([touches containsObject:_touch]) {
+    _finger = [_touch locationInView:self];
+  }
+}
+
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  _finger = [touches.anyObject locationInView:self];
+  if (!FLMIsDown(_touch)) {
+    _touch = touches.anyObject;
+    _touchedView = -1;
+  }
+  [self follow:touches];
   [super touchesBegan:touches withEvent:event];
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  _finger = [touches.anyObject locationInView:self];
+  [self follow:touches];
   [super touchesMoved:touches withEvent:event];
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  _finger = [touches.anyObject locationInView:self];
+  [self follow:touches];
   [super touchesEnded:touches withEvent:event];
+  if ([touches containsObject:_touch]) {
+    _touch = nil;
+  }
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  _finger = [touches.anyObject locationInView:self];
+  [self follow:touches];
   [super touchesCancelled:touches withEvent:event];
+  if ([touches containsObject:_touch]) {
+    _touch = nil;
+  }
 }
 
 - (BOOL)rowTakesLong
@@ -160,15 +178,17 @@
   if (pressed == self) {
     at = [self convertPoint:at toView:self.contentView];
   }
-  if (pressId.length == 0) {
+  // A link in a text counts from the text.
+  if (pressId.length == 0 || ![pressed conformsToProtocol:@protocol(FLMTouched)]) {
     return at;
   }
+  UIView<FLMTouched> *view = (UIView<FLMTouched> *)pressed;
   const auto found =
-      flume::Engine::instance().touchedAt(_storeId, _holderId, pressId.UTF8String, at.x, at.y, _touchedView);
+      flume::Engine::instance().touchedAt(_storeId, _holderId, pressId.UTF8String, at.x, at.y, view.touchedView);
   if (!found) {
     return at;
   }
-  _touchedView = found->viewId;
+  view.touchedView = found->viewId;
   return CGPointMake(found->x, found->y);
 }
 
@@ -224,14 +244,6 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
 // A control of a part takes touches past the part's box too, by its hitSlop, as in any React Native view.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
 {
-  // A second finger leaves the view of the first one as it is.
-  BOOL first = YES;
-  for (UITouch *touch in event.allTouches) {
-    first = first && (touch.phase == UITouchPhaseEnded || touch.phase == UITouchPhaseCancelled || ![touch.view isDescendantOfView:self]);
-  }
-  if (first) {
-    _touchedView = -1;
-  }
   if (self.hasParts && !self.hidden && self.userInteractionEnabled && [self pointInside:point withEvent:event]) {
     for (FLMPartBox *box in _views->parts()) {
       const CGPoint at = [self convertPoint:point toView:box];

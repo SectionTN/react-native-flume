@@ -2,7 +2,7 @@
 #import "FLMPressKind.h"
 
 // A pressable cell view: dims while touched, a long press included, presses on a lift inside, long presses at 500 ms.
-@interface FLMPressableView : FLMBoxView <UIGestureRecognizerDelegate>
+@interface FLMPressableView : FLMBoxView <UIGestureRecognizerDelegate, FLMTouched>
 
 @property (nonatomic, copy) NSString *pressId;
 @property (nonatomic) CGFloat pressedOpacity;

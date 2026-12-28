@@ -9,7 +9,7 @@
 @class FLMRowParts;
 
 // A worklet cell: binds through the engine into its own view tree and sizes itself from the bound root.
-@interface FLMCell : FLMRowCell
+@interface FLMCell : FLMRowCell <FLMTouched>
 
 @property (nonatomic) int holderId;
 // The list's, which makes the native views of its rows.
