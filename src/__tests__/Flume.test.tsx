@@ -452,7 +452,7 @@ describe('Flume props', () => {
     const tree = await mount(list({ onPressIn, onPressOut }));
     const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
     expect(native().props.tellsPressed).toBe(true);
-    native().props.onCellPressIn({ nativeEvent: { index: 0, key: 'a', id: 'like' } });
+    native().props.onCellPressIn({ nativeEvent: { index: 0, key: 'a', id: 'like', pageX: 4 } });
     expect(onPressIn).toHaveBeenCalledWith({ item, index: 0, id: 'like' });
     native().props.onCellPressOut({ nativeEvent: { index: 0, key: 'a', id: 'like' } });
     expect(onPressOut).toHaveBeenCalledWith({ item, index: 0, id: 'like' });

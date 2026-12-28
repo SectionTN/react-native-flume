@@ -19,7 +19,8 @@
 @property (nonatomic) BOOL stretches;
 // The bound row's own length along the scroll axis.
 @property (nonatomic, readonly) CGFloat length;
-@property (nonatomic, copy) void (^onPress)(FLMCell *cell, NSString *pressId, FLMPressKind kind);
+@property (nonatomic, copy) void (^onPress)(FLMCell *cell, NSString *pressId, FLMPressKind kind, UIView *pressed, CGPoint at);
+@property (nonatomic, readonly) CGPoint finger;  // the last one on the row
 // An image of the row that somebody listens to. The row is told by its key, as an image can be there while the row binds.
 @property (nonatomic, copy) void (^onImage)(const std::string &key, NSString *imageId, FLMImageStage stage, CGSize size, NSString *error);
 // The frame of a view of the row that somebody listens to, in its parent.

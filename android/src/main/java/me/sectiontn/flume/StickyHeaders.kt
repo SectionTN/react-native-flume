@@ -146,9 +146,9 @@ class StickyHeaderHost(
 
   init {
     pinnedView.visibility = View.GONE
-    pinnedView.onPress = { id, kind ->
+    pinnedView.onPress = { id, kind, pressed ->
       val index = view.rows.dataIndex(pinnedIndex)
-      if (index >= 0) view.emitPress(index, FlumeJni.keyAt(view.storeId, index), id, kind)
+      if (index >= 0) view.emitPress(index, FlumeJni.keyAt(view.storeId, index), id, kind, pressed)
     }
     // A copy can render at rest, after the last layout pass wrote the origins.
     reactPinned.onReady = {

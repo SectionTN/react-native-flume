@@ -12,7 +12,7 @@ enum class PressKind(val eventName: String, val registration: String) {
   OUT("topCellPressOut", "onCellPressOut"),
 }
 
-// Carries the row index, its key and the pressable id, "" for the cell itself.
+// Carries the row index, its key, the pressable id, "" for the cell itself, and where the finger is.
 class FlumePressEvent(
   surfaceId: Int,
   viewTag: Int,
@@ -20,6 +20,7 @@ class FlumePressEvent(
   private val index: Int,
   private val key: String,
   private val id: String?,
+  private val at: PressPoint,
 ) : Event<FlumePressEvent>(surfaceId, viewTag) {
   override fun getEventName(): String = kind.eventName
 
@@ -30,5 +31,9 @@ class FlumePressEvent(
     putInt("index", index)
     putString("key", key)
     putString("id", id ?: "")
+    putDouble("pageX", at.pageX.toDouble())
+    putDouble("pageY", at.pageY.toDouble())
+    putDouble("locationX", at.x.toDouble())
+    putDouble("locationY", at.y.toDouble())
   }
 }

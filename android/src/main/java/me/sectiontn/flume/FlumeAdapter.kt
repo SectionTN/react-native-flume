@@ -23,7 +23,7 @@ class FlumeAdapter(
   val geometry = ListGeometry(density)
   private val attached = AttachTracker()
   var onRowChanged: ((id: Long) -> Unit)? = null
-  var onPress: ((position: Int, pressId: String?, kind: PressKind) -> Unit)? = null
+  var onPress: ((position: Int, pressId: String?, kind: PressKind, pressed: View) -> Unit)? = null
   var onImage: ((key: String, news: ImageNews) -> Unit)? = null
   var onNodeLayout: ((key: String, id: String, frame: FloatArray) -> Unit)? = null
   var spans = LaneSpans(IntArray(0))
@@ -376,9 +376,9 @@ class FlumeAdapter(
     cell.onImage = { key, news -> onImage?.invoke(key, news) }
     cell.onNodeLayout = { key, id, frame -> onNodeLayout?.invoke(key, id, frame) }
     // The position is read at click time, so a recycled holder reports the item it shows now.
-    cell.onPress = { pressId, kind ->
+    cell.onPress = { pressId, kind, pressed ->
       val position = holder.bindingAdapterPosition
-      if (position != RecyclerView.NO_POSITION) onPress?.invoke(position, pressId, kind)
+      if (position != RecyclerView.NO_POSITION) onPress?.invoke(position, pressId, kind, pressed)
     }
     return holder
   }

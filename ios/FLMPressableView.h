@@ -11,6 +11,6 @@
 
 - (BOOL)takesTouchAt:(CGPoint)point;  // in its own space, with its hitSlop
 
-@property (nonatomic, copy) void (^onPress)(NSString *pressId, FLMPressKind kind);
+@property (nonatomic, copy) FLMPressBlock onPress;
 
 @end

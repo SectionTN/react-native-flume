@@ -84,7 +84,8 @@ vi.mock('react-native', async () => {
       accessibilityValue: { max: nothing, min: nothing, now: nothing, text: nothing },
       focusable: true,
       collapsable: false,
-      onClick: () => (latest.current as (() => void) | undefined)?.(),
+      onClick: (event: object) =>
+        (latest.current as ((event: object) => void) | undefined)?.(event),
       onResponderGrant: down,
       onResponderTerminate: up,
       onResponderRelease: () => {
@@ -1375,6 +1376,22 @@ describe('nativeRows', () => {
       style: { borderBottomWidth: 1, borderBottomColor: '#ccc' },
       children: [{ type: 'pressable', hitSlop: { left: 8 } }],
     });
+  });
+
+  it('says where the finger is, as React Native does', () => {
+    const said: object[] = [];
+    const hear = ({ nativeEvent }: { nativeEvent: object }) => said.push(nativeEvent);
+    const Button = () => (
+      <Pressable onPressIn={hear} onPress={hear} onLongPress={hear} onPressOut={hear} />
+    );
+    mount(<NativeRows data={posts(1)} renderItem={() => <Button />} />);
+    const at = { pageX: 40, pageY: 300, locationX: 8, locationY: 4 };
+    const info = { item: given.data[0] as Row, index: 0, id: idOf(tree(0) as CellNode), at };
+    act(() => given.onPressIn(info));
+    act(() => given.onLongPress(info));
+    act(() => given.onPress(info));
+    act(() => given.onPressOut(info));
+    expect(said).toEqual([at, at, at, at]);
   });
 
   it('takes a long press only where the pressed component has one', () => {

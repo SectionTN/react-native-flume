@@ -7,6 +7,11 @@ export type PressEvent = Readonly<{
   index: CodegenTypes.Int32;
   key: string;
   id: string;
+  // Where the finger is, on the page and in the pressed view, as React Native's touches say it.
+  pageX: CodegenTypes.Double;
+  pageY: CodegenTypes.Double;
+  locationX: CodegenTypes.Double;
+  locationY: CodegenTypes.Double;
 }>;
 
 // The ScrollView shape in dp, so Reanimated's useAnimatedScrollHandler reads it unchanged.
