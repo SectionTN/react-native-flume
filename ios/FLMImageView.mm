@@ -1,6 +1,7 @@
 #import "FLMImageView.h"
 
 #import <React/RCTConvert.h>
+#import <React/RCTViewComponentView.h>
 
 #import "FLMColor.h"
 #import "FLMImages.h"
@@ -190,4 +191,49 @@ static CGSize pixelsOf(UIImage *image)
   FLMLayoutShape(self);
 }
 
+- (UIImage *)picture
+{
+  return _content.image;
+}
+
 @end
+
+static void FLMEachView(UIView *view, void (^run)(UIView *))
+{
+  run(view);
+  for (UIView *child in view.subviews) {
+    FLMEachView(child, run);
+  }
+}
+
+void FLMHandOverPictures(UIView *cell, UIView *row)
+{
+  NSMutableArray<FLMImageView *> *images = [NSMutableArray new];
+  FLMEachView(cell, ^(UIView *view) {
+    if ([view isKindOfClass:FLMImageView.class] && ((FLMImageView *)view).picture != nil) {
+      [images addObject:(FLMImageView *)view];
+    }
+  });
+  if (images.count == 0) {
+    return;
+  }
+  FLMEachView(row, ^(UIView *view) {
+    if (![view isKindOfClass:RCTViewComponentView.class]) {
+      return;
+    }
+    UIView *content = ((RCTViewComponentView *)view).contentView;
+    if (![content isKindOfClass:UIImageView.class] || ((UIImageView *)content).image != nil) {
+      return;
+    }
+    const CGRect place = [view convertRect:view.bounds toView:row];
+    for (FLMImageView *image in images) {
+      const CGRect was = [image convertRect:image.bounds toView:cell];
+      if (fabs(was.origin.x - place.origin.x) < 1 && fabs(was.origin.y - place.origin.y) < 1 &&
+          fabs(was.size.width - place.size.width) < 1 && fabs(was.size.height - place.size.height) < 1) {
+        ((UIImageView *)content).image = image.picture;
+        return;
+      }
+    }
+  });
+}
+
