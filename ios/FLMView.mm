@@ -375,12 +375,14 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
     _layout = [FLMLayout new];
     [_layout configure:flume::ListLayoutConfig() spans:{} sticky:{} breaks:{}];
     _collectionView = [[FLMCollectionView alloc] initWithFrame:self.bounds collectionViewLayout:_layout];
+    // A press starts when the finger goes down, as in React Native's ScrollView. UIKit would wait 150 ms to see if it scrolls.
+    _collectionView.delaysContentTouches = NO;
     __weak FLMView *weakSelf = self;
     _collectionView.didLayout = ^{
       [weakSelf listDidLayout];
     };
-    _collectionView.touchDown = ^(UIView *hit) {
-      [weakSelf listTouchedDown:hit];
+    _collectionView.touchDown = ^BOOL(UIView *hit) {
+      return [weakSelf listTouchedDown:hit];
     };
     _collectionView.keepsStill = ^BOOL {
       return [weakSelf keepsStill];
@@ -1982,7 +1984,7 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
 }
 
 // A touch that stops a fling or a glide, or that never mode spends on the keyboard, never reaches JS, as ScrollView claims it.
-- (void)listTouchedDown:(UIView *)hit
+- (BOOL)listTouchedDown:(UIView *)hit
 {
   BOOL stops = NO;
   if (_collectionView.scrollEnabled) {
@@ -2010,6 +2012,7 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
   if (stops || [self swallowsTapsOn:hit]) {
     FLMWithholdJSTouch(self);
   }
+  return stops;
 }
 
 #pragma mark - List events
@@ -2784,12 +2787,12 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
 
 - (BOOL)collectionView:(UICollectionView *)collectionView shouldHighlightItemAtIndexPath:(NSIndexPath *)indexPath
 {
-  return [self takesPressAt:indexPath] && ![self swallowsTapsOn:nil];
+  return !_collectionView.stopping && [self takesPressAt:indexPath] && ![self swallowsTapsOn:nil];
 }
 
 - (BOOL)collectionView:(UICollectionView *)collectionView shouldSelectItemAtIndexPath:(NSIndexPath *)indexPath
 {
-  return [self takesPressAt:indexPath] && ![self swallowsTapsOn:nil];
+  return !_collectionView.stopping && [self takesPressAt:indexPath] && ![self swallowsTapsOn:nil];
 }
 
 // A React row presses through its own React handlers, so it never emits a row press, as on Android.
@@ -2851,7 +2854,7 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
 // A pressable inside the row handles its own long press.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch
 {
-  if (FLMTouchesPart(touch)) {
+  if (_collectionView.stopping || FLMTouchesPart(touch)) {
     return NO;
   }
   for (UIView *view = touch.view; view != nil && view != _collectionView; view = view.superview) {
