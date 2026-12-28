@@ -46,6 +46,7 @@ static CGSize pixelsOf(UIImage *image)
   UIEdgeInsets _insets;
   NSString *_uri;
   NSString *_imageId;
+  BOOL _uncut;  // onLoad tells the size of the picture, so it is not cut to the box
   BOOL _whole;
   NSString *_failure;  // why the image is not there
   // What was told of the image, as it loads again for another size of the view.
@@ -95,7 +96,8 @@ static CGSize pixelsOf(UIImage *image)
   if (another || ![uri isEqualToString:_uri]) {
     _toldStart = _toldEnd = NO;
   }
-  if ([uri isEqualToString:_uri] && CGSizeEqualToSize(size, _size) && spec.resizeMode == _resizeMode) {
+  const BOOL uncut = imageId != nil;
+  if ([uri isEqualToString:_uri] && CGSizeEqualToSize(size, _size) && spec.resizeMode == _resizeMode && uncut == _uncut) {
     if (_content.image != nil) {
       _content.image = [_content.image imageWithRenderingMode:_tinted ? UIImageRenderingModeAlwaysTemplate
                                                                       : UIImageRenderingModeAutomatic];
@@ -121,6 +123,7 @@ static CGSize pixelsOf(UIImage *image)
   }
   _uri = uri;
   _size = size;
+  _uncut = uncut;
   _resizeMode = spec.resizeMode;
   _whole = NO;
   _failure = nil;
@@ -140,6 +143,7 @@ static CGSize pixelsOf(UIImage *image)
   _cancel = [FLMImages.shared load:request
                               size:size
                         resizeMode:static_cast<RCTResizeMode>(FLMContentMode(spec.resizeMode))
+                             uncut:uncut
                         completion:^(UIImage *image, BOOL whole, NSError *error) {
                           FLMImageView *view = weakSelf;
                           if (view == nil || view->_request != token) {
