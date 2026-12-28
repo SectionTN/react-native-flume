@@ -195,6 +195,22 @@ describe('prerender', () => {
     expect(out.find((e) => e.kind === SlotKind.header)?.slot).toBeLessThan(0);
   });
 
+  it('renders the rows that turned from cells to React rows, unless new data turned most of them', () => {
+    const render = (turned: number[]) =>
+      prerender({
+        table: { ...blank, native: [{ ...bound(1, 'a', 0) }] },
+        keys: Array.from({ length: 100 }, (_, i) => (i === 0 ? 'a' : `k${i}`)),
+        header: false,
+        footer: false,
+        start: 0,
+        nextId: -1,
+        turned,
+      }).map((entry) => entry.key);
+    expect(render([])).toEqual([]);
+    expect(render([40, 41])).toEqual(['k40', 'k41']);
+    expect(render(Array.from({ length: 31 }, (_, i) => i + 1))).toEqual([]);
+  });
+
   it('renders a pinned header with the first rows of a list that opens in the middle', () => {
     const open = (pinsHeader: boolean) =>
       prerender({
