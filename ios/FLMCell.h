@@ -1,5 +1,5 @@
 #import "FLMImageView.h"
-#import "FLMPressKind.h"
+#import "FLMPressTouch.h"
 #import "FLMRowCell.h"
 
 #include <string>
@@ -9,7 +9,7 @@
 @class FLMRowParts;
 
 // A worklet cell: binds through the engine into its own view tree and sizes itself from the bound root.
-@interface FLMCell : FLMRowCell <FLMTouched>
+@interface FLMCell : FLMRowCell <FLMTouched, FLMPressing>
 
 @property (nonatomic) int holderId;
 // The list's, which makes the native views of its rows.
@@ -20,10 +20,9 @@
 @property (nonatomic) BOOL stretches;
 // The bound row's own length along the scroll axis.
 @property (nonatomic, readonly) CGFloat length;
-@property (nonatomic, copy) void (^onPress)(FLMCell *cell, NSString *pressId, FLMPressKind kind, UIView *pressed, CGPoint at);
-@property (nonatomic, readonly) CGPoint finger;  // the last one on the row
-// A point of a pressed view of the row, in the view React Native counts it from: the innermost one the finger went down on.
-- (CGPoint)touch:(CGPoint)at in:(UIView *)pressed of:(NSString *)pressId;
+@property (nonatomic, copy) void (^onPress)(FLMCell *cell, NSString *pressId, FLMPressKind kind, FLMPressPlace place, BOOL pressNext);
+@property (nonatomic, copy) BOOL (^takesPress)(FLMCell *cell);  // whether the row itself is pressed by a finger on it now
+- (void)press;  // the row itself, by a key
 // An image of the row that somebody listens to. The row is told by its key, as an image can be there while the row binds.
 @property (nonatomic, copy) void (^onImage)(const std::string &key, NSString *imageId, FLMImageStage stage, CGSize size, NSString *error);
 // The frame of a view of the row that somebody listens to, in its parent.
@@ -36,10 +35,10 @@
 @property (nonatomic, readonly) BOOL hasParts;
 // Of a cell.pressable that is the row itself, nil for another row.
 @property (nonatomic, readonly, copy) NSString *rowPressId;
-@property (nonatomic, readonly) BOOL rowTakesLong;
 @property (nonatomic, copy) BOOL (^takesLongPress)(void);  // whether the list listens to one
-// After its long press the row stays pressed until the finger lets go.
-@property (nonatomic) BOOL held;
+// The row it shows, for the end of a press whose cell is out of the list by then.
+@property (nonatomic, readonly) int boundIndex;
+- (const std::string &)key;
 - (void)showPartsWithKey:(const std::string &)key index:(int)index;  // of the row it shows, after a bind
 - (void)releaseParts;  // out of the list, so React can let go of them
 

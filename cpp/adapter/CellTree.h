@@ -88,7 +88,7 @@ class CellViews {
   virtual void pressable(ViewHandle view, const std::string& pressId, float pressedOpacity,
                          const std::array<float, 4>& hitSlop, bool takesLong) = 0;
   // Comes after pressable or textLinks, which take the ones before away. The link is its place in textLinks, -1 for a pressable.
-  virtual void pressRules(ViewHandle, int, const PressRules&) {}
+  virtual void pressRules(ViewHandle view, int link, const PressRules& rules) = 0;
   // The props that changed, null for one that is gone.
   virtual void native(ViewHandle view, const std::string& name, const Value& props) = 0;
   // A place keeps its part for life.

@@ -105,7 +105,7 @@ Data and rows:
 | `onPress` | `({ item, index, id }) => void` | | Called when a worklet row or a `cell.pressable` is tapped. `id` is the pressable's `id`, or `undefined` for the row. |
 | `onLongPress` | `({ item, index, id }) => void` | | Called when a worklet row or a `cell.pressable` is touched and held. |
 | `onPressIn` | `({ item, index, id }) => void` | | Called when a finger goes down on a `cell.pressable`, or on a worklet row of a list with `onPress` or `onLongPress`. |
-| `onPressOut` | `({ item, index, id }) => void` | | Called when the finger lets go or leaves. After a tap, `onPress` is called first. |
+| `onPressOut` | `({ item, index, id }) => void` | | Called when the finger lets go or leaves. It comes before `onPress`, or after it when the finger was down for less than 130 ms. |
 
 Layout:
 
@@ -471,7 +471,7 @@ It takes the [props](#props) of `Flume`, except the ones that count or name the 
 | `onPress` | `({ item, index, section, id }) => void` | | Called when an item built by `renderCell` or a `cell.pressable` in it is tapped. |
 | `onLongPress` | `({ item, index, section, id }) => void` | | Called when an item built by `renderCell` or a `cell.pressable` in it is touched and held. |
 | `onPressIn` | `({ item, index, section, id }) => void` | | Called when a finger goes down on a `cell.pressable` in an item, or on an item of a list with `onPress` or `onLongPress`. |
-| `onPressOut` | `({ item, index, section, id }) => void` | | Called when the finger lets go or leaves. After a tap, `onPress` is called first. |
+| `onPressOut` | `({ item, index, section, id }) => void` | | Called when the finger lets go or leaves. It comes before `onPress`, or after it when the finger was down for less than 130 ms. |
 | `onStickyHeaderChange` | `({ section, index }) => void` | | Called with the section whose header pins to the top when it changes, and its index in `sections`. |
 | `onSectionPress` | `({ section, part, id }) => void` | | Called when a header or a footer built by a worklet is tapped. `part` is `'header'` or `'footer'`. |
 | `ItemSeparatorComponent` | `ComponentType \| ReactElement` | | Renders a component between the React items of a section. `separator` draws in the same places, and so does `renderSeparatorCell` for worklet items. |

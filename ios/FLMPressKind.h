@@ -8,16 +8,17 @@ typedef NS_ENUM(NSInteger, FLMPressKind) {
   FLMPressKindOut,
 };
 
-// What happened to a pressable, in which view, and where in it the finger is.
-typedef void (^FLMPressBlock)(NSString *pressId, FLMPressKind kind, UIView *pressed, CGPoint at);
+// Where a press is, on the page and in the view React Native counts it from.
+typedef struct {
+  CGPoint page;
+  CGPoint in;
+} FLMPressPlace;
+
+// What happened to a pressable. pressNext is on an Out whose press comes right after it.
+typedef void (^FLMPressBlock)(NSString *pressId, FLMPressKind kind, FLMPressPlace place, BOOL pressNext);
+typedef FLMPressPlace (^FLMPlaceBlock)(NSString *pressId, UIView *pressed, CGPoint at);
 
 // A view that takes presses. A second finger on it is not a press of its own.
 @protocol FLMTouched <NSObject>
 @property (nonatomic) int touchedView;  // the engine's id of the view in it the finger went down on, -1 until it is looked up
 @end
-
-// Whether a finger is still on the screen.
-static inline BOOL FLMIsDown(UITouch *touch)
-{
-  return touch != nil && touch.phase != UITouchPhaseEnded && touch.phase != UITouchPhaseCancelled;
-}

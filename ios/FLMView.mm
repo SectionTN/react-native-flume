@@ -6,7 +6,6 @@
 #import <React/RCTConversions.h>
 #import <React/RCTI18nUtil.h>
 #import <React/RCTMountingTransactionObserving.h>
-#import <React/RCTSurfaceView.h>
 #import <React/RCTUtils.h>
 
 #import "FLMBindStats.h"
@@ -221,20 +220,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 }  // namespace
 
-// A point on the page as React Native counts it, from the corner of the surface. A modal has the window's.
-static CGPoint FLMPagePoint(UIView *view, CGPoint point)
-{
-  UIView *surface = view;
-  while (surface != nil && ![surface isKindOfClass:RCTSurfaceView.class]) {
-    surface = surface.superview;
-  }
-  return [view convertPoint:point toView:surface];
-}
-
 @interface FLMView () <RCTFlumeViewViewProtocol,
                        UICollectionViewDataSource,
                        UICollectionViewDelegate,
-                       UIGestureRecognizerDelegate,
                        RCTMountingTransactionObserving,
                        FLMSlotViewHost>
 @end
@@ -298,8 +286,6 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
   CFTimeInterval _rebindEnds;  // when the animation around the last rebind in place ends
   CGFloat _paddingWidth;  // the width percent padding last resolved against
   CGFloat _fontScale;  // the font size multiplier the store's text was measured at
-  UILongPressGestureRecognizer *_rowLongPress;
-  __weak FLMCell *_heldCell;  // under a finger after its long press
   flume::ScrollEvents _scrollEvents;
   BOOL _emitScrollEvents;
   flume::ViewabilityTrackers _viewability;
@@ -423,11 +409,6 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
     _collectionView.dataSource = self;
     _collectionView.delegate = self;
     _collectionView.allowsSelection = NO;
-    _rowLongPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(rowLongPressed:)];
-    _rowLongPress.minimumPressDuration = 0.5;
-    _rowLongPress.delegate = self;
-    _rowLongPress.enabled = NO;
-    [_collectionView addGestureRecognizer:_rowLongPress];
     self.contentView = _collectionView;
     _bay = [UIView new];
     _bay.hidden = YES;
@@ -605,7 +586,6 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
   _tellsPressed = next.tellsPressed;
   _collectionView.allowsSelection = _rowsPressable;
   _takesLongPress = next.takesLongPress;
-  _rowLongPress.enabled = _rowsPressable && _takesLongPress;
   [self updateScrollProps:next old:old];
   // React Native applies the control's look before it begins refreshing.
   if (next.refreshTintColor != old.refreshTintColor) {
@@ -1512,15 +1492,12 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
     cell.holderId = ++_nextHolderId;
     // The index is read at press time, so a reused cell reports the row it shows now.
     __weak FLMView *weakSelf = self;
-    cell.onPress = ^(FLMCell *row, NSString *pressId, FLMPressKind kind, UIView *pressed, CGPoint at) {
+    cell.onPress = ^(FLMCell *row, NSString *pressId, FLMPressKind kind, FLMPressPlace place, BOOL pressNext) {
+      [weakSelf emitPress:kind of:row pressId:pressId place:place pressNext:pressNext];
+    };
+    cell.takesPress = ^BOOL(FLMCell *row) {
       FLMView *view = weakSelf;
-      if (view == nil) {
-        return;
-      }
-      NSIndexPath *path = [view->_collectionView indexPathForCell:row];
-      if (path != nil) {
-        [view emitPress:path.item pressId:pressId kind:kind of:row in:pressed at:at];
-      }
+      return view != nil && view->_rowsPressable && [view takesPressOn:row] && ![view swallowsTapsOn:nil];
     };
     cell.onImage = ^(const std::string &key, NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) {
       [weakSelf emitImage:imageId of:key stage:stage size:size error:error];
@@ -2727,34 +2704,30 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
   }
 }
 
-- (void)emitPress:(NSInteger)position
-          pressId:(NSString *)pressId
-             kind:(FLMPressKind)kind
-               of:(FLMCell *)cell
-               in:(UIView *)pressed
-               at:(CGPoint)at
+- (void)emitPress:(FLMPressKind)kind of:(FLMCell *)cell pressId:(NSString *)pressId place:(FLMPressPlace)place pressNext:(BOOL)pressNext
 {
-  const CGPoint in = [cell touch:at in:pressed of:pressId];
   if (!_tellsPressed && (kind == FLMPressKindIn || kind == FLMPressKindOut)) {
     return;
   }
   auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter);
-  const int row = _rows.dataIndex(static_cast<int>(position));
+  // Without a place in the list any more, it has the one it was bound at.
+  NSIndexPath *path = [_collectionView indexPathForCell:cell];
+  const int row = path != nil ? _rows.dataIndex(static_cast<int>(path.item)) : cell.boundIndex;
   if (emitter == nullptr || row < 0) {
     return;
   }
-  std::string key = flume::Engine::instance().keyAt(_storeId, row);
+  std::string key = cell.key;
   std::string id = pressId.length > 0 ? std::string(pressId.UTF8String) : std::string();
-  const CGPoint page = FLMPagePoint(pressed, at);
+  const auto &[page, in] = place;
   switch (kind) {
     case FLMPressKindPress:
-      return emitter->onCellPress({row, key, id, page.x, page.y, in.x, in.y});
+      return emitter->onCellPress({row, key, id, page.x, page.y, in.x, in.y, false});
     case FLMPressKindLong:
-      return emitter->onCellLongPress({row, key, id, page.x, page.y, in.x, in.y});
+      return emitter->onCellLongPress({row, key, id, page.x, page.y, in.x, in.y, false});
     case FLMPressKindIn:
-      return emitter->onCellPressIn({row, key, id, page.x, page.y, in.x, in.y});
+      return emitter->onCellPressIn({row, key, id, page.x, page.y, in.x, in.y, false});
     case FLMPressKindOut:
-      return emitter->onCellPressOut({row, key, id, page.x, page.y, in.x, in.y});
+      return emitter->onCellPressOut({row, key, id, page.x, page.y, in.x, in.y, static_cast<bool>(pressNext)});
   }
 }
 
@@ -2782,19 +2755,19 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
 }
 
 // A touch on an input or anything else React drew never gets here.
-- (BOOL)takesPressAt:(NSIndexPath *)path
+- (BOOL)takesPressOn:(FLMCell *)cell
 {
-  return !_pressesById || [self rowPressIdAt:path].length > 0;
+  return !_pressesById || cell.rowPressId.length > 0;
 }
 
 - (BOOL)collectionView:(UICollectionView *)collectionView shouldHighlightItemAtIndexPath:(NSIndexPath *)indexPath
 {
-  return !_collectionView.stopping && [self takesPressAt:indexPath] && ![self swallowsTapsOn:nil];
+  return !_collectionView.stopping && [self takesPressOn:[self cellAt:indexPath]] && ![self swallowsTapsOn:nil];
 }
 
 - (BOOL)collectionView:(UICollectionView *)collectionView shouldSelectItemAtIndexPath:(NSIndexPath *)indexPath
 {
-  return !_collectionView.stopping && [self takesPressAt:indexPath] && ![self swallowsTapsOn:nil];
+  return !_collectionView.stopping && [self takesPressOn:[self cellAt:indexPath]] && ![self swallowsTapsOn:nil];
 }
 
 // A React row presses through its own React handlers, so it never emits a row press, as on Android.
@@ -2810,63 +2783,12 @@ static CGPoint FLMPagePoint(UIView *view, CGPoint point)
   return [cell isKindOfClass:FLMCell.class] ? (FLMCell *)cell : nil;
 }
 
-- (NSString *)rowPressIdAt:(NSIndexPath *)path
-{
-  return [self cellAt:path].rowPressId ?: @"";
-}
-
 - (void)collectionView:(UICollectionView *)collectionView didSelectItemAtIndexPath:(NSIndexPath *)indexPath
 {
   [collectionView deselectItemAtIndexPath:indexPath animated:NO];
   if (![self reactRowAt:indexPath]) {
-    FLMCell *cell = [self cellAt:indexPath];
-    [self emitPress:indexPath.item pressId:[self rowPressIdAt:indexPath] kind:FLMPressKindPress of:cell in:cell at:cell.finger];
+    [[self cellAt:indexPath] press];
   }
-}
-
-- (void)rowLongPressed:(UILongPressGestureRecognizer *)recognizer
-{
-  if (recognizer.state == UIGestureRecognizerStateBegan) {
-    NSIndexPath *path = [_collectionView indexPathForItemAtPoint:[recognizer locationInView:_collectionView]];
-    if (path != nil && ![self reactRowAt:path] && [self takesPressAt:path]) {
-      _heldCell = [self cellAt:path];
-      _heldCell.held = YES;
-      [self emitPress:path.item
-              pressId:[self rowPressIdAt:path]
-                 kind:FLMPressKindLong
-                   of:_heldCell
-                   in:_heldCell
-                   at:[recognizer locationInView:_heldCell]];
-    }
-  } else if (recognizer.state != UIGestureRecognizerStateChanged) {
-    _heldCell.held = NO;
-    _heldCell = nil;
-  }
-}
-
-// The touch of a row that has no long press stays a touch, which is a press when the finger lets go.
-- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer
-{
-  if (recognizer != _rowLongPress || !_pressesById) {
-    return YES;
-  }
-  NSIndexPath *path = [_collectionView indexPathForItemAtPoint:[recognizer locationInView:_collectionView]];
-  return path != nil && [self cellAt:path].rowTakesLong;
-}
-
-// A pressable inside the row handles its own long press.
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch
-{
-  if (_collectionView.stopping || FLMTouchesPart(touch)) {
-    return NO;
-  }
-  for (UIView *view = touch.view; view != nil && view != _collectionView; view = view.superview) {
-    // A React row emits no row press, and a recognized long press would cancel its own controls' touches.
-    if (FLMTakesPress(view) || [view isKindOfClass:FLMSlotCell.class]) {
-      return NO;
-    }
-  }
-  return YES;
 }
 
 #pragma mark - Commands
