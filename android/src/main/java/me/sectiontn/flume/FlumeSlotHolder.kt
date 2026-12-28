@@ -21,10 +21,16 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
   var onShown: ((Boolean) -> Unit)? = null
   private var touch = PointerEvents.NONE
   private var shown = false
+  private var measuredPx = 0
+  // The length it was laid out at, null before it showed its view.
+  private var laidPx: Int? = null
 
   override val pointerEvents: PointerEvents get() = touch
 
   val ready: Boolean get() = view?.measured == true
+  // The row has another length than the list laid it out at, until the next layout pass.
+  val resized: Boolean get() = ready && lengthPx() != laidPx
+  val hadLength: Boolean get() = laidPx != null
 
   init {
     visibility = INVISIBLE
@@ -36,6 +42,7 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
   fun show(next: FlumeSlotView?) {
     val previous = own
     if (previous !== next) {
+      laidPx = null
       if (previous != null && previous.parent === this) {
         removeView(previous)
         parking.addView(previous)
@@ -62,7 +69,8 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
   // A ReactViewGroup throws on an UNSPECIFIED spec, so the view is measured at its own Fabric size.
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     own?.takeIf { it.measured }?.let { it.measure(exactly(it.measuredWidth), exactly(it.measuredHeight)) }
-    val main = view?.takeIf { it.measured }?.lengthPx(horizontal) ?: estimatePx
+    val main = lengthPx()
+    measuredPx = main
     if (horizontal) {
       setMeasuredDimension(main, MeasureSpec.getSize(heightMeasureSpec))
     } else {
@@ -72,7 +80,10 @@ class FlumeSlotHolder(context: Context, private val parking: ViewGroup) : ViewGr
 
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
     own?.takeIf { it.measured }?.let { it.layout(0, 0, it.measuredWidth, it.measuredHeight) }
+    laidPx = if (ready) measuredPx else null
   }
+
+  private fun lengthPx() = view?.takeIf { it.measured }?.lengthPx(horizontal) ?: estimatePx
 
   private fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY)
 }

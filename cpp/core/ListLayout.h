@@ -100,6 +100,8 @@ class ListLayout {
   LengthChange setLength(int index, float length, int anchor, float viewportLength = 0, bool ahead = false);
   // Many at once, which a masonry list places once.
   LengthChange setLengths(std::span<const std::pair<int, float>> lengths, int anchor, float viewportLength, bool ahead = false);
+  // What setLengths would answer, without taking the lengths. The content's move leaves out new estimates.
+  LengthChange changeWith(std::span<const std::pair<int, float>> lengths, int anchor, float viewportLength) const;
   // Position and length pairs, with no anchor. Skips a position out of range and an unchanged measured length, returns how many changed.
   // The estimates up to laidOut stay, as the rows on screen were laid out at them.
   // Views holds the whole px each row takes on screen, where that is not its length.
@@ -128,6 +130,7 @@ class ListLayout {
   // So does one that left the screen before they did, as the ones shown keep the length they have. Whether any length moved.
   bool catchUp(int firstShown = 0, int lastShown = -1);
   int count() const { return static_cast<int>(items_.size()); }
+  const LaneSpans& spans() const { return spans_; }
   int rowCount() const { return static_cast<int>(rows_.size()); }
   int rowOf(int index) const { return rowOf_[index]; }
   float rowLength(int row) const { return rows_[row].length; }
@@ -167,6 +170,10 @@ class ListLayout {
   // What stays in place while an item takes a new length: the item itself when it was empty and the content starts with it at
   // that edge, so it grows into view.
   int anchorFor(int index, double viewportStart, float viewportLength) const;
+  // For a row that the start of the viewport cuts and that takes this length: how far the list scrolls with it when it is what
+  // the user reads. Not at all while it fills half of the viewport or more, before and after. To its start when it covered the
+  // rest of the viewport and got shorter than that. Nothing when the rows after it stay in place instead.
+  std::optional<double> readingMove(int index, float length, double viewportStart, float viewportLength) const;
   // The edge that stays in place, its bottom when inverted or stacking from the end, in content coordinates.
   double anchorEdgeOf(int index, float viewportLength) const;
   std::vector<int> itemsIn(double start, double end, float viewportLength) const;

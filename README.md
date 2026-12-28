@@ -583,6 +583,9 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
   - [x] Views from Expo modules, such as gradients, blurs and images
   - [x] Rows, grids and horizontal lists that follow right-to-left apps
   - [x] React components inside worklet rows
+  - [x] Styled words inside a text
+  - [x] Images that ship with the app
+  - [x] `transform` in worklet rows
 - [ ] 0.4: A compiler that runs your `renderItem` on the UI thread
 - [ ] 0.5: Faster rows and no flash when the list changes
 - [ ] 0.6: Web

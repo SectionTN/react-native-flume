@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <set>
+#include <unordered_map>
 #include <utility>
 
 #include "adapter/ScrollEvents.h"
@@ -60,12 +62,19 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   UIEdgeInsets _keptEdgeInsets;
   BOOL _keptEdgeFromEnd;
   CGFloat _keptShift;
+  std::vector<std::pair<int, float>> _changedLengths;  // of the changed rows the batch can show
+  std::set<int> _changedRows;  // the ones that were measured for it, at their next positions
+  BOOL _placesChanged;  // the batch moves rows along with the changed ones
+  int _changedCut;  // the item with new data in the row that the start of the viewport cuts, until it measures, -1 for none
+  std::unordered_map<int, CGRect> _placesBefore;  // of the rows that a change can let in, for the way they come
+  CGFloat _lead;  // how far the rows stand after their place in the content, until that batch
 }
 
 - (instancetype)init
 {
   if (self = [super init]) {
     _pinnedIndex = -1;
+    _changedCut = -1;
     _keptEdge = NAN;
   }
   return self;
@@ -203,7 +212,8 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     }
   }
   _wallMeasured = 0;
-  if (!ops.inserted.empty()) {
+  [self placeChangedRows];
+  if (!ops.inserted.empty() || (_placesChanged && (!ops.removed.empty() || !ops.moved.empty()))) {
     [self measureNewBatchRows];
   }
   return retyped;
@@ -321,7 +331,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const CGFloat start = _config.horizontal ? insets.left : insets.top;
   const CGFloat end = _config.horizontal ? insets.right : insets.bottom;
   const CGFloat origin = _config.horizontal ? bounds.origin.x : bounds.origin.y;
-  return FLMViewport{origin + start, std::max<CGFloat>(0, [self mainLength:bounds.size] - start - end)};
+  return FLMViewport{origin + start - _lead, std::max<CGFloat>(0, [self mainLength:bounds.size] - start - end)};
 }
 
 - (std::vector<int>)itemsFrom:(CGFloat)start to:(CGFloat)end
@@ -364,11 +374,16 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return CGRectMake(rect.x, rect.y, rect.width, rect.height);
 }
 
+- (CGRect)led:(CGRect)frame
+{
+  return _config.horizontal ? CGRectOffset(frame, _lead, 0) : CGRectOffset(frame, 0, _lead);
+}
+
 - (UICollectionViewLayoutAttributes *)attributesOf:(int)index
 {
   FLMLayoutAttributes *attributes =
       [FLMLayoutAttributes layoutAttributesForCellWithIndexPath:[NSIndexPath indexPathForItem:index inSection:0]];
-  attributes.frame = [self frameOf:index];
+  attributes.frame = [self led:[self frameOf:index]];
   auto separator = _model->separatorRect(index, [self crossLength:_bounds]);
   if (separator) {
     attributes.separatorFrame = CGRectMake(separator->x, separator->y, separator->width, separator->height);
@@ -406,8 +421,8 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
   const auto [from, to] = _model->contentSpan(_viewportLength);
   const CGSize size = view.bounds.size;
-  _contentBackground.frame = _config.horizontal ? CGRectMake(from, 0, to - from, size.height)
-                                                : CGRectMake(0, from, size.width, to - from);
+  _contentBackground.frame = [self led:_config.horizontal ? CGRectMake(from, 0, to - from, size.height)
+                                                           : CGRectMake(0, from, size.width, to - from)];
 }
 - (void)setSeparatorColor:(UIColor *)separatorColor
 {
@@ -494,9 +509,9 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 {
   CGRect frame = attributes.frame;
   if (_config.horizontal) {
-    frame.origin.x = start;
+    frame.origin.x = start + _lead;
   } else {
-    frame.origin.y = start;
+    frame.origin.y = start + _lead;
   }
   attributes.frame = frame;
   attributes.zIndex = attributes.indexPath.item < _config.dataStart ? 2 : 1;
@@ -608,9 +623,16 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 // UIScrollView's range on the scroll axis, with the adjusted insets.
 - (CGFloat)clampedOffset:(float)offset
 {
+  return [self clampedOffset:offset grown:0];
+}
+
+// In content that long and a bit more.
+- (CGFloat)clampedOffset:(float)offset grown:(double)grown
+{
   const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
   const CGSize size = self.collectionView.bounds.size;
-  const float content = _model->contentLength(static_cast<float>([self viewportFor:self.collectionView.bounds].length));
+  const float content =
+      static_cast<float>(_model->contentLength(static_cast<float>([self viewportFor:self.collectionView.bounds].length)) + grown);
   return flume::clampOffset(offset, content, static_cast<float>([self mainLength:size]),
                             static_cast<float>(_config.horizontal ? insets.left : insets.top),
                             static_cast<float>(_config.horizontal ? insets.right : insets.bottom));
@@ -860,7 +882,165 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   [self moveOffset:offset];
 }
 
-// The rows a batch adds measure once its ops are in the layout, around the row it keeps in place or the kept offset.
+- (BOOL)leads
+{
+  return _lead != 0;
+}
+
+- (void)measureChangedRowsWithSpans:(const flume::LaneSpans &)spans
+{
+  _changedLengths.clear();
+  _changedRows.clear();
+  _placesBefore.clear();
+  if (!_update || self.measureItem == nil) {
+    return;
+  }
+  UICollectionView *view = self.collectionView;
+  const std::vector<int> &changed = _update->ops.changed;
+  const double start = [self viewportFor:view.bounds].start;
+  double shrunk = 0;
+  // The rows are at their previous positions here, and the data at the next ones.
+  const auto measure = [&](int index) {
+    const std::optional<int> next = flume::mapIndex(_update->ops, index);
+    if (!next || std::find(changed.begin(), changed.end(), *next) == changed.end() || !_changedRows.insert(*next).second) {
+      return;
+    }
+    const CGFloat length = self.measureItem(*next);
+    if (length >= 0 && length != _model->itemLength(index)) {
+      _changedLengths.emplace_back(*next, static_cast<float>(length));
+      shrunk += std::max(0., static_cast<double>(_model->itemLength(index)) - length);
+    }
+  };
+  _placesChanged = YES;
+  _measureSpans = &spans;
+  // UIKit binds every one that has a cell with the batch: the pinned ones, and those it prepared ahead, too.
+  for (NSIndexPath *path in view.indexPathsForVisibleItems) {
+    measure(static_cast<int>(path.item));
+  }
+  for (int index : _model->itemsIn(start - _viewportLength, start + 2 * _viewportLength, _viewportLength)) {
+    if ([view cellForItemAtIndexPath:[NSIndexPath indexPathForItem:index inSection:0]] != nil) {
+      measure(index);
+    }
+  }
+  // A shorter row lets in the ones next to the viewport.
+  std::vector<int> entering;
+  if (shrunk > 0) {
+    entering = _model->itemsIn(start - shrunk, start + _viewportLength + shrunk, _viewportLength);
+    for (int index : entering) {
+      measure(index);
+    }
+  }
+  _measureSpans = nullptr;
+  [self keepReadRow];
+  const flume::ListOps &ops = _update->ops;
+  if (ops.removed.empty() && ops.inserted.empty() && ops.moved.empty()) {
+    [self leadBatchWithSpans:spans];
+  }
+  for (int index : entering) {
+    if (const std::optional<int> next = flume::mapIndex(ops, index)) {
+      _placesBefore[*next] = [self led:[self frameOf:index]];
+    }
+  }
+}
+
+// What the user reads stays in place of the first row that starts in view, when the batch measured the row for it.
+- (void)keepReadRow
+{
+  const std::optional<std::pair<int, int>> cut = [self changedCutRow];
+  _changedCut = -1;
+  if (!cut || _update->outcome == flume::AnchorOutcome::KeepOffset) {
+    return;
+  }
+  float length = 0;
+  const flume::IndexRange items = _model->itemsOfRows(_model->rowOf(cut->first), _model->rowOf(cut->first));
+  for (int index = items.first; index <= items.last; index++) {
+    const std::optional<int> next = flume::mapIndex(_update->ops, index);
+    const auto changed = std::find_if(_changedLengths.begin(), _changedLengths.end(),
+                                      [&](const auto &entry) { return next && entry.first == *next; });
+    length = std::max(length, changed != _changedLengths.end() ? changed->second : _model->itemLength(index));
+  }
+  const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
+  const float viewportLength = static_cast<float>(viewport.length);
+  if (const auto move = _model->readingMove(cut->first, length, viewport.start, viewportLength)) {
+    const float edge = static_cast<float>(_model->anchorEdgeOf(cut->first, viewportLength) - *move);
+    _update->items.insert(_update->items.begin(), {cut->first, edge});
+  }
+}
+
+// An item with new data in the row that the start of the viewport cuts, before and after the ops. None when they move it away from
+// the first row that starts in view.
+- (std::optional<std::pair<int, int>>)changedCutRow
+{
+  if (!_update || _update->items.empty()) {
+    return std::nullopt;
+  }
+  const flume::ListOps &ops = _update->ops;
+  const double start = [self viewportFor:self.collectionView.bounds].start;
+  const int anchor = _update->items.front().first;
+  const std::optional<int> anchorNext = flume::mapIndex(ops, anchor);
+  for (const auto &[index, edge] : _update->items) {
+    const std::optional<int> next = flume::mapIndex(ops, index);
+    if (edge < start - 0.5 && next && std::find(ops.changed.begin(), ops.changed.end(), *next) != ops.changed.end() &&
+        (!anchorNext || *anchorNext - *next == anchor - index)) {
+      return std::pair<int, int>{index, *next};
+    }
+  }
+  return std::nullopt;
+}
+
+- (BOOL)measuredChangedRow:(int)next
+{
+  return _changedRows.count(next) != 0;
+}
+
+- (void)leadBatchWithSpans:(const flume::LaneSpans &)spans
+{
+  const std::optional<std::pair<int, float>> kept = [self keptItem];
+  if (_changedLengths.empty() || !kept || !(spans == _model->spans())) {
+    return;
+  }
+  const flume::LengthChange change = _model->changeWith(_changedLengths, kept->first, _viewportLength);
+  const CGFloat target = [self clampedOffset:static_cast<float>(_update->offset + change.anchorMoved) grown:change.contentMoved];
+  const CGFloat lead = target - _update->offset;
+  if (std::fabs(lead) < 0.5) {
+    return;
+  }
+  _lead = lead;
+  _keptShift += lead;
+  CGPoint offset = self.collectionView.contentOffset;
+  if (_config.horizontal) {
+    offset.x += lead;
+  } else {
+    offset.y += lead;
+  }
+  [UIView performWithoutAnimation:^{
+    [self invalidateLayout];
+    [self moveOffset:offset];
+    [self.collectionView layoutIfNeeded];
+  }];
+}
+
+// The new lengths go in with the batch, so UIKit moves the rows after a changed one along with it.
+- (void)placeChangedRows
+{
+  if (_changedLengths.empty()) {
+    return;
+  }
+  _model->setLengths(_changedLengths, -1, _viewportLength);
+  _changedLengths.clear();
+  if (_lead == 0) {
+    return;
+  }
+  _lead = 0;
+  // The next scroll counts from here, or it would hide a pinned header by the lead.
+  const BOOL nested = _keepsOffset;
+  _keepsOffset = YES;
+  [self hidePinnedFor:self.collectionView.bounds];
+  _keepsOffset = nested;
+}
+
+// The rows a batch adds, and the changed ones it lets in, measure once its ops are in the layout, around the row it keeps in place
+// or the kept offset.
 - (void)measureNewBatchRows
 {
   if (!_update) {
@@ -873,13 +1053,36 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     return;
   }
   const int row = _model->rowOf(item);
-  flume::batchRows(flume::IndexRange{row, row}, _measureViewport, [self rowCount], [&](int at) {
+  // A viewport past each edge of the screen, which UIKit prepares, also when that row is at the other edge.
+  const float inside =
+      kept ? static_cast<float>(std::fabs(kept->second - [self viewportFor:self.collectionView.bounds].start)) : 0;
+  flume::batchRows(flume::IndexRange{row, row}, _measureViewport + std::min(inside, _measureViewport), [self rowCount], [&](int at) {
     [self measureRows:flume::IndexRange{at, at}];
+    [self measureChangedRowsIn:at];
     return _model->rowStride(at);
   });
   // UIKit asks for the offset with these lengths, so nothing moves here.
   _measureMoved = 0;
   _measuredAny = NO;
+}
+
+- (void)measureChangedRowsIn:(int)row
+{
+  if (!_placesChanged) {
+    return;
+  }
+  const std::vector<int> &changed = _update->ops.changed;
+  const flume::IndexRange items = _model->itemsOfRows(row, row);
+  for (int index = items.first; index <= items.last; index++) {
+    if (std::find(changed.begin(), changed.end(), index) == changed.end() || !_changedRows.insert(index).second) {
+      continue;
+    }
+    const CGFloat length = self.measureItem(index);
+    if (length >= 0 && length != _model->itemLength(index)) {
+      const std::pair<int, float> placed{index, static_cast<float>(length)};
+      _model->setLengths({&placed, 1}, -1, _viewportLength);
+    }
+  }
 }
 
 // The first recorded row that survives the batch and where its edge was, none when the batch keeps the offset.
@@ -940,6 +1143,8 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   update.outcome = decision.outcome;
   _update = std::move(update);
   _appearShift = 0;
+  const std::optional<std::pair<int, int>> cut = [self changedCutRow];
+  _changedCut = cut ? cut->second : -1;
   return decision;
 }
 
@@ -1015,14 +1220,14 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 
 - (CGSize)collectionViewContentSize
 {
-  CGFloat content = _model->contentLength(_viewportLength);
+  CGFloat content = _model->contentLength(_viewportLength) + _lead;
   return _config.horizontal ? CGSizeMake(content, _bounds.height) : CGSizeMake(_bounds.width, content);
 }
 
 - (NSArray<UICollectionViewLayoutAttributes *> *)layoutAttributesForElementsInRect:(CGRect)rect
 {
-  const float start = _config.horizontal ? CGRectGetMinX(rect) : CGRectGetMinY(rect);
-  const float end = _config.horizontal ? CGRectGetMaxX(rect) : CGRectGetMaxY(rect);
+  const float start = (_config.horizontal ? CGRectGetMinX(rect) : CGRectGetMinY(rect)) - _lead;
+  const float end = (_config.horizontal ? CGRectGetMaxX(rect) : CGRectGetMaxY(rect)) - _lead;
   std::vector<int> items = _model->itemsIn(start, end, _viewportLength);
   if (!items.empty()) {
     const auto [first, last] = std::minmax_element(items.begin(), items.end());
@@ -1268,10 +1473,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   UICollectionViewLayoutInvalidationContext *context =
       [super invalidationContextForPreferredLayoutAttributes:preferred withOriginalAttributes:original];
   const int index = static_cast<int>(original.indexPath.item);
-  const int anchor = _model->anchorFor(index, [self viewportFor:self.collectionView.bounds].start, _viewportLength);
   const std::optional<flume::VisualEdge> edge = [self edgeHeldFor:index];
-  const flume::LengthChange change =
-      _model->setLength(index, [self mainLength:preferred.size], anchor, _viewportLength);
+  const flume::LengthChange change = [self placeLength:static_cast<float>([self mainLength:preferred.size])
+                                                    at:index
+                                              viewport:_viewportLength];
   const CGFloat moved = [self offsetMoveAfter:change atItem:index holding:edge];
   const CGFloat grown = change.contentMoved;
   context.contentOffsetAdjustment = _config.horizontal ? CGPointMake(moved, 0) : CGPointMake(0, moved);
@@ -1313,7 +1518,15 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   if (!_updating && !_resizes && UIView.inheritedAnimationDuration > 0) {
     return [[self layoutAttributesForItemAtIndexPath:indexPath] copy];
   }
-  if (_appearShift == 0) {
+  // UIKit knows the old places of the rows around the viewport only.
+  const auto before = _placesBefore.find(static_cast<int>(indexPath.item));
+  if (_updating && before != _placesBefore.end()) {
+    UICollectionViewLayoutAttributes *attributes = [[self layoutAttributesForItemAtIndexPath:indexPath] copy];
+    attributes.frame = before->second;
+    return attributes;
+  }
+  // The kept offset is a float, so one that did not move can be off by a hair.
+  if (std::fabs(_appearShift) < 0.1) {
     return nil;
   }
   UICollectionViewLayoutAttributes *attributes = [[self layoutAttributesForItemAtIndexPath:indexPath] copy];
@@ -1337,6 +1550,8 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 {
   [super finalizeCollectionViewUpdates];
   _updating = NO;
+  _placesChanged = NO;
+  _placesBefore.clear();
   _update.reset();
   _keptShift += _appearShift;
   _appearShift = 0;
@@ -1345,6 +1560,29 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   for (const auto &[index, length] : late) {
     [self setLength:length forItem:index];
   }
+}
+
+// With the row in place that the user reads, see readingMove in ListLayout.h. A React row tells no more than its new length.
+- (flume::LengthChange)placeLength:(float)length at:(int)index viewport:(float)viewportLength
+{
+  const double start = [self viewportFor:self.collectionView.bounds].start;
+  const BOOL reads = index == _changedCut || (_model->measured(index) && _readsOn != nil && _readsOn());
+  std::optional<double> move;
+  if (reads) {
+    float row = length;
+    const flume::IndexRange items = _model->itemsOfRows(_model->rowOf(index), _model->rowOf(index));
+    for (int other = items.first; other <= items.last; other++) {
+      row = other == index ? row : std::max(row, _model->itemLength(other));
+    }
+    move = _model->readingMove(index, row, start, viewportLength);
+  }
+  if (index == _changedCut) {
+    _changedCut = -1;
+  }
+  flume::LengthChange change =
+      _model->setLength(index, length, move ? index : _model->anchorFor(index, start, viewportLength), viewportLength);
+  change.anchorMoved += move.value_or(0);
+  return change;
 }
 
 // The edge that a row's new length leaves the list on, asked before it. A masonry list at its end stays there while a row gets
@@ -1414,9 +1652,8 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   // React rows report between a resize and its layout pass, when _viewportLength is still the old one.
   const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
   const float viewportLength = static_cast<float>(viewport.length);
-  const int anchor = _model->anchorFor(item, viewport.start, viewportLength);
   const std::optional<flume::VisualEdge> edge = [self edgeHeldFor:item];
-  const flume::LengthChange change = _model->setLength(item, static_cast<float>(length), anchor, viewportLength);
+  const flume::LengthChange change = [self placeLength:static_cast<float>(length) at:item viewport:viewportLength];
   UICollectionViewLayoutInvalidationContext *context = [UICollectionViewLayoutInvalidationContext new];
   const CGFloat moved = [self offsetMoveAfter:change atItem:item holding:edge];
   const CGFloat grown = change.contentMoved;

@@ -37,6 +37,14 @@ TEST_CASE("a negative throttle sends the first scroll and forced ones only") {
   CHECK(events.scrolled(9100));
 }
 
+TEST_CASE("content that moves the offset tells it inside the interval, and a scroll after it waits again") {
+  ScrollEvents events;
+  events.setThrottleMs(100);
+  CHECK(events.scrolled(1000));
+  CHECK(events.moved(1010));
+  CHECK_FALSE(events.scrolled(1050));
+}
+
 TEST_CASE("a drag edge sends the next scroll inside the interval") {
   ScrollEvents events;
   events.setThrottleMs(100);

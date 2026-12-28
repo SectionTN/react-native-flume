@@ -1,9 +1,14 @@
 package me.sectiontn.flume
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.view.animation.LinearInterpolator
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.RecyclerView
 
-// RecyclerView's animator, held still for the layout that rebinds every row at a new shape or size.
+// RecyclerView's animator, held still for the layout that rebinds every row at a new shape or size. A row that changes its size
+// grows or shrinks along with the rows after it, which RecyclerView moves.
 class FlumeItemAnimator : DefaultItemAnimator() {
   // Set before such a rebind and cleared once its layout completes, so its rows land in place instead of fading in.
   var still = false
@@ -11,14 +16,43 @@ class FlumeItemAnimator : DefaultItemAnimator() {
   // Set for a layout that keeps the visual end in view: rows already shown land in place, and only new ones fade in.
   var holdsMoves = false
 
+  // The rows whose boxes wait for the moves to start, each with its ride, and the animations of those on their way.
+  private val held = ArrayList<Pair<FlumeCellView, Int>>()
+  private val running = HashSet<ValueAnimator>()
+  private var removes = false
+  private var keepsBoxes = false
+
+  override fun recordPreLayoutInformation(
+    state: RecyclerView.State,
+    holder: RecyclerView.ViewHolder,
+    changeFlags: Int,
+    payloads: MutableList<Any>,
+  ): ItemHolderInfo {
+    // Every row, as the one next to a longer tile of a grid changes with it.
+    if (!still && !holdsMoves) cellOf(holder)?.noteBoxes()
+    return super.recordPreLayoutInformation(state, holder, changeFlags, payloads)
+  }
+
   override fun animateAppearance(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo?, post: ItemHolderInfo): Boolean =
     if (still || (holdsMoves && pre != null)) settle(holder) else super.animateAppearance(holder, pre, post)
 
   override fun animateDisappearance(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo, post: ItemHolderInfo?): Boolean =
     if (still || holdsMoves) settle(holder) else super.animateDisappearance(holder, pre, post)
 
-  override fun animatePersistence(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo, post: ItemHolderInfo): Boolean =
-    if (still || holdsMoves) settle(holder) else super.animatePersistence(holder, pre, post)
+  override fun animatePersistence(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo, post: ItemHolderInfo): Boolean {
+    if (still || holdsMoves) {
+      cellOf(holder)?.let { it.endBoxes(it.holdBoxes(false)) }
+      dispatchAnimationFinished(holder)
+      return false
+    }
+    val sets = setsOff(holder, !samePlace(pre, post))
+    return keepingBoxes { super.animatePersistence(holder, pre, post) } || sets
+  }
+
+  override fun animateRemove(holder: RecyclerView.ViewHolder): Boolean {
+    removes = true
+    return super.animateRemove(holder)
+  }
 
   override fun animateChange(
     oldHolder: RecyclerView.ViewHolder,
@@ -26,12 +60,77 @@ class FlumeItemAnimator : DefaultItemAnimator() {
     pre: ItemHolderInfo,
     post: ItemHolderInfo,
   ): Boolean {
-    if (!still && !holdsMoves) return super.animateChange(oldHolder, newHolder, pre, post)
-    if (newHolder !== oldHolder) dispatchAnimationFinished(newHolder)
-    return settle(oldHolder)
+    if (still || holdsMoves) {
+      if (newHolder !== oldHolder) dispatchAnimationFinished(newHolder)
+      return settle(oldHolder)
+    }
+    if (newHolder !== oldHolder) return super.animateChange(oldHolder, newHolder, pre, post)
+    val sets = setsOff(newHolder, !samePlace(pre, post))
+    // RecyclerView would start a row again that is on its way to the same place, and not the rows around it.
+    if (samePlace(pre, post)) {
+      dispatchAnimationFinished(newHolder)
+      return sets
+    }
+    return keepingBoxes { super.animateChange(oldHolder, newHolder, pre, post) } || sets
+  }
+
+  // The boxes start with the moves, which wait for the rows that fade out.
+  override fun runPendingAnimations() {
+    super.runPendingAnimations()
+    val cells = held.toList()
+    val delay = if (removes) removeDuration else 0
+    held.clear()
+    removes = false
+    if (cells.isEmpty()) return
+    val animation = ValueAnimator.ofFloat(0f, 1f).setDuration(moveDuration)
+    animation.startDelay = delay
+    animation.interpolator = LinearInterpolator()
+    animation.addUpdateListener { for ((cell, ride) in cells) cell.moveBoxes(ride, animation.animatedFraction) }
+    animation.addListener(object : AnimatorListenerAdapter() {
+      override fun onAnimationEnd(ended: Animator) {
+        for ((cell, ride) in cells) cell.endBoxes(ride)
+        running.remove(animation)
+        if (!isRunning) dispatchAnimationsFinished()
+      }
+    })
+    running.add(animation)
+    animation.start()
+  }
+
+  override fun endAnimation(item: RecyclerView.ViewHolder) {
+    if (!keepsBoxes) cellOf(item)?.endBoxes()
+    super.endAnimation(item)
+  }
+
+  override fun endAnimations() {
+    removes = false
+    for ((cell) in held) cell.endBoxes()
+    held.clear()
+    for (animation in running.toList()) animation.end()
+    super.endAnimations()
+  }
+
+  override fun isRunning(): Boolean = super.isRunning() || held.isNotEmpty() || running.isNotEmpty()
+
+  private fun cellOf(holder: RecyclerView.ViewHolder) = holder.itemView as? FlumeCellView
+
+  private fun samePlace(pre: ItemHolderInfo, post: ItemHolderInfo) = pre.left == post.left && pre.top == post.top
+
+  private fun setsOff(holder: RecyclerView.ViewHolder, moved: Boolean): Boolean {
+    val cell = cellOf(holder) ?: return false
+    val ride = cell.holdBoxes(moved)
+    if (ride != 0) held.add(cell to ride)
+    return ride != 0
+  }
+
+  // RecyclerView ends what a row was doing before it moves it.
+  private inline fun keepingBoxes(animate: () -> Boolean): Boolean {
+    keepsBoxes = true
+    return animate().also { keepsBoxes = false }
   }
 
   private fun settle(holder: RecyclerView.ViewHolder): Boolean {
+    cellOf(holder)?.endBoxes()
     dispatchAnimationFinished(holder)
     return false
   }

@@ -935,13 +935,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
   }
 
-  private val partPlace = Rect()
-
   private fun writePartOrigins(cell: FlumeCellView, leftPx: Int, topPx: Int) = cell.eachPart { box ->
     val view = box.holder.view?.takeIf { it.measured } ?: return@eachPart
-    partPlace.set(0, 0, 0, 0)
-    cell.offsetDescendantRectToMyCoords(box, partPlace)
-    origins.writeSlot(view, leftPx + partPlace.left, topPx + partPlace.top)
+    val place = cell.placeIn(box)
+    origins.writeSlot(view, leftPx + place.x, topPx + place.y)
   }
 
   // The model takes its geometry before the store's rows, so their estimates are in px.
