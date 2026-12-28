@@ -304,10 +304,9 @@ function checkDirection(style: unknown, pieces: CellTextPiece[]): void {
 }
 
 // A pressable that has to hear of every touch: its own state draws how it looks while pressed, or only its handlers want to know.
-export type Followed =
-  | { type: 'state'; props: Props }
-  | { type: 'handlers'; props: Props; least: number };
-type Press = { props: Props; pressedOpacity: number; followed?: Followed };
+export type Followed = { type: 'state' | 'handlers'; props: Props };
+// The sort is of the component that takes the presses, none for one with a Pressability of its own.
+type Press = { props: Props; sort?: Presser; pressedOpacity: number; followed?: Followed };
 
 // React Native's components that take the touches of the view they draw, whether they do something with them or not, and how it shows.
 // Made when the first row asks, as an app that has none need not load them.
@@ -379,29 +378,38 @@ function pressOf(node: HostNode): Press | undefined {
   if (found === undefined || isDisabled(found, touchable)) return undefined;
   const state: Followed = { type: 'state', props: found };
   if (typeof found.children === 'function')
-    return { props: found, pressedOpacity: 1, followed: state };
+    return { props: found, sort, pressedOpacity: 1, followed: state };
   const listens = found.onPressIn || found.onPressOut;
-  // A Pressable stays pressed for at least 130 ms, and the older ones do not.
-  const least = sort === 'press' ? 130 : 0;
-  const heard: Followed | undefined = listens
-    ? { type: 'handlers', props: found, least }
-    : undefined;
+  const heard: Followed | undefined = listens ? { type: 'handlers', props: found } : undefined;
   if (typeof found.style !== 'function') {
     // It fades to an opacity of its own, whatever it has at rest.
     const { opacity: rest = 1 } = flatten(found.style);
     const down = (found.activeOpacity as number | undefined) ?? 0.2;
     const faded = !touchable || !rest ? 1 : down / (rest as number);
-    // Pressability counts another time by itself. The one of a TouchableOpacity fades its own view too.
-    const counts = found.onLongPress && found.delayLongPress != null;
-    if (counts && touchable) throw new NeedsViews('delayLongPress');
-    return { props: found, pressedOpacity: faded, followed: counts ? state : heard };
+    return { props: found, sort, pressedOpacity: faded, followed: heard };
   }
   const styled = found.style as (state: object) => unknown;
   const { opacity: rest = 1, ...others } = flatten(styled({ pressed: false, hovered: false }));
   const { opacity: down = 1, ...pressed } = flatten(styled({ pressed: true, hovered: false }));
-  if (!sameValue(others, pressed)) return { props: found, pressedOpacity: 1, followed: state };
+  if (!sameValue(others, pressed))
+    return { props: found, sort, pressedOpacity: 1, followed: state };
   const pressedOpacity = rest === 0 ? 1 : (down as number) / (rest as number);
-  return { props: found, pressedOpacity, followed: heard };
+  return { props: found, sort, pressedOpacity, followed: heard };
+}
+
+// What decides when a touch of it is a press. Its own Pressability counts the times of one that follows its touches.
+function timesOf({ props, sort, followed }: Press, isText: boolean): Props {
+  const { pressRetentionOffset, delayPressOut, delayLongPress } = props;
+  const times: Props = {};
+  if (pressRetentionOffset != null) times.pressRetentionOffset = pressRetentionOffset;
+  // A Pressable stays pressed for at least 130 ms, and the older ones do not.
+  if (followed?.type === 'state' || sort !== 'press') times.minPressDuration = 0;
+  if (followed?.type === 'state' || isText) return times;
+  const delayPressIn = sort === 'press' ? props.unstable_pressDelay : props.delayPressIn;
+  if (delayPressIn != null) times.delayPressIn = delayPressIn;
+  if (sort !== 'press' && delayPressOut != null) times.delayPressOut = delayPressOut;
+  if (delayLongPress != null) times.delayLongPress = delayLongPress;
+  return times;
 }
 
 const isSeen = (color: unknown) => {
@@ -560,7 +568,7 @@ export function treeOf(row: HostNode): Built {
     const id = String(node.id);
     heard.set(id, node);
     if (press.followed) followed.set(id, press.followed);
-    const cell: Props = { id };
+    const cell: Props = { id, ...timesOf(press, node.type === 'RCTText') };
     // Without it, a finger that stays down still gives a press when it lets go. Pressability tells the two apart by itself.
     const counts = press.followed?.type === 'state';
     const { onPress, onLongPress, android_disableSound, touchSoundDisabled } = press.props;

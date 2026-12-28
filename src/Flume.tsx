@@ -1072,11 +1072,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     handler === undefined
       ? undefined
       : (event: { nativeEvent: PressEvent }) => {
-          const { index, key, id, ...at } = event.nativeEvent;
+          const { index, key, id, pressNext, ...at } = event.nativeEvent;
           const item = itemOf(prev.current.state, key);
           if (item === undefined) return;
           const info: PressInfo<T> = { item, index, id: id === '' ? undefined : id };
-          handler(pressesById ? Object.assign(info, { at }) : info);
+          handler(pressesById ? Object.assign(info, { at, pressNext }) : info);
         };
 
   const watchers = watchersOf(props, watched.current);

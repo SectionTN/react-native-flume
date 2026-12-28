@@ -30,15 +30,13 @@ class FlumeCellView(
   private val natives: NativeViews,
   private val parts: RowParts,
   private val pinned: Boolean = false,
-) : FlumeGroup(context), CellViews<View> {
+) : PressGroup(context), CellViews<View> {
   private val density = context.resources.displayMetrics.density
   private val tree = CellTree(this, density)
   private val transforms = CellTransform(density)
   var cellId = 0
   var horizontal = false
 
-  // Receives the pressable id (null for the cell itself), what happened to it, and its view.
-  var onPress: ((id: String?, kind: PressKind, pressed: View) -> Unit)? = null
   var onImage: ((key: String, news: ImageNews) -> Unit)? = null
   var onNodeLayout: ((key: String, id: String, frame: FloatArray) -> Unit)? = null
   var onTextLines: ((key: String, id: String, lines: FloatArray) -> Unit)? = null
@@ -81,12 +79,7 @@ class FlumeCellView(
         }
       }
     }
-    setOnClickListener { onPress?.invoke(rowPressId, PressKind.PRESS, this) }
-    setOnLongClickListener {
-      onPress?.invoke(rowPressId, PressKind.LONG, this)
-      true
-    }
-    // Setting the listeners made the cell clickable; rowsPressable decides that.
+    // The listeners of a press made the cell clickable, and rowsPressable decides that.
     isClickable = false
     isLongClickable = false
   }
@@ -248,17 +241,15 @@ class FlumeCellView(
 
   override fun create(kind: Int): View = when (kind) {
     1 -> FlumeTextView(context).also { text ->
-      text.onPress = { id, kind -> onPress?.invoke(id, kind, text) }
+      text.onPress = { onPress?.invoke(it) }
+      text.placeOf = { id -> placeOf?.invoke(id, text) }
       text.takesLongPress = { takesLongPress }
     }
     2 -> FlumeImages.create(context)
     3 -> FlumePressable(context).also { pressable ->
-      pressable.setOnClickListener { onPress?.invoke(pressable.pressId, PressKind.PRESS, pressable) }
-      pressable.setOnLongClickListener {
-        if (takesLongPress) onPress?.invoke(pressable.pressId, PressKind.LONG, pressable)
-        takesLongPress
-      }
-      pressable.onPressed = { onPress?.invoke(pressable.pressId, if (it) PressKind.IN else PressKind.OUT, pressable) }
+      pressable.onPress = { onPress?.invoke(it) }
+      pressable.placeOf = { id, pressed -> placeOf?.invoke(id, pressed) }
+      pressable.listTakesLong = { takesLongPress }
     }
     4 -> natives.create(context)
     5 -> parts.create(context).also { boxes++ }
@@ -406,11 +397,8 @@ class FlumeCellView(
   private var rowPressedOpacity = 1f
   private var rowOpacity = 1f
 
-  override fun setPressed(pressed: Boolean) {
-    val changes = pressed != isPressed
-    super.setPressed(pressed)
-    if (changes) onPress?.invoke(rowPressId, if (pressed) PressKind.IN else PressKind.OUT, this)
-  }
+  override val pressedId: String? get() = rowPressId
+  override val takesLongNow: Boolean get() = isLongClickable
 
   override fun drawableStateChanged() {
     super.drawableStateChanged()
@@ -418,7 +406,12 @@ class FlumeCellView(
   }
 
   override fun pressable(view: View, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?, takesLong: Boolean, silent: Boolean) {
-    (view as? FlumeGroup)?.ripple(ripple)
+    (view as? PressGroup)?.let {
+      // The finger is on what it showed before.
+      if (id != (if (it === this) rowPressId.orEmpty() else (it as FlumePressable).pressId)) it.endPress()
+      it.ripple(ripple)
+      it.rules = PressRules.usual(density)
+    }
     view.isSoundEffectsEnabled = !silent
     if (view === this) {
       rowPressId = id.ifEmpty { null }
@@ -432,6 +425,10 @@ class FlumeCellView(
       it.slop = slop
       it.isLongClickable = takesLong
     }
+  }
+
+  override fun pressRules(view: View, link: Int, rules: PressRules) {
+    if (view is FlumeTextView) view.linkRules[link] = rules else (view as? PressGroup)?.rules = rules
   }
 
   override fun native(view: View, name: String, props: ReadableMap) {
@@ -476,6 +473,15 @@ class FlumeCellView(
   // The row behind a pinned copy would answer a finger that explores the screen.
   override fun onHoverEvent(event: MotionEvent): Boolean = super.onHoverEvent(event) || pinned
 
+  // Before it shows another row, or none.
+  fun endPresses() {
+    endPress()
+    tree.frames { view, _, _, _, _ ->
+      (view as? PressGroup)?.endPress()
+      (view as? FlumeTextView)?.endPress()
+    }
+  }
+
   fun hasPressableAt(x: Int, y: Int): Boolean = findPressable(this, x, y) || nearPressable(x, y) != null
 
   // Hands the touch to a pressable that takes it by its hitSlop or is drawn past the box it is in, where Android stops looking.
@@ -489,9 +495,20 @@ class FlumeCellView(
       if (at[0] < -slop.left || at[0] >= view.width + slop.right || at[1] < -slop.top || at[1] >= view.height + slop.bottom) return@frames
       val reach = RectF(-slop.left.toFloat(), -slop.top.toFloat(), (view.width + slop.right).toFloat(), (view.height + slop.bottom).toFloat())
       CellTransform.toAncestor(view, this, reach)
-      near = TouchDelegate(Rect().also { reach.roundOut(it) }, view)
+      near = NearTouch(Rect().also { reach.roundOut(it) }, view, this)
     }
     return near
+  }
+
+  // Android's own puts the finger in the middle of the view.
+  private class NearTouch(reach: Rect, private val view: View, private val cell: View) : TouchDelegate(reach, view) {
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+      val at = floatArrayOf(event.x, event.y)
+      if (!CellTransform.into(view, cell, at)) return false
+      val own = MotionEvent.obtain(event)
+      own.setLocation(at[0], at[1])
+      return view.dispatchTouchEvent(own).also { own.recycle() }
+    }
   }
 
   // A point of this cell in the space of a view in it, or null when a view on the way is drawn at no size or cuts it off.

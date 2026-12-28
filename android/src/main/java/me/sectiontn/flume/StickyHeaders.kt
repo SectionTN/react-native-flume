@@ -140,16 +140,19 @@ class StickyHeaderHost(
       }
     }
 
+  // Of the row in pinnedView.
+  private var pinnedKey = ""
   private var wanted = IntArray(0)
   private val copies = HashMap<Int, Int>()
   private var refreshing = false
 
   init {
     pinnedView.visibility = View.GONE
-    pinnedView.onPress = { id, kind, pressed ->
+    pinnedView.onPress = { news ->
       val index = view.rows.dataIndex(pinnedIndex)
-      if (index >= 0) view.emitPress(index, FlumeJni.keyAt(view.storeId, index), id, kind, pressed, holderId)
+      if (index >= 0) view.emitPress(index, pinnedKey, news, holderId)
     }
+    pinnedView.placeOf = { id, pressed -> view.placeOfTouch(id, pressed, holderId) }
     // A copy can render at rest, after the last layout pass wrote the origins.
     reactPinned.onReady = {
       refresh()
@@ -212,6 +215,7 @@ class StickyHeaderHost(
       return
     }
     if (view.isReactRow(result.index)) {
+      pinnedView.endPresses()
       pinnedView.visibility = View.GONE
       pinnedView.releaseParts()
       if (!pinReact(result.index, horizontal)) return
@@ -279,8 +283,11 @@ class StickyHeaderHost(
     val geometry = view.geometry
     val dataIndex = view.rows.dataIndex(index).takeIf { it >= 0 } ?: return false
     val batch = FlumeJni.bind(view.storeId, holderId, dataIndex, geometry.cellWidthDp(geometry.numColumns), geometry.cellHeightDp()) ?: return false
+    val key = FlumeJni.keyAt(view.storeId, dataIndex)
+    if (key != pinnedKey) pinnedView.endPresses()
+    pinnedKey = key
     pinnedView.apply(batch)
-    if (pinnedView.hasParts) pinnedView.bindParts(FlumeJni.keyAt(view.storeId, dataIndex), dataIndex)
+    if (pinnedView.hasParts) pinnedView.bindParts(key, dataIndex)
     pinnedIndex = index
     pinnedLength = if (horizontal) pinnedView.rootWidthPx else pinnedView.rootHeightPx
     layoutCopy(pinnedView, horizontal)
@@ -345,6 +352,7 @@ class StickyHeaderHost(
   }
 
   private fun hide() {
+    pinnedView.endPresses()
     pinnedView.visibility = View.GONE
     pinnedView.releaseParts()
     view.slots.show(reactPinned, 0)

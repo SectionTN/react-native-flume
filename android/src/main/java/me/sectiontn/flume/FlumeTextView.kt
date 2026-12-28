@@ -4,18 +4,19 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RectF
 import android.text.Layout
 import android.text.StaticLayout
 import android.view.MotionEvent
 import android.view.SoundEffectConstants
 import android.view.View
-import android.view.ViewConfiguration
 import androidx.core.view.ViewCompat
 import kotlin.math.floor
 import kotlin.math.max
 
-class FlumeTextView(context: Context) : View(context) {
+class FlumeTextView(context: Context) : View(context), PressTouch.Host {
   // A drawn text says nothing by itself. It reads as the cell's label, or as its words without one, and its state.
   var words: String? = null
     set(value) {
@@ -87,7 +88,7 @@ class FlumeTextView(context: Context) : View(context) {
   }
 
   fun pressLink(link: Int) {
-    onPress?.invoke(links[link].id, PressKind.PRESS)
+    onPress?.invoke(PressNews(links[link].id, PressKind.PRESS, this))
   }
 
   private var layout: StaticLayout? = null
@@ -123,29 +124,58 @@ class FlumeTextView(context: Context) : View(context) {
     set(value) {
       // The words before a pressed link can change under the finger. Without that link the touch is over.
       val same = value.firstOrNull { it.id == pressed?.id }
-      if (same == null) letGo()
+      if (same == null) touch.drop()
       field = value
+      linkRules.clear()
       if (same != null) pressed = same
       describe()
     }
-  var onPress: ((id: String, kind: PressKind) -> Unit)? = null
+
+  // By the place of the link, of those that do not have React Native's defaults.
+  val linkRules = HashMap<Int, PressRules>()
+  var onPress: ((PressNews) -> Unit)? = null
+  var placeOf: ((id: String) -> PressPoint?)? = null
   var takesLongPress: () -> Boolean = { false }
+  private val touch = PressTouch(this, this)
+  private val usual = PressRules.usual(resources.displayMetrics.density)
   private var pressed: TextLink? = null
-  private var on = false
-  private var held = false
-  private val hold = Runnable {
-    val link = pressed ?: return@Runnable
-    held = true
-    onPress?.invoke(link.id, PressKind.LONG)
-  }
+
+  private fun rulesOf(link: TextLink): PressRules = linkRules[links.indexOf(link)] ?: usual
 
   private fun linkAt(x: Float, y: Float): TextLink? = if (links.isEmpty()) null else TextLink.over(links, letterAt(x, y))
 
-  // Whether a finger is still on a link, also over another one inside it.
-  private fun TextLink.holds(x: Float, y: Float): Boolean {
-    if (wholeBox) return x >= 0 && x < width && y >= 0 && y < height
-    val letter = letterAt(x, y) ?: return false
-    return letter >= start && letter < end
+  // The box around all lines of a link, in this view.
+  private fun boxOf(link: TextLink): RectF {
+    val box = RectF(0f, 0f, width.toFloat(), height.toFloat())
+    val current = layout
+    if (link.wholeBox || current == null) return box
+    val letters = Path()
+    val length = current.text.length
+    current.getSelectionPath(link.start.coerceAtMost(length), link.end.coerceIn(link.start.coerceAtMost(length), length), letters)
+    @Suppress("DEPRECATION")
+    letters.computeBounds(box, true)
+    box.offset(
+      insetLeft + (width - insetLeft - insetRight - current.width) * side,
+      insetTop + floor(max(0f, height - insetTop - insetBottom - current.height) * place / 2),
+    )
+    return box
+  }
+
+  override fun holds(x: Float, y: Float): Boolean {
+    val link = pressed ?: return false
+    val box = boxOf(link)
+    val (top, right, bottom, left) = rulesOf(link).retention
+    return x > box.left - left && x < box.right + right && y > box.top - top && y < box.bottom + bottom
+  }
+
+  override val takesLongNow: Boolean get() = pressed?.takesLong == true && takesLongPress()
+
+  override fun placeNow(): PressPoint? = pressed?.let { placeOf?.invoke(it.id) }
+
+  override fun told(kind: PressKind, at: PressPoint?, pressNext: Boolean) {
+    val link = pressed ?: return
+    if (kind == PressKind.PRESS && !link.silent) playSoundEffect(SoundEffectConstants.CLICK)
+    onPress?.invoke(PressNews(link.id, kind, this, at, pressNext))
   }
 
   // The letter under a point, null past the end of its line. Its place is the one onDraw gives the text.
@@ -164,48 +194,22 @@ class FlumeTextView(context: Context) : View(context) {
 
   @SuppressLint("ClickableViewAccessibility")
   override fun onTouchEvent(event: MotionEvent): Boolean {
-    when (event.actionMasked) {
-      MotionEvent.ACTION_DOWN -> {
-        val link = linkAt(event.x, event.y) ?: return super.onTouchEvent(event)
-        pressed = link
-        held = false
-        tell(true)
-        if (link.takesLong && takesLongPress()) postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
-      }
-      MotionEvent.ACTION_MOVE -> {
-        val link = pressed ?: return super.onTouchEvent(event)
-        tell(link.holds(event.x, event.y))
-        if (!on) removeCallbacks(hold)
-      }
-      MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-        val link = pressed ?: return super.onTouchEvent(event)
-        if (event.actionMasked == MotionEvent.ACTION_UP && on && !held) {
-          if (!link.silent) playSoundEffect(SoundEffectConstants.CLICK)
-          onPress?.invoke(link.id, PressKind.PRESS)
-        }
-        // The press before its Out, as a pressable tells it.
-        letGo()
-      }
-    }
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      val link = linkAt(event.x, event.y) ?: return super.onTouchEvent(event)
+      // The one before can still wait for its end.
+      touch.drop()
+      pressed = link
+    } else if (!touch.isDown) return super.onTouchEvent(event)
+    val link = pressed ?: return false
+    touch.follow(event, rulesOf(link))
     return true
   }
 
-  private fun tell(now: Boolean) {
-    val link = pressed ?: return
-    if (on == now) return
-    on = now
-    onPress?.invoke(link.id, if (now) PressKind.IN else PressKind.OUT)
-  }
-
-  private fun letGo() {
-    removeCallbacks(hold)
-    tell(false)
-    pressed = null
-  }
+  fun endPress() = touch.drop()
 
   override fun onDetachedFromWindow() {
+    endPress()
     super.onDetachedFromWindow()
-    letGo()
   }
 
   fun hasLinkAt(x: Float, y: Float): Boolean = linkAt(x, y) != null

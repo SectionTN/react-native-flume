@@ -90,6 +90,12 @@ class CellTransform(private val density: Float) {
       return back(view.matrix, point)
     }
 
+    // Moves a point of a view this one is in into its own space, as Android hands a touch down.
+    fun into(view: View, ancestor: View, point: FloatArray): Boolean {
+      val parent = view.parent as? View ?: return false
+      return (parent === ancestor || into(parent, ancestor, point)) && into(view, point)
+    }
+
     private fun back(matrix: Matrix, point: FloatArray): Boolean {
       if (matrix.isIdentity) return true
       val inverse = Matrix()

@@ -92,7 +92,8 @@ class Above extends Component<{ children: (contexts: readonly AnyContext[]) => R
   }
 }
 
-type Touched<T> = PressInfo<T> & { at?: PressPoint };
+// pressNext is on the end of a touch whose press comes right after it.
+type Touched<T> = PressInfo<T> & { at?: PressPoint; pressNext?: boolean };
 type AnyHandler = ((...args: unknown[]) => unknown) | null | undefined;
 type Viewable = { viewableItems: ViewToken[]; changed: ViewToken[] };
 
@@ -230,16 +231,32 @@ export function nativeRows(List: ListOf) {
     }, [data, prepared]);
 
     const [touches] = useState(() => new Touches());
+    // The pressable the last finger went down on, and the end of its touch once that waits for its press.
+    const finger = useRef<{ id?: string; end?: { at?: PressPoint } }>({});
     const touched = ({ item: { key }, id, at }: Touched<Row<T>>) => {
       const node = id === undefined ? undefined : prepared.nodeOf(key, id);
       if (node === undefined || id === undefined) return;
       prepared.hold(key);
+      finger.current = { id };
       touches.in(node, id, prepared.followed(key, id), at);
     };
-    const released = ({ id, at }: Touched<Row<T>>) => {
-      prepared.learn();
-      if (id !== undefined) touches.out(id, at);
-      prepared.letGo();
+    // A press can end after a finger is on another row, which has to stay as it is.
+    const letGo = (id: string) => {
+      if (id !== finger.current.id) return false;
+      finger.current = {};
+      return prepared.letGo();
+    };
+    const released = ({ id, at, pressNext }: Touched<Row<T>>) => {
+      if (id === undefined) return;
+      // React Native calls both handlers at once, before it renders what the first one changed.
+      if (pressNext) {
+        if (id === finger.current.id) finger.current.end = { at };
+        else touches.out(id, at);
+        return;
+      }
+      if (id === finger.current.id) prepared.learn();
+      touches.out(id, at);
+      letGo(id);
     };
     const press = (long: boolean) => {
       const given = (long ? props.onLongPress : props.onPress) as AnyHandler;
@@ -248,18 +265,23 @@ export function nativeRows(List: ListOf) {
           given?.({ item: row.item, index: row.index, id });
           return;
         }
+        const end = id === finger.current.id ? finger.current.end : undefined;
         const node = prepared.nodeOf(row.key, id);
-        if (node === undefined) return;
-        prepared.learn();
+        if (node === undefined) {
+          if (end !== undefined) letGo(id);
+          return;
+        }
+        if (id === finger.current.id) prepared.learn();
         const event = pressEvent(node.instance, at);
         if (long) {
           (presserOf(node)?.onLongPress as AnyHandler)?.(event);
           // No press can follow, so what the handler asks of the view need not wait. The finger is off the cell once React has the row.
-          if (prepared.letGo()) touches.out(id, at);
+          if (letGo(id)) touches.out(id, at);
         } else if (!touches.press(id, at)) {
-          if (touches.endsFirst(id)) touches.out(id, at);
+          if (end !== undefined) touches.out(id, end.at);
           (node.props.onClick as AnyHandler)?.(event);
         }
+        if (end !== undefined) letGo(id);
       };
     };
     const drawn = useCallback(
