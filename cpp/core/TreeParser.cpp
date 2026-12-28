@@ -205,6 +205,7 @@ std::unique_ptr<Node> parseNode(const Value& value, Parsing& parsing) {
     node->runs = std::move(flat.runs);
   }
   if (const std::string* key = stringAt(value, "key")) node->key = *key;
+  if (const std::string* id = stringAt(value, "layoutId")) node->layoutId = *id;
   if (const std::string* id = stringAt(value, "id")) node->pressId = *id;
   if (const Value* opacity = value.get("pressedOpacity"); opacity != nullptr && opacity->kind() == Value::Kind::Number) {
     node->pressedOpacity = static_cast<float>(opacity->asNumber());

@@ -164,6 +164,7 @@ function installHost() {
     setReporter: (fn) => {
       reporter = fn;
     },
+    layoutRows: () => null,
     measureRows: (trees, separators, horizontal, _inverted, width, height) => {
       log.push('measure');
       measures.push({ rows: trees.length, separators, horizontal, width, height });

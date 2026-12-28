@@ -1505,6 +1505,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     cell.onImage = ^(const std::string &key, NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) {
       [weakSelf emitImage:imageId of:key stage:stage size:size error:error];
     };
+    cell.onLayout = ^(const std::string &key, NSString *layoutId, CGRect frame) {
+      [weakSelf emitLayout:layoutId of:key frame:frame];
+    };
     cell.onPlace = ^(FLMCell *placed, NSInteger position) {
       [weakSelf rebindCell:placed placedAt:position];
     };
@@ -2678,6 +2681,14 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter)) {
     emitter->onCellImage({key, std::string(imageId.UTF8String), static_cast<int>(stage), size.width, size.height,
                           std::string(error.UTF8String)});
+  }
+}
+
+- (void)emitLayout:(NSString *)layoutId of:(const std::string &)key frame:(CGRect)frame
+{
+  if (auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter)) {
+    emitter->onCellLayout({key, std::string(layoutId.UTF8String), frame.origin.x, frame.origin.y, frame.size.width,
+                           frame.size.height});
   }
 }
 

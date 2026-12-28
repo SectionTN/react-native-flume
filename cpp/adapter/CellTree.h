@@ -89,6 +89,8 @@ class CellViews {
   // A place keeps its part for life.
   virtual void part(ViewHandle view, int part) = 0;
   virtual void accessibility(ViewHandle view, const std::optional<std::string>& label, const Access& access) = 0;
+  // The x, y, width and height of a node the app listens to, in its parent.
+  virtual void layout(const std::string& layoutId, const std::array<float, 4>& frame) = 0;
 };
 
 // Applies op batches to a cell's views in process; units are points, which equal the core's dp.

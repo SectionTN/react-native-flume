@@ -37,6 +37,7 @@ struct Mounted {
   std::string nativeName;
   Value nativeProps;
   int part = 0;
+  std::string layoutId;
   std::string key;
   std::string accessibilityLabel;
   Access access;
@@ -57,6 +58,8 @@ struct Mounted {
   Matrix emittedTransform = kIdentity;
   bool textDirty = false;      // set by the reconciler, cleared when the Text op is emitted after layout
   std::array<float, 4> lastFrame{NAN, NAN, NAN, NAN};  // the last Frame op sent; Yoga flags the root every pass
+  std::string toldLayoutId;  // whose frame the last Layout op told, and which
+  std::array<float, 4> toldFrame{NAN, NAN, NAN, NAN};
   std::array<float, 2> lastLayoutSize{NAN, NAN};  // the root's last constraints; another size re-measures every text
   std::vector<std::unique_ptr<Mounted>> children;
 };

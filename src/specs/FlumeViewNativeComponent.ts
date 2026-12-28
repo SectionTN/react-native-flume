@@ -219,6 +219,17 @@ export interface NativeProps extends ViewProps {
   onCellLongPress?: CodegenTypes.DirectEventHandler<PressEvent>;
   onCellPressIn?: CodegenTypes.DirectEventHandler<PressEvent>;
   onCellPressOut?: CodegenTypes.DirectEventHandler<PressEvent>;
+  // The frame of a node that has a layoutId, in its parent, when its row is shown and whenever it changes.
+  onCellLayout?: CodegenTypes.DirectEventHandler<
+    Readonly<{
+      key: string;
+      id: string;
+      x: CodegenTypes.Double;
+      y: CodegenTypes.Double;
+      width: CodegenTypes.Double;
+      height: CodegenTypes.Double;
+    }>
+  >;
   // What becomes of an image that has an id: 0 it started to load, 1 it is there, 2 it failed.
   onCellImage?: CodegenTypes.DirectEventHandler<
     Readonly<{

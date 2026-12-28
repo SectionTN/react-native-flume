@@ -8,6 +8,7 @@
 #import "FLMSlotView.h"
 
 #include <cmath>
+#include <map>
 #include <memory>
 #include <time.h>
 
@@ -24,6 +25,8 @@
   CGFloat _stretched;  // the height the root is laid out at, 0 for its own
   BOOL _told;  // that a finger is on the row
   std::string _key;  // of the row it shows
+  // Of the views in the row that something listens to. A grid stretches the row after its bind, so they wait for that.
+  std::map<std::string, CGRect> _frames;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
@@ -41,6 +44,13 @@
       FLMCell *cell = weakSelf;
       if (cell.onImage != nil) {
         cell.onImage(cell->_key, imageId, stage, size, error);
+      }
+    };
+    _views->onLayout = ^(NSString *layoutId, CGRect frame) {
+      FLMCell *cell = weakSelf;
+      if (cell != nil && cell.onLayout != nil) {
+        cell->_frames[std::string(layoutId.UTF8String)] = frame;
+        [cell setNeedsLayout];
       }
     };
     _tree = std::make_unique<flume::CellTree>(*_views);
@@ -178,6 +188,16 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
   return hit == nil ? nil : FLMPressableNear(self.contentView, self, point) ?: hit;
 }
 
+- (void)layoutSubviews
+{
+  [super layoutSubviews];
+  std::map<std::string, CGRect> frames;
+  frames.swap(_frames);
+  for (const auto &[layoutId, frame] : frames) {
+    _onLayout(_key, @(layoutId.c_str()), frame);
+  }
+}
+
 - (void)prepareForReuse
 {
   self.held = NO;
@@ -235,6 +255,7 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
     return NO;
   }
   _key = flume::Engine::instance().keyAt(storeId, static_cast<int>(index));
+  _frames.clear();
   _tree->apply(_batch);
   [self placeRoot];
   if (_batch.timed) {

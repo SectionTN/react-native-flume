@@ -18,6 +18,8 @@ import {
   separatorAfter,
   useSeparators,
 } from '../separators';
+import type { CellNode } from '../types';
+import { layoutsOf, type RowSize, tellLayout } from './layouts';
 import {
   animatedOf,
   FAILED,
@@ -64,6 +66,8 @@ const KEEP = 500;
 const NEXT = 4;
 // Rows of one type to try before the type is left to React.
 const TRIES = 3;
+// How often a row can answer its layout with another one at once. Past that it goes on once native shows it.
+const ROUNDS = 5;
 // Prepared rows go to native in one update, unless the view is this close to the last ones it has.
 const CLOSE = 30;
 
@@ -98,7 +102,11 @@ export function rowsOf<T>(
 }
 
 // A cell without the nodes behind it.
-const EMPTY: Omit<Built, 'tree'> = { node: null, presses: new Map(), followed: new Map() };
+const EMPTY: Omit<Built, 'tree' | 'measures'> = {
+  node: null,
+  heard: new Map(),
+  followed: new Map(),
+};
 const WAITS = createElement(FAILED, { why: 'its component waits for data' });
 
 // A row whose component throws has no nodes, and shows its error where the list draws it with React.
@@ -238,6 +246,8 @@ export class Prepared<T> {
     render: () => null,
     links: createSeparatorLinks({ current: { keys: [], index: new Map() } }),
   };
+  // The size native lays a row out at, once it has laid out one like it.
+  sizeAt: (index: number) => RowSize | undefined = () => undefined;
   private shown: Shown<T> | undefined;
   private readonly root: RowRoot;
   private readonly changed = new Set<HostNode>();
@@ -402,9 +412,9 @@ export class Prepared<T> {
     return this.shown?.table[index];
   }
 
-  // The node a press was in, as native tells it.
+  // The node native tells something of, such as a press.
   nodeOf(key: string, id: string): HostNode | undefined {
-    return this.builtOf(key)?.presses.get(id);
+    return this.builtOf(key)?.heard.get(id);
   }
 
   followed(key: string, id: string): Followed | undefined {
@@ -544,6 +554,51 @@ export class Prepared<T> {
   }
 
   private take(): void {
+    let measured = this.collect();
+    // What a row draws for its layout can give it another one.
+    for (let round = 0; measured.length > 0 && round < ROUNDS; round++) {
+      if (!this.tellLayouts(measured)) return;
+      measured = this.collect();
+    }
+  }
+
+  // Tells rows the layout they listen to before native shows them. True when one of them heard something new.
+  private tellLayouts(nodes: HostNode[]): boolean {
+    const trees: CellNode[] = [];
+    const sizes: RowSize[] = [];
+    const rows: Built[] = [];
+    for (const node of nodes) {
+      const { key, index } = node.props.row as Row<T>;
+      const built = this.rows.get(key)?.built;
+      const size = this.sizeAt(index);
+      // Before the first layout of the list, native tells it once the row is there.
+      if (built === undefined || size === undefined) continue;
+      trees.push(built.tree);
+      sizes.push(size);
+      rows.push(built);
+    }
+    const layouts = trees.length > 0 ? layoutsOf(trees, sizes) : null;
+    if (layouts === null) return false;
+    const inside = this.rendering;
+    this.rendering = true;
+    let news = false;
+    try {
+      layouts.forEach((row, at) => {
+        for (const [id, frame] of row) {
+          const node = rows[at]?.heard.get(id);
+          if (node !== undefined && tellLayout(node, frame, 'ahead')) news = true;
+        }
+      });
+      if (news) this.root.flush();
+    } finally {
+      this.rendering = inside;
+    }
+    return news;
+  }
+
+  // Makes the trees of the rows that changed, and gives the ones that listen to their layout.
+  private collect(): HostNode[] {
+    const measured: HostNode[] = [];
     let refuses = false;
     for (const node of this.changed) {
       const { key, kind } = node.props.row as Row<T>;
@@ -558,9 +613,10 @@ export class Prepared<T> {
           continue;
         }
         const built = treeOf(node);
+        if (built.measures) measured.push(node);
         if (before?.built !== undefined && sameValue(before.built.tree, built.tree)) {
           // Only its handlers are new, which a press finds through the nodes.
-          before.built.presses = built.presses;
+          before.built.heard = built.heard;
           before.built.followed = built.followed;
           continue;
         }
@@ -587,6 +643,7 @@ export class Prepared<T> {
     this.changed.clear();
     // React draws them in the list from now on, so they end here at once.
     if (refuses) this.draw(this.from, this.to);
+    return measured;
   }
 
   // Makes the table native gets, and gives it to the list when it says something new.

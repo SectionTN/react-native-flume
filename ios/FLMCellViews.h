@@ -33,6 +33,7 @@ class FLMCellViews final : public flume::CellViews {
   void native(flume::ViewHandle view, const std::string &name, const flume::Value &props) override;
   void part(flume::ViewHandle view, int part) override;
   void accessibility(flume::ViewHandle view, const std::optional<std::string> &label, const flume::Access &access) override;
+  void layout(const std::string &layoutId, const std::array<float, 4> &frame) override;
 
   void withoutNativeViews(void (^block)(void));  // runs the block with the native views out of the cell
 
@@ -48,6 +49,7 @@ class FLMCellViews final : public flume::CellViews {
   FLMNativeSource *nativeSource = nil;  // the list's, before its first native view
   void (^onPress)(NSString *pressId, FLMPressKind kind) = nil;  // given to every pressable the tree creates
   void (^onImage)(NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) = nil;  // and to every image
+  void (^onLayout)(NSString *layoutId, CGRect frame) = nil;
 
  private:
   __weak UIView *root_;

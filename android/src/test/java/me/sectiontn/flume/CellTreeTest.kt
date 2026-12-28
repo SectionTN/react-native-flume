@@ -70,6 +70,12 @@ class FakeViews : CellViews<FakeView> {
   override fun accessibility(view: FakeView, label: String?, access: CellAccess) {
     said = label to access
   }
+
+  var placed: Pair<String, List<Float>>? = null
+
+  override fun layout(id: String, frame: FloatArray) {
+    placed = id to frame.toList()
+  }
 }
 
 private fun batch(ints: IntArray, floats: FloatArray = FloatArray(0), first: Boolean = false, strings: Array<String> = emptyArray(), values: Array<ReadableMap>? = null) =
@@ -119,6 +125,13 @@ class CellTreeTest {
     assertEquals(false to true, views.takesLong to views.silent)
     tree.apply(batch(intArrayOf(7, 1, 0, 0, 0), slop, strings = arrayOf("like")))
     assertEquals(true to false, views.takesLong to views.silent)
+  }
+
+  @Test
+  fun theFrameOfANodeIsToldInDpAndTheOpAfterItStillApplies() {
+    tree.apply(batch(intArrayOf(1, 1, 0, 0, 0, 17, 1, 0, 12, 1, 5), floatArrayOf(1f, 2f, 30f, 40f), first = true, strings = arrayOf("7")))
+    assertEquals("7" to listOf(1f, 2f, 30f, 40f), views.placed)
+    assertEquals(5, views.created[0].part)
   }
 
   @Test

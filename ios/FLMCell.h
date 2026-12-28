@@ -22,6 +22,8 @@
 @property (nonatomic, copy) void (^onPress)(FLMCell *cell, NSString *pressId, FLMPressKind kind);
 // An image of the row that somebody listens to. The row is told by its key, as an image can be there while the row binds.
 @property (nonatomic, copy) void (^onImage)(const std::string &key, NSString *imageId, FLMImageStage stage, CGSize size, NSString *error);
+// The frame of a view of the row that somebody listens to, in its parent.
+@property (nonatomic, copy) void (^onLayout)(const std::string &key, NSString *layoutId, CGRect frame);
 @property (nonatomic, copy) void (^onPlace)(FLMCell *cell, NSInteger position);  // UIKit gave it a place, in a batch inside its animation
 
 - (BOOL)bindStore:(int)storeId index:(NSInteger)index width:(CGFloat)width height:(CGFloat)height horizontal:(BOOL)horizontal;

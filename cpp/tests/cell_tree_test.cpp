@@ -31,6 +31,7 @@ class FakeViews : public CellViews {
   ImageSpec lastImage{};
   Value lastProps;
   bool lastTakesLong = true;
+  std::pair<std::string, std::array<float, 4>> lastLayout;
 
   ViewHandle root() override { return &root_; }
   ViewHandle create(ViewKind kind) override {
@@ -88,6 +89,9 @@ class FakeViews : public CellViews {
     std::string past;
     if (slop != std::array<float, 4>{}) past = " slop " + number(slop[0]) + " " + number(slop[1]) + " " + number(slop[2]) + " " + number(slop[3]);
     log.push_back("pressable " + name(view) + " " + pressId + " " + number(pressedOpacity) + past);
+  }
+  void layout(const std::string& layoutId, const std::array<float, 4>& frame) override {
+    lastLayout = {layoutId, frame};
   }
   void accessibility(ViewHandle view, const std::optional<std::string>& label, const Access& access) override {
     log.push_back("access " + name(view) + " " + label.value_or("-") + " id=" + access.testID + " role=" + access.role +
@@ -365,4 +369,16 @@ TEST_CASE("a React part reaches its place, and the op after it still applies") {
   tree.apply(batch);
   CHECK(std::find(views.log.begin(), views.log.end(), "part v1 3") != views.log.end());
   CHECK(views.log.back() == "pressable v2 open 0.5");
+}
+
+TEST_CASE("the frame of a node with a layoutId is told, and the op after it still applies") {
+  OpBatch batch;
+  batch.create(1, ViewKind::View, 0, 0);
+  batch.layout(1, "7", {1, 2, 30, 40});
+  batch.create(2, ViewKind::View, 0, 1);
+  FakeViews views;
+  CellTree tree(views);
+  tree.apply(batch);
+  CHECK(views.lastLayout == std::pair<std::string, std::array<float, 4>>{"7", {1, 2, 30, 40}});
+  CHECK(std::find(views.log.begin(), views.log.end(), "create v2 kind 0") != views.log.end());
 }

@@ -34,6 +34,21 @@ TEST_CASE("a row with no size given takes its own on both axes") {
   CHECK(size.height == 18);
 }
 
+TEST_CASE("a row gives the frames of its nodes with a layoutId, a parent before what is inside it") {
+  RowMeasurer measurer(std::make_unique<FakeMeasurer>(), 1);
+  auto row = parseTree(obj({{"type", V("view")},
+                            {"layoutId", V("1")},
+                            {"style", obj({{"padding", V(10)}})},
+                            {"children", arr({obj({{"type", V("text")}, {"text", V("aaaa")}}),
+                                              obj({{"type", V("text")}, {"text", V("aaaa")}, {"layoutId", V("2")}})})}}));
+  const auto heard = measurer.layouts(std::move(row.root), 100, NAN);
+  REQUIRE(heard.size() == 2);
+  CHECK(heard[0].layoutId == "1");
+  CHECK(heard[0].frame == std::array<float, 4>{0, 0, 100, 56});
+  CHECK(heard[1].layoutId == "2");
+  CHECK(heard[1].frame == std::array<float, 4>{10, 28, 80, 18});
+}
+
 TEST_CASE("one measurer measures many rows") {
   RowMeasurer measurer(std::make_unique<FakeMeasurer>(), 1);
   CHECK(measurer.measure(text("aaaa"), 100, NAN).height == 18);

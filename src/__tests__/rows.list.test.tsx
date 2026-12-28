@@ -24,7 +24,7 @@ import {
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSeparatorLinks, type SeparatorLinks } from '../separators';
-import type { CellImageNews, CellNode, SeparatorProps, Separators } from '../types';
+import type { CellImageNews, CellLayoutNews, CellNode, SeparatorProps, Separators } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const flatten = (style: unknown): object =>
@@ -95,6 +95,8 @@ vi.mock('react-native', async () => {
   };
   return {
     Image: 'RCTImageView',
+    I18nManager: { isRTL: false, doLeftAndRightSwapInRTL: true },
+    PixelRatio: { getFontScale: () => 1 },
     Pressable,
     Platform: { OS: 'android' },
     // Any color that a cell does not read itself is one and the same here.
@@ -111,7 +113,9 @@ vi.mock('react-native', async () => {
     View: 'RCTView',
   };
 });
-vi.mock('../store', () => ({ isDev: false }));
+type LayoutRows = (trees: CellNode[], sizes: number[]) => (string | number)[][] | null;
+const { layoutRows } = vi.hoisted(() => ({ layoutRows: vi.fn<LayoutRows>() }));
+vi.mock('../store', () => ({ isDev: false, getHost: () => ({ layoutRows }) }));
 
 const { Image, Pressable, Text, TouchableOpacity, View } = await import('react-native');
 const { canRunRows, nativeRows } = await import('../rows/NativeRows');
@@ -124,6 +128,7 @@ type Given = {
   getItemType: (row: Row) => string;
   nativeItem: (row: Row) => CellNode | undefined;
   onCellImage: (news: CellImageNews) => void;
+  onCellLayout: (news: CellLayoutNews) => void;
   renderItem: (info: { item: Row; index: number }) => ReactNode;
   onPress: (info: { item: Row; index: number; id?: string }) => void;
   onPressIn: (info: { item: Row; index: number; id?: string }) => void;
@@ -141,10 +146,16 @@ let sent: string[][] = [];
 let scrolls: string[] = [];
 // The rows in view, as the list's ref tells them.
 let view = { start: -1, end: -1 };
+// How wide native laid out a row, undefined before its first layout.
+let rowWidth: number | undefined;
+// The first words in every tree native was given.
+let sentWords: unknown[] = [];
 const NativeRows = nativeRows(((props: Given) => {
   given = props;
   renders++;
   sent.push(props.data.map((row) => props.getItemType(row)));
+  for (const row of props.data)
+    sentWords.push((props.nativeItem(row)?.children as CellNode[] | undefined)?.[0]?.text);
   const rows = useRef(0);
   const keys = useRef({ keys: [] as string[], index: new Map<string, number>() });
   useLayoutEffect(() => {
@@ -155,6 +166,8 @@ const NativeRows = nativeRows(((props: Given) => {
   useInsertionEffect(() => props.giveLinks(createSeparatorLinks(keys)), [props.giveLinks]);
   useImperativeHandle(props.ref, () => ({
     getState: () => view,
+    getLayout: () =>
+      rowWidth === undefined ? undefined : { x: 0, y: 0, width: rowWidth, height: 20 },
     scrollToIndex: ({ index }: { index: number }) => {
       scrolls.push(`${index} of ${rows.current}`);
       return Promise.resolve();
@@ -192,6 +205,9 @@ const scroll = (start: number) => {
 
 beforeEach(() => {
   view = { start: -1, end: -1 };
+  rowWidth = undefined;
+  layoutRows.mockReset();
+  sentWords = [];
   sent = [];
   scrolls = [];
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -267,8 +283,7 @@ describe('nativeRows', () => {
     view = { start: 0, end: 8 };
     idle();
     scroll(300);
-    const heard = () =>
-      (given.data[0] as { built?: { presses: Map<string, unknown> } }).built?.presses;
+    const heard = () => (given.data[0] as { built?: { heard: Map<string, unknown> } }).built?.heard;
     expect([types()[0], heard()?.size]).toEqual(['native:default', 0]);
     act(() =>
       given.onPress({ item: given.data[0] as Row, index: 0, id: idOf(tree(0) as CellNode) }),
@@ -431,7 +446,7 @@ describe('nativeRows', () => {
         </View>
       ),
       p1: <Image source={{ uri: 'assets_logo' }} />,
-      p2: <View onLayout={() => {}} />,
+      p2: <Text onTextLayout={() => {}}>Hi</Text>,
       p3: <Broken />,
       p4: (
         <Text>
@@ -630,6 +645,132 @@ describe('nativeRows', () => {
       name: 'BVLinearGradient',
       props: { startColor: 'processed red', angle: 4 },
       style: { height: 8 },
+    });
+  });
+
+  describe('onLayout', () => {
+    type Layout = { nativeEvent: { layout: object } };
+    const idsOf = (node: CellNode | undefined) =>
+      [node, ...((node?.children ?? []) as CellNode[])].map(
+        (each) => (each as { layoutId?: string } | undefined)?.layoutId,
+      );
+    const Measured = ({ said }: { said: object[] }) => {
+      const [width, setWidth] = useState(0);
+      const hear = ({ nativeEvent: { layout } }: Layout) => {
+        said.push(layout);
+        setWidth((layout as { width: number }).width);
+      };
+      return (
+        <View onLayout={hear}>
+          <Text>{width === 0 ? 'unknown' : `${width} wide`}</Text>
+        </View>
+      );
+    };
+    const words = (index: number) => (tree(index)?.children as CellNode[] | undefined)?.[0]?.text;
+
+    it('tells it from native, once for each frame', () => {
+      const said: object[] = [];
+      mount(<NativeRows data={posts(1)} renderItem={() => <Measured said={said} />} />);
+      expect([types()[0], words(0)]).toEqual(['native:default', 'unknown']);
+      const [id = ''] = idsOf(tree(0));
+      const frame = { key: 'p0', id, x: 0, y: 0, width: 300, height: 20 };
+      act(() => given.onCellLayout(frame));
+      act(() => given.onCellLayout({ ...frame, width: 300.0001 }));
+      expect(said).toEqual([{ x: 0, y: 0, width: 300, height: 20 }]);
+      expect(words(0)).toBe('300 wide');
+      act(() => given.onCellLayout({ ...frame, width: 500 }));
+      expect(words(0)).toBe('500 wide');
+      act(() => given.onCellLayout({ ...frame, id: 'none', width: 1 }));
+      expect(said).toHaveLength(2);
+    });
+
+    it('tells it before native has the row, once the list knows how wide a row is', () => {
+      rowWidth = 320;
+      layoutRows.mockImplementation((trees, [width = 0]) =>
+        trees.map((row) => idsOf(row).flatMap((id) => (id ? [id, 0, 0, width, 20] : []))),
+      );
+      const said: object[] = [];
+      mount(<NativeRows data={posts(30)} renderItem={() => <Measured said={said} />} />);
+      view = { start: 0, end: 8 };
+      idle();
+      const drawn = sentWords.filter((word) => word !== undefined);
+      expect(new Set(drawn)).toEqual(new Set(['320 wide']));
+      expect(said).toHaveLength(30);
+      expect(said[0]).toEqual({ x: 0, y: 0, width: 320, height: 20 });
+    });
+
+    it('settles on what native shows when a grid stretches a row', () => {
+      rowWidth = 160;
+      const said: number[] = [];
+      layoutRows.mockImplementation((trees) =>
+        trees.map((row) => idsOf(row).flatMap((id) => (id ? [id, 0, 0, 160, 40] : []))),
+      );
+      const Tile = () => {
+        const [height, setHeight] = useState(0);
+        const hear = ({ nativeEvent: { layout } }: Layout) => {
+          said.push((layout as { height: number }).height);
+          setHeight((layout as { height: number }).height);
+        };
+        return (
+          <View onLayout={hear}>
+            <Text>{height}</Text>
+          </View>
+        );
+      };
+      mount(<NativeRows data={posts(2)} numColumns={2} renderItem={() => <Tile />} />);
+      expect(said).toEqual([40, 40]);
+      const [id = ''] = idsOf(tree(0));
+      const frame = { key: 'p0', id, x: 0, y: 0, width: 160, height: 60 };
+      act(() => given.onCellLayout(frame));
+      act(() => given.onCellLayout(frame));
+      expect(said).toEqual([40, 40, 60]);
+      expect(words(0)).toBe('60');
+    });
+
+    it('waits for native in a grid whose rows can take more columns', () => {
+      rowWidth = 160;
+      const wide = () => {};
+      const list = <NativeRows data={posts(2)} numColumns={2} overrideItemLayout={wide} />;
+      mount({ ...list, props: { ...list.props, renderItem: () => <Measured said={[]} /> } });
+      expect(layoutRows).not.toHaveBeenCalled();
+    });
+
+    it('stops at a row that never settles, and goes on when native shows it', () => {
+      rowWidth = 320;
+      let height = 0;
+      layoutRows.mockImplementation((trees) =>
+        trees.map((row) => idsOf(row).flatMap((id) => (id ? [id, 0, 0, 320, ++height] : []))),
+      );
+      const Restless = () => {
+        const [seen, setSeen] = useState(0);
+        const hear = ({ nativeEvent: { layout } }: Layout) =>
+          setSeen((layout as { height: number }).height);
+        return (
+          <View onLayout={hear}>
+            <Text>{seen}</Text>
+          </View>
+        );
+      };
+      mount(<NativeRows data={posts(1)} renderItem={() => <Restless />} />);
+      expect(words(0)).toBe('5');
+    });
+
+    it('listens to a text, a pressable, an image and a gradient, and not to a text inside another', () => {
+      const none = () => {};
+      const rows: Record<string, ReactElement> = {
+        p0: <Text onLayout={none}>a</Text>,
+        p1: <Pressable onLayout={none} onPress={none} />,
+        p2: <Image onLayout={none} source={{ uri: 'https://a.b/c.png' }} />,
+        p3: (
+          <Text>
+            a<Text onLayout={none}>b</Text>
+          </Text>
+        ),
+      };
+      const renderItem = ({ item }: { item: Post }) => rows[item.id];
+      mount(<NativeRows data={posts(4)} renderItem={renderItem} getItemType={(p: Post) => p.id} />);
+      expect(types()).toEqual(['native:p0', 'native:p1', 'native:p2', 'p3']);
+      expect([0, 1, 2].map((at) => idsOf(tree(at))[0])).toEqual(Array(3).fill(expect.any(String)));
     });
   });
 

@@ -47,4 +47,7 @@ interface CellViews<V : Any> {
   fun part(view: V, part: Int)
 
   fun accessibility(view: V, label: String?, access: CellAccess)
+
+  // The x, y, width and height of a node the app listens to, in its parent, in dp.
+  fun layout(id: String, frame: FloatArray)
 }

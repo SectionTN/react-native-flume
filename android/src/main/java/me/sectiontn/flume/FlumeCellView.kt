@@ -40,6 +40,7 @@ class FlumeCellView(
   // Receives the pressable id (null for the cell itself) and what happened to it.
   var onPress: ((id: String?, kind: PressKind) -> Unit)? = null
   var onImage: ((key: String, news: ImageNews) -> Unit)? = null
+  var onNodeLayout: ((key: String, id: String, frame: FloatArray) -> Unit)? = null
 
   // Rows are clickable only when the list has a press handler, so TalkBack and the keyboard see them right.
   var rowsPressable = false
@@ -99,6 +100,7 @@ class FlumeCellView(
     this.storeId = storeId
     rowIndex = index
     rowKey = null
+    frames.clear()
   }
 
   // Asked for only by a row that something listens to, while its index is the bound one.
@@ -360,6 +362,22 @@ class FlumeCellView(
     (view as? FlumeImageView)?.let { image -> FlumeImages.bind(image, spec) { tell?.invoke(key, it) } }
   }
 
+  // The frames of the views in the row that something listens to. A grid stretches the row after its bind, so they wait for that.
+  private val frames = LinkedHashMap<String, FloatArray>()
+
+  override fun layout(id: String, frame: FloatArray) {
+    if (onNodeLayout == null) return
+    keyOfRow()
+    frames[id] = frame
+  }
+
+  private fun tellFrames() {
+    if (frames.isEmpty()) return
+    val key = keyOfRow()
+    frames.forEach { (id, frame) -> onNodeLayout?.invoke(key, id, frame) }
+    frames.clear()
+  }
+
   override fun imageInsets(view: View, leftPx: Float, topPx: Float, rightPx: Float, bottomPx: Float) {
     (view as? FlumeImageView)?.setInsets(leftPx.roundToInt(), topPx.roundToInt(), rightPx.roundToInt(), bottomPx.roundToInt())
   }
@@ -497,6 +515,7 @@ class FlumeCellView(
     }
     placeRootPaint()
     moves.afterLayout()
+    tellFrames()
   }
 
   // A grid tile with its own height or width paints that box inside a longer row or a wider column, as React Native.

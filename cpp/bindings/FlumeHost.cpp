@@ -11,6 +11,7 @@
 
 #include "bindings/Engine.h"
 #include "core/LockedLayout.h"
+#include "core/ReadingDirection.h"
 #include "bindings/JsiConverter.h"
 #include "core/SeparatorRule.h"
 #include "core/TreeParser.h"
@@ -23,7 +24,7 @@ namespace {
 
 const char* const kNames[] = {"install", "setScheduler", "createStore", "releaseStore", "setData",
                               "setCell", "setSeparatorCell", "setCellKinds", "setStickyHeaderIndices",
-                              "setReporter", "measureRows", "readLayout", "readRow", "addImages"};
+                              "setReporter", "measureRows", "layoutRows", "readLayout", "readRow", "addImages"};
 
 std::vector<std::string> stringsOf(jsi::Runtime& rt, const jsi::Value& value) {
   std::vector<std::string> out;
@@ -100,6 +101,35 @@ jsi::Value measureRows(jsi::Runtime& rt, RowMeasurer& measurer, const AppImages*
     }
     out.setValueAtIndex(rt, i * 2, jsi::Value(static_cast<double>(measured.width)));
     out.setValueAtIndex(rt, i * 2 + 1, jsi::Value(static_cast<double>(measured.height)));
+  }
+  return jsi::Value(rt, out);
+}
+
+// For each row, the id, x, y, width and height of its nodes with a layoutId, one after the other.
+jsi::Value layoutRows(jsi::Runtime& rt, RowMeasurer& measurer, const jsi::Value* args) {
+  jsi::Array rows = args[0].asObject(rt).asArray(rt);
+  jsi::Array sizes = args[1].asObject(rt).asArray(rt);
+  const ReadingDirection direction{.rightToLeft = args[3].getBool(), .swapsSides = args[4].getBool()};
+  const size_t size = rows.size(rt);
+  jsi::Array out(rt, size);
+  for (size_t i = 0; i < size; i++) {
+    const float width = static_cast<float>(sizes.getValueAtIndex(rt, i * 2).asNumber());
+    const float height = static_cast<float>(sizes.getValueAtIndex(rt, i * 2 + 1).asNumber());
+    std::vector<RowMeasurer::Heard> heard;
+    if (std::unique_ptr<Node> row = treeOf(rt, rows.getValueAtIndex(rt, i), nullptr)) {
+      applyDirection(*row, direction);
+      // A width of its own is a row of a horizontal list.
+      if (direction.rightToLeft && !std::isnan(width)) row = placeOnRight(std::move(row));
+      heard = measurer.layouts(std::move(row), width, height);
+    }
+    jsi::Array told(rt, heard.size() * 5);
+    for (size_t at = 0; at < heard.size(); at++) {
+      told.setValueAtIndex(rt, at * 5, jsi::String::createFromUtf8(rt, heard[at].layoutId));
+      for (size_t side = 0; side < 4; side++) {
+        told.setValueAtIndex(rt, at * 5 + 1 + side, jsi::Value(static_cast<double>(heard[at].frame[side])));
+      }
+    }
+    out.setValueAtIndex(rt, i, std::move(told));
   }
   return jsi::Value(rt, out);
 }
@@ -255,6 +285,14 @@ jsi::Value FlumeHost::get(jsi::Runtime& rt, const jsi::PropNameID& nameId) {
                           auto measurer = engine.rowMeasurer(static_cast<float>(args[6].asNumber()));
                           return measurer == nullptr ? jsi::Value::null()
                                                      : measureRows(rt, *measurer, engine.imagesOf(session).get(), args);
+                        });
+  }
+  if (name == "layoutRows") {
+    return hostFunction(rt, "layoutRows", 5,
+                        [&engine](jsi::Runtime& rt, const jsi::Value&, const jsi::Value* args, size_t count) {
+                          if (count < 5) throw jsi::JSError(rt, "layoutRows needs five arguments");
+                          auto measurer = engine.rowMeasurer(static_cast<float>(args[2].asNumber()));
+                          return measurer == nullptr ? jsi::Value::null() : layoutRows(rt, *measurer, args);
                         });
   }
   // Both answer at once, null before the list's first layout, and end or start with the version of the data they are about.
