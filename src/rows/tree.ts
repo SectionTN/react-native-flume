@@ -11,7 +11,7 @@ import {
 import { SIDE_BY_SIDE } from '../separators';
 import type { CellChild, CellImageSource, CellNode, CellStyle, CellTextPiece } from '../types';
 import { configOf, hasCaller, isBackdrop, isExpo, nameOf, reaches } from './expo';
-import { FAILED, type Fiber, type HostNode, isResting, LINE, type TextNode } from './renderer';
+import { FAILED, type HostNode, isResting, LINE, type TextNode } from './renderer';
 
 // The cell tree of a row's nodes, as React Native's own components give them to a renderer.
 
@@ -89,13 +89,46 @@ function flatten(style: unknown): Props {
 }
 
 // Values of styles that a cell takes only in part.
-const ODD_VALUES: Record<string, RegExp> = {
-  gap: /%/,
-  rowGap: /%/,
-  columnGap: /%/,
-  position: /static/,
-  display: /contents/,
-};
+const ODD_VALUES = new Map([
+  ['gap', /%/],
+  ['rowGap', /%/],
+  ['columnGap', /%/],
+  ['position', /static/],
+  ['display', /contents/],
+]);
+
+// What a cell does with a key of a style. The same few keys come with every view, so each is looked at once.
+type StyleSort =
+  | 'taken'
+  | 'color'
+  | 'object'
+  | 'number'
+  | 'partly'
+  | 'overflow'
+  | 'line'
+  | 'none'
+  | 'unknown';
+const viewStyles = new Map<string, StyleSort>();
+const textStyles = new Map<string, StyleSort>();
+function styleSortOf(key: string, text: boolean): StyleSort {
+  const sorts = text ? textStyles : viewStyles;
+  const known = sorts.get(key);
+  if (known !== undefined) return known;
+  let sort: StyleSort = 'taken';
+  // Every Text of React Native hides what overflows, as a cell's does. treeOf looks at zIndex and writingDirection, where it knows
+  // the text and the other children.
+  if (SMALL_KEYS.has(key) || key === 'zIndex') sort = 'none';
+  else if (text && (key === 'overflow' || key === 'writingDirection')) sort = 'none';
+  else if (key === 'borderStyle') sort = 'line';
+  else if (!STYLE_KEYS.has(key) && !(text && TEXT_KEYS.has(key))) sort = 'unknown';
+  else if (key === 'overflow') sort = 'overflow';
+  else if (/color$/i.test(key)) sort = 'color';
+  else if (OBJECT_KEYS.has(key)) sort = 'object';
+  else if (NUMBER_KEYS.test(key)) sort = 'number';
+  else if (ODD_VALUES.has(key)) sort = 'partly';
+  sorts.set(key, sort);
+  return sort;
+}
 
 // Undefined for what React Native reads no color in.
 function colorIn(value: unknown): string | undefined {
@@ -109,29 +142,26 @@ export function styleOf(style: unknown, text: boolean): CellStyle {
   const flat = flatten(style);
   for (const key in flat) {
     const value = flat[key];
-    if (value === undefined || value === null || SMALL_KEYS.has(key)) continue;
-    // Every Text of React Native hides what overflows, as a cell's does.
-    if (key === 'overflow' && (text || value === 'visible')) continue;
-    if (key === 'borderStyle' && value === 'solid') continue;
-    // treeOf looks at these where it knows the text and the other children.
-    if (key === 'zIndex' || (text && key === 'writingDirection')) continue;
-    if (!STYLE_KEYS.has(key) && !(text && TEXT_KEYS.has(key))) {
-      throw new NeedsViews(`the style ${key}`);
-    }
-    const odd =
-      typeof value === 'object'
-        ? !OBJECT_KEYS.has(key)
-        : typeof value === 'string' && NUMBER_KEYS.test(key);
-    if (odd || ODD_VALUES[key]?.test(String(value))) {
+    if (value === undefined || value === null) continue;
+    const sort = styleSortOf(key, text);
+    if (sort === 'none' || (sort === 'line' && value === 'solid')) continue;
+    if (sort === 'line' || sort === 'unknown') throw new NeedsViews(`the style ${key}`);
+    if (sort !== 'object' && typeof value === 'object') {
       throw new NeedsViews(`a value of the style ${key}`);
     }
-    if (/color$/i.test(key)) {
+    if (sort === 'taken' || sort === 'object') known[key] = value;
+    else if (sort === 'color') {
       const color = colorIn(value);
       if (color !== undefined) known[key] = color;
-      continue;
+    } else if (sort === 'overflow') {
+      // React Native clips for both.
+      if (value !== 'visible') known[key] = 'hidden';
+    } else {
+      const odd =
+        sort === 'number' ? typeof value === 'string' : ODD_VALUES.get(key)?.test(`${value}`);
+      if (odd) throw new NeedsViews(`a value of the style ${key}`);
+      known[key] = value;
     }
-    // React Native clips for both.
-    known[key] = key === 'overflow' ? 'hidden' : value;
   }
   return known as CellStyle;
 }
@@ -252,33 +282,35 @@ function checkDirection(style: unknown, pieces: CellTextPiece[]): void {
 export type Followed = { type: 'state' | 'handlers'; props: Props };
 type Press = { props: Props; pressedOpacity: number; followed?: Followed };
 
-// React Native's components that take the touches of the view they draw, whether they do something with them or not. Made when the
-// first row asks, as an app that has none need not load them.
-let pressers: Set<unknown> | undefined;
-const isPresser = (type: unknown) => {
-  pressers ??= new Set<unknown>([
-    Pressable,
-    (Pressable as { type?: unknown }).type,
-    Text,
-    TouchableHighlight,
-    TouchableOpacity,
-    TouchableWithoutFeedback,
+// React Native's components that take the touches of the view they draw, whether they do something with them or not, and how it shows.
+// Made when the first row asks, as an app that has none need not load them.
+type Presser = 'press' | 'fade' | 'highlight';
+let pressers: Map<unknown, Presser> | undefined;
+const makePressers = () =>
+  new Map<unknown, Presser>([
+    [(Pressable as { type?: unknown }).type ?? Pressable, 'press'],
+    [Pressable, 'press'],
+    [Text, 'press'],
+    [TouchableWithoutFeedback, 'press'],
+    [TouchableOpacity, 'fade'],
+    [TouchableHighlight, 'highlight'],
   ]);
-  return type != null && pressers.has(type);
+const presserSortOf = (type: unknown): Presser | undefined => {
+  pressers ??= makePressers();
+  return pressers.get(type);
 };
 const hasPress = (props: Props) =>
   props.onPress || props.onLongPress || props.onPressIn || props.onPressOut;
 
-// The component that takes the presses of a view. The ones around it can have handlers of the same names.
-function presserFiber(node: HostNode): Fiber | undefined {
+// The props of the component that takes the presses of a view. The ones around it can have handlers of the same names.
+export function presserOf(node: HostNode): Props | undefined {
   if (typeof node.props.onClick !== 'function') return undefined;
   for (let at = node.fiber.return; at !== null && typeof at.type !== 'string'; at = at.return) {
-    if (hasPress(at.memoizedProps ?? {}) || isPresser(at.type)) return at;
+    const props = at.memoizedProps ?? {};
+    if (hasPress(props) || presserSortOf(at.type) !== undefined) return props;
   }
   return undefined;
 }
-export const presserOf = (node: HostNode): Props | undefined =>
-  presserFiber(node)?.memoizedProps ?? undefined;
 
 const isDisabled = (props: Props, touchable: boolean) =>
   (touchable
@@ -289,26 +321,35 @@ const isDisabled = (props: Props, touchable: boolean) =>
 
 // What the components between a view and the next one above it want from it: presses, and a look while it is pressed.
 function pressOf(node: HostNode): Press | undefined {
-  const presser = presserFiber(node);
-  const found = presser?.memoizedProps ?? undefined;
-  // The class is inside of the component that an app has.
-  const touchable = [presser, presser?.return].find((at) => at?.type === TouchableOpacity);
+  const clicks = typeof node.props.onClick === 'function';
+  let found: Props | undefined;
+  let sort: Presser | undefined;
+  let above = 0;
   for (let at = node.fiber.return; at !== null && typeof at.type !== 'string'; at = at.return) {
     const props = at.memoizedProps ?? {};
-    const name = (at.type as { displayName?: unknown } | null)?.displayName;
+    const type = at.type as { displayName?: unknown } | null;
+    const name = type?.displayName;
     if (typeof name === 'string' && name.startsWith('Animated') && !isResting(at)) {
       throw new NeedsViews('an animated view');
     }
     if (props.accessible === false) throw new NeedsViews('accessible={false}');
-    if (at.type === TouchableHighlight) throw new NeedsViews('TouchableHighlight');
+    const own = presserSortOf(type);
+    if (own === 'highlight') throw new NeedsViews('TouchableHighlight');
+    if (!clicks) continue;
+    if (found === undefined && (own !== undefined || hasPress(props))) {
+      found = props;
+      sort = own;
+    } else if (found !== undefined && ++above === 1 && own === 'fade') sort = own;
   }
+  // The class of a TouchableOpacity is inside of the component that an app has.
+  const touchable = sort === 'fade';
   if (found?.onPressMove) throw new NeedsViews('onPressMove');
   // A component with a Pressability of its own. Its view has the handlers that know what to do.
-  if (typeof node.props.onClick === 'function' && !isPresser(presser?.type)) {
+  if (clicks && sort === undefined) {
     const props = found ?? {};
     return { props, pressedOpacity: 1, followed: { type: 'state', props } };
   }
-  if (found === undefined || isDisabled(found, touchable !== undefined)) return undefined;
+  if (found === undefined || isDisabled(found, touchable)) return undefined;
   const state: Followed = { type: 'state', props: found };
   if (typeof found.children === 'function')
     return { props: found, pressedOpacity: 1, followed: state };
@@ -318,10 +359,10 @@ function pressOf(node: HostNode): Press | undefined {
     // It fades to an opacity of its own, whatever it has at rest.
     const { opacity: rest = 1 } = flatten(found.style);
     const down = (found.activeOpacity as number | undefined) ?? 0.2;
-    const faded = touchable === undefined || !rest ? 1 : down / (rest as number);
+    const faded = !touchable || !rest ? 1 : down / (rest as number);
     // Pressability counts another time by itself. The one of a TouchableOpacity fades its own view too.
     const counts = found.onLongPress && found.delayLongPress != null;
-    if (counts && touchable !== undefined) throw new NeedsViews('delayLongPress');
+    if (counts && touchable) throw new NeedsViews('delayLongPress');
     return { props: found, pressedOpacity: faded, followed: counts ? state : heard };
   }
   const styled = found.style as (state: object) => unknown;
@@ -472,6 +513,7 @@ export function treeOf(row: HostNode): Built {
       if (press !== undefined && pointerEvents === 'box-none') {
         throw new NeedsViews('pointerEvents on a pressable');
       }
+      const style = styleOf(props.style, false);
       const shield = pointerEvents === 'none' || pointerEvents === 'box-only' ? 1 : 0;
       shields += shield;
       const children = childrenOf(node);
@@ -481,7 +523,7 @@ export function treeOf(row: HostNode): Built {
       const cell: Props = press ?? { type: 'view' };
       say(cell, props, 'View', known);
       if (press !== undefined) cell.accessibilityRole ??= 'none';
-      cell.style = styleOf(props.style, false);
+      cell.style = style;
       // A pressable is one element for a screen reader by itself. A disabled one and a group of views have to say it.
       if (press === undefined && props.accessible === true) cell.accessible = true;
       cell.children = children;
