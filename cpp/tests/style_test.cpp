@@ -97,6 +97,16 @@ TEST_CASE("percent strings take Fabric's CSS number") {
   CHECK(width(("1." + std::string(309, '0') + "%").c_str()) == flume::Dimension{flume::Dimension::Unit::Percent, 1});
 }
 
+TEST_CASE("a corner's own radius wins over borderRadius in any order") {
+  const auto radii = [](std::initializer_list<std::pair<std::string, flume::Value>> keys) {
+    return flume::Style::fromValue(obj(keys)).borderRadii;
+  };
+  const std::array<std::optional<float>, 4> square{16.f, 16.f, 16.f, 4.f};
+  CHECK(radii({{"borderRadius", V(16)}, {"borderBottomLeftRadius", V(4)}}) == square);
+  CHECK(radii({{"borderBottomLeftRadius", V(4)}, {"borderRadius", V(16)}}) == square);
+  CHECK(radii({{"borderTopStartRadius", V(4)}, {"borderRadius", V(16)}}) == std::array<std::optional<float>, 4>{16.f, 16.f, 16.f, 16.f});
+}
+
 TEST_CASE("unknown keys are collected") {
   std::vector<std::string> unknown;
   flume::Style::fromValue(obj({{"flex", V(1)}, {"foo", V(1)}}), &unknown);

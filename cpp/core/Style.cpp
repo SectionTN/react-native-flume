@@ -322,13 +322,25 @@ Style Style::fromValue(const Value& object, std::vector<std::string>* unknownKey
 
 void Style::apply(const Value& object, std::vector<std::string>* unknownKeys) {
   const auto& table = setters();
+  const auto isCorner = [](std::string_view key) {
+    return key.size() > 12 && key.starts_with("border") && key.ends_with("Radius");
+  };
+  bool corner = false;
+  bool filled = false;
   for (const auto& [key, value] : object.asObject()) {
     auto it = table.find(key);
     if (it != table.end()) {
       it->second(*this, value);
+      corner = corner || isCorner(key);
+      filled = filled || (corner && key == "borderRadius");
     } else if (unknownKeys != nullptr) {
       unknownKeys->push_back(key);
     }
+  }
+  if (!filled) return;
+  // A corner's own radius wins over borderRadius, whichever comes first.
+  for (const auto& [key, value] : object.asObject()) {
+    if (auto it = table.find(key); isCorner(key) && it != table.end()) it->second(*this, value);
   }
 }
 
