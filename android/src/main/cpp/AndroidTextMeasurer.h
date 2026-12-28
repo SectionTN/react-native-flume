@@ -17,13 +17,13 @@ struct JFlumeTextMeasurer : facebook::jni::JavaClass<JFlumeTextMeasurer> {
   jlong measure(const TextMeasureRequest& r) const {
     static const auto method =
         javaClassStatic()
-            ->getMethod<jlong(jstring, jfloat, jint, jfloat, jint, jstring, jboolean, jfloat, jfloat, jint, jint, jboolean, jstring)>("measure");
+            ->getMethod<jlong(jstring, jfloat, jint, jfloat, jint, jstring, jboolean, jfloat, jfloat, jint, jint, jint, jstring)>("measure");
     auto text = facebook::jni::make_jstring(std::string(r.text));
     auto family = facebook::jni::make_jstring(std::string(r.fontFamily));
     facebook::jni::local_ref<facebook::jni::JString> runs;
     if (!r.runs.empty()) runs = facebook::jni::make_jstring(std::string(r.runs));
     return method(self(), text.get(), r.fontSize, r.fontWeight, r.maxWidth, r.numberOfLines, family.get(), r.italic,
-                  r.lineHeight, r.letterSpacing, r.textAlign, r.decoration, r.allowFontScaling, runs.get());
+                  r.lineHeight, r.letterSpacing, r.textAlign, r.decoration, r.fontScaling, runs.get());
   }
 
   // The 10 numbers of TextLine for each line.

@@ -49,6 +49,7 @@ class FLMCellViews final : public flume::CellViews {
   FLMRowParts *rowParts = nil;  // the list's, before its first part
   FLMNativeSource *nativeSource = nil;  // the list's, before its first native view
   FLMPressBlock onPress = nil;  // given to every pressable the tree creates
+  BOOL (^takesLongPress)(void) = nil;  // this too
   void (^onImage)(NSString *imageId, FLMImageStage stage, CGSize size, NSString *error) = nil;  // and to every image
   void (^onLayout)(NSString *layoutId, CGRect frame) = nil;
   void (^onTextLines)(NSString *linesId, const std::vector<float> &lines) = nil;

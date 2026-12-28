@@ -115,6 +115,7 @@ flume::ViewHandle FLMCellViews::create(flume::ViewKind kind)
     case flume::ViewKind::Pressable: {
       FLMPressableView *pressable = [FLMPressableView new];
       pressable.onPress = onPress;
+      pressable.takesLongPress = takesLongPress;
       view = pressable;
       break;
     }

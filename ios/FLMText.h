@@ -18,7 +18,7 @@ struct FLMTextStyle {
   int align = 0;       // TextAlign
   int decoration = 0;  // 1 underline, 2 line-through
   int lines = 0;
-  bool scaling = true;
+  int scaling = 1;  // see fontScaleOf
   uint32_t color = 0xFF000000;
   std::string runs;  // the parts that look different, as TextRuns.h writes them
 };
