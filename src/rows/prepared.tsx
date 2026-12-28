@@ -430,12 +430,9 @@ export class Prepared<T> {
     this.rendering = true;
     try {
       this.root.render(
-        <Activity mode={this.stopped ? 'hidden' : 'visible'}>
-          {contexts.reduceRight<ReactNode>(
-            (rows, context, at) => createElement(context, { value: values[at] }, rows),
-            this.elements,
-          )}
-        </Activity>,
+        <Activity mode={this.stopped ? 'hidden' : 'visible'}>{this.elements}</Activity>,
+        contexts,
+        values,
       );
     } finally {
       this.rendering = inside;

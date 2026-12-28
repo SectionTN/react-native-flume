@@ -14,6 +14,7 @@ import {
   useMemo,
   useRef,
   useState,
+  version,
 } from 'react';
 import { hasOwnKey } from '../data';
 import { ascendingIndices, isMasonry } from '../props';
@@ -52,14 +53,14 @@ type ListOf = <T>(
   props: FlumeProps<T> & FlumeInternals<T> & { ref?: Ref<FlumeRef<T>> },
 ) => ReactElement;
 
-// Made once, by the first list that asks. Null when the app does not have react-reconciler.
+// Made once, by the first list that asks. Null for a React the rows cannot run on.
 let renderer: ReturnType<typeof rowRenderer> | undefined;
 export function canRunRows(): boolean {
   if (renderer === undefined) {
     renderer = rowRenderer();
     if (renderer === null && isDev) {
       console.error(
-        '[Flume] nativeRows needs the package react-reconciler, in the version for your React: 0.33 for React 19.2, 0.34 for React 19.3. The rows stay React rows without it.',
+        `[Flume] nativeRows does not know React ${version} yet. The rows stay React rows.`,
       );
     }
   }
