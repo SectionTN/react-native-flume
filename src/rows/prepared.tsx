@@ -318,7 +318,10 @@ export class Prepared<T> {
     const from = Math.max(0, first - AHEAD);
     const to = Math.min(this.plain.length, last + AHEAD);
     const there = from === this.from && to === this.to;
-    const close = Math.abs(from - this.from) < MOVED && Math.abs(to - this.to) < MOVED;
+    // The first and the last row of the data are never too few to go on for.
+    const near = (now: number, wanted: number, end: number) =>
+      now === wanted || (wanted !== end && Math.abs(wanted - now) < MOVED);
+    const close = near(this.from, from, 0) && near(this.to, to, this.plain.length);
     if (there || (close && !this.extending)) {
       this.extending = false;
       return false;

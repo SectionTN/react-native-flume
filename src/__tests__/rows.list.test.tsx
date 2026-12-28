@@ -225,6 +225,20 @@ describe('nativeRows', () => {
     expect([types()[2], types()[320]]).toEqual(['default', 'native:default']);
   });
 
+  it('has every row of a short list, and the last ones of a long list', () => {
+    const cells = () => types().filter((type) => type === 'native:default').length;
+    mount(<NativeRows data={posts(30)} renderItem={row} />);
+    view = { start: 0, end: 8 };
+    idle();
+    expect(cells()).toBe(30);
+    mount(<NativeRows data={posts(230)} renderItem={row} />);
+    idle();
+    scroll(110);
+    expect(types()[229]).toBe('default');
+    scroll(150);
+    expect(types()[229]).toBe('native:default');
+  });
+
   it('sends the rows it prepares to native in few updates', () => {
     mount(<NativeRows data={posts(500)} renderItem={row} />);
     view = { start: 0, end: 8 };
