@@ -27,6 +27,7 @@ import { createSerializable } from 'react-native-worklets';
 import { cellKinds, itemComponentCell, type ResolvedCell, resolveCell } from './cells';
 import { createScrollCommands } from './commands';
 import { type DataState, diffData, itemOf, type NativeItems, typeOf } from './data';
+import { isDev } from './dev';
 import { FlumePart, FlumeSlot } from './FlumeSlot';
 import { contentLength, type Fit, fitLengthOf } from './fit';
 import { hostProps, missingProps, unneededProps } from './foreign';
@@ -75,7 +76,7 @@ import FlumeViewNativeComponent, {
   type ViewabilityEvent,
 } from './specs/FlumeViewNativeComponent';
 import { logSetData, statsEnabled } from './stats';
-import { expoApp, getHost, isDev } from './store';
+import { expoApp, getHost } from './store';
 import type {
   CellRendererProps,
   FlumeInternals,

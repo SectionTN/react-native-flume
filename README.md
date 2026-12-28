@@ -93,6 +93,7 @@ Data and rows:
 | `data` | `readonly T[] \| null` | Required | Sets the items the list shows. `null` and `undefined` show an empty list. |
 | `renderCell` | `(item, index) => CellNode` | | Builds each row from a worklet that returns [cell nodes](#cells). |
 | `renderItem` | `({ item, index, separators, target, extraData, data, type }) => ReactNode` | | Renders each row with React when `renderCell` isn't set. `separators.highlight()` highlights the separators above and below the row, as on FlatList. |
+| `nativeRows` | `boolean` | `false` | Draws the rows of `renderItem` [as cells](#react-rows-as-cells) where it can. It's experimental, and it does nothing with `renderCell`, `reactCells`, `ListItemComponent` or `CellRendererComponent`. |
 | `ListItemComponent` | `ComponentType \| ReactElement` | | Renders each row as `renderItem` does, and replaces it when both are set. |
 | `CellRendererComponent` | `ComponentType<CellRendererProps>` | | Wraps each React row and its separator in your own component, which gets `cellKey`, `index`, `item`, `style` and `children`. |
 | `renderSeparatorCell` | `({ leadingItem, trailingItem }) => CellNode \| null` | | Builds the separator under each worklet row from a worklet. `trailingItem` is `undefined` when the next row is a React row, and `null` draws no separator. |
@@ -331,6 +332,18 @@ export function Feed({ posts }: { posts: Post[] }) {
 - On iOS, VoiceOver reads a `cell.pressable` as one element, so it can't reach a part inside it. React Native's `Pressable` does the same with a button inside it.
 - Call `cellPart` next to the component, outside the one that renders the list. A component created on every render starts over each time.
 - The component unmounts when its row is far out of view, so keep state that has to last in your data. On Android, a pinned row is a second copy of the row, and its parts have their own state.
+
+### React rows as cells
+
+`nativeRows` draws the rows of a normal `renderItem` as cells. The rows next to the screen are ready before the user scrolls to them, so they show even while JavaScript is busy.
+
+```tsx
+<Flume data={posts} nativeRows renderItem={({ item }) => <PostRow post={item} />} />
+```
+
+State, effects, contexts and presses inside a row work the same as in a React row. A row stays a React row when it holds something a cell can't draw, such as a text input, a switch or a view that Reanimated moves. In development, the console says what kept a row from being a cell.
+
+React DevTools doesn't list the components inside these rows, and `StrictMode` doesn't render them twice.
 
 ### Native views
 
@@ -590,7 +603,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
   - [x] Styled words inside a text
   - [x] Images that ship with the app
   - [x] `transform` in worklet rows
-- [ ] 0.4: A compiler that runs your `renderItem` on the UI thread
+- [ ] 0.4: Rows of a normal `renderItem` that draw as cells
 - [ ] 0.5: Faster rows and no flash when the list changes
 - [ ] 0.6: Web
 - [ ] 1.0: First stable release

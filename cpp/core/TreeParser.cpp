@@ -205,6 +205,12 @@ std::unique_ptr<Node> parseNode(const Value& value, Parsing& parsing) {
   if (const Value* opacity = value.get("pressedOpacity"); opacity != nullptr && opacity->kind() == Value::Kind::Number) {
     node->pressedOpacity = static_cast<float>(opacity->asNumber());
   }
+  if (const Value* takes = value.get("longPress"); takes != nullptr && takes->kind() == Value::Kind::Bool) {
+    node->takesLong = takes->asBool();
+  }
+  if (const Value* silent = value.get("silent"); silent != nullptr && silent->kind() == Value::Kind::Bool) {
+    node->silent = silent->asBool();
+  }
   if (const Value* slop = value.get("hitSlop"); slop != nullptr) parseHitSlop(*slop, *node);
   if (const Value* ripple = value.get("android_ripple"); ripple != nullptr) parseRipple(*ripple, node->ripple);
   node->ripple.alone = node->ripple.shown && value.get("pressedOpacity") == nullptr;

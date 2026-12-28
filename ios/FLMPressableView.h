@@ -7,6 +7,7 @@
 @property (nonatomic, copy) NSString *pressId;
 @property (nonatomic) CGFloat pressedOpacity;
 @property (nonatomic) UIEdgeInsets hitSlop;  // how far past its box it takes a touch
+@property (nonatomic) BOOL takesLong;  // without it, a finger that stays down still gives a press when it lets go
 
 - (BOOL)takesTouchAt:(CGPoint)point;  // in its own space, with its hitSlop
 

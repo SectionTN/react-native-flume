@@ -130,3 +130,40 @@ static UIViewContentMode FLMContentMode(int resizeMode)
 }
 
 @end
+
+static void FLMEachImageView(UIView *view, void (^run)(UIImageView *))
+{
+  if ([view isKindOfClass:UIImageView.class]) {
+    run((UIImageView *)view);
+  }
+  for (UIView *child in view.subviews) {
+    FLMEachImageView(child, run);
+  }
+}
+
+void FLMHandOverPictures(UIView *cell, UIView *row)
+{
+  NSMutableArray<UIImageView *> *shown = [NSMutableArray new];
+  FLMEachImageView(cell, ^(UIImageView *view) {
+    if (view.image != nil) {
+      [shown addObject:view];
+    }
+  });
+  if (shown.count == 0) {
+    return;
+  }
+  FLMEachImageView(row, ^(UIImageView *view) {
+    if (view.image != nil) {
+      return;
+    }
+    const CGRect place = [view convertRect:view.bounds toView:row];
+    for (UIImageView *was in shown) {
+      const CGRect there = [was convertRect:was.bounds toView:cell];
+      if (fabs(there.origin.x - place.origin.x) < 1 && fabs(there.origin.y - place.origin.y) < 1 &&
+          fabs(there.size.width - place.size.width) < 1 && fabs(there.size.height - place.size.height) < 1) {
+        view.image = was.image;
+        return;
+      }
+    }
+  });
+}

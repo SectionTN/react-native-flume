@@ -25,6 +25,7 @@
 @property (nonatomic, readonly) BOOL hasParts;
 // Of a cell.pressable that is the row itself, nil for another row.
 @property (nonatomic, readonly, copy) NSString *rowPressId;
+@property (nonatomic, readonly) BOOL rowTakesLong;
 @property (nonatomic, copy) BOOL (^takesLongPress)(void);  // whether the list listens to one
 // After its long press the row stays pressed until the finger lets go.
 @property (nonatomic) BOOL held;

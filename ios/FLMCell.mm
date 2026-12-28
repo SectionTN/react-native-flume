@@ -78,6 +78,11 @@
   [self showPress];
 }
 
+- (BOOL)rowTakesLong
+{
+  return _views->rowTakesLong;
+}
+
 - (void)setHeld:(BOOL)held
 {
   _held = held;

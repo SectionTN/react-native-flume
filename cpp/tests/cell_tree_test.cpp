@@ -30,6 +30,7 @@ class FakeViews : public CellViews {
   float insetLeft = 0, insetTop = 0, insetRight = 0;
   ImageSpec lastImage{};
   Value lastProps;
+  bool lastTakesLong = true;
 
   ViewHandle root() override { return &root_; }
   ViewHandle create(ViewKind kind) override {
@@ -81,7 +82,9 @@ class FakeViews : public CellViews {
     log.push_back("sides " + name(view) + " " + number(sides.widths[0]) + " " + number(sides.widths[2]) + " " + std::to_string(sides.colors[2]) +
                   " " + number(sides.radii[3]));
   }
-  void pressable(ViewHandle view, const std::string& pressId, float pressedOpacity, const std::array<float, 4>& slop) override {
+  void pressable(ViewHandle view, const std::string& pressId, float pressedOpacity, const std::array<float, 4>& slop,
+                 bool takesLong) override {
+    lastTakesLong = takesLong;
     std::string past;
     if (slop != std::array<float, 4>{}) past = " slop " + number(slop[0]) + " " + number(slop[1]) + " " + number(slop[2]) + " " + number(slop[3]);
     log.push_back("pressable " + name(view) + " " + pressId + " " + number(pressedOpacity) + past);
@@ -323,6 +326,21 @@ TEST_CASE("move reorders a child within its parent") {
   CellTree tree(views);
   tree.apply(batch);
   CHECK(views.log.back() == "move v1 v3 @0");
+}
+
+TEST_CASE("a pressable says whether it takes a long press, next to its ripple") {
+  OpBatch batch;
+  batch.create(1, ViewKind::Pressable, 0, 0);
+  batch.pressable(1, "like", 0.5f, {}, {.shown = true, .color = 0xffff0000u}, false, true);
+  CHECK(batch.ints[8] == (1 | 8 | 32 | 64));
+  FakeViews views;
+  CellTree tree(views);
+  tree.apply(batch);
+  CHECK_FALSE(views.lastTakesLong);
+  batch.clear();
+  batch.pressable(1, "like", 0.5f, {}, {.shown = true});
+  tree.apply(batch);
+  CHECK(views.lastTakesLong);
 }
 
 TEST_CASE("an unknown op code stops the batch") {

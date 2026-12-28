@@ -14,3 +14,6 @@
 - (void)setInsets:(UIEdgeInsets)insets;
 
 @end
+
+// Gives the pictures of a cell to the React row that takes its place. The images of React Native and Expo start empty and load again.
+void FLMHandOverPictures(UIView *cell, UIView *row);

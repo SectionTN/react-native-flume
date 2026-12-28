@@ -4,6 +4,7 @@ import {
   runOnRuntimeSync,
   type SerializableRef,
 } from 'react-native-worklets';
+import { isDev } from './dev';
 import NativeFlume from './specs/NativeFlume';
 import type { CellNode } from './types';
 
@@ -99,9 +100,6 @@ export type FlumeHost = {
     rightToLeft: boolean,
   ): number[] | null;
 };
-
-export const isDev =
-  typeof __DEV__ === 'undefined' ? process.env.NODE_ENV !== 'production' : __DEV__;
 
 const state: { host?: FlumeHost; runtime?: ReturnType<typeof createWorkletRuntime> } = {};
 

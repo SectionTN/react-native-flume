@@ -8,7 +8,9 @@ import {
   type ReactNode,
   Suspense,
 } from 'react';
+import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import { defaultKey, type KeyExtractor, type TypeExtractor } from '../data';
+import { isDev } from '../dev';
 import {
   createSeparatorLinks,
   type SeparatorLinks,
@@ -16,7 +18,6 @@ import {
   separatorAfter,
   useSeparators,
 } from '../separators';
-import { isDev } from '../store';
 import {
   animatedOf,
   FAILED,
@@ -40,8 +41,9 @@ export type Row<T> = {
   // A key an earlier row has too. Native can tell the two apart, the renderer cannot.
   twin?: boolean;
   built?: Built;
-  // The nodes of a row that was a cell and holds state a new React row would not have.
+  // The nodes of a row that was a cell and holds state a new React row would not have, and the cell it was.
   nodes?: HostNode;
+  was?: Built;
 };
 export type AnyContext = Context<unknown>;
 export type Render = (info: object) => ReactNode;
@@ -56,6 +58,10 @@ const STEP = 20;
 const MOVED = 25;
 // How far from the view a row that React has shown turns native, so nobody sees it change.
 const FAR = 24;
+// Cells on each side of the rows React runs that stay ready for a jump back to them.
+const KEEP = 500;
+// Rows next to the ones in view that native can show already.
+const NEXT = 4;
 // Rows of one type to try before the type is left to React.
 const TRIES = 3;
 // Prepared rows go to native in one update, unless the view is this close to the last ones it has.
@@ -91,16 +97,21 @@ export function rowsOf<T>(
   });
 }
 
-// A row whose component throws has no nodes, and shows its error where the list draws it with React.
-class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
+// A cell without the nodes behind it.
+const EMPTY: Omit<Built, 'tree'> = { node: null, presses: new Map(), followed: new Map() };
+const WAITS = createElement(FAILED, { why: 'its component waits for data' });
 
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
+// A row whose component throws has no nodes, and shows its error where the list draws it with React.
+class Boundary extends Component<{ children: ReactNode }, { why: string | null }> {
+  override state = { why: null as string | null };
+
+  static getDerivedStateFromError(error: unknown): { why: string } {
+    return { why: `its component threw "${error instanceof Error ? error.message : error}"` };
   }
 
   override render(): ReactNode {
-    return this.state.failed ? createElement(FAILED) : this.props.children;
+    const { why } = this.state;
+    return why === null ? this.props.children : createElement(FAILED, { why });
   }
 }
 
@@ -132,7 +143,7 @@ const RenderedRow = memo(({ separator, trailing, lines, ...props }: RowProps & L
   const { row, shared } = props;
   const guarded = (key: string, content: ReactNode) => (
     <Boundary key={key}>
-      <Suspense fallback={createElement(FAILED)}>{content}</Suspense>
+      <Suspense fallback={WAITS}>{content}</Suspense>
     </Boundary>
   );
   const parts = [guarded('row', <Drawn {...props} />)];
@@ -150,9 +161,19 @@ const RenderedRow = memo(({ separator, trailing, lines, ...props }: RowProps & L
   return createElement(ROW, { row, beside: lines?.horizontal === true }, parts);
 });
 
+// On Android a cell decodes a photo at the size of its style and shows it without a fade. An Image that asks for the same finds it in the
+// memory, so it does not go blank when React takes over its row.
+function asInCell(node: HostNode): HostNode['props'] {
+  if (Platform.OS !== 'android' || node.type !== 'RCTImageView') return {};
+  const { width, height } = (StyleSheet.flatten(node.props.style as never) ?? {}) as ViewStyle;
+  const sized = typeof width === 'number' && typeof height === 'number';
+  const { resizeMethod = sized ? 'resize' : undefined, fadeDuration = 0 } = node.props;
+  return { resizeMethod, fadeDuration };
+}
+
 // The views of a row from its nodes, so the state stays in the renderer that has it.
 export function Mirror({ node }: { node: HostNode }): ReactNode {
-  const drawn = (child: HostNode | TextNode, at: number): ReactNode => {
+  const drawn = (child: HostNode | TextNode): ReactNode => {
     if (child.hidden === true) return null;
     if ('text' in child) return child.text;
     const ref = child.mounted;
@@ -163,16 +184,28 @@ export function Mirror({ node }: { node: HostNode }): ReactNode {
       const type = animated.type as ComponentType<object>;
       return createElement(
         type,
-        { ...props, key: at, ref } as object,
+        { ...props, key: child.id, ref } as object,
         ...child.children.map(drawn),
       );
     }
-    const { children: _elements, ...props } = child.props;
-    return createElement(child.type, { ...props, key: at, ref }, ...child.children.map(drawn));
+    const { children: _elements, ...given } = child.props;
+    const props = { ...given, ...asInCell(child) };
+    return createElement(
+      child.type,
+      { ...props, key: child.id, ref },
+      ...child.children.map(drawn),
+    );
   };
   // The list draws the separator of a React row itself.
   return node.children.filter((child) => 'text' in child || child.type !== LINE).map(drawn);
 }
+
+// Whether a component of the row threw or waits. React has no view for that.
+const hasFailed = (node: HostNode): boolean =>
+  node.children.some(
+    (child) =>
+      'type' in child && (child.type === FAILED || (child.type === LINE && hasFailed(child))),
+  );
 
 const differs = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length !== b.length || a.some((value, at) => !Object.is(value, b[at]));
@@ -221,6 +254,7 @@ export class Prepared<T> {
   private to = AT_ONCE;
   private sent: readonly [number, number] = [0, 0];
   private first = 0;
+  private last = 0;
   // On its way to the rows it should have around the view.
   private extending = false;
   // The table lacks what the renderer has.
@@ -229,6 +263,13 @@ export class Prepared<T> {
   private plain: readonly Row<T>[] = [];
   private looks = 0;
   private elements: ReactNode[] = [];
+  // The types whose rows need their views when a finger comes, as a press of one has shown.
+  private readonly touchy = new Set<string>();
+  // The row a finger is on, and its nodes once they need views.
+  private held: string | undefined;
+  // Only onPressIn has run for the finger.
+  private began = false;
+  private late: HostNode | undefined;
   private stopped = false;
   private returning = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -284,15 +325,15 @@ export class Prepared<T> {
     this.inputs = inputs;
     if (newData) this.move(inputs.plain, inputs.lines !== null);
     if (newLook) this.looks++;
-    if (newLook || newValues || newLines) {
+    if (newLook || newValues || newLines || newLast) {
+      // By their keys, as a row React runs has its old place until the table is made.
+      const running = new Set(this.plain.slice(this.from, this.to).map((row) => row.key));
+      const every = newLook || newValues || newLines;
+      // Only the rows that gained or lost their separator.
+      const first = every ? 0 : Math.min(lastLine, inputs.lastLine);
       // The rows React no longer runs have the old look.
-      for (const { key, index } of this.rows.values()) if (!this.runs(index)) this.rows.delete(key);
-    }
-    if (newLast) {
-      // The rows that gained or lost their separator.
-      const first = Math.min(lastLine, inputs.lastLine);
       for (const { key, index } of this.rows.values())
-        if (index >= first && !this.runs(index)) this.rows.delete(key);
+        if (index >= first && !running.has(key)) this.rows.delete(key);
     }
     this.draw(this.from, this.to);
     this.publish();
@@ -305,6 +346,22 @@ export class Prepared<T> {
     const { start: first, end: last } = view;
     const { table } = this.shown;
     this.first = first;
+    this.last = last;
+    for (const [key, row] of this.rows) {
+      // Where nobody sees it, and with the state it has.
+      if (!this.touchy.has(row.kind) || row.built === undefined) continue;
+      const { built } = row;
+      if (built.node === null || (row.index >= first - NEXT && row.index <= last + NEXT)) continue;
+      this.rows.set(key, {
+        ...row,
+        type: row.kind,
+        built: undefined,
+        nodes: built.node,
+        was: built,
+      });
+      this.behind = true;
+    }
+    if (this.behind && !this.extending) this.publish();
     for (const [key, at] of this.inView) {
       if (at < first - FAR || at > last + FAR) this.inView.delete(key);
     }
@@ -315,7 +372,10 @@ export class Prepared<T> {
     const from = Math.max(0, first - AHEAD);
     const to = Math.min(this.plain.length, last + AHEAD);
     const there = from === this.from && to === this.to;
-    const close = Math.abs(from - this.from) < MOVED && Math.abs(to - this.to) < MOVED;
+    // The first and the last row of the data are never too few to go on for.
+    const near = (now: number, wanted: number, end: number) =>
+      now === wanted || (wanted !== end && Math.abs(wanted - now) < MOVED);
+    const close = near(this.from, from, 0) && near(this.to, to, this.plain.length);
     if (there || (close && !this.extending)) {
       this.extending = false;
       return false;
@@ -343,12 +403,46 @@ export class Prepared<T> {
   }
 
   // The node a press was in, as native tells it.
-  pressed(key: string, id: string): HostNode | undefined {
-    return this.rows.get(key)?.built?.presses.get(id);
+  nodeOf(key: string, id: string): HostNode | undefined {
+    return this.builtOf(key)?.presses.get(id);
   }
 
   followed(key: string, id: string): Followed | undefined {
-    return this.rows.get(key)?.built?.followed.get(id);
+    return this.builtOf(key)?.followed.get(id);
+  }
+
+  // A touch that began in a cell ends in it, also when React has the row by then.
+  private builtOf(key: string): Built | undefined {
+    const row = this.rows.get(key);
+    return row?.built ?? row?.was;
+  }
+
+  // A finger is on the row. It stays the cell it is until the finger lets go, or native would take the touch away with it.
+  hold(key: string): void {
+    this.letGo();
+    this.held = key;
+    this.began = true;
+  }
+
+  // Before the next handler of a touch runs. What onPressIn asked of a view came too late for this finger, but not for the next. A later
+  // handler can wait for its answer.
+  learn(): void {
+    if (this.began && this.late !== undefined) {
+      this.touchy.add((this.late.props.row as Row<T>).kind);
+    }
+    this.began = false;
+  }
+
+  // True when the row had to wait for that, and is a React row now.
+  letGo(): boolean {
+    this.held = undefined;
+    const node = this.late;
+    this.late = undefined;
+    if (node === undefined || this.stopped) return false;
+    this.changed.add(node);
+    this.take();
+    if (this.behind) this.publish();
+    return true;
   }
 
   private runs(index: number): boolean {
@@ -359,20 +453,29 @@ export class Prepared<T> {
   private move(plain: readonly Row<T>[], lined: boolean): void {
     const places = new Map<string, number>();
     for (const row of plain) if (row.twin !== true) places.set(row.key, row.index);
-    let shift = 0;
-    for (let index = Math.max(this.first, this.from); index < this.to; index++) {
+    // How far the first row in view moved, and where the rows React runs are now.
+    let shift: number | undefined;
+    // Of the last row above it, for when nothing from there on is left.
+    let above = 0;
+    let low = plain.length;
+    let high = -1;
+    for (let index = this.from; index < this.to; index++) {
       const now = places.get(this.plain[index]?.key ?? '');
       if (now === undefined) continue;
-      shift = now - index;
-      break;
+      if (index >= this.first) shift ??= now - index;
+      else above = now - index;
+      low = Math.min(low, now);
+      high = Math.max(high, now);
     }
+    shift ??= above;
     const before = this.plain;
     this.plain = plain;
     this.first = Math.max(0, this.first + shift);
-    // A few rows more or less only widen it, as they can come from anywhere near.
+    this.last = Math.max(this.first, this.last + shift);
+    // A few rows more or less only widen it, as they can come from anywhere near. The ones that went further keep their state too.
     const few = Math.abs(shift) <= STEP;
-    const from = few ? Math.min(this.from, this.from + shift) : this.from + shift;
-    const to = few ? Math.max(this.to, this.to + shift) : this.to + shift;
+    const from = Math.max(this.first - AHEAD, Math.min(few ? this.from : this.from + shift, low));
+    const to = Math.min(this.last + AHEAD, Math.max(few ? this.to : this.to + shift, high + 1));
     this.from = Math.min(Math.max(0, from), Math.max(0, plain.length - 1));
     this.to = Math.min(plain.length, Math.max(to, this.from + AT_ONCE));
     for (const [key, row] of this.rows) {
@@ -404,6 +507,7 @@ export class Prepared<T> {
       const { key, kind, twin } = row;
       if (twin === true || this.inView.has(key) || this.refused.has(key)) continue;
       if ((this.misses.get(kind) ?? 0) >= TRIES) continue;
+      if (this.touchy.has(kind) && !this.rows.has(key)) continue;
       const lined = lines !== null && index < lastLine;
       elements.push(
         <RenderedRow
@@ -430,12 +534,9 @@ export class Prepared<T> {
     this.rendering = true;
     try {
       this.root.render(
-        <Activity mode={this.stopped ? 'hidden' : 'visible'}>
-          {contexts.reduceRight<ReactNode>(
-            (rows, context, at) => createElement(context, { value: values[at] }, rows),
-            this.elements,
-          )}
-        </Activity>,
+        <Activity mode={this.stopped ? 'hidden' : 'visible'}>{this.elements}</Activity>,
+        contexts,
+        values,
       );
     } finally {
       this.rendering = inside;
@@ -443,6 +544,7 @@ export class Prepared<T> {
   }
 
   private take(): void {
+    let refuses = false;
     for (const node of this.changed) {
       const { key, kind } = node.props.row as Row<T>;
       if (!this.root.rows.has(node)) continue;
@@ -450,6 +552,11 @@ export class Prepared<T> {
       // The place in the table comes with publish.
       const row = { key, kind, item: undefined as T, index: -1, type: '' };
       try {
+        if (before?.nodes !== undefined && this.touchy.has(kind) && !hasFailed(node)) {
+          this.rows.set(key, { ...row, nodes: node, was: before.was });
+          this.behind = true;
+          continue;
+        }
         const built = treeOf(node);
         if (before?.built !== undefined && sameValue(before.built.tree, built.tree)) {
           // Only its handlers are new, which a press finds through the nodes.
@@ -461,17 +568,25 @@ export class Prepared<T> {
         this.misses.set(kind, Number.NEGATIVE_INFINITY);
       } catch (error) {
         if (!(error instanceof NeedsViews)) throw error;
+        if (key === this.held && before?.built !== undefined && !error.failed) {
+          this.late = node;
+          continue;
+        }
         tell(error.why);
-        if (before !== undefined && !error.failed) this.rows.set(key, { ...row, nodes: node });
+        if (before !== undefined && !error.failed)
+          this.rows.set(key, { ...row, nodes: node, was: before.built ?? before.was });
         else {
           this.rows.delete(key);
           this.refused.add(key);
+          refuses = true;
           this.misses.set(kind, (this.misses.get(kind) ?? 0) + 1);
         }
       }
       this.behind = true;
     }
     this.changed.clear();
+    // React draws them in the list from now on, so they end here at once.
+    if (refuses) this.draw(this.from, this.to);
   }
 
   // Makes the table native gets, and gives it to the list when it says something new.
@@ -488,9 +603,15 @@ export class Prepared<T> {
       if (own.item === row.item && own.index === index && own.kind === row.kind) continue;
       const { built, nodes } = own;
       const type = built === undefined ? row.kind : NATIVE + row.kind;
-      rows.set(row.key, { ...row, type, built, nodes });
+      rows.set(row.key, { ...row, type, built, nodes, was: own.was });
     }
-    // A cell that React no longer runs keeps what it showed last.
+    // A cell that React no longer runs keeps what it showed last, and nothing of React. Far away it is the app's row again.
+    for (const [key, own] of rows) {
+      if (this.runs(own.index)) continue;
+      const near = own.index >= this.from - KEEP && own.index < this.to + KEEP;
+      if (near && own.built !== undefined) Object.assign(own.built, EMPTY);
+      else rows.delete(key);
+    }
     for (const own of rows.values()) {
       const at = plain[own.index];
       if (at?.key === own.key && at.twin !== true && !this.inView.has(own.key))

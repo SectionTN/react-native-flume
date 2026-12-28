@@ -293,12 +293,13 @@ void FLMCellViews::imageInsets(flume::ViewHandle handle, float left, float top, 
 }
 
 void FLMCellViews::pressable(flume::ViewHandle handle, const std::string &pressId, float pressedOpacity,
-                             const std::array<float, 4> &hitSlop)
+                             const std::array<float, 4> &hitSlop, bool takesLong)
 {
   UIView *view = FLMUIView(handle);
   if (view == root_) {
     rowPressId = pressId.empty() ? nil : @(pressId.c_str());
     rowPressedOpacity = pressedOpacity;
+    rowTakesLong = takesLong;
     return;
   }
   if ([view isKindOfClass:FLMPressableView.class]) {
@@ -306,6 +307,7 @@ void FLMCellViews::pressable(flume::ViewHandle handle, const std::string &pressI
     pressable.pressId = @(pressId.c_str());
     pressable.pressedOpacity = pressedOpacity;
     pressable.hitSlop = UIEdgeInsetsMake(hitSlop[0], hitSlop[3], hitSlop[2], hitSlop[1]);
+    pressable.takesLong = takesLong;
   }
 }
 

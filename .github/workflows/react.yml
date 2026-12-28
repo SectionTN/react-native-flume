@@ -1,0 +1,41 @@
+name: React
+# Native rows rely on what React keeps to itself, so the next React is tested before anyone has it.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  pull_request:
+    paths:
+      - 'src/rows/**'
+      - 'src/__tests__/reconciler*'
+      - 'scripts/test-react.sh'
+      - '.github/workflows/react.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rows:
+    name: rows (react@${{ matrix.react }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        react: [latest, canary]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Test native rows
+        run: scripts/test-react.sh ${{ matrix.react }}

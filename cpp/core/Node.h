@@ -54,6 +54,8 @@ struct Node {
   float pressedOpacity = 0.7f;
   std::array<float, 4> hitSlop{};  // top, right, bottom and left, how far past its box a pressable takes a touch
   Ripple ripple;
+  bool takesLong = true;  // a finger that stays down on a pressable without it still gives a press when it lets go
+  bool silent = false;  // Android: no click sound for its press
   std::string nativeName;  // the name a library registered its view under
   Value nativeProps;       // an object without nulls
   int part = 0;            // the React part that takes this place, whose children stand in until it has rendered

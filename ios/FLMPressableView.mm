@@ -6,6 +6,7 @@
   CGFloat _restingAlpha;
   BOOL _pressed;
   BOOL _held;  // after its long press, until the finger lets go
+  UILongPressGestureRecognizer *_longPress;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
@@ -13,18 +14,17 @@
   if (self = [super initWithFrame:frame]) {
     _pressedOpacity = 0.7;
     _restingAlpha = 1;
-    UILongPressGestureRecognizer *longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self
-                                                                                             action:@selector(longPressed:)];
-    longPress.minimumPressDuration = 0.5;
-    longPress.delegate = self;
-    [self addGestureRecognizer:longPress];
+    _longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressed:)];
+    _longPress.minimumPressDuration = 0.5;
+    _longPress.delegate = self;
+    [self addGestureRecognizer:_longPress];
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
   }
   return self;
 }
 
-// A button inside it has its own long press.
+// A button inside it has its own long press, or none.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch
 {
   for (UIView *view = touch.view; view != nil && view != self; view = view.superview) {
@@ -33,6 +33,16 @@
     }
   }
   return !FLMTouchesPart(touch);
+}
+
+- (void)setTakesLong:(BOOL)takesLong
+{
+  _longPress.enabled = takesLong;
+}
+
+- (BOOL)takesLong
+{
+  return _longPress.enabled;
 }
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer

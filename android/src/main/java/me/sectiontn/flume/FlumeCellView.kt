@@ -55,10 +55,12 @@ class FlumeCellView(
     }
   var pressesById = false
 
+  private var rowTakesLong = true
+
   private fun updateClickable() {
     val takes = rowsPressable && (!pressesById || rowPressId != null)
     isClickable = takes
-    isLongClickable = takes && takesLongPress
+    isLongClickable = takes && rowTakesLong && takesLongPress
   }
 
   // The root's box, background and border: drawn in its Yoga frame, which can be smaller than the cell.
@@ -369,10 +371,12 @@ class FlumeCellView(
     if (rowPressId != null) alpha = if (isPressed) rowOpacity * rowPressedOpacity else rowOpacity
   }
 
-  override fun pressable(view: View, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?) {
+  override fun pressable(view: View, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?, takesLong: Boolean, silent: Boolean) {
     (view as? FlumeGroup)?.ripple(ripple)
+    view.isSoundEffectsEnabled = !silent
     if (view === this) {
       rowPressId = id.ifEmpty { null }
+      rowTakesLong = takesLong
       updateClickable()
       rowPressedOpacity = pressedOpacity
     }
@@ -380,6 +384,7 @@ class FlumeCellView(
       it.pressId = id
       it.pressedOpacity = pressedOpacity
       it.slop = slop
+      it.isLongClickable = takesLong
     }
   }
 
