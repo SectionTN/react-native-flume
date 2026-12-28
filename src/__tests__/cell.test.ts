@@ -37,11 +37,15 @@ describe('cell builders', () => {
     });
   });
 
-  it('pressable separates id, pressedOpacity and hitSlop from the style', () => {
-    expect(cell.pressable({ id: 'like', padding: 8, hitSlop: 10 }, [cell.text('Like')])).toEqual({
+  it('pressable separates id, pressedOpacity, hitSlop and the ripple from the style', () => {
+    const android_ripple = { color: '#ff0000', borderless: true };
+    expect(
+      cell.pressable({ id: 'like', padding: 8, hitSlop: 10, android_ripple }, [cell.text('Like')]),
+    ).toEqual({
       type: 'pressable',
       id: 'like',
       hitSlop: 10,
+      android_ripple,
       style: { padding: 8 },
       children: [{ type: 'text', text: 'Like' }],
     });

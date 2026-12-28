@@ -49,7 +49,13 @@ class FakeViews : CellViews<FakeView> {
   }
   override fun transform(view: FakeView, matrix: FloatArray) { view.matrix = matrix.toList() }
   override fun clip(view: FakeView, clips: Boolean) { view.clips = clips }
-  override fun pressable(view: FakeView, id: String, pressedOpacity: Float, slop: Rect) { view.pressId = id }
+  var ripple: Pair<Float, CellRipple?>? = null
+
+  override fun pressable(view: FakeView, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?) {
+    view.pressId = id
+    this.ripple = pressedOpacity to ripple
+  }
+
   override fun native(view: FakeView, name: String, props: ReadableMap) { view.native = name to props }
   override fun part(view: FakeView, part: Int) { view.part = part }
   var said: Pair<String?, CellAccess>? = null
@@ -83,8 +89,8 @@ class CellTreeTest {
     val state = 1 or (2 shl 2) or (3 shl 4) or (2 shl 8)
     tree.apply(
       batch(
-        intArrayOf(1, 1, 3, 0, 0, 8, 1, 0, -1, 1, 2, state, -1, 7, 1, 3),
-        floatArrayOf(0.5f, 0f, 0f, 0f, 0f),
+        intArrayOf(1, 1, 3, 0, 0, 8, 1, 0, -1, 1, 2, state, -1, 7, 1, 3, 0, 0),
+        floatArrayOf(0.5f, 0f, 0f, 0f, 0f, -1f),
         first = true,
         strings = arrayOf("All", "checkbox", "Picks every row", "all"),
       ),
@@ -100,12 +106,25 @@ class CellTreeTest {
   }
 
   @Test
+  fun aRippleReachesItsPressableAndTakesThePlaceOfTheOpacity() {
+    val ints = intArrayOf(1, 1, 3, 0, 0, 7, 1, 0, 1 or 2 or 8 or 16, 0x33ff0000, 12, 1, 5)
+    tree.apply(batch(ints, floatArrayOf(0.7f, 0f, 0f, 0f, 0f, 20f), first = true, strings = arrayOf("like")))
+    val red = CellRipple(color = 0x33ff0000, borderless = true, foreground = false, radiusPx = 40)
+    assertEquals(1f to red, views.ripple)
+    assertEquals(5, views.created[0].part)
+    tree.apply(batch(intArrayOf(7, 1, 0, 1, 0), floatArrayOf(0.7f, 0f, 0f, 0f, 0f, -1f), strings = arrayOf("like")))
+    assertEquals(0.7f to CellRipple(color = null, borderless = false, foreground = false, radiusPx = null), views.ripple)
+    tree.apply(batch(intArrayOf(7, 1, 0, 0, 0), floatArrayOf(0.7f, 0f, 0f, 0f, 0f, -1f), strings = arrayOf("like")))
+    assertEquals(0.7f to null, views.ripple)
+  }
+
+  @Test
   fun aNativeViewGetsItsNameAndPropsAndTheOpAfterItStillApplies() {
     val props = JavaOnlyMap.of("loop", true)
     tree.apply(
       batch(
-        intArrayOf(1, 1, 4, 0, 0, 11, 1, 0, 0, 1, 2, 3, 0, 1, 7, 2, 1),
-        floatArrayOf(0.5f, 0f, 0f, 0f, 0f),
+        intArrayOf(1, 1, 4, 0, 0, 11, 1, 0, 0, 1, 2, 3, 0, 1, 7, 2, 1, 0, 0),
+        floatArrayOf(0.5f, 0f, 0f, 0f, 0f, -1f),
         first = true,
         strings = arrayOf("Lottie", "after"),
         values = arrayOf(props),
@@ -121,8 +140,8 @@ class CellTreeTest {
   fun aReactPartReachesItsPlaceAndTheOpAfterItStillApplies() {
     tree.apply(
       batch(
-        intArrayOf(1, 1, 5, 0, 0, 12, 1, 3, 1, 2, 3, 0, 1, 7, 2, 0),
-        floatArrayOf(0.5f, 0f, 0f, 0f, 0f),
+        intArrayOf(1, 1, 5, 0, 0, 12, 1, 3, 1, 2, 3, 0, 1, 7, 2, 0, 0, 0),
+        floatArrayOf(0.5f, 0f, 0f, 0f, 0f, -1f),
         first = true,
         strings = arrayOf("after"),
       ),
@@ -136,8 +155,8 @@ class CellTreeTest {
   fun aBorderThatDiffersBySideArrivesInPixelsAndTheOpAfterItStillApplies() {
     tree.apply(
       batch(
-        intArrayOf(1, 1, 3, 0, 0, 13, 1, 11, 12, 13, 14, 7, 1, 0),
-        floatArrayOf(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f, 0.5f, 0f, 0f, 0f, 0f),
+        intArrayOf(1, 1, 3, 0, 0, 13, 1, 11, 12, 13, 14, 7, 1, 0, 0, 0),
+        floatArrayOf(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f, 0.5f, 0f, 0f, 0f, 0f, -1f),
         first = true,
         strings = arrayOf("after"),
       ),
@@ -153,8 +172,8 @@ class CellTreeTest {
   fun imageInsetsArriveInPixelsAndTheOpAfterThemStillApplies() {
     tree.apply(
       batch(
-        intArrayOf(1, 1, 2, 0, 0, 10, 1, 7, 1, 0),
-        floatArrayOf(7f, 5f, 4f, 3f, 0.5f, 0f, 0f, 0f, 0f),
+        intArrayOf(1, 1, 2, 0, 0, 10, 1, 7, 1, 0, 0, 0),
+        floatArrayOf(7f, 5f, 4f, 3f, 0.5f, 0f, 0f, 0f, 0f, -1f),
         first = true,
         strings = arrayOf("after"),
       ),

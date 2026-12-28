@@ -37,8 +37,8 @@ class FlumeCellView(
   var cellId = 0
   var horizontal = false
 
-  // Receives the pressable id (null for the cell itself) and whether it was a long press.
-  var onPress: ((id: String?, long: Boolean) -> Unit)? = null
+  // Receives the pressable id (null for the cell itself) and what happened to it.
+  var onPress: ((id: String?, kind: PressKind) -> Unit)? = null
 
   // Rows are clickable only when the list has a press handler, so TalkBack and the keyboard see them right.
   var rowsPressable = false
@@ -69,9 +69,9 @@ class FlumeCellView(
         }
       }
     }
-    setOnClickListener { onPress?.invoke(rowPressId, false) }
+    setOnClickListener { onPress?.invoke(rowPressId, PressKind.PRESS) }
     setOnLongClickListener {
-      onPress?.invoke(rowPressId, true)
+      onPress?.invoke(rowPressId, PressKind.LONG)
       true
     }
     // Setting the listeners made the cell clickable; rowsPressable decides that.
@@ -224,11 +224,12 @@ class FlumeCellView(
     1 -> FlumeTextView(context)
     2 -> FlumeImages.create(context)
     3 -> FlumePressable(context).also { pressable ->
-      pressable.setOnClickListener { onPress?.invoke(pressable.pressId, false) }
+      pressable.setOnClickListener { onPress?.invoke(pressable.pressId, PressKind.PRESS) }
       pressable.setOnLongClickListener {
-        onPress?.invoke(pressable.pressId, true)
+        onPress?.invoke(pressable.pressId, PressKind.LONG)
         true
       }
+      pressable.onPressed = { onPress?.invoke(pressable.pressId, if (it) PressKind.IN else PressKind.OUT) }
     }
     4 -> natives.create(context)
     5 -> parts.create(context).also { boxes++ }
@@ -346,12 +347,19 @@ class FlumeCellView(
   private var rowPressedOpacity = 1f
   private var rowOpacity = 1f
 
+  override fun setPressed(pressed: Boolean) {
+    val changes = pressed != isPressed
+    super.setPressed(pressed)
+    if (changes) onPress?.invoke(rowPressId, if (pressed) PressKind.IN else PressKind.OUT)
+  }
+
   override fun drawableStateChanged() {
     super.drawableStateChanged()
     if (rowPressId != null) alpha = if (isPressed) rowOpacity * rowPressedOpacity else rowOpacity
   }
 
-  override fun pressable(view: View, id: String, pressedOpacity: Float, slop: Rect) {
+  override fun pressable(view: View, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?) {
+    (view as? FlumeGroup)?.ripple(ripple)
     if (view === this) {
       rowPressId = id.ifEmpty { null }
       updateClickable()

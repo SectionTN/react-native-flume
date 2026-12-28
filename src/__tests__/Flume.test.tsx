@@ -442,6 +442,23 @@ describe('Flume props', () => {
     expect(onPress).toHaveBeenCalledWith({ item, index: 0, id: undefined });
   });
 
+  it('tells of a finger that goes down on a row and lets go, and asks native for it only then', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const onPressIn = vi.fn();
+    const onPressOut = vi.fn();
+    const list = (props: object) => createElement(Flume, { data: [item], renderCell, ...props });
+    const tree = await mount(list({ onPressIn, onPressOut }));
+    const native = () => tree.root.find((node) => String(node.type) === 'FlumeView');
+    expect(native().props.tellsPressed).toBe(true);
+    native().props.onCellPressIn({ nativeEvent: { index: 0, key: 'a', id: 'like' } });
+    expect(onPressIn).toHaveBeenCalledWith({ item, index: 0, id: 'like' });
+    native().props.onCellPressOut({ nativeEvent: { index: 0, key: 'a', id: 'like' } });
+    expect(onPressOut).toHaveBeenCalledWith({ item, index: 0, id: 'like' });
+    await act(async () => tree.update(list({ onPress: () => {} })));
+    expect(native().props.tellsPressed).toBe(false);
+  });
+
   it('fills its parent without a style', async () => {
     installHost();
     const { Flume } = await import('../Flume');

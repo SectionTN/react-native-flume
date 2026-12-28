@@ -26,7 +26,7 @@ import {
   type RowRoot,
   type TextNode,
 } from './renderer';
-import { type Built, NeedsViews, sameValue, treeOf } from './tree';
+import { type Built, type Followed, NeedsViews, sameValue, treeOf } from './tree';
 
 // The rows around the view, run by React in a renderer that makes no views, and the table of rows native gets of them.
 
@@ -347,6 +347,10 @@ export class Prepared<T> {
     return this.rows.get(key)?.built?.presses.get(id);
   }
 
+  followed(key: string, id: string): Followed | undefined {
+    return this.rows.get(key)?.built?.followed.get(id);
+  }
+
   private runs(index: number): boolean {
     return index >= this.from && index < this.to;
   }
@@ -450,6 +454,7 @@ export class Prepared<T> {
         if (before?.built !== undefined && sameValue(before.built.tree, built.tree)) {
           // Only its handlers are new, which a press finds through the nodes.
           before.built.presses = built.presses;
+          before.built.followed = built.followed;
           continue;
         }
         this.rows.set(key, { ...row, built });

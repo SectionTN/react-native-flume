@@ -22,6 +22,8 @@ export type HostNode = {
   fiber: Fiber;
   // Takes the view React made for it, when the row is one that React draws from the nodes, and null once it is gone.
   readonly mounted: (view: unknown) => void;
+  // What a ref to it holds.
+  readonly instance: unknown;
   // Under a Suspense that shows its fallback, or in a hidden Activity.
   hidden?: boolean;
   // Something looked for its native view, such as a gesture that attaches to it.
@@ -151,7 +153,6 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
       tell();
     }
 
-    // What a ref to it holds.
     get instance(): unknown {
       this.handle ??= new Handle(this);
       return this.view ?? this.handle;

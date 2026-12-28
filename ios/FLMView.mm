@@ -267,6 +267,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   BOOL _horizontal;
   BOOL _rowsPressable;
   BOOL _pressesById;  // of the pressable rows, only those with a press id of their own are
+  BOOL _tellsPressed;  // JS listens to a finger going down on a pressable and letting go
   BOOL _inverted;
   BOOL _everAttached;
   BOOL _openingArmed;  // the opening position waits for rows
@@ -583,6 +584,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _itemAnimations = next.itemAnimations;
   _rowsPressable = next.rowsPressable;
   _pressesById = next.pressesById;
+  _tellsPressed = next.tellsPressed;
   _collectionView.allowsSelection = _rowsPressable;
   _rowLongPress.enabled = _rowsPressable;
   [self updateScrollProps:next old:old];
@@ -1473,14 +1475,14 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     cell.holderId = ++_nextHolderId;
     // The index is read at press time, so a reused cell reports the row it shows now.
     __weak FLMView *weakSelf = self;
-    cell.onPress = ^(FLMCell *pressed, NSString *pressId, BOOL longPress) {
+    cell.onPress = ^(FLMCell *pressed, NSString *pressId, FLMPressKind kind) {
       FLMView *view = weakSelf;
       if (view == nil) {
         return;
       }
       NSIndexPath *path = [view->_collectionView indexPathForCell:pressed];
       if (path != nil) {
-        [view emitPress:path.item pressId:pressId longPress:longPress];
+        [view emitPress:path.item pressId:pressId kind:kind];
       }
     };
     cell.onPlace = ^(FLMCell *placed, NSInteger position) {
@@ -2647,8 +2649,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 
 #pragma mark - Presses
 
-- (void)emitPress:(NSInteger)position pressId:(NSString *)pressId longPress:(BOOL)longPress
+- (void)emitPress:(NSInteger)position pressId:(NSString *)pressId kind:(FLMPressKind)kind
 {
+  if (!_tellsPressed && (kind == FLMPressKindIn || kind == FLMPressKindOut)) {
+    return;
+  }
   auto emitter = std::static_pointer_cast<const FlumeViewEventEmitter>(_eventEmitter);
   const int row = _rows.dataIndex(static_cast<int>(position));
   if (emitter == nullptr || row < 0) {
@@ -2656,10 +2661,15 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   std::string key = flume::Engine::instance().keyAt(_storeId, row);
   std::string id = pressId.length > 0 ? std::string(pressId.UTF8String) : std::string();
-  if (longPress) {
-    emitter->onCellLongPress({row, key, id});
-  } else {
-    emitter->onCellPress({row, key, id});
+  switch (kind) {
+    case FLMPressKindPress:
+      return emitter->onCellPress({row, key, id});
+    case FLMPressKindLong:
+      return emitter->onCellLongPress({row, key, id});
+    case FLMPressKindIn:
+      return emitter->onCellPressIn({row, key, id});
+    case FLMPressKindOut:
+      return emitter->onCellPressOut({row, key, id});
   }
 }
 
@@ -2719,7 +2729,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   [collectionView deselectItemAtIndexPath:indexPath animated:NO];
   if (![self reactRowAt:indexPath]) {
-    [self emitPress:indexPath.item pressId:[self rowPressIdAt:indexPath] longPress:NO];
+    [self emitPress:indexPath.item pressId:[self rowPressIdAt:indexPath] kind:FLMPressKindPress];
   }
 }
 
@@ -2730,7 +2740,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
   NSIndexPath *path = [_collectionView indexPathForItemAtPoint:[recognizer locationInView:_collectionView]];
   if (path != nil && ![self reactRowAt:path] && [self takesPressAt:path]) {
-    [self emitPress:path.item pressId:[self rowPressIdAt:path] longPress:YES];
+    [self emitPress:path.item pressId:[self rowPressIdAt:path] kind:FLMPressKindLong];
   }
 }
 

@@ -24,6 +24,17 @@ struct Access {
   bool operator==(const Access&) const = default;
 };
 
+// React Native's android_ripple. Without a color it is the theme's, without a radius it reaches the edges.
+struct Ripple {
+  bool shown = false;
+  bool borderless = false;
+  bool foreground = false;  // over what is inside the pressable
+  bool alone = false;  // the app gave no pressedOpacity, so Android does not dim it as well
+  std::optional<uint32_t> color;
+  float radius = -1;
+  bool operator==(const Ripple&) const = default;
+};
+
 // One parsed element from renderCell, before it is matched against a holder's mounted tree.
 struct Node {
   NodeType type = NodeType::View;
@@ -38,6 +49,7 @@ struct Node {
   std::string pressId;
   float pressedOpacity = 0.7f;
   std::array<float, 4> hitSlop{};  // top, right, bottom and left, how far past its box a pressable takes a touch
+  Ripple ripple;
   std::string nativeName;  // the name a library registered its view under
   Value nativeProps;       // an object without nulls
   int part = 0;            // the React part that takes this place, whose children stand in until it has rendered

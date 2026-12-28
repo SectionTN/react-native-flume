@@ -9,12 +9,21 @@ class FlumePressable(context: Context) : FlumeGroup(context) {
   var pressedOpacity = 0.7f
   var baseOpacity = 1f
 
+  // Told when a finger goes down on it and when it lets go or leaves.
+  var onPressed: ((Boolean) -> Unit)? = null
+
   // How far past its box it takes a touch on each side, in pixels.
   var slop = Rect()
 
   init {
     isClickable = true
     isLongClickable = true
+  }
+
+  override fun setPressed(pressed: Boolean) {
+    val changes = pressed != isPressed
+    super.setPressed(pressed)
+    if (changes) onPressed?.invoke(pressed)
   }
 
   override fun drawableStateChanged() {

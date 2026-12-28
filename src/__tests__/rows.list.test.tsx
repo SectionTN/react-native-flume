@@ -28,22 +28,45 @@ const flatten = (style: unknown): object =>
   Array.isArray(style) ? Object.assign({}, ...style.map(flatten)) : ((style || {}) as object);
 // As React Native's components reach a renderer: views by their native names, a press through onClick.
 vi.mock('react-native', async () => {
-  const { createElement, useRef: ref } = await import('react');
+  const { createElement, useRef: ref, useState: state } = await import('react');
   // Every prop of the real one, most of them empty.
   const Pressable = ({
     onPress,
     onLongPress: _long,
     disabled,
     style,
+    children,
+    onPressIn,
+    onPressOut,
+    android_ripple: ripple,
     accessibilityState,
     ...rest
   }: Record<string, unknown>) => {
     const latest = ref(onPress);
     latest.current = onPress;
+    const [pressed, setPressed] = state(false);
+    const call = (handler: unknown) => (handler as (() => void) | undefined)?.();
+    // It measures its view when a touch starts, as React Native's does.
+    const down = (event: { currentTarget: { measure: (done: () => void) => void } }) => {
+      event.currentTarget.measure(() => {});
+      setPressed(true);
+      call(onPressIn);
+    };
+    const up = () => {
+      setPressed(false);
+      call(onPressOut);
+    };
     const nothing = undefined;
     return createElement('RCTView', {
       ...rest,
-      style: typeof style === 'function' ? style({ pressed: false }) : style,
+      style: typeof style === 'function' ? style({ pressed }) : style,
+      children: typeof children === 'function' ? children({ pressed }) : children,
+      nativeBackgroundAndroid: ripple && {
+        type: 'RippleAndroid',
+        color: 0x80ff0000,
+        borderless: true,
+        rippleRadius: 20,
+      },
       accessible: true,
       accessibilityViewIsModal: nothing,
       accessibilityLiveRegion: nothing,
@@ -59,7 +82,12 @@ vi.mock('react-native', async () => {
       focusable: true,
       collapsable: false,
       onClick: () => (latest.current as (() => void) | undefined)?.(),
-      onResponderGrant() {},
+      onResponderGrant: down,
+      onResponderTerminate: up,
+      onResponderRelease: () => {
+        call(latest.current);
+        up();
+      },
     });
   };
   return {
@@ -89,6 +117,8 @@ type Given = {
   nativeItem: (row: Row) => CellNode | undefined;
   renderItem: (info: { item: Row; index: number }) => ReactNode;
   onPress: (info: { item: Row; index: number; id?: string }) => void;
+  onPressIn: (info: { item: Row; index: number; id?: string }) => void;
+  onPressOut: (info: { item: Row; index: number; id?: string }) => void;
   onLongPress: (info: { item: Row; index: number; id?: string }) => void;
   ref: Ref<unknown>;
   ItemSeparatorComponent?: ComponentType<SeparatorProps<unknown>>;
@@ -559,7 +589,7 @@ describe('nativeRows', () => {
     expect(hold).toHaveBeenCalledWith('new', 'p1');
   });
 
-  it('keeps the look of a pressed row, and leaves one a cell cannot show to React', () => {
+  it('fades a pressed row natively, and draws another look from its own state', () => {
     const rows: Record<string, ReactNode> = {
       p0: <TouchableOpacity onPress={() => {}} />,
       p1: <TouchableOpacity activeOpacity={0.6} onPress={() => {}} />,
@@ -569,11 +599,10 @@ describe('nativeRows', () => {
       p3: <Pressable onPress={() => {}} style={({ pressed }) => ({ width: pressed ? 4 : 8 })} />,
     };
     mount(<NativeRows data={posts(4)} renderItem={({ item }: { item: Post }) => rows[item.id]} />);
-    const pressed = [0, 1, 2].map(
+    const pressed = [0, 1, 2, 3].map(
       (index) => (tree(index) as { pressedOpacity?: number }).pressedOpacity,
     );
-    expect(pressed).toEqual([0.2, 0.6, 0.5]);
-    expect(types()[3]).toBe('default');
+    expect(pressed).toEqual([0.2, 0.6, 0.5, 1]);
   });
 
   const press = (index: number, long = false) => {
@@ -606,6 +635,98 @@ describe('nativeRows', () => {
     walk(tree(index));
     return texts.join(' ');
   };
+
+  describe('a button that shows or tells that it is pressed', () => {
+    const touch = (index: number, what: 'onPressIn' | 'onPress' | 'onPressOut' | 'onLongPress') => {
+      const row = given.data[index] as Row;
+      act(() => given[what]({ item: row, index, id: idOf(index) }));
+      idle();
+    };
+    const idOf = (index: number) => {
+      const find = (node: CellNode): string | undefined =>
+        node.type === 'pressable'
+          ? node.id
+          : (node.children as CellNode[] | undefined)?.map(find).find((id) => id !== undefined);
+      return find(tree(index) as CellNode);
+    };
+    const calls: string[] = [];
+    const all = {
+      onPress: () => calls.push('press'),
+      onPressIn: () => calls.push('in'),
+      onPressOut: () => calls.push('out'),
+    };
+    const rows: ReactNode[] = [
+      <Pressable
+        key="0"
+        {...all}
+        style={({ pressed }: { pressed: boolean }) => ({
+          backgroundColor: pressed ? 'red' : 'blue',
+        })}
+      >
+        {({ pressed }: { pressed: boolean }) => <Text>{pressed ? 'down' : 'up'}</Text>}
+      </Pressable>,
+      <Pressable key="1" {...all} android_ripple={{ color: 'red' }}>
+        <Text>ripple</Text>
+      </Pressable>,
+      <TouchableOpacity key="2" {...all}>
+        <Text>fades</Text>
+      </TouchableOpacity>,
+    ];
+    const look = () => [tree(0)?.style?.backgroundColor, said(0)];
+
+    beforeEach(() => {
+      calls.length = 0;
+      mount(
+        <NativeRows
+          data={posts(3)}
+          renderItem={({ index }: { index: number }) => rows[index]}
+          getItemType={(post: Post) => post.id}
+        />,
+      );
+      idle();
+      expect(types()).toEqual(['native:p0', 'native:p1', 'native:p2']);
+    });
+
+    it('looks pressed from the first touch to its end, and is pressed once', () => {
+      touch(0, 'onPressIn');
+      expect(look()).toEqual(['red', 'down']);
+      touch(0, 'onPress');
+      touch(0, 'onPressOut');
+      expect(look()).toEqual(['blue', 'up']);
+      expect(calls).toEqual(['in', 'press', 'out']);
+      expect(types()[0]).toBe('native:p0');
+    });
+
+    it('is not pressed when the finger leaves it', () => {
+      touch(0, 'onPressIn');
+      touch(0, 'onPressOut');
+      expect(look()).toEqual(['blue', 'up']);
+      expect(calls).toEqual(['in', 'out']);
+    });
+
+    it('is pressed by a screen reader, which touches nothing', () => {
+      touch(0, 'onPress');
+      expect(calls).toEqual(['press']);
+    });
+
+    it('only calls the handlers of one whose look native draws', () => {
+      for (const index of [1, 2]) {
+        calls.length = 0;
+        touch(index, 'onPressIn');
+        touch(index, 'onPress');
+        touch(index, 'onPressOut');
+        expect(calls).toEqual(['in', 'press', 'out']);
+      }
+    });
+
+    it('takes the ripple along', () => {
+      expect(tree(1)).toMatchObject({
+        type: 'pressable',
+        pressedOpacity: 1,
+        android_ripple: { color: '#ff000080', borderless: true, foreground: false, radius: 20 },
+      });
+    });
+  });
 
   it('keeps the margins of a row, and where it sits', () => {
     const renderItem = () => <View style={{ marginHorizontal: 16, alignSelf: 'flex-end' }} />;
@@ -682,12 +803,43 @@ describe('nativeRows', () => {
     expect(tree(2)).toEqual({ type: 'text', text: 'text', style: {} });
   });
 
+  it('takes the presses away that pointerEvents keeps out', () => {
+    const button = <Pressable onPress={() => {}} />;
+    const rows: ReactNode[] = [
+      <View key="0" {...{ pointerEvents: 'none' }}>
+        {button}
+      </View>,
+      <Pressable key="1" onPress={() => {}} {...{ pointerEvents: 'box-only' }}>
+        {button}
+      </Pressable>,
+      <View key="2" {...{ pointerEvents: 'box-none' }}>
+        {button}
+      </View>,
+      <Pressable key="3" onPress={() => {}} {...{ pointerEvents: 'box-none' }} />,
+    ];
+    const renderItem = ({ index }: { index: number }) => rows[index];
+    mount(
+      <NativeRows data={posts(4)} getItemType={(post: Post) => post.id} renderItem={renderItem} />,
+    );
+    idle();
+    const kinds = (index: number) => {
+      const { type, children } = tree(index) as CellNode;
+      return [type, (children?.[0] as CellNode | undefined)?.type];
+    };
+    expect([0, 1, 2].map(kinds)).toEqual([
+      ['view', 'view'],
+      ['pressable', 'view'],
+      ['view', 'pressable'],
+    ]);
+    expect(types()[3]).toBe('p3');
+  });
+
   it('leaves handlers of touches a cell does not tell to React', () => {
     const Moving = Object.assign(() => <View style={{ opacity: 0 }} />, {
       displayName: 'AnimatedComponent(View)',
     });
     const rows: ReactNode[] = [
-      <Pressable key="0" onPressIn={() => {}} />,
+      <Pressable key="0" {...{ onPressMove: () => {} }} />,
       <View key="1" onStartShouldSetResponder={() => true} onResponderMove={() => {}} />,
       <Moving key="2" />,
       <Pressable key="3" accessible={false} onPress={() => {}} />,

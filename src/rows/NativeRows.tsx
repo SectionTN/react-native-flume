@@ -42,7 +42,8 @@ import {
   rowsOf,
   type Shown,
 } from './prepared';
-import { type Fiber, type HostNode, rowRenderer } from './renderer';
+import { type Fiber, rowRenderer } from './renderer';
+import { pressEvent, Touches } from './touches';
 
 // Draws the rows of renderItem as cells. React runs the rows around the view in a renderer that makes no views, and native gets the
 // tree of each. A row a cell cannot show is the React row it would be without this.
@@ -64,16 +65,6 @@ export function canRunRows(): boolean {
   }
   return renderer !== null;
 }
-
-// What a handler written for React Native gets, as native tells only which row was pressed.
-const pressEvent = (target: HostNode) => ({
-  currentTarget: target,
-  target,
-  nativeEvent: {},
-  preventDefault() {},
-  stopPropagation() {},
-  persist() {},
-});
 
 // The contexts provided above this component. They do not reach another renderer, so the list hands them over.
 class Above extends Component<{ children: (contexts: readonly AnyContext[]) => ReactNode }> {
@@ -222,13 +213,20 @@ export function nativeRows(List: ListOf) {
       }) as unknown as FlumeRef<T>;
     }, [data, prepared]);
 
+    const [touches] = useState(() => new Touches());
+    const touched = ({ item: { key }, id }: PressInfo<Row<T>>) => {
+      const node = id === undefined ? undefined : prepared.pressed(key, id);
+      if (node !== undefined && id !== undefined) touches.in(node, id, prepared.followed(key, id));
+    };
     const press = (long: boolean) => {
       const given = (long ? props.onLongPress : props.onPress) as AnyHandler;
       return ({ item: row, id }: PressInfo<Row<T>>) => {
         if (id === undefined) return given?.({ item: row.item, index: row.index, id });
         const node = prepared.pressed(row.key, id);
         if (node === undefined) return;
-        const event = pressEvent(node);
+        if (long) touches.out(id);
+        else if (touches.press(id)) return;
+        const event = pressEvent(node.instance);
         for (
           let at = node.fiber.return;
           long && at !== null && typeof at.type !== 'string';
@@ -269,6 +267,8 @@ export function nativeRows(List: ListOf) {
       renderCell: treeCell,
       onPress: press(false),
       onLongPress: press(true),
+      onPressIn: touched,
+      onPressOut: ({ id }: PressInfo<Row<T>>) => id !== undefined && touches.out(id),
       onViewableItemsChanged: viewable(props.onViewableItemsChanged as AnyHandler),
       viewabilityConfigCallbackPairs: useWrapped(props.viewabilityConfigCallbackPairs, (pairs) =>
         pairs.map((pair) => ({

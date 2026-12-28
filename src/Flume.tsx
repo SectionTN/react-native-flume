@@ -163,6 +163,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     itemAnimations = true,
     onPress,
     onLongPress,
+    onPressIn,
+    onPressOut,
     style,
     onLayout,
     testID,
@@ -1105,6 +1107,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       itemAnimations={itemAnimations}
       onCellPress={press(onPress)}
       onCellLongPress={press(onLongPress)}
+      onCellPressIn={press(onPressIn)}
+      onCellPressOut={press(onPressOut)}
       style={listStyle(style, flow === null ? null : horizontal ? 'row' : 'column')}
       onLayout={inColumn ? onFlowLayout : onLayout}
       testID={testID}

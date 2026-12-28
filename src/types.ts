@@ -172,6 +172,7 @@ export type CellNode = {
   id?: string;
   pressedOpacity?: number;
   hitSlop?: number | Insets;
+  android_ripple?: CellRipple | null;
   // Of a native view: the name its library registered, and the props its native side takes. Of a React part: the number cellPart gave it.
   name?: string;
   part?: number;
@@ -209,7 +210,18 @@ export type CellPressableProps = CellStyle &
     pressedOpacity?: number;
     // How far past its box it takes a touch, on every side or per side.
     hitSlop?: number | Insets;
+    // Android's ripple, as on Pressable. The pressable no longer dims there, unless pressedOpacity is given too.
+    android_ripple?: CellRipple | null;
   };
+
+// The keys of Pressable's android_ripple, with a color as text.
+export type CellRipple = {
+  color?: string;
+  borderless?: boolean;
+  radius?: number;
+  foreground?: boolean;
+  alpha?: number;
+};
 
 export type PressInfo<T> = { item: T; index: number; id?: string };
 
@@ -467,6 +479,9 @@ export type FlumeOwnProps<T> = {
   itemAnimations?: boolean;
   onPress?: ((info: PressInfo<T>) => void) | null;
   onLongPress?: ((info: PressInfo<T>) => void) | null;
+  // A finger goes down on a worklet row or a pressable in it, and lets go or leaves it. After a press, onPress comes first.
+  onPressIn?: ((info: PressInfo<T>) => void) | null;
+  onPressOut?: ((info: PressInfo<T>) => void) | null;
   style?: StyleProp<ViewStyle>;
   horizontal?: boolean | null;
   numColumns?: number;

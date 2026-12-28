@@ -109,6 +109,7 @@ export type FlatProps = Pick<
   | 'keyboardDismissMode'
   | 'keyboardShouldPersistTaps'
   | 'rowsPressable'
+  | 'tellsPressed'
   | 'maintainVisibleContentPosition'
   | 'endFollow'
 >;
@@ -569,6 +570,8 @@ const HANDLERS = [
   'getItemType',
   'onPress',
   'onLongPress',
+  'onPressIn',
+  'onPressOut',
   'onScroll',
   'onScrollBeginDrag',
   'onScrollEndDrag',
@@ -888,6 +891,7 @@ export function nativeProps<T>(
     keyboardDismissMode: props.keyboardDismissMode ?? 'none',
     keyboardShouldPersistTaps: props.keyboardShouldPersistTaps ?? 'never',
     rowsPressable: props.onPress !== undefined || props.onLongPress !== undefined,
+    tellsPressed: props.onPressIn !== undefined || props.onPressOut !== undefined,
     maintainVisibleContentPosition: anchoring(
       props.maintainVisibleContentPosition,
       props.inverted === true,

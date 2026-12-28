@@ -184,6 +184,8 @@ export interface NativeProps extends ViewProps {
   rowsPressable?: CodegenTypes.WithDefault<boolean, false>;
   // Of the pressable rows, only those with a press id of their own are.
   pressesById?: CodegenTypes.WithDefault<boolean, false>;
+  // Native tells of a finger going down on a pressable, and letting go, only when JS listens.
+  tellsPressed?: CodegenTypes.WithDefault<boolean, false>;
   maintainVisibleContentPosition?: Readonly<{
     disabled?: boolean;
     autoscrollToTopThreshold?: CodegenTypes.Double;
@@ -215,6 +217,8 @@ export interface NativeProps extends ViewProps {
   >;
   onCellPress?: CodegenTypes.DirectEventHandler<PressEvent>;
   onCellLongPress?: CodegenTypes.DirectEventHandler<PressEvent>;
+  onCellPressIn?: CodegenTypes.DirectEventHandler<PressEvent>;
+  onCellPressOut?: CodegenTypes.DirectEventHandler<PressEvent>;
   onScroll?: CodegenTypes.DirectEventHandler<ScrollEvent>;
   onScrollBeginDrag?: CodegenTypes.DirectEventHandler<ScrollEvent>;
   onScrollEndDrag?: CodegenTypes.DirectEventHandler<ScrollEvent>;

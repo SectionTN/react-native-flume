@@ -138,6 +138,8 @@ export const OWN_KEYS = [
   'itemAnimations',
   'onPress',
   'onLongPress',
+  'onPressIn',
+  'onPressOut',
   'style',
   'horizontal',
   'numColumns',
