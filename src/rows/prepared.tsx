@@ -254,6 +254,7 @@ export class Prepared<T> {
   private to = AT_ONCE;
   private sent: readonly [number, number] = [0, 0];
   private first = 0;
+  private last = 0;
   // On its way to the rows it should have around the view.
   private extending = false;
   // The table lacks what the renderer has.
@@ -322,15 +323,15 @@ export class Prepared<T> {
     this.inputs = inputs;
     if (newData) this.move(inputs.plain, inputs.lines !== null);
     if (newLook) this.looks++;
-    if (newLook || newValues || newLines) {
+    if (newLook || newValues || newLines || newLast) {
+      // By their keys, as a row React runs has its old place until the table is made.
+      const running = new Set(this.plain.slice(this.from, this.to).map((row) => row.key));
+      const every = newLook || newValues || newLines;
+      // Only the rows that gained or lost their separator.
+      const first = every ? 0 : Math.min(lastLine, inputs.lastLine);
       // The rows React no longer runs have the old look.
-      for (const { key, index } of this.rows.values()) if (!this.runs(index)) this.rows.delete(key);
-    }
-    if (newLast) {
-      // The rows that gained or lost their separator.
-      const first = Math.min(lastLine, inputs.lastLine);
       for (const { key, index } of this.rows.values())
-        if (index >= first && !this.runs(index)) this.rows.delete(key);
+        if (index >= first && !running.has(key)) this.rows.delete(key);
     }
     this.draw(this.from, this.to);
     this.publish();
@@ -343,6 +344,7 @@ export class Prepared<T> {
     const { start: first, end: last } = view;
     const { table } = this.shown;
     this.first = first;
+    this.last = last;
     for (const [key, row] of this.rows) {
       // Where nobody sees it, and with the state it has.
       if (!this.touchy.has(row.kind) || row.built === undefined) continue;
@@ -444,20 +446,26 @@ export class Prepared<T> {
   private move(plain: readonly Row<T>[], lined: boolean): void {
     const places = new Map<string, number>();
     for (const row of plain) if (row.twin !== true) places.set(row.key, row.index);
-    let shift = 0;
-    for (let index = Math.max(this.first, this.from); index < this.to; index++) {
+    // How far the first row in view moved, and where the rows React runs are now.
+    let shift: number | undefined;
+    let low = plain.length;
+    let high = -1;
+    for (let index = this.from; index < this.to; index++) {
       const now = places.get(this.plain[index]?.key ?? '');
       if (now === undefined) continue;
-      shift = now - index;
-      break;
+      if (index >= this.first) shift ??= now - index;
+      low = Math.min(low, now);
+      high = Math.max(high, now);
     }
+    shift ??= 0;
     const before = this.plain;
     this.plain = plain;
     this.first = Math.max(0, this.first + shift);
-    // A few rows more or less only widen it, as they can come from anywhere near.
+    this.last = Math.max(this.first, this.last + shift);
+    // A few rows more or less only widen it, as they can come from anywhere near. The ones that went further keep their state too.
     const few = Math.abs(shift) <= STEP;
-    const from = few ? Math.min(this.from, this.from + shift) : this.from + shift;
-    const to = few ? Math.max(this.to, this.to + shift) : this.to + shift;
+    const from = Math.max(this.first - AHEAD, Math.min(few ? this.from : this.from + shift, low));
+    const to = Math.min(this.last + AHEAD, Math.max(few ? this.to : this.to + shift, high + 1));
     this.from = Math.min(Math.max(0, from), Math.max(0, plain.length - 1));
     this.to = Math.min(plain.length, Math.max(to, this.from + AT_ONCE));
     for (const [key, row] of this.rows) {
