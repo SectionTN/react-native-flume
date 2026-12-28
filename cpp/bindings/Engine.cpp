@@ -128,6 +128,20 @@ std::vector<uint64_t> Engine::setData(int storeId, std::vector<std::string> keys
   if (store == nullptr) return {};
   store->list.setPending(std::move(keys), std::move(types), std::move(changedIndices), std::move(changedItems),
                          stableKeys, std::move(sticky), std::move(breaks), std::move(wide), std::move(lengths));
+  return sentData(store, deferred);
+}
+
+std::vector<uint64_t> Engine::changeItems(int storeId, std::vector<int> indices, std::vector<std::string> keys,
+                                          std::vector<Value> items, bool deferred, std::vector<int> sticky,
+                                          std::vector<int> breaks, std::vector<int> wide, std::vector<float> lengths) {
+  auto store = find(storeId);
+  if (store == nullptr) return {};
+  store->list.changeItems(std::move(indices), std::move(keys), std::move(items), std::move(sticky), std::move(breaks),
+                          std::move(wide), std::move(lengths));
+  return sentData(store, deferred);
+}
+
+std::vector<uint64_t> Engine::sentData(const std::shared_ptr<Store>& store, bool deferred) {
   std::vector<uint64_t> versions{store->list.sentVersion(), store->list.dataVersion()};
   if (const auto places = store->places()) {
     for (const uint64_t version : places->versions()) versions.push_back(version);

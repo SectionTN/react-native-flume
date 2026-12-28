@@ -1,6 +1,7 @@
 #include "core/ListStore.h"
 
 #include <algorithm>
+#include <numeric>
 
 namespace flume {
 
@@ -16,7 +17,7 @@ void ListStore::setPending(std::vector<std::string> keys, std::vector<std::strin
   if (pending_) {
     Pending& old = *pending_;
     std::unordered_map<std::string, size_t> oldIndex;
-    for (size_t i = 0; i < old.changedIndices.size(); i++) oldIndex[old.keys[old.changedIndices[i]]] = i;
+    for (size_t i = 0; i < old.changedIndices.size(); i++) oldIndex[old.keys[old.sameRows ? i : old.changedIndices[i]]] = i;
     std::vector<int> mergedIndices = changedIndices;
     std::vector<Value> mergedItems = std::move(changedItems);
     std::unordered_map<std::string, bool> covered;
@@ -34,6 +35,37 @@ void ListStore::setPending(std::vector<std::string> keys, std::vector<std::strin
   }
   pending_ = Pending{std::move(keys), std::move(types), std::move(changedIndices), std::move(changedItems), stableKeys,
                      std::move(sticky), std::move(breaks), std::move(wide), std::move(lengths)};
+}
+
+void ListStore::changeItems(std::vector<int> indices, std::vector<std::string> keys, std::vector<Value> items,
+                            std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide,
+                            std::vector<float> lengths) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  sentVersion_++;
+  pendingMarks_.reset();
+  if (!pending_) {
+    pending_ = Pending{std::move(keys), {}, std::move(indices), std::move(items), true,
+                       std::move(sticky), std::move(breaks), std::move(wide), std::move(lengths), true};
+    return;
+  }
+  // Into the snapshot that waits, which has these rows.
+  Pending& waiting = *pending_;
+  std::unordered_map<int, size_t> known;
+  for (size_t i = 0; i < waiting.changedIndices.size(); i++) known[waiting.changedIndices[i]] = i;
+  for (size_t i = 0; i < indices.size(); i++) {
+    const auto it = known.find(indices[i]);
+    if (it != known.end()) {
+      waiting.changedItems[it->second] = std::move(items[i]);
+      continue;
+    }
+    waiting.changedIndices.push_back(indices[i]);
+    waiting.changedItems.push_back(std::move(items[i]));
+    if (waiting.sameRows) waiting.keys.push_back(std::move(keys[i]));
+  }
+  waiting.sticky = std::move(sticky);
+  waiting.breaks = std::move(breaks);
+  waiting.wide = std::move(wide);
+  waiting.lengths = std::move(lengths);
 }
 
 bool ListStore::setSticky(std::vector<int> sticky, std::vector<int> breaks, std::vector<int> wide,
@@ -163,6 +195,8 @@ std::optional<ListOps> ListStore::applyPending() {
     return ops;
   }
 
+  if (pending->sameRows) return applyItems(std::move(*pending), had, separators);
+
   std::unordered_map<std::string, size_t> previous;
   previous.reserve(keys_.size());
   for (size_t i = 0; i < keys_.size(); i++) previous[keys_[i]] = i;
@@ -218,6 +252,38 @@ std::optional<ListOps> ListStore::applyPending() {
   itemIds_ = std::move(itemIds);
   lastRow_ = {0, 0};
   if (separators && !ops.reset) ops.neighbors = separatorNeighbors(ops, oldOf, had);
+  return ops;
+}
+
+// The same rows with new items: nothing is looked up by key.
+ListOps ListStore::applyItems(Pending pending, const std::vector<bool>& had, bool separators) {
+  const LaneSpans before = spans_;
+  setMarks({std::move(pending.sticky), std::move(pending.breaks), std::move(pending.wide), std::move(pending.lengths)},
+           keys_.size());
+  ListOps ops;
+  for (size_t i = 0; i < pending.changedIndices.size(); i++) {
+    const int index = pending.changedIndices[i];
+    if (index < 0 || index >= count()) continue;
+    items_[index] = std::move(pending.changedItems[i]);
+    versions_[index] = nextVersion_++;
+    ops.changed.push_back(index);
+  }
+  // A new span is another width, so the platform rebinds the row.
+  if (!before.wide.empty() || !spans_.wide.empty()) {
+    for (int i = 0; i < count(); i++) {
+      if (before.of(i, lanes_) != spans_.of(i, lanes_)) ops.changed.push_back(i);
+    }
+  }
+  std::sort(ops.changed.begin(), ops.changed.end());
+  ops.changed.erase(std::unique(ops.changed.begin(), ops.changed.end()), ops.changed.end());
+  ops.sticky = sticky_;
+  ops.breaks = breaks_;
+  ops.wide = spans_.wide;
+  if (separators) {
+    std::vector<int> oldOf(count());
+    std::iota(oldOf.begin(), oldOf.end(), 0);
+    ops.neighbors = separatorNeighbors(ops, oldOf, had);
+  }
   return ops;
 }
 
