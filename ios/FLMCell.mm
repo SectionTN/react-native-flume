@@ -6,6 +6,7 @@
 #import "FLMPressableView.h"
 #import "FLMRowParts.h"
 #import "FLMSlotView.h"
+#import "FLMTextView.h"
 
 #include <cmath>
 #include <map>
@@ -203,9 +204,9 @@ static UIView *FLMPressableNear(UIView *view, UIView *cell, CGPoint point)
     }
   }
   UIView *hit = [super hitTest:point withEvent:event];
-  // A button under the finger wins over one that takes the touch by its hitSlop.
+  // A button or a link under the finger wins over one that takes the touch by its hitSlop.
   for (UIView *view = hit; view != nil && view != self; view = view.superview) {
-    if ([view isKindOfClass:FLMPressableView.class]) {
+    if (FLMTakesPress(view)) {
       return hit;
     }
   }

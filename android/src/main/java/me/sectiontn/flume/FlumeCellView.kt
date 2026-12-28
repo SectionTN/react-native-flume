@@ -240,7 +240,7 @@ class FlumeCellView(
   fun eachPart(run: (FlumePartBox) -> Unit) = tree.frames { view, _, _, _, _ -> (view as? FlumePartBox)?.let(run) }
 
   override fun create(kind: Int): View = when (kind) {
-    1 -> FlumeTextView(context)
+    1 -> FlumeTextView(context).also { text -> text.onPress = { id, kind -> onPress?.invoke(id, kind, text) } }
     2 -> FlumeImages.create(context)
     3 -> FlumePressable(context).also { pressable ->
       pressable.setOnClickListener { onPress?.invoke(pressable.pressId, PressKind.PRESS, pressable) }
@@ -379,6 +379,10 @@ class FlumeCellView(
     frames.clear()
   }
 
+  override fun textLinks(view: View, links: List<TextLink>) {
+    (view as? FlumeTextView)?.links = links
+  }
+
   override fun textLines(id: String, lines: FloatArray) {
     onTextLines?.invoke(keyOfRow(), id, lines)
   }
@@ -440,7 +444,8 @@ class FlumeCellView(
     // As one stop with what is inside it, as accessible means in React Native.
     ViewCompat.setScreenReaderFocusable(view, access.accessible == 1)
     // RecyclerView goes on asking the last delegate a row's own view had, so that one is replaced and never taken away.
-    view.accessibilityDelegate = if (access.saysMore || view === this) CellAccessDelegate(access) else null
+    // A text sets its own, as its links can be stops too.
+    if (view !is FlumeTextView) view.accessibilityDelegate = if (access.saysMore || view === this) CellAccessDelegate(access) else null
     announce(view, access)
   }
 

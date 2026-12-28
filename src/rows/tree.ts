@@ -251,8 +251,12 @@ function caseOf(style: Props, around?: unknown): unknown {
   return style.textTransform ?? around;
 }
 
-// The words of a Text, and the texts inside it that look different. One that takes a press or has a name of its own needs React.
-function piecesOf(node: HostNode, how: unknown): CellTextPiece[] {
+// What a pressed text inside another says of its press, undefined for one that takes none.
+type Linked = (text: HostNode) => Props | undefined;
+const NO_LINKS: Linked = () => undefined;
+
+// The words of a Text, and the texts inside it that look different or take a press. One that has a name of its own needs React.
+function piecesOf(node: HostNode, how: unknown, linked: Linked): CellTextPiece[] {
   return shown(node).flatMap((child): CellTextPiece[] => {
     if ('text' in child) return [cased(child.text, how)];
     if (child.type !== 'RCTVirtualText' && child.type !== 'RCTText') {
@@ -260,14 +264,17 @@ function piecesOf(node: HostNode, how: unknown): CellTextPiece[] {
     }
     const said: Props = {};
     say(said, child.props, 'Text inside Text', TEXT_PROPS);
-    if (child.props.onClick || Object.keys(said).length > 0) {
-      throw new NeedsViews('a Text with its own press or name inside Text');
+    const link = linked(child);
+    // React Native calls every pressed text a link, and so does a cell.
+    if (link !== undefined && said.accessibilityRole === 'link') delete said.accessibilityRole;
+    if (Object.keys(said).length > 0) {
+      throw new NeedsViews('a Text with its own name inside Text');
     }
-    const pieces = piecesOf(child, caseOf(flatten(child.props.style), how));
+    const pieces = piecesOf(child, caseOf(flatten(child.props.style), how), linked);
     checkDirection(child.props.style, pieces);
     const style = styleOf(child.props.style, true);
-    if (Object.keys(style).length === 0) return pieces;
-    return [{ type: 'text', text: pieces, style }];
+    if (link === undefined && Object.keys(style).length === 0) return pieces;
+    return [{ type: 'text', text: pieces, style, ...link }];
   });
 }
 
@@ -280,7 +287,7 @@ const lettersOf = (text: CellTextPiece | CellTextPiece[]): string => {
 
 // The words of a Text as its cell shows them.
 export const wordsOf = (node: HostNode): string =>
-  lettersOf(piecesOf(node, caseOf(flatten(node.props.style))));
+  lettersOf(piecesOf(node, caseOf(flatten(node.props.style)), NO_LINKS));
 
 // The letters that run from the left, and any letter that has a direction.
 const DIRECTED = /[A-Za-z\u00aa-\u02b8\u0370-\u058f\u0590-\u1fff\u2c00-\ud83f\uf900-\uffdc]/;
@@ -505,25 +512,45 @@ export function treeOf(row: HostNode): Built {
 
   // How many views around the current one keep touches from what is inside them.
   let shields = 0;
-  const pressable = (node: HostNode): Props | undefined => {
+  // What native has to know of a press of a node, undefined for one that takes none.
+  const pressIn = (node: HostNode): { cell: Props; press: Press } | undefined => {
     const press = pressOf(node);
     if (shields > 0 || node.props.pointerEvents === 'none') return undefined;
     if (press === undefined) return undefined;
     const id = String(node.id);
     heard.set(id, node);
     if (press.followed) followed.set(id, press.followed);
-    const cell: Props = { type: 'pressable', id, pressedOpacity: press.pressedOpacity };
-    const { hitSlop, onLongPress } = press.props;
-    if (hitSlop != null) cell.hitSlop = hitSlop;
+    const cell: Props = { id };
     // Without it, a finger that stays down still gives a press when it lets go. Pressability tells the two apart by itself.
     const counts = press.followed?.type === 'state';
+    const { onPress, onLongPress, android_disableSound, touchSoundDisabled } = press.props;
     if (typeof onLongPress !== 'function' || counts) cell.longPress = false;
     // Pressability plays the click of a press that it makes by itself, and only for an onPress.
-    const { onPress, android_disableSound, touchSoundDisabled } = press.props;
     const plays = typeof onPress === 'function' && !android_disableSound && !touchSoundDisabled;
     if (Platform.OS === 'android' && (!plays || counts)) cell.silent = true;
+    return { cell, press };
+  };
+
+  const pressable = (node: HostNode): Props | undefined => {
+    const found = pressIn(node);
+    if (found === undefined) return undefined;
+    const { press } = found;
+    const cell = {
+      type: 'pressable',
+      ...found.cell,
+      pressedOpacity: press.pressedOpacity,
+    } as Props;
+    const { hitSlop } = press.props;
+    if (hitSlop != null) cell.hitSlop = hitSlop;
     const ripple = rippleOf(node.props);
     if (ripple !== undefined) cell.android_ripple = ripple;
+    return cell;
+  };
+
+  // A pressed Text turns grey on iOS.
+  const linkOf: Linked = (text) => {
+    const cell = pressIn(text)?.cell;
+    if (cell !== undefined && text.props.suppressHighlighting === true) cell.highlight = false;
     return cell;
   };
 
@@ -566,14 +593,17 @@ export function treeOf(row: HostNode): Built {
       if (numberOfLines && ellipsizeMode !== undefined && ellipsizeMode !== 'tail') {
         throw new NeedsViews('ellipsizeMode on Text');
       }
-      const pieces = piecesOf(node, caseOf(flatten(props.style)));
+      const pieces = piecesOf(node, caseOf(flatten(props.style)), linkOf);
       checkDirection(props.style, pieces);
       const plain = pieces.every((piece) => typeof piece === 'string');
       const text: Props = { type: 'text', text: plain ? pieces.join('') : pieces };
       if (allowFontScaling === false) text.allowFontScaling = false;
       const style = styleOf(props.style, true) as Props;
       if (numberOfLines) style.numberOfLines = numberOfLines;
-      const press = pressable(node);
+      // On iOS its press is a link over the whole text, which draws the highlight.
+      const link = Platform.OS === 'ios' ? linkOf(node) : undefined;
+      if (link !== undefined) Object.assign(text, link);
+      const press = Platform.OS === 'ios' ? undefined : pressable(node);
       say(press ?? text, props, 'Text', OUTER_TEXT_PROPS);
       if (press !== undefined) press.accessibilityRole ??= 'none';
       listen(press ?? text, node);
@@ -584,9 +614,6 @@ export function treeOf(row: HostNode): Built {
       }
       text.style = style;
       if (press === undefined) return text as CellNode;
-      if (Platform.OS === 'ios' && props.suppressHighlighting !== true) {
-        throw new NeedsViews('the highlight of a pressed Text');
-      }
       // Its pressable sits where the text did.
       const place: Props = {};
       for (const key of Object.keys(style)) {

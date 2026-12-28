@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 #include "core/OpBatch.h"
+#include "core/TextRuns.h"
 
 namespace flume {
 
@@ -79,6 +80,8 @@ class CellViews {
   virtual void clip(ViewHandle view, bool clips) = 0;
   virtual void transform(ViewHandle view, const Matrix& matrix) = 0;  // the identity takes it away
   virtual void text(ViewHandle view, const TextSpec& text, float insetLeft, float insetTop, float insetRight) = 0;
+  // The parts of the text that take a press of their own, none for a text that has no more.
+  virtual void textLinks(ViewHandle view, const std::vector<TextLink>& links) = 0;
   virtual void image(ViewHandle view, const ImageSpec& image) = 0;
   virtual void imageInsets(ViewHandle view, float left, float top, float right, float bottom) = 0;
   // The slop is top, right, bottom and left. Without takesLong a finger that stays down still gives a press.

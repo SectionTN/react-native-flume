@@ -34,6 +34,7 @@ class FLMCellViews final : public flume::CellViews {
   void part(flume::ViewHandle view, int part) override;
   void accessibility(flume::ViewHandle view, const std::optional<std::string> &label, const flume::Access &access) override;
   void layout(const std::string &layoutId, const std::array<float, 4> &frame) override;
+  void textLinks(flume::ViewHandle view, const std::vector<flume::TextLink> &links) override;
   void textLines(const std::string &linesId, const std::vector<float> &lines) override;
 
   void withoutNativeViews(void (^block)(void));  // runs the block with the native views out of the cell

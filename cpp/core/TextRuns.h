@@ -17,9 +17,26 @@ namespace flume {
 constexpr char kFieldEnd = '\x1f';
 constexpr char kRunEnd = '\x1e';
 
+// A part of a text that takes a press of its own, from start to end in UTF-16 units. A text that takes one itself is a link over its
+// whole box.
+struct TextLink {
+  int start = 0;
+  int end = 0;
+  std::string id;
+  bool takesLong = true;  // as a pressable's
+  bool silent = false;
+  bool highlights = true;  // iOS: grey while it is pressed
+  bool wholeBox = false;
+  bool operator==(const TextLink&) const = default;
+};
+
+// The id and the flags of a link from the element it was given as.
+TextLink linkOf(const Value& element, std::string id);
+
 struct TextPieces {
   std::string text;
   std::string runs;
+  std::vector<TextLink> links;  // one inside another comes after it
 };
 
 // Sets error when a piece is not words or a text.

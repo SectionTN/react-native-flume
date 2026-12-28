@@ -81,6 +81,7 @@ struct Flattening {
   std::string text;
   std::vector<Run> runs;
   int length = 0;
+  std::vector<TextLink> links = {};
 
   void add(const Value& piece, const Look& look) {
     switch (piece.kind()) {
@@ -118,11 +119,28 @@ struct Flattening {
     if (const Value* scaling = piece.get("allowFontScaling"); scaling != nullptr && scaling->kind() == Value::Kind::Bool) {
       own.scaling = scaling->asBool();
     }
+    const Value* id = piece.get("id");
+    if (id == nullptr || id->kind() != Value::Kind::String) {
+      add(*words, own);
+      return;
+    }
+    const size_t at = links.size();
+    links.push_back(linkOf(piece, id->asString()));
+    links[at].start = length;
     add(*words, own);
+    links[at].end = length;
   }
 };
 
 }  // namespace
+
+TextLink linkOf(const Value& element, std::string id) {
+  const auto is = [&](const char* key, bool value) {
+    const Value* given = element.get(key);
+    return given != nullptr && given->kind() == Value::Kind::Bool && given->asBool() == value;
+  };
+  return {.id = std::move(id), .takesLong = !is("longPress", false), .silent = is("silent", true), .highlights = !is("highlight", false)};
+}
 
 TextPieces flatten(const Value& pieces, const Style& style, bool allowFontScaling, std::string& error,
                    std::vector<std::string>* unknownKeys) {
@@ -132,7 +150,7 @@ TextPieces flatten(const Value& pieces, const Style& style, bool allowFontScalin
   outer.style.opacity.reset();
   Flattening flattening{outer, error, unknownKeys, {}, {}, 0};
   flattening.add(pieces, outer);
-  return {std::move(flattening.text), written(flattening.runs)};
+  return {std::move(flattening.text), written(flattening.runs), std::move(flattening.links)};
 }
 
 }  // namespace flume

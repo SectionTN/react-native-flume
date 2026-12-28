@@ -48,6 +48,15 @@ void OpBatch::textLines(int id, const std::string& linesId, const std::vector<Te
   count_++;
 }
 
+void OpBatch::textLinks(int id, const std::vector<TextLink>& links) {
+  ints.insert(ints.end(), {code(Op::TextLinks), id, static_cast<int32_t>(links.size())});
+  for (const TextLink& link : links) {
+    const int flags = (link.takesLong ? 0 : 1) | (link.silent ? 2 : 0) | (link.highlights ? 0 : 4) | (link.wholeBox ? 8 : 0);
+    ints.insert(ints.end(), {link.start, link.end, addString(link.id), flags});
+  }
+  count_++;
+}
+
 void OpBatch::sides(int id, const Style& s) {
   ints.insert(ints.end(), {code(Op::Sides), id});
   for (size_t i = 0; i < 4; i++) ints.push_back(color(s.sideColors[i], s.borderColor.value_or(0xFF000000u)));

@@ -32,6 +32,7 @@ class FakeViews : public CellViews {
   Value lastProps;
   bool lastTakesLong = true;
   std::pair<std::string, std::vector<float>> lastLines;
+  std::vector<TextLink> lastLinks;
   std::pair<std::string, std::array<float, 4>> lastLayout;
 
   ViewHandle root() override { return &root_; }
@@ -91,6 +92,7 @@ class FakeViews : public CellViews {
     if (slop != std::array<float, 4>{}) past = " slop " + number(slop[0]) + " " + number(slop[1]) + " " + number(slop[2]) + " " + number(slop[3]);
     log.push_back("pressable " + name(view) + " " + pressId + " " + number(pressedOpacity) + past);
   }
+  void textLinks(ViewHandle, const std::vector<TextLink>& links) override { lastLinks = links; }
   void textLines(const std::string& linesId, const std::vector<float>& lines) override { lastLines = {linesId, lines}; }
   void layout(const std::string& layoutId, const std::array<float, 4>& frame) override {
     lastLayout = {layoutId, frame};
@@ -395,5 +397,18 @@ TEST_CASE("the lines of a text with a linesId are told, and the op after them st
   tree.apply(batch);
   CHECK(views.lastLines.first == "7");
   CHECK(views.lastLines.second == std::vector<float>{0, 4, 0, 0, 28, 18, 4, 10, 14, 7, 4, 6, 0, 18, 14, 18, 4, 10, 14, 7});
+  CHECK(std::find(views.log.begin(), views.log.end(), "create v2 kind 0") != views.log.end());
+}
+
+TEST_CASE("the links of a text reach its view, and the op after them still applies") {
+  const std::vector<TextLink> links{{0, 9, "post", true, false, true, true}, {4, 8, "user", false, true, false, false}};
+  OpBatch batch;
+  batch.create(1, ViewKind::Text, 0, 0);
+  batch.textLinks(1, links);
+  batch.create(2, ViewKind::View, 0, 1);
+  FakeViews views;
+  CellTree tree(views);
+  tree.apply(batch);
+  CHECK(views.lastLinks == links);
   CHECK(std::find(views.log.begin(), views.log.end(), "create v2 kind 0") != views.log.end());
 }

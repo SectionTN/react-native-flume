@@ -51,6 +51,9 @@ interface CellViews<V : Any> {
   // The x, y, width and height of a node the app listens to, in its parent, in dp.
   fun layout(id: String, frame: FloatArray)
 
+  // The parts of the text that take a press of their own, none for a text that has no more.
+  fun textLinks(view: V, links: List<TextLink>)
+
   // The lines of a text the app listens to, as FlumeTextMeasurer.lines gives them.
   fun textLines(id: String, lines: FloatArray)
 }

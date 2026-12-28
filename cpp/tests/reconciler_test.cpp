@@ -560,6 +560,37 @@ TEST_CASE("a node with a layoutId tells its frame once, and again for another fr
   CHECK(told() == "b 50;");
 }
 
+TEST_CASE("a piece of a text with an id is a link over its words, one inside another after it") {
+  Rig rig;
+  const auto text = [](const char* words) {
+    return obj({{"type", V("text")},
+                {"id", V("post")},
+                {"highlight", V(false)},
+                {"text", arr({V("h\xC3\xA9 "), obj({{"type", V("text")}, {"id", V("user")}, {"longPress", V(false)},
+                                                 {"text", arr({V(words), obj({{"type", V("text")}, {"id", V("tag")}, {"text", V("!")}})})}})})}});
+  };
+  const auto told = [&] {
+    std::string out;
+    for (const auto& op : decode(rig.batch)) {
+      if (op.op != 19) continue;
+      for (int i = 0; i < op.ints[0]; i++) {
+        const int* link = op.ints.data() + 1 + 4 * i;
+        out += rig.batch.strings[link[2]] + " " + std::to_string(link[0]) + "-" + std::to_string(link[1]) + " " + std::to_string(link[3]) + ";";
+      }
+      if (op.ints[0] == 0) out += "none";
+    }
+    return out;
+  };
+  rig.bind(rowCell(text("Bob"), {}));
+  CHECK(told() == "post 0-0 12;user 3-7 1;tag 6-7 0;");
+  rig.bind(rowCell(text("Bob"), {}));
+  CHECK(told() == "");
+  rig.bind(rowCell(text("Anna"), {}));
+  CHECK(told() == "post 0-0 12;user 3-8 1;tag 7-8 0;");
+  rig.bind(rowCell(obj({{"type", V("text")}, {"text", V("plain")}}), {}));
+  CHECK(told() == "none");
+}
+
 TEST_CASE("a text with a linesId tells its lines once, and again for other words or another id") {
   Rig rig;
   const auto words = [](const char* id, const char* text) {

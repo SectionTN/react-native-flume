@@ -207,11 +207,17 @@ std::unique_ptr<Node> parseNode(const Value& value, Parsing& parsing) {
     if (!error.empty()) return nullptr;
     node->text = std::move(flat.text);
     node->runs = std::move(flat.runs);
+    node->links = std::move(flat.links);
   }
   if (const std::string* key = stringAt(value, "key")) node->key = *key;
   if (const std::string* id = stringAt(value, "linesId")) node->linesId = *id;
   if (const std::string* id = stringAt(value, "layoutId")) node->layoutId = *id;
   if (const std::string* id = stringAt(value, "id")) node->pressId = *id;
+  if (node->type == NodeType::Text && !node->pressId.empty()) {
+    TextLink whole = linkOf(value, node->pressId);
+    whole.wholeBox = true;
+    node->links.insert(node->links.begin(), std::move(whole));
+  }
   if (const Value* opacity = value.get("pressedOpacity"); opacity != nullptr && opacity->kind() == Value::Kind::Number) {
     node->pressedOpacity = static_cast<float>(opacity->asNumber());
   }
