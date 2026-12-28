@@ -1,5 +1,6 @@
 import {
   Activity,
+  Component,
   type ComponentType,
   createContext,
   type ReactElement,
@@ -452,6 +453,42 @@ describe('nativeRows', () => {
     act(() => mounted.update(list()));
     act(() => mounted.update(list()));
     expect(effect).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves to React a row that asks for the native view of one of its views', () => {
+    // As React Native's findNodeHandle reads it, for a gesture that attaches to the view of its child.
+    const handleOf = (held: Component) => {
+      type Found = { child: Found | null; stateNode: { canonical?: { publicInstance?: unknown } } };
+      let at = (held as unknown as { _reactInternals: Found })._reactInternals;
+      while (typeof (at as { type?: unknown }).type !== 'string' && at.child) at = at.child;
+      return at.stateNode.canonical?.publicInstance;
+    };
+    class Held extends Component<{ children: ReactNode }> {
+      override render() {
+        return this.props.children;
+      }
+    }
+    const Gesture = ({ late }: { late: boolean }) => {
+      const held = useRef<Held>(null);
+      const attach = () => {
+        if (held.current !== null) handleOf(held.current);
+      };
+      (late ? useEffect : useLayoutEffect)(attach, []);
+      return (
+        <Held ref={held}>
+          <View>
+            <Text>swipe</Text>
+          </View>
+        </Held>
+      );
+    };
+    const renderItem = ({ index }: { index: number }) =>
+      index === 2 ? <Text>plain</Text> : <Gesture late={index === 1} />;
+    mount(
+      <NativeRows data={posts(3)} renderItem={renderItem} getItemType={(post: Post) => post.id} />,
+    );
+    idle();
+    expect(types()).toEqual(['p0', 'p1', 'native:p2']);
   });
 
   it('stops trying a type of row that a cell never shows', () => {

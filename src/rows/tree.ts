@@ -214,6 +214,7 @@ export function treeOf(row: HostNode): Built {
   function nodeOf(node: HostNode | TextNode): CellChild {
     if ('text' in node) throw new NeedsViews('a text outside of Text');
     const { type, props } = node;
+    if (node.sought === true) throw new NeedsViews('something that attaches to a native view');
     if (type === 'RCTView') {
       const press = pressable(node);
       const base = { ...common(props, 'View', ['hitSlop']), style: styleOf(props.style, false) };

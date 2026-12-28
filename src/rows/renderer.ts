@@ -22,6 +22,8 @@ export type HostNode = {
   view?: unknown;
   // Under a Suspense that shows its fallback, or in a hidden Activity.
   hidden?: boolean;
+  // Something looked for its native view, such as a gesture that attaches to it.
+  sought?: boolean;
 };
 export type TextNode = { text: string; up: HostNode | null; hidden?: boolean };
 
@@ -95,6 +97,36 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
     const rows = changed.get(container) ?? new Set();
     changed.set(container, rows.add(row));
   };
+  class Node implements HostNode {
+    readonly id = ++nodes;
+    children: (HostNode | TextNode)[] = [];
+    up: HostNode | null = null;
+    hidden?: boolean;
+    sought?: boolean;
+
+    constructor(
+      readonly type: string,
+      public props: HostNode['props'],
+      public fiber: Fiber,
+    ) {}
+
+    // Where React Native's findNodeHandle looks for the native view of a component. It throws when it finds nothing.
+    get canonical(): undefined {
+      if (this.sought !== true) {
+        this.sought = true;
+        mark(this);
+        tell();
+      }
+      return undefined;
+    }
+  }
+
+  const tell = () => {
+    for (const [container, rows] of changed) {
+      changed.delete(container);
+      listeners.get(container)?.([...rows]);
+    }
+  };
   const take = (child: HostNode | TextNode) => {
     const siblings = child.up?.children;
     const at = siblings?.indexOf(child) ?? -1;
@@ -129,26 +161,14 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
     getPublicInstance: (node: HostNode | TextNode) => (isText(node) ? node : viewOf(node)),
     prepareForCommit: nothing,
     preparePortalMount: noop,
-    resetAfterCommit: (container: Container) => {
-      const rows = changed.get(container);
-      if (rows === undefined) return;
-      changed.delete(container);
-      listeners.get(container)?.([...rows]);
-    },
+    resetAfterCommit: tell,
     createInstance: (
       type: string,
       props: HostNode['props'],
       _root: Any,
       _context: Any,
       fiber: Fiber,
-    ): HostNode => ({
-      id: ++nodes,
-      type,
-      props,
-      children: [],
-      up: null,
-      fiber,
-    }),
+    ): HostNode => new Node(type, props, fiber),
     createTextInstance: (text: string): TextNode => ({ text, up: null }),
     appendInitialChild: append,
     finalizeInitialChildren: no,
