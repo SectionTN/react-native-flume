@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.text.StaticLayout
 import android.view.View
 import kotlin.math.floor
+import kotlin.math.max
 
 class FlumeTextView(context: Context) : View(context) {
   // A drawn text says nothing by itself. It reads as the cell's label, or as its words without one, and its state.
@@ -46,6 +47,16 @@ class FlumeTextView(context: Context) : View(context) {
     invalidate()
   }
 
+  private var place = 0
+  private var insetBottom = 0f
+
+  // Where the text sits in a box taller than it: the top, the middle or the bottom.
+  fun place(place: Int, insetBottomPx: Float) {
+    this.place = place
+    insetBottom = floor(insetBottomPx)
+    invalidate()
+  }
+
   override fun onDraw(canvas: Canvas) {
     // Its box cuts a text, as React Native's does, and the box around it does not.
     canvas.clipRect(0, 0, width, height)
@@ -54,7 +65,8 @@ class FlumeTextView(context: Context) : View(context) {
     canvas.save()
     // The text is laid out in the width its row offered, and this view is only as wide as the text.
     val unused = width - insetLeft - insetRight - current.width
-    canvas.translate(insetLeft + unused * side, insetTop)
+    val below = max(0f, height - insetTop - insetBottom - current.height)
+    canvas.translate(insetLeft + unused * side, insetTop + floor(below * place / 2))
     current.draw(canvas)
     canvas.restore()
   }

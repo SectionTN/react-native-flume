@@ -334,6 +334,10 @@ class FlumeCellView(
     }
   }
 
+  override fun textPlace(view: View, place: Int, insetBottomPx: Float) {
+    (view as? FlumeTextView)?.place(place, insetBottomPx)
+  }
+
   override fun image(view: View, spec: ImageSpec) {
     (view as? FlumeImageView)?.let { FlumeImages.bind(it, spec) }
   }

@@ -147,6 +147,9 @@ export type CellStyle = {
   letterSpacing?: number;
   textAlign?: 'auto' | 'left' | 'right' | 'center' | 'justify';
   textDecorationLine?: 'none' | 'underline' | 'line-through' | 'underline line-through';
+  // Android: where the text sits in a box taller than it.
+  textAlignVertical?: 'auto' | 'top' | 'center' | 'bottom';
+  verticalAlign?: 'auto' | 'top' | 'middle' | 'bottom';
   numberOfLines?: number;
   ellipsizeMode?: 'tail';
 };
@@ -187,6 +190,8 @@ export type CellAccessibilityProps = {
   accessibilityLabel?: string;
   accessibilityRole?: AccessibilityRole;
   accessibilityHint?: string;
+  // iOS: a photo keeps its colors when Smart Invert is on.
+  accessibilityIgnoresInvertColors?: boolean;
   accessibilityState?: AccessibilityState;
 };
 

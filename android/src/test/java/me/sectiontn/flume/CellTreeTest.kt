@@ -49,6 +49,9 @@ class FakeViews : CellViews<FakeView> {
   }
   override fun transform(view: FakeView, matrix: FloatArray) { view.matrix = matrix.toList() }
   override fun clip(view: FakeView, clips: Boolean) { view.clips = clips }
+  var place: Pair<Int, Float>? = null
+
+  override fun textPlace(view: FakeView, place: Int, insetBottomPx: Float) { this.place = place to insetBottomPx }
   var ripple: Pair<Float, CellRipple?>? = null
 
   override fun pressable(view: FakeView, id: String, pressedOpacity: Float, slop: Rect, ripple: CellRipple?) {
@@ -103,6 +106,13 @@ class CellTreeTest {
     assertEquals(true, access.mixed)
     assertEquals(true, access.expanded)
     assertEquals("all", views.created[0].pressId)
+  }
+
+  @Test
+  fun aTextGetsItsPlaceAndTheOpAfterItStillApplies() {
+    tree.apply(batch(intArrayOf(1, 1, 1, 0, 0, 16, 1, 1, 12, 1, 5), floatArrayOf(4f), first = true))
+    assertEquals(1 to 8f, views.place)
+    assertEquals(5, views.created[0].part)
   }
 
   @Test

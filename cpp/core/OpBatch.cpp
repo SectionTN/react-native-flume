@@ -83,6 +83,12 @@ void OpBatch::image(int id, const std::string& uri, const Style& s, ResizeMode m
   count_++;
 }
 
+void OpBatch::textPlace(int id, TextPlace place, float insetBottom) {
+  ints.insert(ints.end(), {code(Op::TextPlace), id, static_cast<int32_t>(place)});
+  floats.push_back(insetBottom);
+  count_++;
+}
+
 void OpBatch::pressable(int id, const std::string& pressId, float pressedOpacity, const std::array<float, 4>& hitSlop,
                         const Ripple& ripple) {
   const int look = (ripple.shown ? 1 : 0) | (ripple.borderless ? 2 : 0) | (ripple.foreground ? 4 : 0) | (ripple.color ? 8 : 0) |
@@ -95,8 +101,9 @@ void OpBatch::pressable(int id, const std::string& pressId, float pressedOpacity
 void OpBatch::accessibility(int id, const std::string& label, const Access& access, bool pressable) {
   const std::string role = access.role.empty() && pressable ? "button" : access.role;
   const int accessible = access.accessible ? (*access.accessible ? 1 : 0) : -1;
+  const int state = access.state | (access.ignoresInvertColors ? kIgnoresInvertColors : 0);
   ints.insert(ints.end(), {code(Op::Accessibility), id, addStringOrNone(label), addStringOrNone(access.testID),
-                           addStringOrNone(role), addStringOrNone(access.hint), access.state, accessible});
+                           addStringOrNone(role), addStringOrNone(access.hint), state, accessible});
   count_++;
 }
 

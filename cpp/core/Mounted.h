@@ -47,6 +47,8 @@ struct Mounted {
   float emittedInsetLeft = 0;  // the padding and border insets the last Text op carried
   float emittedInsetTop = 0;
   float emittedInsetRight = 0;
+  TextPlace emittedPlace = TextPlace::Top;  // the last TextPlace op
+  float emittedInsetBottom = 0;
   std::array<float, 4> emittedImageInsets{};  // the left, top, right and bottom the last ImageInsets op carried
   bool transformed = false;    // a Transform op gave its view more than the identity
   Matrix emittedTransform = kIdentity;
