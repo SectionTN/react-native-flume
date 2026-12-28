@@ -72,11 +72,11 @@ class FlumeTextMeasurer(private val context: Context) {
     letterSpacingDp: Float,
     textAlign: Int,
     decoration: Int,
-    allowFontScaling: Boolean,
+    fontScaling: Int,
     runs: String?,
     boxWidthDp: Float,
   ): FloatArray {
-    val spec = TextSpec(text, fontSizeDp, fontWeight, fontFamily.ifEmpty { null }, italic, lineHeightDp, letterSpacingDp, textAlign, decoration, maxWidthDp, numberOfLines, allowFontScaling, runs)
+    val spec = TextSpec(text, fontSizeDp, fontWeight, fontFamily.ifEmpty { null }, italic, lineHeightDp, letterSpacingDp, textAlign, decoration, maxWidthDp, numberOfLines, fontScaling, runs)
     val layout = layoutFor(spec)
     val capHeight = heightOf("T", layout.paint)
     val xHeight = heightOf("x", layout.paint)
