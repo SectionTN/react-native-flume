@@ -2326,15 +2326,6 @@ export class Root {
     muchLater(() => this.settle());
   }
 
-  // Leaves out the passive effects that wait below a unit, which is taken away before they run.
-  forget(from: Unit): void {
-    const within = (target: Unit) => {
-      for (let at: Unit | null = target; at !== null; at = at.return) if (at === from) return true;
-      return false;
-    };
-    this.passive = this.passive.filter((each) => !within(each));
-  }
-
   private flushPassive(): void {
     this.passiveAsked = false;
     const { passive, passiveEnds } = this;

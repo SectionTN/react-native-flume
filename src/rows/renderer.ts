@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { isExpo, tellTag } from './expo';
-import { type Host, knowsReact, Root, type Unit } from './reconciler';
+import { type Host, knowsReact, Root } from './reconciler';
 
 // Views that are plain nodes, for the rows of a list. The rows run with their state and effects ahead of the list's own views, and
 // each row's nodes become a cell tree.
@@ -85,8 +85,6 @@ export type RowRoot = {
   readonly rows: ReadonlySet<HostNode>;
   // Renders now, with every context at the place of its value. The rows it changed are in the calls of onChange before it returns.
   render: (element: ReactNode, contexts: readonly unknown[], values: readonly unknown[]) => void;
-  // Leaves out the effects of a row that the next render has no more.
-  forget: (row: HostNode) => void;
 };
 
 let ids = 0;
@@ -262,7 +260,6 @@ export function rowRenderer(): ((onChange: (rows: HostNode[]) => void) => RowRoo
         });
         root.render(element);
       },
-      forget: (row) => root.forget(row.fiber as unknown as Unit),
     };
   };
 }

@@ -264,7 +264,7 @@ const isPresser = (type: unknown) => {
     TouchableOpacity,
     TouchableWithoutFeedback,
   ]);
-  return pressers.has(type);
+  return type != null && pressers.has(type);
 };
 const hasPress = (props: Props) =>
   props.onPress || props.onLongPress || props.onPressIn || props.onPressOut;
@@ -293,17 +293,21 @@ function pressOf(node: HostNode): Press | undefined {
   const found = presser?.memoizedProps ?? undefined;
   // The class is inside of the component that an app has.
   const touchable = [presser, presser?.return].find((at) => at?.type === TouchableOpacity);
-  let animated = false;
   for (let at = node.fiber.return; at !== null && typeof at.type !== 'string'; at = at.return) {
     const props = at.memoizedProps ?? {};
     const name = (at.type as { displayName?: unknown } | null)?.displayName;
-    if (typeof name === 'string' && name.startsWith('Animated') && !isResting(at)) animated = true;
+    if (typeof name === 'string' && name.startsWith('Animated') && !isResting(at)) {
+      throw new NeedsViews('an animated view');
+    }
     if (props.accessible === false) throw new NeedsViews('accessible={false}');
     if (at.type === TouchableHighlight) throw new NeedsViews('TouchableHighlight');
   }
-  // A TouchableOpacity is an animated view that only moves while it is pressed.
-  if (animated && touchable === undefined) throw new NeedsViews('an animated view');
   if (found?.onPressMove) throw new NeedsViews('onPressMove');
+  // A component with a Pressability of its own. Its view has the handlers that know what to do.
+  if (typeof node.props.onClick === 'function' && !isPresser(presser?.type)) {
+    const props = found ?? {};
+    return { props, pressedOpacity: 1, followed: { type: 'state', props } };
+  }
   if (found === undefined || isDisabled(found, touchable !== undefined)) return undefined;
   const state: Followed = { type: 'state', props: found };
   if (typeof found.children === 'function')
@@ -315,8 +319,9 @@ function pressOf(node: HostNode): Press | undefined {
     const { opacity: rest = 1 } = flatten(found.style);
     const down = (found.activeOpacity as number | undefined) ?? 0.2;
     const faded = touchable === undefined || !rest ? 1 : down / (rest as number);
-    // Pressability counts another time by itself.
+    // Pressability counts another time by itself. The one of a TouchableOpacity fades its own view too.
     const counts = found.onLongPress && found.delayLongPress != null;
+    if (counts && touchable !== undefined) throw new NeedsViews('delayLongPress');
     return { props: found, pressedOpacity: faded, followed: counts ? state : heard };
   }
   const styled = found.style as (state: object) => unknown;
@@ -326,6 +331,11 @@ function pressOf(node: HostNode): Press | undefined {
   const pressedOpacity = rest === 0 ? 1 : (down as number) / (rest as number);
   return { props: found, pressedOpacity, followed: heard };
 }
+
+const isSeen = (color: unknown) => {
+  const processed = color == null ? 0 : processColor(color as string);
+  return typeof processed !== 'number' || processed >>> 24 !== 0;
+};
 
 // Whether a view draws what is in it on its own layer, as React Native decides it for most views. For another one zIndex reaches
 // the views around it.
@@ -343,8 +353,8 @@ function ordersItsOwn(props: Props): boolean {
     (Array.isArray(transform) && transform.length > 0) ||
     overflow === 'hidden' ||
     overflow === 'scroll' ||
-    shadowColor != null ||
-    (Platform.OS === 'android' && elevation != null)
+    isSeen(shadowColor) ||
+    (Platform.OS === 'android' && Boolean(elevation))
   );
 }
 
@@ -402,6 +412,8 @@ export const sameValue = (a: unknown, b: unknown): boolean => {
 
 // The nodes that take presses, by the id native tells a press with.
 export type Built = {
+  // The row's own.
+  node: HostNode;
   tree: CellNode;
   presses: Map<string, HostNode>;
   followed: ReadonlyMap<string, Followed>;
@@ -418,14 +430,16 @@ export function treeOf(row: HostNode): Built {
     // The views in one that orders its own are not among the ones next to it.
     const apart = ordersItsOwn(node.props);
     if (apart) top = Number.NEGATIVE_INFINITY;
-    const cells = shown(node).map((child) => {
-      const layer = 'text' in child ? 0 : Number(flatten(child.props.style).zIndex ?? 0);
-      if (layer < top) throw new NeedsViews('zIndex');
-      top = layer;
-      return nodeOf(child);
-    });
+    const cells = shown(node).map(inOrder);
     if (apart) top = around;
     return cells;
+  };
+
+  const inOrder = (child: HostNode | TextNode): CellChild => {
+    const layer = 'text' in child ? 0 : Number(flatten(child.props.style).zIndex ?? 0);
+    if (layer < top) throw new NeedsViews('zIndex');
+    top = layer;
+    return nodeOf(child);
   };
 
   // How many views around the current one keep touches from what is inside them.
@@ -534,14 +548,16 @@ export function treeOf(row: HostNode): Built {
 
   const children = shown(row)
     .flatMap((child) => ('type' in child && child.type === LINE ? shown(child) : child))
-    .map(nodeOf) as CellNode[];
+    .map(inOrder) as CellNode[];
   if (row.props.beside === true) {
-    return { tree: { type: 'view', style: SIDE_BY_SIDE, children } as CellNode, presses, followed };
+    const tree = { type: 'view', style: SIDE_BY_SIDE, children } as CellNode;
+    return { node: row, tree, presses, followed };
   }
   const only = children[0];
   const alone =
     children.length === 1 && !Object.keys(only?.style ?? {}).some((key) => IN_PARENT.test(key));
   return {
+    node: row,
     tree: alone ? (only as CellNode) : ({ type: 'view', children } as CellNode),
     presses,
     followed,
@@ -590,7 +606,10 @@ function imageOf(props: Props): CellNode {
   const tintColor = props.tintColor ?? tinted;
   cell.source = (source?.headers ? { uri, headers: source.headers } : uri) as CellImageSource;
   if (resizeMode != null) cell.resizeMode = resizeMode;
-  if (tintColor != null) cell.tintColor = tintColor;
+  if (typeof tintColor === 'object' && tintColor !== null)
+    throw new NeedsViews('a system color of an Image');
+  const tint = tintColor == null ? undefined : colorIn(tintColor);
+  if (tint !== undefined) cell.tintColor = tint;
   cell.style = styleOf(style, false);
   return cell as CellNode;
 }

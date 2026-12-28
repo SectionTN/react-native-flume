@@ -55,10 +55,11 @@ export class Touches {
   // True when the pressable makes the press itself out of the end of its touch.
   press(id: string): boolean {
     const touch = this.down.get(id);
-    if (touch?.how.type !== 'state') return false;
+    const release = touch?.node.props.onResponderRelease as Call;
+    if (touch?.how.type !== 'state' || typeof release !== 'function') return false;
     this.down.delete(id);
     const { node } = touch;
-    during(node, () => (node.props.onResponderRelease as Call)?.(pressEvent(node.instance)));
+    during(node, () => release(pressEvent(node.instance)));
     return true;
   }
 }

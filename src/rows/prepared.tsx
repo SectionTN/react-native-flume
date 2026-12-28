@@ -57,6 +57,8 @@ const STEP = 20;
 const MOVED = 25;
 // How far from the view a row that React has shown turns native, so nobody sees it change.
 const FAR = 24;
+// Rows next to the ones in view that native can show already.
+const NEXT = 4;
 // Rows of one type to try before the type is left to React.
 const TRIES = 3;
 // Prepared rows go to native in one update, unless the view is this close to the last ones it has.
@@ -182,6 +184,13 @@ export function Mirror({ node }: { node: HostNode }): ReactNode {
   return node.children.filter((child) => 'text' in child || child.type !== LINE).map(drawn);
 }
 
+// Whether a component of the row threw or waits. React has no view for that.
+const hasFailed = (node: HostNode): boolean =>
+  node.children.some(
+    (child) =>
+      'type' in child && (child.type === FAILED || (child.type === LINE && hasFailed(child))),
+  );
+
 const differs = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length !== b.length || a.some((value, at) => !Object.is(value, b[at]));
 
@@ -237,6 +246,8 @@ export class Prepared<T> {
   private plain: readonly Row<T>[] = [];
   private looks = 0;
   private elements: ReactNode[] = [];
+  // The types whose rows need their views when a finger comes, as a press of one has shown.
+  private readonly touchy = new Set<string>();
   // The row a finger is on, and its nodes once they need views.
   private held: string | undefined;
   private late: HostNode | undefined;
@@ -316,6 +327,21 @@ export class Prepared<T> {
     const { start: first, end: last } = view;
     const { table } = this.shown;
     this.first = first;
+    for (const [key, row] of this.rows) {
+      // Where nobody sees it, and with the state it has.
+      if (!this.touchy.has(row.kind) || row.built === undefined) continue;
+      if (row.index >= first - NEXT && row.index <= last + NEXT) continue;
+      const { built } = row;
+      this.rows.set(key, {
+        ...row,
+        type: row.kind,
+        built: undefined,
+        nodes: built.node,
+        was: built,
+      });
+      this.behind = true;
+    }
+    if (this.behind && !this.extending) this.publish();
     for (const [key, at] of this.inView) {
       if (at < first - FAR || at > last + FAR) this.inView.delete(key);
     }
@@ -377,14 +403,21 @@ export class Prepared<T> {
     this.held = key;
   }
 
-  letGo(): void {
+  // Before the next handler of a touch runs. What the first one asked of a view came too late for this finger, but not for the next.
+  learn(): void {
+    if (this.late !== undefined) this.touchy.add((this.late.props.row as Row<T>).kind);
+  }
+
+  // True when the row had to wait for that, and is a React row now.
+  letGo(): boolean {
     this.held = undefined;
     const node = this.late;
     this.late = undefined;
-    if (node === undefined || this.stopped) return;
+    if (node === undefined || this.stopped) return false;
     this.changed.add(node);
     this.take();
     if (this.behind) this.publish();
+    return true;
   }
 
   private runs(index: number): boolean {
@@ -440,6 +473,7 @@ export class Prepared<T> {
       const { key, kind, twin } = row;
       if (twin === true || this.inView.has(key) || this.refused.has(key)) continue;
       if ((this.misses.get(kind) ?? 0) >= TRIES) continue;
+      if (this.touchy.has(kind) && !this.rows.has(key)) continue;
       const lined = lines !== null && index < lastLine;
       elements.push(
         <RenderedRow
@@ -484,6 +518,11 @@ export class Prepared<T> {
       // The place in the table comes with publish.
       const row = { key, kind, item: undefined as T, index: -1, type: '' };
       try {
+        if (before?.nodes !== undefined && this.touchy.has(kind) && !hasFailed(node)) {
+          this.rows.set(key, { ...row, nodes: node, was: before.was });
+          this.behind = true;
+          continue;
+        }
         const built = treeOf(node);
         if (before?.built !== undefined && sameValue(before.built.tree, built.tree)) {
           // Only its handlers are new, which a press finds through the nodes.
@@ -505,7 +544,6 @@ export class Prepared<T> {
         else {
           this.rows.delete(key);
           this.refused.add(key);
-          this.root.forget(node);
           refuses = true;
           this.misses.set(kind, (this.misses.get(kind) ?? 0) + 1);
         }
@@ -513,7 +551,7 @@ export class Prepared<T> {
       this.behind = true;
     }
     this.changed.clear();
-    // React draws them in the list from now on, so they end here before their effects have run.
+    // React draws them in the list from now on, so they end here at once.
     if (refuses) this.draw(this.from, this.to);
   }
 
@@ -531,7 +569,7 @@ export class Prepared<T> {
       if (own.item === row.item && own.index === index && own.kind === row.kind) continue;
       const { built, nodes } = own;
       const type = built === undefined ? row.kind : NATIVE + row.kind;
-      rows.set(row.key, { ...row, type, built, nodes });
+      rows.set(row.key, { ...row, type, built, nodes, was: own.was });
     }
     // A cell that React no longer runs keeps what it showed last.
     for (const own of rows.values()) {

@@ -223,6 +223,7 @@ export function nativeRows(List: ListOf) {
       touches.in(node, id, prepared.followed(key, id));
     };
     const released = ({ id }: PressInfo<Row<T>>) => {
+      prepared.learn();
       if (id !== undefined) touches.out(id);
       prepared.letGo();
     };
@@ -235,11 +236,12 @@ export function nativeRows(List: ListOf) {
         }
         const node = prepared.nodeOf(row.key, id);
         if (node === undefined) return;
+        prepared.learn();
         const event = pressEvent(node.instance);
         if (long) {
           (presserOf(node)?.onLongPress as AnyHandler)?.(event);
-          // No press can follow, so what the handler asks of the view need not wait.
-          prepared.letGo();
+          // No press can follow, so what the handler asks of the view need not wait. The finger is off the cell once React has the row.
+          if (prepared.letGo()) touches.out(id);
         } else if (!touches.press(id)) (node.props.onClick as AnyHandler)?.(event);
       };
     };
