@@ -611,7 +611,7 @@ Add the setup file to your Jest config. It renders every row in JavaScript, so y
   - [x] Styled words inside a text
   - [x] Images that ship with the app
   - [x] `transform` in worklet rows
-- [ ] 0.4: Rows of a normal `renderItem` that draw as cells
+- [x] 0.4: Rows of a normal `renderItem` that draw as cells, as an experimental option
 - [ ] 0.5: Faster rows and no flash when the list changes
 - [ ] 0.6: Web
 - [ ] 1.0: First stable release
