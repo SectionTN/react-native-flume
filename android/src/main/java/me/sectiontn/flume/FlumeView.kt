@@ -2329,12 +2329,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
         downOnPinned = sticky.contains(e.x, e.y)
         // The sticky row at the top can be another one than at the last pull.
         if (!refreshing) applyRefreshOffset()
-        // A touch on a row stops a fling, and so does one on a header above the rows.
-        if (downOnPinned && scrollState == RecyclerView.SCROLL_STATE_SETTLING) recycler.stopScroll()
+        // A touch on a row stops a fling and presses nothing, and so does one on a header above the rows.
+        val stops = downOnPinned && scrollState == RecyclerView.SCROLL_STATE_SETTLING
+        if (stops) recycler.stopScroll()
         downX = e.x
         downY = e.y
-        pinnedTap.down(if (downOnPinned) recycler.keyboardDecision(sticky.pressableAt(e.x, e.y), sticky.textInputAt(e.x, e.y)) else TapDecision(dismiss = false, swallow = false))
-        if (pinnedTap.swallowing) {
+        pinnedTap.down(if (downOnPinned && !stops) recycler.keyboardDecision(sticky.pressableAt(e.x, e.y), sticky.textInputAt(e.x, e.y)) else TapDecision(dismiss = false, swallow = false))
+        if (stops || pinnedTap.swallowing) {
           swallowingPinned = true
           NativeGestureUtil.notifyNativeGestureStarted(this, e)
           return true
