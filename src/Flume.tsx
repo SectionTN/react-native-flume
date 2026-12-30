@@ -60,7 +60,7 @@ import {
   resolvePadding,
   settleProps,
 } from './props';
-import { layoutReader, type SentData, sentData } from './reading';
+import { layoutReader, rowsInView, type SentData, sentData } from './reading';
 import { canRunRows, nativeRows } from './rows/NativeRows';
 import { createSeparatorLinks, type SeparatorOf } from './separators';
 import {
@@ -406,8 +406,12 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     const diff = diffData(base, data, keyExtractor, getItemType, native, nativeItem, stableKeys);
     const diffMs = start === null ? null : performance.now() - start;
     if (!stableKeys) diff.stableKeys = false;
-    return { kinds: latest.current.kinds, diff, missing, first: base === undefined, diffMs };
-  }, [storeId, signature, data, keyExtractor, getItemType, stableKeys, nativeItem]);
+    // Other cells for a list that is there. React has none of the rows on the screen yet.
+    const swaps = base === undefined && last.storeId === storeId && last.state !== undefined;
+    if (swaps) diff.turned = rowsInView(host.readLayout(storeId), data.length);
+    const { kinds } = latest.current;
+    return { kinds, diff, missing, first: base === undefined && !swaps, diffMs };
+  }, [host, storeId, signature, data, keyExtractor, getItemType, stableKeys, nativeItem]);
 
   // The sticky indices go to native with the data they index, or alone when only they changed.
   const stickyIndices = useMemo(() => ascendingIndices(stickyHeaderIndices), [stickyHeaderIndices]);

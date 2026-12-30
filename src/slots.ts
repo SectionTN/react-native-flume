@@ -225,7 +225,7 @@ export function prerender(args: PrerenderArgs): SlotEntry[] {
   }
   if (fill) {
     for (let index = 0; index < keys.length; index++) shown.add(index);
-  } else if (shown.size === 0) {
+  } else if (shown.size === 0 && (turned.length === 0 || turned.length > MAX_TURNED)) {
     const from = Math.max(0, Math.min(start, keys.length - count));
     for (let index = from; index < Math.min(keys.length, from + count); index++) shown.add(index);
   }

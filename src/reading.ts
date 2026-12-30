@@ -51,6 +51,15 @@ type Reader<T> = Pick<
   | 'getState'
 >;
 
+// The rows native shows, from what readLayout gives.
+export function rowsInView(values: readonly number[] | null, count: number): number[] {
+  const [first = -1, last = -1] = values?.slice(9, 11) ?? [];
+  if (first < 0) return [];
+  const rows: number[] = [];
+  for (let index = first; index <= Math.min(last, count - 1); index++) rows.push(index);
+  return rows;
+}
+
 // Native answers at once, from what the list last showed and from the places its rows have now.
 export function layoutReader<T>(source: () => Source<T>): Reader<T> {
   const read = () => {
