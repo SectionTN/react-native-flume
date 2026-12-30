@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SlotKind } from '../slots';
 import type { FlumeHost } from '../store';
 import type { CellInfo, FlumeRef } from '../types';
 
@@ -700,16 +701,24 @@ describe('Flume props', () => {
     const mountMeasured = async (
       element: Parameters<typeof create>[0],
       frame: { width: number; height: number },
-      slotHeight = 0,
+      slotHeight: number | ((key: string) => number) = 0,
     ) => {
       let tree: ReactTestRenderer | undefined;
-      const measureLayout = (type: unknown) => (_to: unknown, done: (...args: number[]) => void) =>
-        String(type) === 'FlumeView'
-          ? done(0, 0, frame.width, frame.height)
-          : done(0, 0, frame.width, slotHeight);
+      const measureLayout =
+        (type: unknown, key: string) => (_to: unknown, done: (...args: number[]) => void) =>
+          String(type) === 'FlumeView'
+            ? done(0, 0, frame.width, frame.height)
+            : done(
+                0,
+                0,
+                frame.width,
+                typeof slotHeight === 'number' ? slotHeight : slotHeight(key),
+              );
       await act(async () => {
         tree = create(element, {
-          createNodeMock: ({ type }) => ({ measureLayout: measureLayout(type) }),
+          createNodeMock: ({ type, props }) => ({
+            measureLayout: measureLayout(type, (props as { itemKey?: string }).itemKey ?? ''),
+          }),
         });
       });
       return tree as ReactTestRenderer;
@@ -718,6 +727,74 @@ describe('Flume props', () => {
       tree.root.find((node) => String(node.type) === 'FlumeView');
     const sizer = (tree: ReactTestRenderer) =>
       native(tree).findAll((node) => String(node.type) === 'View')[0]?.props.style;
+
+    // Where the list opens, and the rows React rendered for its first frame.
+    it.each([
+      [{}, 240, [0, 1, 2, 3]],
+      [{}, 50, [0, 1, 2, 3, 4, 5, 6, 7]],
+      [{ initialScrollAtEnd: true }, 240, [96, 97, 98, 99]],
+      [{ initialScrollIndex: 50 }, 240, [49, 50, 51, 52, 53, 54]],
+      [{ estimatedItemSize: 80 }, 240, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]],
+    ])('with %o and rows of %i renders the rows of one screen', async (props, height, shown) => {
+      installHost();
+      const { Flume } = await import('../Flume');
+      const seen = new Set<number>();
+      const renderItem = ({ index }: { index: number }) => {
+        seen.add(index);
+        return null;
+      };
+      const list = createElement(Flume, {
+        data: rows(...Array(100).fill(height)),
+        renderItem,
+        style: { flex: 1 },
+        ...props,
+      });
+      await mountMeasured(list, { width: 300, height: 700 }, height);
+      expect([...seen].sort((a, b) => a - b)).toEqual(shown);
+    });
+
+    // What the list shows before: its header or its spinner, or rows of another length that went away.
+    it.each(['header', 'spinner', 'tall rows'])(
+      'renders the rows of one screen after %s',
+      async (before) => {
+        installHost();
+        const { Flume } = await import('../Flume');
+        let seen = new Set<number>();
+        const list = (data: object[]) =>
+          createElement(Flume, {
+            data,
+            renderItem: ({ index }: { index: number }) => {
+              seen.add(index);
+              return null;
+            },
+            style: { flex: 1 },
+            ListHeaderComponent: before === 'header' ? () => null : undefined,
+            ListEmptyComponent: before === 'spinner' ? () => null : undefined,
+          });
+        const many = (id: string) => Array.from({ length: 100 }, (_, i) => ({ id: `${id}${i}` }));
+        const tree = await mountMeasured(
+          list(before === 'tall rows' ? many('a') : []),
+          { width: 300, height: 700 },
+          (key) => (key.startsWith('a') ? 240 : 50),
+        );
+        if (before === 'tall rows') {
+          await sendSlots(
+            tree,
+            [0, 1, 2, 3].map((i) => rowEntry(i + 1, `a${i}`, i)),
+            -1,
+            -9,
+            300,
+          );
+          await act(async () => tree.update(list([])));
+        } else {
+          const kind = before === 'header' ? SlotKind.header : SlotKind.empty;
+          await sendSlots(tree, [{ ...rowEntry(1, before, -1), kind }], -1, -9, 300);
+        }
+        seen = new Set();
+        await act(async () => tree.update(list(many('b'))));
+        expect([...seen].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+      },
+    );
 
     it('asks for the length of its worklet rows and its header', async () => {
       const { measures } = installHost();

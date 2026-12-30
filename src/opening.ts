@@ -34,6 +34,46 @@ export function screenRows(
   return Math.min(MAX_SCREEN_ROWS, Math.max(INITIAL_SLOTS, rows));
 }
 
+// Rows rendered while nothing says how long they are. Their lengths say how many more the screen needs.
+export const FIRST_ROWS = 4;
+
+const LEAST_GROWTH = 0.25;
+
+// How many rows fill the screen, by the lengths of the first ones, which begin at start. Undefined when those have none.
+export function rowsToFill(
+  lengths: readonly number[],
+  screenLength: number,
+  columns: number,
+  opening: Opening,
+  start = 0,
+  total = Number.POSITIVE_INFINITY,
+): number | undefined {
+  const sum = (from: number, to?: number) =>
+    lengths.slice(from, to).reduce((all, one) => all + one, 0) / columns;
+  const filled = sum(0);
+  if (!(filled > 0)) return undefined;
+  let missing = screenLength - filled;
+  if (opening.kind === 'index') {
+    // Both sides of the row it opens at, as a tall row on one side fills nothing on the other.
+    const { viewPosition, viewOffset } = opening;
+    const at = opening.index - start;
+    const above = viewPosition * (screenLength - (lengths[at] ?? 0)) + viewOffset;
+    const before = sum(0, Math.max(0, at)) - above;
+    const after = sum(Math.max(0, at)) - (screenLength - above);
+    // Without enough rows on a side the list rests at its start or its end, where all of them count.
+    const rests = (start <= 0 && before < 0) || (start + lengths.length >= total && after < 0);
+    if (!rests) missing = Math.max(viewPosition > 0 ? -before : 0, -after);
+  }
+  if (missing <= 0) return lengths.length;
+  // Whole lines of a grid, and a few rows more at least, so rows that turn out short do not come one at a time.
+  const more = Math.max(missing / filled, LEAST_GROWTH) * lengths.length;
+  const rows = Math.ceil((lengths.length + more) / columns) * columns;
+  return Math.min(MAX_SCREEN_ROWS * columns, rows);
+}
+
+// Whether the first rows can be a few that say how many more the screen needs. At an offset nobody knows which ones they are.
+export const opensAtRow = (opening: Opening) => opening.kind !== 'offset' || opening.offset === 0;
+
 // A negative or missing offset opens at the top, as a ScrollView rests there.
 function atLeastZero(offset: number): number {
   return Number.isFinite(offset) && offset > 0 ? offset : 0;

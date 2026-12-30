@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openingWindow, screenRows, stacksFromBottom } from '../opening';
+import { openingWindow, rowsToFill, screenRows, stacksFromBottom } from '../opening';
 import {
   applySnapshot,
   gridCellWidth,
@@ -407,6 +407,32 @@ describe('openingWindow', () => {
       start: 228,
       count: 24,
     });
+  });
+
+  it('the lengths of the first rows say how many fill the screen', () => {
+    const top = { kind: 'none' } as const;
+    expect(rowsToFill([240, 240, 240, 240], 800, 1, top)).toBe(4);
+    expect(rowsToFill([100, 100, 100, 100], 800, 1, top)).toBe(8);
+    expect(rowsToFill([20, 20, 20, 20], 800, 1, top)).toBe(40);
+    // Three to a line.
+    expect(rowsToFill(Array(12).fill(100), 800, 3, top)).toBe(24);
+    expect(rowsToFill([1, 1, 1, 1], 800, 1, top)).toBe(60);
+    expect(rowsToFill([0, 0, 0, 0], 800, 1, top)).toBeUndefined();
+    // At row 50, with one row before it.
+    const row = { kind: 'index', index: 50, viewPosition: 0, viewOffset: 0 } as const;
+    expect(rowsToFill([100, 100, 100, 100], 800, 1, row, 49)).toBe(9);
+    expect(rowsToFill([100, 100, 100, 100], 800, 1, { ...row, viewOffset: -300 }, 49)).toBe(12);
+    // A tall row above the middle one fills nothing below it.
+    const middle = { ...row, viewPosition: 0.5 };
+    const tall = [100, 100, 1000, 20, 20, 20];
+    expect(rowsToFill(tall, 400, 1, middle, 47)).toBeGreaterThan(6);
+    expect(rowsToFill([...tall, 100, 100], 400, 1, middle, 47)).toBe(8);
+    // At the ends of the data the list has nowhere further to go.
+    expect(rowsToFill([200, 200, 200, 200], 800, 1, { ...row, index: 99 }, 96, 100)).toBe(4);
+    expect(rowsToFill([200, 200, 200, 200], 800, 1, { ...middle, index: 1 }, 0, 100)).toBe(4);
+    // Whole lines, and more than one row at a time.
+    expect(rowsToFill(Array(12).fill(120), 874, 3, top)).toBe(24);
+    expect(rowsToFill(Array(16).fill(54), 874, 1, top)).toBe(20);
   });
 
   it('the first rows fill a screen at the estimate', () => {

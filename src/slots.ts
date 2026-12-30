@@ -168,6 +168,8 @@ export type PrerenderArgs = {
   empty?: boolean;
   // The header shows wherever the list opens.
   pinsHeader?: boolean;
+  // The data was empty since native told what it shows.
+  gone?: boolean;
 };
 
 // Whether a list without a height renders every row up front: a short one, or one that its rows size and that grows by
@@ -179,6 +181,13 @@ export function fillsColumn(table: SlotTable, keys: readonly string[], grows: bo
   for (const { kind, key } of [...table.native, ...table.pending])
     if (kind === SlotKind.row) held.add(key);
   return keys.reduce((missing, key) => missing + Number(!held.has(key)), 0) <= FLOW_ROWS;
+}
+
+// The places of the rows native shows, which new data can take over.
+export function placesShown(table: SlotTable, count: number): number[] {
+  return table.native.flatMap(({ kind, bound, index }) =>
+    kind === SlotKind.row && bound && index >= 0 && index < count ? [index] : [],
+  );
 }
 
 // The cells native is about to show that have no slot: the keys now at the indices of the rows native binds, else
@@ -196,17 +205,7 @@ export function prerender(args: PrerenderArgs): SlotEntry[] {
     else if (entry.kind === SlotKind.footer) hasFooter = true;
     else if (entry.kind === SlotKind.empty) hasEmpty = true;
   }
-  const shown = new Set<number>();
-  for (const entry of table.native) {
-    if (
-      entry.kind === SlotKind.row &&
-      entry.bound &&
-      entry.index >= 0 &&
-      entry.index < keys.length
-    ) {
-      shown.add(entry.index);
-    }
-  }
+  const shown = new Set(args.gone ? [] : placesShown(table, keys.length));
   if (fill) {
     for (let index = 0; index < keys.length; index++) shown.add(index);
   } else if (shown.size === 0) {
