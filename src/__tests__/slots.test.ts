@@ -211,6 +211,22 @@ describe('prerender', () => {
     expect(render(Array.from({ length: 31 }, (_, i) => i + 1))).toEqual([]);
   });
 
+  it('keeps the first rows next to a row further down that turned into a React row', () => {
+    const render = (rows: { turned?: number[]; inView?: number[] }) =>
+      prerender({
+        table: blank,
+        keys: Array.from({ length: 100 }, (_, i) => `k${i}`),
+        header: false,
+        footer: false,
+        start: 0,
+        count: 3,
+        nextId: -1,
+        ...rows,
+      }).map((entry) => entry.key);
+    expect(render({ turned: [50] })).toEqual(['k0', 'k1', 'k2', 'k50']);
+    expect(render({ inView: [50, 51] })).toEqual(['k50', 'k51']);
+  });
+
   it('renders a pinned header with the first rows of a list that opens in the middle', () => {
     const open = (pinsHeader: boolean) =>
       prerender({
