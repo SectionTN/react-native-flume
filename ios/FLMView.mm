@@ -462,6 +462,11 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       next.separatorInsetStart != old.separatorInsetStart || next.separatorInsetEnd != old.separatorInsetEnd ||
       next.maintainVisibleContentPosition.startRenderingFromBottom !=
           old.maintainVisibleContentPosition.startRenderingFromBottom;
+  // The rows ahead are asked for after a layout.
+  if (next.drawDistance != old.drawDistance) {
+    _aheadRange.reset();
+    [_collectionView setNeedsLayout];
+  }
   if (next.contentBackgroundColor != old.contentBackgroundColor) {
     _layout.contentBackgroundColor = RCTUIColorFromSharedColor(next.contentBackgroundColor);
   }

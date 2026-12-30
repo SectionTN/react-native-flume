@@ -149,6 +149,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     itemsAreTrees,
     separatorBreaks,
     giveLinks,
+    openingRows,
   } = given as FlumeInternals<T>;
   const {
     data,
@@ -626,7 +627,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const unknown =
     estimate <= 0 && !flows && !walls && renderCell === undefined && opensAtRow(place);
   const [needed, setNeeded] = useState(0);
-  const firstRows = unknown ? Math.max(needed, FIRST_ROWS * across) : guessed;
+  const firstRows = openingRows ?? (unknown ? Math.max(needed, FIRST_ROWS * across) : guessed);
   // The rows that come to those of an unknown length belong to the same opening.
   // What native showed when the data went away, until it tells of the rows that came after.
   const emptied = useRef<SlotTable['native'] | null>(null);

@@ -1,4 +1,6 @@
 import { I18nManager, PixelRatio } from 'react-native';
+import { sendImages } from '../images';
+import type { Opening } from '../opening';
 import { getHost } from '../store';
 import type { CellNode } from '../types';
 import type { HostNode } from './renderer';
@@ -66,6 +68,38 @@ export function tellLines(node: HostNode, lines: readonly number[], from: From):
   }
   onTextLayout({ ...pressEvent(node.instance), nativeEvent: { lines: told } });
   return true;
+}
+
+// Where the first rows go: which ones they are when there are so many, the size of each, NaN for its own, and the length of the screen.
+export type Room = {
+  opening: Opening;
+  rowsOf: (rows: number) => { start: number; count: number };
+  size: RowSize;
+  length: number;
+  columns: number;
+  horizontal: boolean;
+  inverted: boolean;
+};
+
+// How long native draws each row. Null when it cannot measure.
+export function lengthsOf(trees: CellNode[], room: Room): number[] | null {
+  const host = getHost();
+  // A row can require its image for the first time.
+  sendImages(host);
+  const [width, height] = room.size;
+  const sizes = host.measureRows(
+    trees,
+    null,
+    room.horizontal,
+    room.inverted,
+    width,
+    height,
+    PixelRatio.getFontScale(),
+    I18nManager.isRTL,
+  );
+  if (sizes === null) return null;
+  const lengths = trees.map((_, at) => sizes[at * 2 + (room.horizontal ? 0 : 1)] ?? Number.NaN);
+  return lengths.some(Number.isNaN) ? null : lengths;
 }
 
 // What the views of a row have to hear, by their id.

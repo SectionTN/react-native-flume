@@ -11,6 +11,7 @@ import {
 import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import { defaultKey, type KeyExtractor, type TypeExtractor } from '../data';
 import { isDev } from '../dev';
+import { FIRST_ROWS, rowsToFill } from '../opening';
 import {
   createSeparatorLinks,
   type SeparatorLinks,
@@ -19,7 +20,7 @@ import {
   useSeparators,
 } from '../separators';
 import type { CellNode } from '../types';
-import { layoutsOf, type RowSize, tellLayout, tellLines } from './layouts';
+import { layoutsOf, lengthsOf, type Room, type RowSize, tellLayout, tellLines } from './layouts';
 import {
   animatedOf,
   FAILED,
@@ -53,7 +54,7 @@ export type Render = (info: object) => ReactNode;
 export const NATIVE = 'native:';
 // Rows on each side of the view that React keeps rendered, as many as FlatList's ten screens hold.
 const AHEAD = 100;
-// Rows rendered before the first frame, and with each later step while idle.
+// Rows rendered before the first frame when native cannot tell how long they are, and with each later step while idle.
 const AT_ONCE = 14;
 const STEP = 20;
 // How far the list scrolls before the rendered rows move with it.
@@ -248,6 +249,10 @@ export class Prepared<T> {
   };
   // The size native lays a row out at, once it has laid out one like it.
   sizeAt: (index: number) => RowSize | undefined = () => undefined;
+  // Where the first rows go. Undefined when nobody can tell before native has them.
+  room: () => Room | undefined = () => undefined;
+  // How many rows were ready for the first frame.
+  opened: number | undefined;
   private shown: Shown<T> | undefined;
   private readonly root: RowRoot;
   private readonly changed = new Set<HostNode>();
@@ -345,8 +350,43 @@ export class Prepared<T> {
       for (const { key, index } of this.rows.values())
         if (index >= first && !running.has(key)) this.rows.delete(key);
     }
-    this.draw(this.from, this.to);
+    if (this.sent[1] === 0) this.open();
+    else this.draw(this.from, this.to);
     this.publish();
+  }
+
+  // Runs the rows of the first screen: a few, then as many as it needs by the lengths of those.
+  private open(): void {
+    const room = this.room();
+    this.opened = undefined;
+    if (room === undefined) {
+      this.draw(this.from, this.to);
+      return;
+    }
+    for (let rows = FIRST_ROWS * room.columns; ; ) {
+      const { start, count } = room.rowsOf(rows);
+      this.draw(start, start + count);
+      const ran = this.to - this.from;
+      const lengths = this.lengths(room);
+      const enough =
+        lengths &&
+        rowsToFill(lengths, room.length, room.columns, room.opening, this.from, this.plain.length);
+      // The list makes its own guess when React has to draw one of them.
+      this.opened = enough == null ? undefined : rows;
+      if ((enough ?? AT_ONCE) <= ran || ran >= this.plain.length) return;
+      rows = Math.max(rows + 1, enough ?? AT_ONCE);
+    }
+  }
+
+  // Null while one of the rows is not a cell.
+  private lengths(room: Room): number[] | null {
+    const trees: CellNode[] = [];
+    for (const { key } of this.plain.slice(this.from, this.to)) {
+      const built = this.rows.get(key)?.built;
+      if (built === undefined) return null;
+      trees.push(built.tree);
+    }
+    return trees.length === 0 ? null : lengthsOf(trees, room);
   }
 
   // A step towards the rows it should have around the view, while idle. True when there is another one to take.

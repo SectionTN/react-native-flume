@@ -83,7 +83,11 @@ const List = nativeRows(((props: Given) => {
     keys.current = { keys: all, index: new Map(all.map((key, at) => [key, at])) };
   });
   useInsertionEffect(() => props.giveLinks(createSeparatorLinks(keys)), [props.giveLinks]);
-  useImperativeHandle(props.ref, () => ({ getState: () => view, getLayout: () => undefined }));
+  useImperativeHandle(props.ref, () => ({
+    getState: () => view,
+    getNativeScrollRef: () => null,
+    getLayout: () => undefined,
+  }));
   return props.data.map((row, index) =>
     props.getItemType(row).startsWith('native:') ||
     index < view.start - around ||

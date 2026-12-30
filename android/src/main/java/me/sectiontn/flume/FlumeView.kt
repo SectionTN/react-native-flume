@@ -282,8 +282,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // -1 is one viewport on each side.
   var drawDistanceDp = -1.0
     set(value) {
+      if (field == value) return
       field = value
       applyDrawDistance()
+      recycler.requestLayout()
     }
 
   // The length JS asks the parent for, -1 for none.
