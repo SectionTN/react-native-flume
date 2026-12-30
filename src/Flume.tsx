@@ -35,7 +35,15 @@ import { sendImages } from './images';
 import { useKeyboardEvent } from './keyboard';
 import { itemAtOffset, type Lengths, meanLength, type RowShape, useLengths } from './lengths';
 import { MAX_ROWS, measureFirst, sizeOf } from './measure';
-import { openingOf, openingWindow, screenRows, stacksFromBottom } from './opening';
+import {
+  FIRST_ROWS,
+  openingOf,
+  openingWindow,
+  opensAtRow,
+  rowsToFill,
+  screenRows,
+  stacksFromBottom,
+} from './opening';
 import { partComponent } from './parts';
 import {
   ascendingIndices,
@@ -60,6 +68,7 @@ import {
   fillsColumn,
   gridCellWidth,
   PART_KIND,
+  placesShown,
   prerender,
   type SlotEntry,
   SlotKind,
@@ -122,6 +131,8 @@ function componentElement(
 function coordinate(value: number | undefined): number {
   return value === undefined || Number.isNaN(value) ? 0 : value;
 }
+
+const NO_OPENING = { kind: 'none' } as const;
 
 function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const props = settleProps(given);
@@ -601,19 +612,36 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   );
   // The opening runs on the first fill only, so a later fill renders the rows a list without one shows.
   const filled = useRef(false);
-  useEffect(() => {
-    if (data.length > 0) filled.current = true;
-  }, [data.length]);
+  const place = filled.current ? NO_OPENING : openingOf(given, data.length);
   // The first rows fill a screen at the estimate, so short rows do not show bare past them.
   const screen = Dimensions.get('window');
   const estimate = props.estimatedItemSize ?? meanLength(lengths) ?? -1;
-  const firstRows = screenRows(
-    horizontal ? screen.width : screen.height,
-    estimate,
-    horizontal ? 1 : numColumns,
-  );
+  const screenLength = horizontal ? screen.width : screen.height;
+  const across = horizontal ? 1 : numColumns;
+  const guessed = screenRows(screenLength, estimate, across);
+  // Without a height the rows size the list, as FlatList's content does: a strip by its tallest one, a column by all.
+  const sized = hasHeight(style);
+  const flows = !sized && (horizontal || (numColumns === 1 && !hasFlex(style)));
+  // Rows whose length nobody knows: a few of them, then as many as the screen needs by the lengths of those.
+  const unknown =
+    estimate <= 0 && !flows && !walls && renderCell === undefined && opensAtRow(place);
+  const [needed, setNeeded] = useState(0);
+  const firstRows = unknown ? Math.max(needed, FIRST_ROWS * across) : guessed;
+  // The rows that come to those of an unknown length belong to the same opening.
+  // What native showed when the data went away, until it tells of the rows that came after.
+  const emptied = useRef<SlotTable['native'] | null>(null);
+  const gone = emptied.current === table.native;
+  const opens = unknown && (gone || placesShown(table, data.length).length === 0);
+  useLayoutEffect(() => {
+    if (data.length === 0) emptied.current = table.native;
+  }, [data.length, table.native]);
+  useEffect(() => {
+    if (data.length > 0 && !opens) filled.current = true;
+    // The next data can have rows of another length.
+    if (data.length === 0) setNeeded(0);
+  }, [data.length, opens]);
   const opening = openingWindow(
-    filled.current ? { kind: 'none' } : openingOf(given, data.length),
+    place,
     data.length,
     fromBottom,
     estimate,
@@ -621,9 +649,6 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     firstRows,
     lengths.length > 0 ? (offset) => itemAtOffset(offset, lengths, estimate, rowShape) : undefined,
   );
-  // Without a height the rows size the list, as FlatList's content does: a strip by its tallest one, a column by all.
-  const sized = hasHeight(style);
-  const flows = !sized && (horizontal || (numColumns === 1 && !hasFlex(style)));
   // The data the rows on screen came from, and whether they size the list.
   const column = useRef<{ commit: unknown; sizes: boolean }>({ commit: null, sizes: false });
   const fresh = useMemo(() => {
@@ -632,6 +657,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     const grows = column.current.sizes && column.current.commit !== commit;
     return prerender({
       table,
+      gone,
       keys: next.keys,
       header: header !== null,
       footer: footer !== null,
@@ -651,6 +677,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     });
   }, [
     table,
+    gone,
     commit,
     header,
     footer,
@@ -725,6 +752,34 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     if (view === null) slotViews.current.delete(slot);
     else slotViews.current.set(slot, view);
   }, []);
+  // Before the first frame, and until native asks for its rows.
+  useLayoutEffect(() => {
+    if (!opens || data.length === 0) return;
+    // Native keeps slots of rows that are not here, so only the ones that open the list count.
+    const lengths: number[] = [];
+    for (const { slot, kind, key } of entries) {
+      const at = (kind === SlotKind.row ? next.index.get(key) : undefined) ?? -1;
+      if (at < opening.start || at >= opening.start + opening.count) continue;
+      const size = sizeOf(slotViews.current.get(slot));
+      if (size !== undefined) lengths[at - opening.start] = horizontal ? size.width : size.height;
+    }
+    const known = lengths.filter((length) => length !== undefined);
+    const rows =
+      rowsToFill(known, screenLength, across, place, opening.start, data.length) ?? guessed;
+    if (rows > known.length) setNeeded((now) => Math.max(now, rows));
+  }, [
+    opens,
+    data.length,
+    entries,
+    next,
+    opening.start,
+    opening.count,
+    horizontal,
+    screenLength,
+    across,
+    place,
+    guessed,
+  ]);
   // Before a list without a height draws, its first rows give it their length: the rows React rendered by their
   // views, the worklet ones laid out natively. Native reports the length from then on.
   // biome-ignore lint/correctness/useExhaustiveDependencies: what it set last is no reason to measure again
