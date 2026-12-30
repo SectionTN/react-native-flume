@@ -66,6 +66,7 @@ import { createSeparatorLinks, type SeparatorOf } from './separators';
 import {
   applySnapshot,
   fillsColumn,
+  firstShown,
   gridCellWidth,
   PART_KIND,
   placesShown,
@@ -133,6 +134,9 @@ function coordinate(value: number | undefined): number {
 }
 
 const NO_OPENING = { kind: 'none' } as const;
+
+// How many rows fill the screen for new data, while native still shows what it did.
+type Filling = { commit: unknown; native: SlotTable['native']; rows: number };
 
 function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const props = settleProps(given);
@@ -632,7 +636,19 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   // What native showed when the data went away, until it tells of the rows that came after.
   const emptied = useRef<SlotTable['native'] | null>(null);
   const gone = emptied.current === table.native;
-  const opens = unknown && (gone || placesShown(table, data.length).length === 0);
+  const places = placesShown(table, data.length);
+  const opens = unknown && (gone || places.length === 0);
+  // New rows at the places on the screen, and how many of them fill it. Native tells the places once it has them.
+  const [filling, setFilling] = useState<Filling | null>(null);
+  const fills = filling !== null && filling.commit === commit && filling.native === table.native;
+  const wanted = fills ? filling.rows : 0;
+  const firstPlace = firstShown(places, stickyIndices) ?? 0;
+  // Near its end the list goes back to it, so the rows before come into view.
+  const fillStart = Math.max(0, Math.min(firstPlace, data.length - wanted));
+  const more = useMemo(
+    () => (wanted > 0 ? { start: fillStart, count: wanted } : undefined),
+    [fillStart, wanted],
+  );
   useLayoutEffect(() => {
     if (data.length === 0) emptied.current = table.native;
   }, [data.length, table.native]);
@@ -659,6 +675,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     return prerender({
       table,
       gone,
+      more,
       keys: next.keys,
       header: header !== null,
       footer: footer !== null,
@@ -679,6 +696,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   }, [
     table,
     gone,
+    more,
     commit,
     header,
     footer,
@@ -755,21 +773,40 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   }, []);
   // Before the first frame, and until native asks for its rows.
   useLayoutEffect(() => {
-    if (!opens || data.length === 0) return;
-    // Native keeps slots of rows that are not here, so only the ones that open the list count.
+    const swaps =
+      unknown && fresh.some(({ kind, index }) => kind === SlotKind.row && index >= firstPlace);
+    if (data.length === 0 || gridWaiting || !(opens || swaps || wanted > 0)) return;
+    const start = opens ? opening.start : fillStart;
+    const count = opens ? opening.count : Math.max(places.length, wanted);
+    // Native keeps slots of rows that are not here, so only the ones on the first screen count.
     const lengths: number[] = [];
     for (const { slot, kind, key } of entries) {
       const at = (kind === SlotKind.row ? next.index.get(key) : undefined) ?? -1;
-      if (at < opening.start || at >= opening.start + opening.count) continue;
+      if (at < start || at >= start + count) continue;
       const size = sizeOf(slotViews.current.get(slot));
-      if (size !== undefined) lengths[at - opening.start] = horizontal ? size.width : size.height;
+      if (size !== undefined) lengths[at - start] = horizontal ? size.width : size.height;
     }
     const known = lengths.filter((length) => length !== undefined);
-    const rows =
-      rowsToFill(known, screenLength, across, place, opening.start, data.length) ?? guessed;
-    if (rows > known.length) setNeeded((now) => Math.max(now, rows));
+    // Nearly all of the first row on the screen can be past its edge.
+    const viewOffset = -(lengths[firstPlace - start] ?? 0);
+    const from = opens
+      ? place
+      : ({ kind: 'index', index: firstPlace, viewPosition: 0, viewOffset } as const);
+    const rows = rowsToFill(known, screenLength, across, from, start, data.length) ?? guessed;
+    if (rows <= known.length) return;
+    if (opens) setNeeded((now) => Math.max(now, rows));
+    else if (rows > wanted) setFilling({ commit, native: table.native, rows });
   }, [
     opens,
+    wanted,
+    fillStart,
+    firstPlace,
+    places.length,
+    gridWaiting,
+    table.native,
+    commit,
+    fresh,
+    unknown,
     data.length,
     entries,
     next,
