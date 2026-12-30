@@ -91,13 +91,6 @@ object ScrollMetrics {
   fun fromContentStart(offsetPx: Int, rangePx: Int, extentPx: Int, inverted: Boolean): Int =
     if (inverted) max(0, rangePx - extentPx - offsetPx) else offsetPx
 
-  // How far to scroll from where the list is to an offset from the content start, inside the ends.
-  fun distanceTo(contentOffsetPx: Int, offsetPx: Int, rangePx: Int, extentPx: Int, inverted: Boolean): Int {
-    val last = max(0, rangePx - extentPx)
-    val to = contentOffsetPx.coerceIn(0, last)
-    return (if (inverted) last - to else to) - offsetPx
-  }
-
   // FlatList's content box on the scroll axis: a short anchored list reports its own length, not the scroll range.
   fun contentSizePx(horizontal: Boolean, boxPx: Int, widthPx: Int, heightPx: Int): Pair<Int, Int> =
     if (horizontal) Pair(boxPx, heightPx) else Pair(widthPx, boxPx)

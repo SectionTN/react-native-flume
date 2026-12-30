@@ -1979,11 +1979,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // ScrollView's scrollTo moves the content under a finger and the drag goes on. A bottom sheet holds its list in place that way.
   private fun movedUnderFinger(offsetDp: Double): Boolean {
     if (recycler.scrollState != RecyclerView.SCROLL_STATE_DRAGGING) return false
-    val now = scrollMetrics()
-    val offsetPx = (ScrollTargets.commandOffsetDp(offsetDp) * density).roundToInt()
-    val byPx = ScrollMetrics.distanceTo(offsetPx, now.offsetPx, now.rangePx, now.extentPx, inverted)
+    val byPx = screenPxTo(maxOf(0.0, ScrollTargets.commandOffsetDp(offsetDp) * density))
     // Farther rows wait for React as in any jump.
     if (abs(byPx) > axisLengthPx()) return false
+    // It takes the place of a jump that still waits for its rows.
+    pendingAlign = null
+    jumps.cancel()?.let { dropJump(it) }
+    forgetLanding()
     recycler.scrollBy(if (geometry.horizontal) byPx else 0, if (geometry.horizontal) 0 else byPx)
     return true
   }
@@ -2312,7 +2314,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   override fun dispatchTouchEvent(e: MotionEvent): Boolean = !outsideTouch.takesInside(e.downTime) || deliver(e)
 
   private fun deliverFromOutside(e: MotionEvent) {
-    if (!outsideTouch.takesOutside(e.downTime, e.eventTime, e.actionMasked)) return
+    if (!outsideTouch.takesOutside(e.downTime, e.eventTime, e.actionMasked, e.getPointerId(e.actionIndex))) return
     recycler.fedFromOutside = true
     deliver(e)
     if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) recycler.fedFromOutside = false

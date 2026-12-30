@@ -41,15 +41,6 @@ class ScrollEventsTest {
   }
 
   @Test
-  fun distanceToAnOffsetStaysInsideTheEnds() {
-    assertEquals(-60, ScrollMetrics.distanceTo(40, offsetPx = 100, rangePx = 1000, extentPx = 300, inverted = false))
-    assertEquals(-100, ScrollMetrics.distanceTo(-20, offsetPx = 100, rangePx = 1000, extentPx = 300, inverted = false))
-    assertEquals(600, ScrollMetrics.distanceTo(5000, offsetPx = 100, rangePx = 1000, extentPx = 300, inverted = false))
-    assertEquals(600, ScrollMetrics.distanceTo(0, offsetPx = 100, rangePx = 1000, extentPx = 300, inverted = true))
-    assertEquals(0, ScrollMetrics.distanceTo(50, offsetPx = 0, rangePx = 200, extentPx = 300, inverted = false))
-  }
-
-  @Test
   fun contentSizeReportsTheBoxNotTheRange() {
     // A short inverted list: the range fills the 1050 px list, the box is the content's own 446 px.
     assertEquals(Pair(1080, 446), ScrollMetrics.contentSizePx(false, 446, 1080, 1050))
