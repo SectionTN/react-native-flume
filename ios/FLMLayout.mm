@@ -597,6 +597,24 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   [self invalidateLayout];
 }
 
+// Until a row is measured they all count as 50 points, so a screen of taller ones would build many cells for nothing.
+- (void)measureFirstRows
+{
+  [self beginMeasuring];
+  [self measureLandingOfRow:[self rowOf:std::max(0, _measureAnchor)] viewPosition:0 lengthBefore:0];
+  // Inside prepareLayout, where the end of the measuring leaves the offset alone. An inverted list grows before its rows.
+  if (_measureMoved == 0) {
+    return;
+  }
+  CGPoint offset = self.collectionView.contentOffset;
+  if (_config.horizontal) {
+    offset.x = [self clampedOffset:offset.x + _measureMoved];
+  } else {
+    offset.y = [self clampedOffset:offset.y + _measureMoved];
+  }
+  self.collectionView.contentOffset = offset;
+}
+
 // The walk counts each row with the separator and the gaps after it.
 - (flume::IndexRange)measureLandingOfRow:(int)row viewPosition:(CGFloat)viewPosition lengthBefore:(float)lengthBefore
 {
@@ -1228,6 +1246,9 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
       point.y = offset;
     }
     self.collectionView.contentOffset = point;
+  }
+  if (!_update && _viewportLength > 0 && _model->count() > 0 && !_model->anyRowMeasured()) {
+    [self measureFirstRows];
   }
   [self placeContentBackground];
   _preparing = NO;
