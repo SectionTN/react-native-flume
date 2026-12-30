@@ -2588,6 +2588,24 @@ describe('Flume ref', () => {
     expect(ref.current?.getNativeScrollRef()).toBe(host);
   });
 
+  it("getNativeScrollRef returns a view with ScrollView's methods, as FlatList's does", async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const { Commands } = await import('../specs/FlumeViewNativeComponent');
+    const ref = createRef<FlumeRef>();
+    const host = { setNativeProps: vi.fn() };
+    await act(async () => {
+      create(createElement(Flume, { ref, data: [item], renderCell }), {
+        createNodeMock: () => host,
+      });
+    });
+    ref.current?.getNativeScrollRef()?.scrollTo({ y: 400, animated: false });
+    expect(Commands.scrollTo).toHaveBeenLastCalledWith(host, 0, 400, false);
+    const responder = ref.current?.getScrollResponder();
+    expect(responder?.getNativeScrollRef()).toBe(host);
+    expect(ref.current?.getNativeScrollRef()?.getScrollResponder()).toBe(responder);
+  });
+
   it('flashScrollIndicators sends its command', async () => {
     installHost();
     const { Flume } = await import('../Flume');

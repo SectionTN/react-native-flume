@@ -1050,8 +1050,8 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   );
 
   // ScrollView's methods, for the scroll view refs FlashList and LegendList hand out and for getScrollResponder.
-  const responder = useMemo<ScrollResponder>(
-    () => ({
+  const responder = useMemo<ScrollResponder>(() => {
+    const methods: ScrollResponder = {
       scrollTo: (params, deprecatedX, deprecatedAnimated) => {
         const native = nativeRef.current;
         if (native === null) return;
@@ -1069,10 +1069,13 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
         if (nativeRef.current !== null) Commands.flashScrollIndicators(nativeRef.current);
       },
       getScrollableNode: () => nativeRef.current,
-      getNativeScrollRef: () => nativeRef.current,
-    }),
-    [sendCommand],
-  );
+      // React Native puts ScrollView's methods on the native view itself.
+      getNativeScrollRef: () =>
+        nativeRef.current &&
+        Object.assign(nativeRef.current, methods, { getScrollResponder: () => methods }),
+    };
+    return methods;
+  }, [sendCommand]);
   useImperativeHandle(props.scrollViewRef, () => responder, [responder]);
   useImperativeHandle(props.refScrollView, () => responder, [responder]);
 
@@ -1160,7 +1163,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       flashScrollIndicators: responder.flashScrollIndicators,
       ...reader,
       getScrollResponder: () => responder,
-      getNativeScrollRef: () => nativeRef.current,
+      getNativeScrollRef: responder.getNativeScrollRef,
       getScrollableNode: () => nativeRef.current,
       getAnimatableRef: () => nativeRef.current,
     };
