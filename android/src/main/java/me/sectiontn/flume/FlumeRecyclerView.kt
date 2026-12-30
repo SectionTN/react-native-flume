@@ -379,12 +379,24 @@ class FlumeRecyclerView(context: Context) :
     )
   }
 
+  // While gesture handler hands the list its touches. It then sends a cancel to every view under the finger but the one it is
+  // attached to, which must not end the drag it feeds.
+  var fedFromOutside = false
+  private var dispatching = false
+  private val sweptFromOutside get() = fedFromOutside && !dispatching
+
+  override fun stopNestedScroll() {
+    if (!sweptFromOutside) super.stopNestedScroll()
+  }
+
   // The keyboard policy sees every gesture here, including the ones a row consumes.
   override fun dispatchTouchEvent(e: MotionEvent): Boolean {
     if (e.actionMasked == MotionEvent.ACTION_DOWN) {
       keyboardGesture.down(keyboardDecision(pressableHitAt(e.x, e.y), textInputAt(e.x, e.y)))
     }
+    dispatching = true
     val handled = super.dispatchTouchEvent(e)
+    dispatching = false
     when (nativeGesture.onEvent(e.actionMasked, scrollState == SCROLL_STATE_DRAGGING, keyboardGesture.swallowing)) {
       GestureSignal.STARTED -> NativeGestureUtil.notifyNativeGestureStarted(this, e)
       GestureSignal.ENDED -> NativeGestureUtil.notifyNativeGestureEnded(this, e)
@@ -401,6 +413,7 @@ class FlumeRecyclerView(context: Context) :
   }
 
   override fun onTouchEvent(e: MotionEvent): Boolean {
+    if (sweptFromOutside && e.actionMasked == MotionEvent.ACTION_CANCEL) return true
     if (!scrollEnabled) return keyboardGesture.swallowing
     return askingItself { super.onTouchEvent(e) } || keyboardGesture.swallowing
   }

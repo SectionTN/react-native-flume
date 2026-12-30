@@ -1972,7 +1972,20 @@ class FlumeView(context: Context) : FrameLayout(context) {
   fun scrollToPoint(xDp: Double, yDp: Double, animated: Boolean) {
     endScrollCommand()
     val along = if (recycler.mirrored) (contentBoxPx() - recycler.width) / density - xDp else xDp
-    scrollToOffset(0, if (geometry.horizontal) along else yDp, animated)
+    val offsetDp = if (geometry.horizontal) along else yDp
+    if (animated || !movedUnderFinger(offsetDp)) scrollToOffset(0, offsetDp, animated)
+  }
+
+  // ScrollView's scrollTo moves the content under a finger and the drag goes on. A bottom sheet holds its list in place that way.
+  private fun movedUnderFinger(offsetDp: Double): Boolean {
+    if (recycler.scrollState != RecyclerView.SCROLL_STATE_DRAGGING) return false
+    val now = scrollMetrics()
+    val offsetPx = (ScrollTargets.commandOffsetDp(offsetDp) * density).roundToInt()
+    val byPx = ScrollMetrics.distanceTo(offsetPx, now.offsetPx, now.rangePx, now.extentPx, inverted)
+    // Farther rows wait for React as in any jump.
+    if (abs(byPx) > axisLengthPx()) return false
+    recycler.scrollBy(if (geometry.horizontal) byPx else 0, if (geometry.horizontal) 0 else byPx)
+    return true
   }
 
   fun flashScrollIndicators() = recycler.flashScrollIndicators()
@@ -2293,8 +2306,20 @@ class FlumeView(context: Context) : FrameLayout(context) {
     dispatch(FlumeScrollEvent(UIManagerHelper.getSurfaceId(this), id, kind, horizontal, offsetDp, contentWidthPx / density, contentHeightPx / density, recycler.width / density, recycler.height / density, velocityX / density, velocityY / density))
   }
 
+  private val outsideTouch = OutsideTouch()
+  private var dispatching = false
+
+  override fun dispatchTouchEvent(e: MotionEvent): Boolean = !outsideTouch.takesInside(e.downTime) || deliver(e)
+
+  private fun deliverFromOutside(e: MotionEvent) {
+    if (!outsideTouch.takesOutside(e.downTime, e.eventTime, e.actionMasked)) return
+    recycler.fedFromOutside = true
+    deliver(e)
+    if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) recycler.fedFromOutside = false
+  }
+
   // ScrollView's drag end carries the finger's velocity at release, read before RecyclerView ends the drag inside super.
-  override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+  private fun deliver(e: MotionEvent): Boolean {
     touch.follow(e)
     val tracker = finger ?: VelocityTracker.obtain().also { finger = it }
     if (e.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -2308,7 +2333,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
       tracker.recycle()
       finger = null
     }
-    return super.dispatchTouchEvent(e)
+    dispatching = true
+    return super.dispatchTouchEvent(e).also { dispatching = false }
   }
 
   fun dispatch(event: Event<*>) {
@@ -2339,6 +2365,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // A drag that starts on the pinned header scrolls the list, as it does on a ScrollView's sticky header; a tap stays with the
   // header, through the list's keyboard policy: under never it only closes the keyboard, and React hears it was taken.
   override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+    if (!dispatching) {
+      deliverFromOutside(e)
+      return recycler.scrollState == RecyclerView.SCROLL_STATE_DRAGGING
+    }
     when (e.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         downOnPinned = sticky.contains(e.x, e.y)
@@ -2367,6 +2397,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
   }
 
   override fun onTouchEvent(e: MotionEvent): Boolean {
+    if (!dispatching) {
+      deliverFromOutside(e)
+      return true
+    }
     if (swallowingPinned) {
       when (e.actionMasked) {
         MotionEvent.ACTION_MOVE -> if (dragsFromPinned(true, e)) forwardToList(e)
