@@ -413,7 +413,7 @@ The scroll methods animate unless `animated` is `false`. Each returns a Promise 
 | `recordInteraction()` | Starts reporting viewable items when `viewabilityConfig` sets `waitForInteraction`, as if the user had scrolled. |
 | `setNativeProps(props)` | Sets props such as `scrollEnabled` on the native list view without a render. |
 | `getScrollResponder()` | Returns an object with ScrollView's `scrollTo`, `scrollToEnd`, `flashScrollIndicators`, `getScrollableNode` and `getNativeScrollRef`. |
-| `getNativeScrollRef()` | Returns the native list view. |
+| `getNativeScrollRef()` | Returns the native list view, which also has the scroll methods of `getScrollResponder()`. |
 | `getScrollableNode()` | Returns the native list view. |
 | `getAnimatableRef()` | Returns the native list view for Animated and Reanimated. |
 

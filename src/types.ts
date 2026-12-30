@@ -1,4 +1,4 @@
-import type { ComponentType, ReactElement, ReactNode, Ref } from 'react';
+import type { ComponentRef, ComponentType, ReactElement, ReactNode, Ref } from 'react';
 import type {
   AccessibilityRole,
   AccessibilityState,
@@ -10,6 +10,7 @@ import type {
   NativeSyntheticEvent,
   RefreshControlProps,
   StyleProp,
+  View,
   ViewProps,
   ViewStyle,
 } from 'react-native';
@@ -299,8 +300,12 @@ export type ScrollResponder = {
   scrollToEnd(params?: { animated?: boolean }): Promise<void>;
   flashScrollIndicators(): void;
   getScrollableNode(): unknown;
-  getNativeScrollRef(): unknown;
+  getNativeScrollRef(): NativeScrollRef | null;
 };
+
+// The native list view, with ScrollView's methods on it.
+export type NativeScrollRef = ComponentRef<typeof View> &
+  ScrollResponder & { getScrollResponder(): ScrollResponder };
 
 // scrollToIndex is exact for worklet rows; the last two members serve Animated and Reanimated, which read them by name.
 // A scroll resolves once the list rests after it, or when a drag, a newer scroll or an unmount ends it first.
@@ -395,7 +400,7 @@ export type FlumeRef<T = unknown> = {
   recordInteraction(): void;
   flashScrollIndicators(): void;
   getScrollResponder(): ScrollResponder;
-  getNativeScrollRef(): unknown;
+  getNativeScrollRef(): NativeScrollRef | null;
   getScrollableNode(): unknown;
   getAnimatableRef(): unknown;
 };

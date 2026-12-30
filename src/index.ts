@@ -45,6 +45,7 @@ export type {
   ListState,
   MaintainScrollAtEndOptions,
   MaintainVisibleContentPosition,
+  NativeScrollRef,
   OnViewableItemsChanged,
   OnViewableItemsChangedInfo,
   PressInfo,
