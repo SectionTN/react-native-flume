@@ -1763,3 +1763,18 @@ TEST_CASE("the move that new lengths would make is the one they make") {
     CHECK(told.contentMoved == doctest::Approx(made.contentMoved));
   }
 }
+
+TEST_CASE("a measured header is no measured row") {
+  ListLayoutConfig config;
+  config.dataStart = 1;
+  ListLayout layout;
+  layout.configure(config, {});
+  layout.reset(10, [](int index) { return index == 0 ? kHeaderViewType : 0; });
+  layout.setLength(0, 300, 0);
+  CHECK_FALSE(layout.anyRowMeasured());
+  layout.setLength(1, 90, 0);
+  CHECK(layout.anyRowMeasured());
+  // Its old length is a good guess after a text size change too.
+  layout.invalidateLengths();
+  CHECK(layout.anyRowMeasured());
+}

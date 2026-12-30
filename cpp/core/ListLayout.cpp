@@ -181,6 +181,7 @@ bool ListLayout::record(int index, float length, bool ahead) {
     item.before = 0;
   }
   item.turn = ++turns_;
+  rowMeasured_ = rowMeasured_ || item.type >= 0;
   if (item.aged || item.length != length) item.since = item.turn;
   told_ = told_ || (item.before > 0 && item.since == item.turn);
   item.aged = false;

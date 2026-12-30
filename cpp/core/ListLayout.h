@@ -143,6 +143,7 @@ class ListLayout {
   IndexRange itemsOfRows(int firstRow, int lastRow) const;
   bool given(int index) const { return items_[index].given; }  // its length is the app's
   bool measured(int index) const;
+  bool anyRowMeasured() const { return rowMeasured_; }  // a data row, ever, so the others have a good guess
   bool fresh(int index) const;  // measured since the last resize and with the content it has
   float pixel() const { return config_.pixel > 0 ? config_.pixel : 1; }  // the grid lengths land on, whole ones without one
   const ListLayoutConfig& config() const { return config_; }
@@ -278,6 +279,7 @@ class ListLayout {
   int heldLast_ = -1;
   int event_ = 0;  // the resizes and the changes of the data
   int scrollEvent_ = 0;  // the last one before the scroll under way
+  bool rowMeasured_ = false;
   int turns_ = 0;  // the lengths measured
   bool told_ = false;  // a row told how it changed since the last catchUp
   std::vector<Row> rows_;
