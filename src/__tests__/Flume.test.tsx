@@ -849,6 +849,23 @@ describe('Flume props', () => {
       expect(data.at(-1)?.deferred).toBe(true);
     });
 
+    it('renders every row on the screen before the cells change, also when they are small', async () => {
+      const { place } = installHost();
+      const { Flume } = await import('../Flume');
+      const seen = new Set<number>();
+      const items = rows(...Array(100).fill(10));
+      const renderItem = ({ index }: { index: number }) => {
+        seen.add(index);
+        return null;
+      };
+      const list = (cells: object) =>
+        createElement(Flume, { data: items, style: { flex: 1 }, ...cells });
+      const tree = await mountMeasured(list({ renderCell: cell }), { width: 300, height: 400 }, 10);
+      place.now = [500, 400, 300, 1000, 500, 100, 0, 1000, 300, 50, 89, 1];
+      await act(async () => tree.update(list({ renderItem })));
+      expect([...seen].sort((x, y) => x - y)).toEqual(Array.from({ length: 40 }, (_, i) => 50 + i));
+    });
+
     it('does not take a pinned row for the first one on the screen', () => {
       expect(firstShown([50, 51, 48], [48])).toBe(50);
       expect(firstShown([50, 51, 49], [49])).toBe(49);

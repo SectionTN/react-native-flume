@@ -408,9 +408,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     if (!stableKeys) diff.stableKeys = false;
     // Other cells for a list that is there. React has none of the rows on the screen yet.
     const swaps = base === undefined && last.storeId === storeId && last.state !== undefined;
-    if (swaps) diff.turned = rowsInView(host.readLayout(storeId), data.length);
+    const inView = swaps ? rowsInView(host.readLayout(storeId), data.length) : [];
     const { kinds } = latest.current;
-    return { kinds, diff, missing, first: base === undefined && !swaps, diffMs };
+    return { kinds, diff, missing, inView, first: base === undefined && !swaps, diffMs };
   }, [host, storeId, signature, data, keyExtractor, getItemType, stableKeys, nativeItem]);
 
   // The sticky indices go to native with the data they index, or alone when only they changed.
@@ -686,6 +686,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       start: opening.start,
       count: opening.count,
       turned: commit.diff.turned,
+      inView: commit.inView,
       nextId: nextSlot.current,
       fill: flows && (horizontal ? next.keys.length === 0 : fillsColumn(table, next.keys, grows)),
       empty: empty !== null,
