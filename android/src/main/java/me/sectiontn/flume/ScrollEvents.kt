@@ -64,13 +64,14 @@ class MomentumHold {
   }
 }
 
-// At most one scroll event per interval; a suppressed one is flushed when the scroll settles.
+// At most one scroll event per interval; a suppressed one is flushed when the scroll settles. An interval of a frame or less
+// sends them all, as ScrollView does, since two frames can come 15 ms apart.
 class ScrollThrottle(private val intervalMs: Long) {
   private var lastMs = Long.MIN_VALUE
   private var suppressed = false
 
   fun shouldEmit(nowMs: Long): Boolean {
-    if (lastMs == Long.MIN_VALUE || nowMs - lastMs >= intervalMs) {
+    if (intervalMs < FRAME_MS || lastMs == Long.MIN_VALUE || nowMs - lastMs >= intervalMs) {
       lastMs = nowMs
       suppressed = false
       return true
@@ -83,6 +84,10 @@ class ScrollThrottle(private val intervalMs: Long) {
     val had = suppressed
     suppressed = false
     return had
+  }
+
+  private companion object {
+    const val FRAME_MS = 17
   }
 }
 
