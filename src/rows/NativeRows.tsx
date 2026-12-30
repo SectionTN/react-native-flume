@@ -16,9 +16,12 @@ import {
   useState,
   version,
 } from 'react';
+import { Dimensions } from 'react-native';
 import { hasOwnKey } from '../data';
 import { isDev } from '../dev';
-import { ascendingIndices, isMasonry } from '../props';
+import { sizeOf } from '../measure';
+import { openingOf, openingWindow, opensAtRow, stacksFromBottom } from '../opening';
+import { ascendingIndices, gapsOf, isMasonry, listPadding, resolvePadding } from '../props';
 import type { SeparatorLinks, SeparatorOf } from '../separators';
 import { gridRowsOf, spansOf } from '../spans';
 import type {
@@ -165,6 +168,15 @@ export function nativeRows(List: ListOf) {
     const inputs = { plain, render, extraData, values, lines, lastLine };
     const ready = shown !== null && drawnFrom(shown, inputs);
 
+    const varies = isMasonry(props) || (columns > 1 && overrideItemLayout != null);
+    const fromBottom = stacksFromBottom(
+      props.maintainVisibleContentPosition,
+      inverted === true,
+      horizontal === true,
+      columns,
+    );
+    // The list opens somewhere once, with its first data.
+    const filled = useRef(false);
     // The rows run once the list is there. What they give comes in a second render, and React Native shows the two as one.
     useLayoutEffect(() => {
       prepared.start();
@@ -180,7 +192,31 @@ export function nativeRows(List: ListOf) {
         if (layout === undefined) return undefined;
         return horizontal ? [Number.NaN, layout.height] : [layout.width, Number.NaN];
       };
+      prepared.room = () => {
+        const size = sizeOf(handle.current?.getNativeScrollRef());
+        // The rows of a list without a height size it, and all of them count then.
+        const opening = filled.current ? NO_OPENING : openingOf(props, data.length);
+        if (varies || !opensAtRow(opening) || !size || !(size.width > 0 && size.height > 0))
+          return undefined;
+        const screen = Dimensions.get('window');
+        const { top, left, bottom, right } = resolvePadding(listPadding(props), size.width);
+        const { crossGap, laneInsetStart, laneInsetEnd } = gapsOf(props, !!horizontal, columns);
+        const line = size.width - left - right - laneInsetStart - laneInsetEnd;
+        const width = Math.max(0, line - crossGap * (columns - 1)) / columns;
+        return {
+          opening,
+          rowsOf: (rows) => openingWindow(opening, data.length, fromBottom, -1, columns, rows),
+          size: horizontal
+            ? [Number.NaN, Math.max(0, size.height - top - bottom)]
+            : [width, Number.NaN],
+          length: horizontal ? screen.width : screen.height,
+          columns,
+          horizontal: horizontal === true,
+          inverted: inverted === true,
+        };
+      };
       prepared.follow(inputs);
+      if (data.length > 0) filled.current = true;
     });
     // The scrolls an effect of the app asks for before the list has the rows it was given. Null when it has them.
     const early = useRef<(() => void)[] | null>(null);
@@ -192,10 +228,13 @@ export function nativeRows(List: ListOf) {
 
     // The other rows around the view, a step at a time while idle, and again when the list has come far enough.
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const [opened, setOpened] = useState(false);
     const extend = useCallback(() => {
       clearTimeout(timer.current);
       const view = handle.current?.getState();
-      if (view !== undefined && prepared.step(view)) timer.current = setTimeout(extend, 0);
+      if (view === undefined) return;
+      if (prepared.step(view)) timer.current = setTimeout(extend, 0);
+      if (view.end >= 0) setOpened(true);
     }, [prepared]);
     // biome-ignore lint/correctness/useExhaustiveDependencies: new data can have more rows around the view
     useEffect(() => {
@@ -359,6 +398,9 @@ export function nativeRows(List: ListOf) {
       onCellLayout: placed,
       onCellTextLines: read,
       giveLinks: takeLinks,
+      openingRows: prepared.opened,
+      // React would render the rows past the screen, which are cells a moment later.
+      drawDistance: opened || prepared.opened === undefined ? props.drawDistance : 0,
       ItemSeparatorComponent: useWrapped(separator, ofItems),
       itemsAreTrees: props.renderSeparatorCell == null,
     } as unknown as FlumeProps<Row<T>> & FlumeInternals<Row<T>>;
@@ -383,6 +425,7 @@ export function nativeRows(List: ListOf) {
 }
 
 const NO_DATA: readonly never[] = [];
+const NO_OPENING = { kind: 'none' } as const;
 
 // The app's separator for the rows React draws, given the app's items.
 const ofItems = (separator: SeparatorOf): SeparatorOf => {

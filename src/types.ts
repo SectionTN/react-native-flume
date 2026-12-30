@@ -724,6 +724,8 @@ export type CellLayoutNews = Readonly<{
 export type CellTextLinesNews = Readonly<{ key: string; id: string; lines: readonly number[] }>;
 
 export type FlumeInternals<T = never> = {
+  // How many rows to render before native asks, for a list that knows it.
+  openingRows?: number;
   // False when the keys of this data can name other rows than before.
   stableKeys?: boolean;
   // The renderer does not read a row's index, so a row that only moved keeps what it drew.

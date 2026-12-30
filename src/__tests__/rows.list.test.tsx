@@ -120,11 +120,18 @@ vi.mock('react-native', async () => {
       Pressable(rest),
     TouchableWithoutFeedback: () => null,
     View: 'RCTView',
+    Dimensions: { get: () => ({ width: 400, height: 800 }) },
   };
 });
 type LayoutRows = (trees: CellNode[], sizes: number[]) => RowLayouts[] | null;
-const { layoutRows } = vi.hoisted(() => ({ layoutRows: vi.fn<LayoutRows>() }));
-vi.mock('../store', () => ({ isDev: false, getHost: () => ({ layoutRows }) }));
+const { layoutRows, measureRows } = vi.hoisted(() => ({
+  layoutRows: vi.fn<LayoutRows>(),
+  measureRows: vi.fn<(trees: CellNode[]) => number[] | null>(),
+}));
+vi.mock('../store', () => ({
+  isDev: false,
+  getHost: () => ({ layoutRows, measureRows, addImages: () => {} }),
+}));
 
 const { Image, Platform, Pressable, Text, TouchableOpacity, View } = await import('react-native');
 const { canRunRows, nativeRows } = await import('../rows/NativeRows');
@@ -148,6 +155,8 @@ type Given = {
   ItemSeparatorComponent?: ComponentType<SeparatorProps<unknown>>;
   giveLinks: (links: SeparatorLinks) => void;
   onFirstVisibleItemChanged: (info: { index: number; item: Row; key: string }) => void;
+  openingRows?: number;
+  drawDistance?: number;
 };
 let given: Given;
 let renders = 0;
@@ -156,6 +165,8 @@ let sent: string[][] = [];
 let scrolls: string[] = [];
 // The rows in view, as the list's ref tells them.
 let view = { start: -1, end: -1 };
+// The list's view, null for one nobody can measure.
+let listView: object | null = null;
 // How wide native laid out a row, undefined before its first layout.
 let rowWidth: number | undefined;
 // The first words in every tree native was given.
@@ -176,6 +187,7 @@ const NativeRows = nativeRows(((props: Given) => {
   useInsertionEffect(() => props.giveLinks(createSeparatorLinks(keys)), [props.giveLinks]);
   useImperativeHandle(props.ref, () => ({
     getState: () => view,
+    getNativeScrollRef: () => listView,
     getLayout: () =>
       rowWidth === undefined ? undefined : { x: 0, y: 0, width: rowWidth, height: 20 },
     scrollToIndex: ({ index }: { index: number }) => {
@@ -217,6 +229,8 @@ beforeEach(() => {
   view = { start: -1, end: -1 };
   rowWidth = undefined;
   layoutRows.mockReset();
+  measureRows.mockReset();
+  listView = null;
   sentWords = [];
   sent = [];
   scrolls = [];
@@ -241,6 +255,51 @@ describe('nativeRows', () => {
     expect(types()[390]).toBe('native:default');
     expect(types()[0]).toBe('native:default');
     expect(types()[150]).toBe('default');
+  });
+
+  describe('knows how long its first rows are', () => {
+    const cells = () => types().flatMap((type, at) => (type === 'native:default' ? [at] : []));
+    const ready = (length: number, props: object = {}) => {
+      listView = {
+        measureLayout: (_to: unknown, done: (...frame: number[]) => void) => done(0, 0, 400, 700),
+      };
+      measureRows.mockImplementation((trees) => trees.flatMap(() => [400, length]));
+      mount(<NativeRows data={posts(100)} renderItem={row} {...props} />);
+      return cells();
+    };
+    const range = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, at) => from + at);
+
+    it('and has as many as the screen needs', () => {
+      expect(ready(300)).toEqual(range(0, 4));
+      expect(ready(40)).toEqual(range(0, 20));
+      expect(ready(300, { numColumns: 2 })).toEqual(range(0, 8));
+    });
+
+    it('and has the ones where the list opens', () => {
+      expect(ready(300, { initialScrollAtEnd: true })).toEqual(range(96, 100));
+      expect(ready(300, { initialScrollIndex: 50 })).toEqual(range(49, 55));
+      const chat = { maintainVisibleContentPosition: { startRenderingFromBottom: true } };
+      expect(ready(100, chat)).toEqual(range(92, 100));
+    });
+
+    it('and leaves the count to the list when React has to draw one of them', () => {
+      const Video = 'VideoView' as unknown as ComponentType<object>;
+      const renderItem = () => <Video {...{ onEnd() {} }} />;
+      expect(ready(300, { renderItem })).toEqual([]);
+      expect(given.openingRows).toBeUndefined();
+      expect(given.drawDistance).toBeUndefined();
+    });
+
+    it('and tells the list, which renders no others', () => {
+      ready(40);
+      expect(given.openingRows).toBe(20);
+      expect(given.drawDistance).toBe(0);
+      view = { start: 0, end: 19 };
+      idle();
+      expect(given.drawDistance).toBeUndefined();
+      expect(cells()).toEqual(range(0, 100));
+    });
   });
 
   it('drops the cells React no longer runs once their look or their item is old', () => {
