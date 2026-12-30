@@ -511,8 +511,18 @@ float ListLayout::onGrid(double length) const {
 float ListLayout::estimate(int type) const {
   if (config_.estimatedItemLength >= 0) return onGrid(config_.estimatedItemLength);
   auto it = means_.find(type);
-  if (it == means_.end() || it->second.count == 0) return config_.estimateFloor;
-  return onGrid(std::max<double>(config_.estimateFloor * kLeastEstimateShare, it->second.sum / it->second.count));
+  Mean mean = it != means_.end() ? it->second : Mean{};
+  // A row that React draws is of another type than the same row as a cell, so a type nobody measured takes the mean of
+  // the others. The list's header, footer and empty row have types below zero.
+  if (mean.count == 0 && type >= 0) {
+    for (const auto& [other, one] : means_) {
+      if (other < 0) continue;
+      mean.sum += one.sum;
+      mean.count += one.count;
+    }
+  }
+  if (mean.count == 0) return config_.estimateFloor;
+  return onGrid(std::max<double>(config_.estimateFloor * kLeastEstimateShare, mean.sum / mean.count));
 }
 
 double ListLayout::ownLength() const {

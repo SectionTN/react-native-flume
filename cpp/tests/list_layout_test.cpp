@@ -228,13 +228,27 @@ TEST_CASE("the rows after a measured one keep a given estimatedItemSize") {
   CHECK(length(layout, 1) == 60);
 }
 
-TEST_CASE("a type no row has measured keeps the floor") {
+TEST_CASE("a type no row has measured takes the mean of the others") {
   ListLayout layout;
   layout.configure({}, {});
-  layout.reset(10, [](int index) { return index % 2; });
+  layout.reset(10, [](int index) { return index % 3; });
   layout.setLength(0, 200, 0);
+  CHECK(length(layout, 1) == 200);
+  CHECK(length(layout, 3) == 200);
+  layout.setLength(1, 100, 0);
+  CHECK(length(layout, 2) == 150);
+  CHECK(length(layout, 3) == 200);
+  CHECK(length(layout, 4) == 100);
+}
+
+TEST_CASE("the header does not count in the mean of the rows") {
+  ListLayoutConfig config;
+  config.dataStart = 1;
+  ListLayout layout;
+  layout.configure(config, {});
+  layout.reset(10, [](int index) { return index == 0 ? kHeaderViewType : 0; });
+  layout.setLength(0, 300, 0);
   CHECK(length(layout, 1) == 50);
-  CHECK(length(layout, 2) == 200);
 }
 
 TEST_CASE("a measured footer does not hold back the rows before it") {
