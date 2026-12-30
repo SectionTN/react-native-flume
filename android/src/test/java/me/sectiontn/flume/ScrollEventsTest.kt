@@ -26,12 +26,20 @@ class ScrollEventsTest {
 
   @Test
   fun theThrottleEmitsOncePerIntervalAndFlushesTheRest() {
-    val throttle = ScrollThrottle(16)
+    val throttle = ScrollThrottle(50)
     assertTrue(throttle.shouldEmit(0))
-    assertFalse(throttle.shouldEmit(10))
+    assertFalse(throttle.shouldEmit(40))
     assertTrue(throttle.flush())
     assertFalse(throttle.flush())
-    assertTrue(throttle.shouldEmit(16))
+    assertTrue(throttle.shouldEmit(50))
+  }
+
+  @Test
+  fun aThrottleOfAFrameOrLessSendsEveryScroll() {
+    val throttle = ScrollThrottle(16)
+    assertTrue(throttle.shouldEmit(0))
+    assertTrue(throttle.shouldEmit(15))
+    assertFalse(throttle.flush())
   }
 
   @Test
