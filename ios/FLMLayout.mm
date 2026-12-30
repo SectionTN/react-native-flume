@@ -1565,8 +1565,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   _updating = YES;
   _reloaded = [NSMutableIndexSet new];
   for (UICollectionViewUpdateItem *item in updateItems) {
-    if (item.updateAction == UICollectionUpdateActionReload) {
-      [_reloaded addIndex:item.indexPathBeforeUpdate.item];
+    // A reload of the whole section has no row, and shows its rows without an animation.
+    const NSInteger index = item.indexPathBeforeUpdate.item;
+    if (item.updateAction == UICollectionUpdateActionReload && index != NSNotFound) {
+      [_reloaded addIndex:index];
     }
   }
 }
