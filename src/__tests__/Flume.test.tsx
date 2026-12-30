@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SlotKind } from '../slots';
+import { firstShown, SlotKind } from '../slots';
 import type { FlumeHost } from '../store';
 import type { CellInfo, FlumeRef } from '../types';
 
@@ -795,6 +795,63 @@ describe('Flume props', () => {
         expect([...seen].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
       },
     );
+
+    // The rows on the screen, and all the new ones there are.
+    it.each([
+      [[0, 1], 100, [0, 1, 2, 3, 4, 5, 6, 7, 8]],
+      [[50, 51], 100, [50, 51, 52, 53, 54, 55, 56, 57, 58]],
+      [[0, 1], 3, [0, 1, 2]],
+      // The list goes back to its end.
+      [[96, 97], 100, [91, 92, 93, 94, 95, 96, 97, 98, 99]],
+    ])('fills the screen when short rows come in place of %o', async (places, count, shown) => {
+      installHost();
+      const { Flume } = await import('../Flume');
+      let seen = new Set<number>();
+      const list = (id: string, n: number) =>
+        createElement(Flume, {
+          data: Array.from({ length: n }, (_, i) => ({ id: `${id}${i}` })),
+          renderItem: ({ index }: { index: number }) => {
+            seen.add(index);
+            return null;
+          },
+          style: { flex: 1 },
+        });
+      const tree = await mountMeasured(list('a', 100), { width: 300, height: 400 }, (key) =>
+        key.startsWith('a') ? 240 : 50,
+      );
+      const slots = places.map((at, i) => rowEntry(i + 1, `a${at}`, at));
+      await sendSlots(tree, slots, -1, -9, 300);
+      seen = new Set();
+      await act(async () => tree.update(list('b', count)));
+      expect([...seen].sort((a, b) => a - b)).toEqual(shown);
+      // From then on native asks for the rows it needs.
+      seen = new Set();
+      await sendSlots(tree, [rowEntry(9, 'b2', 2)], -1, -99, 300);
+      expect([...seen].filter((at) => at > Math.max(...shown))).toEqual([]);
+    });
+
+    it('does not take a pinned row for the first one on the screen', () => {
+      expect(firstShown([50, 51, 48], [48])).toBe(50);
+      expect(firstShown([50, 51, 49], [49])).toBe(49);
+      expect(firstShown([7], [7])).toBe(7);
+      expect(firstShown([], [])).toBeUndefined();
+    });
+
+    it('waits for the width of a grid before it counts its rows', async () => {
+      installHost();
+      const { Flume } = await import('../Flume');
+      const seen = new Set<number>();
+      const renderItem = ({ index }: { index: number }) => {
+        seen.add(index);
+        return null;
+      };
+      const data = rows(...Array(200).fill(100));
+      const list = createElement(Flume, { data, renderItem, numColumns: 2, style: { flex: 1 } });
+      const tree = await mountMeasured(list, { width: 300, height: 400 }, 100);
+      expect(seen.size).toBe(0);
+      await sendSlots(tree, [], 150, 0, 300);
+      expect(seen.size).toBe(8);
+    });
 
     it('asks for the length of its worklet rows and its header', async () => {
       const { measures } = installHost();

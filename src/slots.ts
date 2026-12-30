@@ -170,6 +170,8 @@ export type PrerenderArgs = {
   pinsHeader?: boolean;
   // The data was empty since native told what it shows.
   gone?: boolean;
+  // The rows new data needs to fill the screen, when they are shorter than the ones before.
+  more?: { start: number; count: number };
 };
 
 // Whether a list without a height renders every row up front: a short one, or one that its rows size and that grows by
@@ -190,6 +192,17 @@ export function placesShown(table: SlotTable, count: number): number[] {
   );
 }
 
+// The first row on the screen. A pinned one shows at the edge too, wherever its place is.
+export function firstShown(
+  places: readonly number[],
+  pinned: readonly number[],
+): number | undefined {
+  const order = [...places].sort((a, b) => a - b);
+  return (
+    order.find((place, i) => !pinned.includes(place) || order[i + 1] === place + 1) ?? order[0]
+  );
+}
+
 // The cells native is about to show that have no slot: the keys now at the indices of the rows native binds, else
 // INITIAL_SLOTS rows from start; the header and footer once those rows reach them.
 export function prerender(args: PrerenderArgs): SlotEntry[] {
@@ -206,6 +219,10 @@ export function prerender(args: PrerenderArgs): SlotEntry[] {
     else if (entry.kind === SlotKind.empty) hasEmpty = true;
   }
   const shown = new Set(args.gone ? [] : placesShown(table, keys.length));
+  if (shown.size > 0 && args.more !== undefined) {
+    const { start: from, count: rows } = args.more;
+    for (let index = from; index < Math.min(keys.length, from + rows); index++) shown.add(index);
+  }
   if (fill) {
     for (let index = 0; index < keys.length; index++) shown.add(index);
   } else if (shown.size === 0) {
