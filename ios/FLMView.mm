@@ -2014,6 +2014,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   // UIKit lays out inside a batch before it moves the offset.
   if (_attached && !_updating) {
     [_layout showWindow];
+    // A finger, an animation or the app can take it past its end on purpose.
+    if (![self isMoving] && !_collectionView.isTracking && !_scrollToOverflowEnabled && UIView.inheritedAnimationDuration == 0) {
+      [_layout keepBeforeEnd];
+    }
     [self evaluateFirstVisible];
     [self tellContentMove];
   }

@@ -83,6 +83,8 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
 - (CGFloat)contentLength;  // without the space a short list is stretched by
 - (CGFloat)contentBox;  // FlatList's content container on the scroll axis, at the current viewport
 - (CGFloat)distanceToVisualBottom;  // in points, 0 at the end and for content shorter than the viewport
+// Back inside the content, for a list at rest.
+- (void)keepBeforeEnd;
 - (CGFloat)gridCellWidth;  // a column of a vertical grid, -1 for any other list
 
 // The lengths the app gave the data rows. A reset or an apply takes them with their rows, takeKnownLengths when only they changed.

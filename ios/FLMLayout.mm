@@ -657,6 +657,22 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
                             static_cast<float>(_config.horizontal ? insets.right : insets.bottom));
 }
 
+// Rows that come out shorter than their estimates leave a list at the end of its content past it.
+- (void)keepBeforeEnd
+{
+  CGPoint offset = self.collectionView.contentOffset;
+  const CGFloat end = [self clampedOffset:INFINITY];
+  if ((_config.horizontal ? offset.x : offset.y) <= end + 0.5) {
+    return;
+  }
+  if (_config.horizontal) {
+    offset.x = end;
+  } else {
+    offset.y = end;
+  }
+  [self moveOffset:offset];
+}
+
 // The visual bottom is the end of the scroll range in every list: upright, inverted and stacked from the end.
 - (CGFloat)distanceToVisualBottom
 {
