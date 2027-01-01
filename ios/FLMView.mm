@@ -68,6 +68,17 @@ UIEdgeInsets FLMEdgeInsets(const Insets &insets)
   return UIEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
 }
 
+// The start of an inverted list is at its far end, as FlatList flips its whole scroll view.
+template <typename Insets>
+UIEdgeInsets FLMInsetsOnScreen(const Insets &insets, const FlumeViewProps &props)
+{
+  UIEdgeInsets shown = FLMEdgeInsets(insets);
+  if (props.inverted) {
+    props.horizontal ? std::swap(shown.left, shown.right) : std::swap(shown.top, shown.bottom);
+  }
+  return shown;
+}
+
 UIScrollViewContentInsetAdjustmentBehavior FLMInsetAdjustment(FlumeViewContentInsetAdjustmentBehavior behavior)
 {
   switch (behavior) {
@@ -677,8 +688,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (next.keyboardShouldPersistTaps != old.keyboardShouldPersistTaps) {
     _keyboardTaps.mode = FLMKeyboardTapsMode(next.keyboardShouldPersistTaps);
   }
-  const UIEdgeInsets inset = FLMEdgeInsets(next.contentInset);
-  const UIEdgeInsets oldInset = FLMEdgeInsets(old.contentInset);
+  const UIEdgeInsets inset = FLMInsetsOnScreen(next.contentInset, next);
+  const UIEdgeInsets oldInset = FLMInsetsOnScreen(old.contentInset, old);
   if (!UIEdgeInsetsEqualToEdgeInsets(inset, oldInset)) {
     // UIRefreshControl adds its height to the top inset while refreshing, so the prop moves the inset by its change.
     const UIEdgeInsets current = view.contentInset;
@@ -687,8 +698,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
                                          current.bottom + inset.bottom - oldInset.bottom,
                                          current.right + inset.right - oldInset.right);
   }
-  const UIEdgeInsets indicator = FLMEdgeInsets(next.scrollIndicatorInsets);
-  if (!UIEdgeInsetsEqualToEdgeInsets(indicator, FLMEdgeInsets(old.scrollIndicatorInsets))) {
+  const UIEdgeInsets indicator = FLMInsetsOnScreen(next.scrollIndicatorInsets, next);
+  if (!UIEdgeInsetsEqualToEdgeInsets(indicator, FLMInsetsOnScreen(old.scrollIndicatorInsets, old))) {
     view.verticalScrollIndicatorInsets = indicator;
     view.horizontalScrollIndicatorInsets = indicator;
   }
@@ -2541,7 +2552,8 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 // UIRefreshControl adds its height to the top inset while it refreshes, and the list rests without it.
 - (UIEdgeInsets)restingInsets
 {
-  UIEdgeInsets own = FLMEdgeInsets(static_cast<const FlumeViewProps &>(*_props).contentInset);
+  const auto &props = static_cast<const FlumeViewProps &>(*_props);
+  UIEdgeInsets own = FLMInsetsOnScreen(props.contentInset, props);
   own.bottom += _keyboardInset.added;
   const UIEdgeInsets now = _collectionView.contentInset;
   const UIEdgeInsets adjusted = _collectionView.adjustedContentInset;

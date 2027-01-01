@@ -38,7 +38,11 @@ void FLMEmitScrollEvent(const react::FlumeViewEventEmitter &emitter, flume::Scro
                         CGSize content, CGFloat boxLength)
 {
   const CGSize bounds = scrollView.bounds.size;
-  const UIEdgeInsets inset = scrollView.contentInset;
+  UIEdgeInsets inset = scrollView.contentInset;
+  // Back to how the prop counts them.
+  if (inverted) {
+    horizontal ? std::swap(inset.left, inset.right) : std::swap(inset.top, inset.bottom);
+  }
   CGPoint offset = scrollView.contentOffset;
   if (horizontal) {
     offset.x = flume::contentStartOffset(offset.x, content.width, bounds.width, inverted);
