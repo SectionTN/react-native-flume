@@ -51,12 +51,13 @@ type Reader<T> = Pick<
   | 'getState'
 >;
 
-// The rows native shows, from what readLayout gives.
+// The places of the rows in view, from what readLayout gives. With less data than that the list goes back to its last rows.
 export function rowsInView(values: readonly number[] | null, count: number): number[] {
   const [first = -1, last = -1] = values?.slice(9, 11) ?? [];
   if (first < 0) return [];
   const rows: number[] = [];
-  for (let index = first; index <= Math.min(last, count - 1); index++) rows.push(index);
+  const from = Math.max(0, Math.min(first, count - 1 - (last - first)));
+  for (let index = from; index <= Math.min(last, count - 1); index++) rows.push(index);
   return rows;
 }
 

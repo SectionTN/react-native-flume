@@ -232,7 +232,7 @@ export function prerender(args: PrerenderArgs): SlotEntry[] {
     else if (entry.kind === SlotKind.empty) hasEmpty = true;
   }
   const shown = new Set(args.gone ? [] : placesShown(table, keys.length));
-  if (shown.size > 0 && args.more !== undefined) {
+  if ((shown.size > 0 || inView.length > 0) && args.more !== undefined) {
     const { start: from, count: rows } = args.more;
     for (let index = from; index < Math.min(keys.length, from + rows); index++) shown.add(index);
   }

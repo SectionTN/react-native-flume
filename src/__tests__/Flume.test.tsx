@@ -845,7 +845,8 @@ describe('Flume props', () => {
       // The first and the last row in view are its tenth and eleventh number.
       place.now = [2500, 400, 300, 5000, 2500, 2100, 0, 5000, 300, 50, 57, 1];
       await act(async () => tree.update(list({ renderItem })));
-      expect([...seen].sort((x, y) => x - y)).toEqual([50, 51, 52, 53, 54, 55, 56, 57]);
+      // Two more, as the first one can be cut by the edge.
+      expect([...seen].sort((x, y) => x - y)).toEqual([50, 51, 52, 53, 54, 55, 56, 57, 58, 59]);
       expect(data.at(-1)?.deferred).toBe(true);
     });
 
@@ -863,8 +864,53 @@ describe('Flume props', () => {
       const tree = await mountMeasured(list({ renderCell: cell }), { width: 300, height: 400 }, 10);
       place.now = [500, 400, 300, 1000, 500, 100, 0, 1000, 300, 50, 89, 1];
       await act(async () => tree.update(list({ renderItem })));
-      expect([...seen].sort((x, y) => x - y)).toEqual(Array.from({ length: 40 }, (_, i) => 50 + i));
+      expect([...seen].sort((x, y) => x - y)).toEqual(Array.from({ length: 50 }, (_, i) => 50 + i));
     });
+
+    // Android keeps rows from before a jump bound, and rows past the edges.
+    it.each([
+      // What native keeps bound, its first and last row in view, and all the new rows there are.
+      [[4, 49, 50, 51, 52], [50, 51], 100, [4, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58]],
+      // The rows on the screen are gone, so the list shows its last ones.
+      [[149, 150, 151, 152], [150, 151], 100, [92, 93, 94, 95, 96, 97, 98, 99]],
+      [[150, 151], [150, 151], 1, [0]],
+    ])(
+      'fills the screen from the row in view when %o are bound',
+      async (bound, view, count, shown) => {
+        const { place } = installHost();
+        const { Flume } = await import('../Flume');
+        let seen = new Set<number>();
+        const list = (id: string, n: number) =>
+          createElement(Flume, {
+            data: Array.from({ length: n }, (_, i) => ({ id: `${id}${i}` })),
+            renderItem: ({ index }: { index: number }) => {
+              seen.add(index);
+              return null;
+            },
+            style: { flex: 1 },
+          });
+        const tree = await mountMeasured(list('a', 300), { width: 300, height: 400 }, (key) =>
+          key.startsWith('a') ? 240 : 50,
+        );
+        await sendSlots(
+          tree,
+          bound.map((at, i) => rowEntry(i + 1, `a${at}`, at)),
+          -1,
+          -9,
+          300,
+        );
+        const [first = 0, last = 0] = view;
+        place.now = [0, 400, 300, 72000, 0, 0, 0, 72000, 300, first, last, 1];
+        seen = new Set();
+        await act(async () => tree.update(list('b', count)));
+        expect([...seen].sort((a, b) => a - b)).toEqual(shown);
+        // The rows in view then are of no interest once native told what it shows.
+        seen = new Set();
+        await sendSlots(tree, [rowEntry(90, 'b0', 0)], -1, -99, 300);
+        await sendSlots(tree, [rowEntry(91, 'b0', 0)], -1, -99, 300);
+        expect([...seen]).toEqual([0]);
+      },
+    );
 
     it('does not take a pinned row for the first one on the screen', () => {
       expect(firstShown([50, 51, 48], [48])).toBe(50);
