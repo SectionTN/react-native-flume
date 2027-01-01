@@ -87,6 +87,7 @@ import FlumeViewNativeComponent, {
 } from './specs/FlumeViewNativeComponent';
 import { logSetData, statsEnabled } from './stats';
 import { expoApp, getHost } from './store';
+import { withTag } from './tag';
 import type {
   CellRendererProps,
   FlumeInternals,
@@ -1132,7 +1133,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       const index = shownData.current.indexOf(item);
       return index < 0 ? Promise.resolve() : scroll(index);
     };
-    return {
+    const handle: FlumeRef = {
       scrollToIndex: (params: ToIndex | RowScroll) =>
         'at' in params ? toRow(params) : toIndex(params),
       scrollToOffset: ({ offset, animated = true }) =>
@@ -1167,6 +1168,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       getScrollableNode: () => nativeRef.current,
       getAnimatableRef: () => nativeRef.current,
     };
+    return withTag(handle, () => nativeRef.current);
   }, [sendCommand, commands, responder, reader]);
 
   const press = (handler: ((info: PressInfo<T>) => void) | undefined) =>

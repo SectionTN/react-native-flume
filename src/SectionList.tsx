@@ -31,6 +31,7 @@ import {
   type SectionTable,
   sectionCell,
 } from './sections';
+import { withTag } from './tag';
 import type {
   CellInfo,
   CellNode,
@@ -560,7 +561,7 @@ function SectionListInner<ItemT, SectionT>(
       methods[name] = (...args: unknown[]) =>
         (handle.current?.[name] as ((...given: unknown[]) => unknown) | undefined)?.(...args);
     }
-    return methods as SectionListRef;
+    return withTag(methods as SectionListRef, () => handle.current?.getNativeScrollRef());
   }, []);
 
   const tokens = (viewable: ViewToken<Row>[]): SectionViewToken<ItemT, SectionT>[] =>
