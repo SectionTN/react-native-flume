@@ -3,6 +3,7 @@ package me.sectiontn.flume
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.view.View
 import android.view.animation.LinearInterpolator
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.RecyclerView
@@ -19,6 +20,8 @@ class FlumeItemAnimator : DefaultItemAnimator() {
   // The ids of the rows whose data changed, until the layout that shows them. When a row changes its kind, RecyclerView lets go of
   // the old holder before anything can be animated and takes the new one for a new row, which would fade in.
   val changed = HashSet<Long>()
+
+  private val turnover = Turnover()
 
   // The rows whose boxes wait for the moves to start, each with its ride, and the animations of those on their way.
   private val held = ArrayList<Pair<FlumeCellView, Int>>()
@@ -37,14 +40,19 @@ class FlumeItemAnimator : DefaultItemAnimator() {
     return super.recordPreLayoutInformation(state, holder, changeFlags, payloads)
   }
 
-  override fun animateAppearance(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo?, post: ItemHolderInfo): Boolean =
-    if (still || (holdsMoves && pre != null) || (pre == null && holder.itemId in changed)) settle(holder)
-    else super.animateAppearance(holder, pre, post)
+  override fun animateAppearance(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo?, post: ItemHolderInfo): Boolean {
+    val redrawn = pre == null && holder.itemId in changed
+    note(holder, if (redrawn) post else pre, post)
+    return if (still || (holdsMoves && pre != null) || redrawn) settle(holder) else super.animateAppearance(holder, pre, post)
+  }
 
-  override fun animateDisappearance(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo, post: ItemHolderInfo?): Boolean =
-    if (still || holdsMoves) settle(holder) else super.animateDisappearance(holder, pre, post)
+  override fun animateDisappearance(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo, post: ItemHolderInfo?): Boolean {
+    note(holder, pre, null)
+    return if (still || holdsMoves) settle(holder) else super.animateDisappearance(holder, pre, post)
+  }
 
   override fun animatePersistence(holder: RecyclerView.ViewHolder, pre: ItemHolderInfo, post: ItemHolderInfo): Boolean {
+    note(holder, pre, post)
     if (still || holdsMoves) {
       cellOf(holder)?.let { it.endBoxes(it.holdBoxes(false)) }
       dispatchAnimationFinished(holder)
@@ -65,6 +73,7 @@ class FlumeItemAnimator : DefaultItemAnimator() {
     pre: ItemHolderInfo,
     post: ItemHolderInfo,
   ): Boolean {
+    note(newHolder, pre, post)
     if (still || holdsMoves) {
       if (newHolder !== oldHolder) dispatchAnimationFinished(newHolder)
       return settle(oldHolder)
@@ -115,7 +124,25 @@ class FlumeItemAnimator : DefaultItemAnimator() {
     super.endAnimations()
   }
 
+  // New data takes the place of the old rows, which a reload does not animate.
+  fun reloads() = turnover.reloaded()
+
+  // At the end of a layout pass. Rows that replace all the ones on the screen are there at once.
+  fun laidOut() {
+    if (turnover.take()) endAnimations()
+    still = false
+    holdsMoves = false
+    changed.clear()
+  }
+
   override fun isRunning(): Boolean = super.isRunning() || held.isNotEmpty() || running.isNotEmpty()
+
+  private fun note(holder: RecyclerView.ViewHolder, before: ItemHolderInfo?, after: ItemHolderInfo?) {
+    val list = holder.itemView.parent as? View ?: return
+    if (!ViewTypes.isData(holder.itemViewType)) return
+    val shows = { at: ItemHolderInfo? -> at != null && at.right > 0 && at.left < list.width && at.bottom > 0 && at.top < list.height }
+    turnover.row(shows(before), shows(after))
+  }
 
   private fun cellOf(holder: RecyclerView.ViewHolder) = holder.itemView as? FlumeCellView
 

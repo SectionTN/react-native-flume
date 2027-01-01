@@ -7,6 +7,8 @@ object ViewTypes {
   const val EMPTY = -5
 
   fun isReact(viewType: Int): Boolean = viewType % 2 != 0
+
+  fun isData(viewType: Int): Boolean = viewType >= 0
 }
 
 enum class RowKind { HEADER, DATA, EMPTY, FOOTER }
