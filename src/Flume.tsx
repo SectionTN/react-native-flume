@@ -136,6 +136,7 @@ function coordinate(value: number | undefined): number {
 }
 
 const NO_OPENING = { kind: 'none' } as const;
+const NO_ROWS: readonly number[] = [];
 
 // How many rows fill the screen for new data, while native still shows what it did.
 type Filling = { commit: unknown; native: SlotTable['native']; rows: number };
@@ -409,9 +410,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     const diff = diffData(base, data, keyExtractor, getItemType, native, nativeItem, stableKeys);
     const diffMs = start === null ? null : performance.now() - start;
     if (!stableKeys) diff.stableKeys = false;
-    // Other cells for a list that is there. React has none of the rows on the screen yet.
-    const swaps = base === undefined && last.storeId === storeId && last.state !== undefined;
-    const inView = swaps ? rowsInView(host.readLayout(storeId), data.length) : [];
+    // Other cells for a list that is there. React has none of the rows on the screen yet, as with new data.
+    const there = last.storeId === storeId && last.state !== undefined;
+    const swaps = base === undefined && there;
+    const renews = there && current.renderItem !== undefined && !diff.sameForNative;
+    const inView = swaps || renews ? rowsInView(host.readLayout(storeId), data.length) : NO_ROWS;
     const { kinds } = latest.current;
     return { kinds, diff, missing, inView, first: base === undefined && !swaps, diffMs };
   }, [host, storeId, signature, data, keyExtractor, getItemType, stableKeys, nativeItem]);
@@ -644,12 +647,16 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   const emptied = useRef<SlotTable['native'] | null>(null);
   const gone = emptied.current === table.native;
   const places = placesShown(table, data.length);
-  const opens = unknown && (gone || places.length === 0);
+  // The rows in view when the change came, until native tells what it shows now.
+  const viewed = useRef({ commit, native: table.native });
+  if (viewed.current.commit !== commit) viewed.current = { commit, native: table.native };
+  const inView = viewed.current.native === table.native ? commit.inView : NO_ROWS;
+  const opens = unknown && (gone || (places.length === 0 && inView.length === 0));
   // New rows at the places on the screen, and how many of them fill it. Native tells the places once it has them.
   const [filling, setFilling] = useState<Filling | null>(null);
   const fills = filling !== null && filling.commit === commit && filling.native === table.native;
   const wanted = fills ? filling.rows : 0;
-  const firstPlace = firstShown(places, stickyIndices) ?? 0;
+  const firstPlace = inView[0] ?? firstShown(places, stickyIndices) ?? 0;
   // Near its end the list goes back to it, so the rows before come into view.
   const fillStart = Math.max(0, Math.min(firstPlace, data.length - wanted));
   const more = useMemo(
@@ -689,7 +696,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       start: opening.start,
       count: opening.count,
       turned: commit.diff.turned,
-      inView: commit.inView,
+      inView,
       nextId: nextSlot.current,
       fill: flows && (horizontal ? next.keys.length === 0 : fillsColumn(table, next.keys, grows)),
       empty: empty !== null,
@@ -705,6 +712,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     table,
     gone,
     more,
+    inView,
     commit,
     header,
     footer,
@@ -785,7 +793,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
       unknown && fresh.some(({ kind, index }) => kind === SlotKind.row && index >= firstPlace);
     if (data.length === 0 || gridWaiting || !(opens || swaps || wanted > 0)) return;
     const start = opens ? opening.start : fillStart;
-    const count = opens ? opening.count : Math.max(places.length, wanted);
+    const count = opens ? opening.count : Math.max(places.length, inView.length, wanted);
     // Native keeps slots of rows that are not here, so only the ones on the first screen count.
     const lengths: number[] = [];
     for (const { slot, kind, key } of entries) {
@@ -810,6 +818,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     fillStart,
     firstPlace,
     places.length,
+    inView.length,
     gridWaiting,
     table.native,
     commit,
