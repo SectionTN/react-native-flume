@@ -121,6 +121,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     config.crossGap = f[9];
     config.laneInsetStart = f[10];
     config.laneInsetEnd = f[11];
+    config.keyboardRoom = f.size() > 12 ? f[12] : 0;
     config.horizontal = i[0] != 0;
     config.inverted = i[1] != 0;
     config.lanes = i[2];

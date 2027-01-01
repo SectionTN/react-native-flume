@@ -24,6 +24,7 @@ struct ListLayoutConfig {
   bool masonry = false;
   bool masonryInTurn = false;
   float paddingStart = 0, paddingEnd = 0;  // along the scroll axis, at the visual top or left and bottom or right
+  float keyboardRoom = 0;  // the share of paddingEnd that only makes room for the keyboard and is not content
   float paddingCrossStart = 0, paddingCrossEnd = 0;
   float estimatedItemLength = -1;  // estimatedItemSize; negative for the per-type mean
   float estimateFloor = 50;

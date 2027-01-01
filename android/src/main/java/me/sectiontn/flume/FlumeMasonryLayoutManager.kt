@@ -30,8 +30,9 @@ object WallPlace {
   fun askedEdgePx(offsetPx: Int, reversed: Boolean, heightPx: Int, paddingTopPx: Int, paddingBottomPx: Int): Int =
     if (reversed) heightPx - paddingBottomPx - offsetPx else paddingTopPx + offsetPx
 
-  // A reversed list keeps its place from the bottom, which the keyboard moves.
-  fun keptEdgePx(edgePx: Int, reversed: Boolean, laidEndPx: Int, endPx: Int): Int = if (reversed) edgePx + endPx - laidEndPx else edgePx
+  // A reversed list keeps its place from the bottom, which a list that gets smaller moves. The room for the keyboard leaves it where it is.
+  fun keptEdgePx(edgePx: Int, reversed: Boolean, laidEndPx: Int, endPx: Int, roomGrownPx: Int = 0): Int =
+    if (reversed) edgePx + endPx - laidEndPx + roomGrownPx else edgePx
 
   // The item the content ends with, which is not the last one when that is in a shorter column.
   fun lastOf(tiles: List<Tile>, reversed: Boolean): Int? = (if (reversed) tiles.minByOrNull { it.top } else tiles.maxByOrNull { it.bottom })?.position
@@ -64,6 +65,7 @@ class FlumeMasonryLayoutManager(override val reversed: Boolean, private val wall
   override val horizontal get() = false
   override val stacksFromEnd get() = false
   override var drawDistancePx = -1
+  override var keyboardRoomPx = 0
   override var onLaidOut: (() -> Unit)? = null
   override var onScrolledBy: (() -> Unit)? = null
   override var offsets: OffsetSource? = null
@@ -79,6 +81,7 @@ class FlumeMasonryLayoutManager(override val reversed: Boolean, private val wall
   private var asked: Pair<Int, Int>? = null
   private var offsetPx = 0
   private var laidEndPx = 0
+  private var laidRoomPx = 0
   private val insets = Rect()
 
   private val maxOffsetPx get() = max(0, wall.contentPx() - height)
@@ -100,8 +103,9 @@ class FlumeMasonryLayoutManager(override val reversed: Boolean, private val wall
     val endPx = height - paddingBottom
     val hold = asked?.let { (position, offset) ->
       Hold(position.coerceIn(0, state.itemCount - 1), WallPlace.askedEdgePx(offset, reversed, height, paddingTop, paddingBottom))
-    } ?: held(state.itemCount)?.let { Hold(it.position, WallPlace.keptEdgePx(it.edgePx, reversed, laidEndPx, endPx)) }
+    } ?: held(state.itemCount)?.let { Hold(it.position, WallPlace.keptEdgePx(it.edgePx, reversed, laidEndPx, endPx, keyboardRoomPx - laidRoomPx)) }
     laidEndPx = endPx
+    laidRoomPx = keyboardRoomPx
     hold?.let { wall.measureBefore(it.position) }
     detachAndScrapAttachedViews(recycler)
     // With no item to hold, the list is at its first one, which is at the bottom of a reversed list.
@@ -157,7 +161,7 @@ class FlumeMasonryLayoutManager(override val reversed: Boolean, private val wall
   // Binds what shows around an offset, until all of it has its length. The offset is asked for again after each round, since
   // the lengths that came in can move the item it holds.
   private fun fill(recycler: RecyclerView.Recycler, above: Int = 0, below: Int = 0, offsetNow: () -> Int) {
-    val extra = ExtraLayoutSpace.of(drawDistancePx, height - paddingTop - paddingBottom)
+    val extra = ExtraLayoutSpace.of(drawDistancePx, height - paddingTop - paddingBottom + keyboardRoomPx)
     val tilesAt = { offset: Int -> wall.tiles(offset - extra - above, offset + height + extra + below) }
     val bound = SparseArray<View>(childCount + 8)
     for (i in 0 until childCount) getChildAt(i)?.let { bound.put(getPosition(it), it) }
@@ -248,7 +252,7 @@ class FlumeMasonryLayoutManager(override val reversed: Boolean, private val wall
 
   override fun collectAdjacentPrefetchPositions(dx: Int, dy: Int, state: RecyclerView.State, registry: LayoutPrefetchRegistry) {
     if (childCount == 0 || dy == 0) return
-    val extra = ExtraLayoutSpace.of(drawDistancePx, height - paddingTop - paddingBottom)
+    val extra = ExtraLayoutSpace.of(drawDistancePx, height - paddingTop - paddingBottom + keyboardRoomPx)
     val edge = if (dy > 0) offsetPx + height + extra else offsetPx - extra
     for (tile in wall.tiles(minOf(edge, edge + dy), maxOf(edge, edge + dy))) {
       val distance = if (dy > 0) tile.top - edge else edge - tile.bottom

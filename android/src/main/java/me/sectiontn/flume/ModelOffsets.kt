@@ -22,6 +22,9 @@ interface OffsetFrame {
   val paddingStartPx: Int
   val paddingEndPx: Int
 
+  // The share of the padding at the bottom that is room for the keyboard.
+  val keyboardRoomPx: Int get() = 0
+
   // The rows run from the end edge, so the content starts there.
   val reversed: Boolean
 
@@ -110,9 +113,18 @@ class OffsetReader(private val model: OffsetModel, private val frame: OffsetFram
   }
 
   // How far the screen can still scroll, counted over the views.
-  fun leftToEndPx(first: RowInView): Int =
+  fun leftToEndPx(first: RowInView): Int = if (endsInside()) {
+    (lastPx() - model.contentStartPx(first.position, frame.viewportPx) + first.startPx).roundToInt()
+  } else {
     first.startPx + model.screenPx(first.position, frame.lastPosition + 1) + (if (frame.reversed) frame.paddingStartPx else frame.paddingEndPx) -
       frame.viewportPx
+  }
+
+  // Content shorter than the list scrolls by the room for the keyboard alone, and its last row never reaches the edge.
+  private fun endsInside(): Boolean {
+    val contentPx = frame.paddingStartPx + model.screenPx(0, frame.lastPosition + 1) + frame.paddingEndPx - frame.keyboardRoomPx
+    return frame.keyboardRoomPx > 0 && contentPx < frame.viewportPx
+  }
 
   // What a px on screen is in the model, over the rows laid out now.
   fun modelPerScreenPx(): Double {

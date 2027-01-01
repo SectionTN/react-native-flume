@@ -455,6 +455,12 @@ class FlumeViewManager : ViewGroupManager<FlumeView>(), FlumeViewManagerInterfac
     view.recycler.isHorizontalScrollBarEnabled = value
   }
 
+  @ReactProp(name = "contentInsetTop")
+  override fun setContentInsetTop(view: FlumeView, value: Double) = view.setKeyboardRoom(atStart = true, value)
+
+  @ReactProp(name = "contentInsetBottom")
+  override fun setContentInsetBottom(view: FlumeView, value: Double) = view.setKeyboardRoom(atStart = false, value)
+
   // iOS only.
   override fun setContentInset(view: FlumeView, value: ReadableMap?) = Unit
 

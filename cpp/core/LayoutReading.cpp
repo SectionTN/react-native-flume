@@ -28,7 +28,7 @@ double contentEnd(const ListLayout& layout, const LayoutWindow& window) {
   const ListLayoutConfig& config = layout.config();
   const auto [first, last] = layout.contentSpan(window.length);
   if (config.inverted) return layout.contentLength(window.length) - first - config.paddingStart;
-  return last - config.paddingEnd;
+  return last - (config.paddingEnd - config.keyboardRoom);
 }
 
 // With no rows, where the first one would go.
@@ -67,7 +67,8 @@ LayoutReading readLayout(const ListLayout& layout, const LayoutWindow& window) {
   const ListLayoutConfig& config = layout.config();
   const double below = layout.contentLength(window.length) - window.length - window.start;
   const double fromStart = (config.inverted ? below : window.start) + window.ahead;
-  const double fromEnd = window.left >= 0 ? window.left : (config.inverted ? window.start : below) - window.ahead;
+  const double toLast = window.left >= 0 ? window.left : (config.inverted ? window.start : below) - window.ahead;
+  const double fromEnd = toLast - config.keyboardRoom;  // FlatList's content length does not count it
   const auto [first, last] = window.rows ? *window.rows : rowsInView(layout, window);
   const double start = firstRowStart(layout, window);
   const int footer = layout.count() - config.afterData;

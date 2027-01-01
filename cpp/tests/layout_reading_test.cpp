@@ -80,6 +80,29 @@ TEST_CASE("an inverted list counts from its first row at the bottom") {
   CHECK(readRow(layout, 1) == ItemRect{0, 100, 400, 200});
 }
 
+TEST_CASE("room for the keyboard is no content, upright and inverted") {
+  for (const bool inverted : {false, true}) {
+    CAPTURE(inverted);
+    ListLayoutConfig config;
+    config.inverted = inverted;
+    config.paddingEnd = 10 + 300;
+    config.keyboardRoom = 300;
+    LockedLayout layout;
+    layout->configure(config, {});
+    layout->reset(2, kOneType);
+    layout->setLength(0, 100, -1);
+    layout->setLength(1, 400, -1);
+    // 810 long with the room. The last row ends at the edge of the list, 300 before the end.
+    layout.access().show({inverted ? 300.0 : 310.0, 200, 400, 1});
+    const auto reading = readLayout(layout);
+    REQUIRE(reading);
+    CHECK(reading->content == 510);
+    CHECK(reading->items == 500);
+    CHECK(reading->fromEnd == 0);
+    CHECK(reading->firstItem == (inverted ? 310 : 0));
+  }
+}
+
 TEST_CASE("only the header and the footer in view is no row in view") {
   LockedLayout layout;
   layout->configure({.dataStart = 1, .afterData = 1}, {});

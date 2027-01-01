@@ -9,10 +9,12 @@ import kotlin.math.max
 data class EdgeDistances(val fromStartPx: Int, val fromEndPx: Int)
 
 object ListDistances {
-  fun of(offsetPx: Int, rangePx: Int, extentPx: Int, inverted: Boolean): EdgeDistances {
-    val fromTop = max(0, offsetPx)
-    val fromBottom = max(0, rangePx - offsetPx - extentPx)
-    return if (inverted) EdgeDistances(fromBottom, fromTop) else EdgeDistances(fromTop, fromBottom)
+  // The room for the keyboard is no content, as on FlatList.
+  fun of(offsetPx: Int, rangePx: Int, extentPx: Int, inverted: Boolean, keyboardRoomPx: Int = 0): EdgeDistances {
+    val above = offsetPx
+    val below = rangePx - offsetPx - extentPx
+    val (start, end) = if (inverted) below to above else above to below
+    return EdgeDistances(max(0, start), max(0, end - keyboardRoomPx))
   }
 }
 
@@ -26,8 +28,8 @@ class EdgeTracker {
   private var sentStart = 0
   private var sentEnd = 0
 
-  fun update(range: ScrollRange, itemCount: Int, inverted: Boolean, visibleLengthPx: Int, startThreshold: Double, endThreshold: Double): EdgeHits {
-    val distances = ListDistances.of(range.offsetPx, range.rangePx, range.extentPx, inverted)
+  fun update(range: ScrollRange, itemCount: Int, inverted: Boolean, visibleLengthPx: Int, startThreshold: Double, endThreshold: Double, keyboardRoomPx: Int = 0): EdgeHits {
+    val distances = ListDistances.of(range.offsetPx, range.rangePx, range.extentPx, inverted, keyboardRoomPx)
     val withinStart = distances.fromStartPx <= startThreshold * visibleLengthPx
     val withinEnd = distances.fromEndPx <= endThreshold * visibleLengthPx
     val start = withinStart && itemCount != sentStart

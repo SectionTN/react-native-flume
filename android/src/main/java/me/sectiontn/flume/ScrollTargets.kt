@@ -23,6 +23,8 @@ data class JumpLanding(
   val overPadding: Boolean = false,
   // The room the view offset and a header keep before the position.
   val beforePx: Int = 0,
+  // The room for the keyboard under the first row of an inverted list, which an offset counts and a row does not.
+  val startRoomPx: Int = 0,
   // The headers it lands under, and the sum of their lengths when this was computed.
   val headers: List<Int> = emptyList(),
   val headerPx: Int = 0,
@@ -76,6 +78,10 @@ object ScrollTargets {
   fun targetViewOffsetPx(viewOffsetPx: Int, padded: Boolean, contentStartPaddingPx: Int): Int =
     if (padded) viewOffsetPx else viewOffsetPx - contentStartPaddingPx
 
+  // A scroll runs before the keyboard room of its frame. It was meant for the larger one, which is at the start of an inverted list.
+  fun withRoom(target: JumpTarget, grownPx: Int, inverted: Boolean): JumpTarget =
+    if (target is JumpTarget.Offset && inverted && grownPx < 0) JumpTarget.Offset(maxOf(0.0, target.contentOffsetPx + grownPx)) else target
+
   // The sticky row that covers the top of the list with the target in view: the one before it, or after it when inverted.
   fun headerOver(sticky: IntArray, target: Int, inverted: Boolean): Int? =
     if (inverted) sticky.firstOrNull { it > target } else sticky.lastOrNull { it < target }
@@ -124,12 +130,13 @@ object ScrollTargets {
     startPaddingPx: Int = 0,
     endPaddingPx: Int = 0,
     padded: Boolean = false,
+    startRoomPx: Int = 0,
   ): IntRange {
     if (itemCount <= 0) return IntRange.EMPTY
     val at = target.coerceIn(0, itemCount - 1)
     val roomPx = viewportPx - lengthPx(at)
-    val alignPx = if (padded) roomPx - startPaddingPx - endPaddingPx else roomPx
-    val startPx = if (padded) startPaddingPx else 0
+    val alignPx = if (padded) roomPx - startPaddingPx - endPaddingPx else roomPx - startRoomPx
+    val startPx = if (padded) startPaddingPx else startRoomPx
     val before = ((viewPosition * alignPx).roundToInt() + startPx + beforePx).coerceIn(-viewportPx, viewportPx)
     var first = at
     var above = 0
@@ -330,6 +337,7 @@ class FlumeSmoothScroller(
     val viewportPx = when {
       padded || lm == null -> boxEnd - boxStart
       lm.canScrollHorizontally() -> lm.width
+      reverse -> lm.height - ((lm as? ListManager)?.keyboardRoomPx ?: 0)
       else -> lm.height
     }
     return ScrollTargets.smoothDt(viewStart, viewEnd, boxStart, boxEnd, viewPosition, viewOffsetPx, reverse, viewportPx)

@@ -20,6 +20,12 @@ class WallPlaceTest {
   }
 
   @Test
+  fun `the room for the keyboard leaves the items where they are`() {
+    assertEquals(800, WallPlace.keptEdgePx(800, reversed = true, laidEndPx = 800, endPx = 500, roomGrownPx = 300))
+    assertEquals(800, WallPlace.keptEdgePx(800, reversed = true, laidEndPx = 500, endPx = 800, roomGrownPx = -300))
+  }
+
+  @Test
   fun `the content ends with the item that reaches furthest`() {
     val tiles = listOf(tile(7, 5000, 300), tile(8, 4900, 100), tile(9, 4900, 200))
     assertEquals(7, WallPlace.lastOf(tiles, reversed = false))

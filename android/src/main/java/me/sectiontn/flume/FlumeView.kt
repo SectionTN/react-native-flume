@@ -64,6 +64,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       override val viewportPx get() = if (geometry.horizontal) recycler.width else recycler.height
       override val paddingStartPx get() = if (geometry.horizontal) recycler.paddingLeft else recycler.paddingTop
       override val paddingEndPx get() = if (geometry.horizontal) recycler.paddingRight else recycler.paddingBottom
+      override val keyboardRoomPx get() = recycler.keyboardRoomPx
 
       override val reversed get() = inverted
       override val lastPosition get() = if (shape?.masonry == true) -1 else rows.itemCount - 1
@@ -882,6 +883,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     animator.changed.clear()
     adapter.pictures.clear()
     animator.holdsMoves = false
+    scrollOfFrame = null
     positionPending = false
     laidOutAxisPx = axisLengthPx()
     componentsPx.keys.retainAll { it != RowKind.DATA && rows.has(it) }
@@ -971,7 +973,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // Every length RecyclerView lays out with, in px, so the model's rows land where RecyclerView puts them.
   private fun pushModelConfig() {
-    val padding = resolvedPaddingPx()
+    val padding = paddingWithRoomPx()
     val h = horizontal
     model.configure(
       OffsetModelConfig(
@@ -980,6 +982,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
         lanes = if (h) 1 else numColumns,
         paddingStartPx = if (h) padding[0] else padding[1],
         paddingEndPx = if (h) padding[2] else padding[3],
+        keyboardRoomPx = keyboardRoomPx,
         paddingCrossStartPx = if (h) padding[1] else if (turned) padding[2] else padding[0],
         paddingCrossEndPx = if (h) padding[3] else if (turned) padding[0] else padding[2],
         estimatedPx = estimatedPx,
@@ -1036,7 +1039,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
       return
     }
     val first = samples.firstOrNull { it.position == 0 } ?: return
-    val padding = resolvedPaddingPx()
+    val padding = paddingWithRoomPx()
     val drift = ModelAgreement.startDrift(
       first,
       model.startPx(0, viewport),
@@ -1110,7 +1113,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     if (fitLengthDp < 0 || fitCount != rows.dataCount || storeId == 0 || !geometry.ready) return
     // The height its rows take on screen, or the last one would be cut.
     val padding = resolvedPaddingPx()
-    val contentPx = if (shape?.masonry == true) model.contentLengthPx(0) else (padding[1] + model.screenPx(0, rows.itemCount) + padding[3]).toDouble()
+    val contentPx = if (shape?.masonry == true) model.contentLengthPx(0) - keyboardRoomPx else (padding[1] + model.screenPx(0, rows.itemCount) + padding[3]).toDouble()
     val content = contentPx / density
     if (content <= 0 && rows.itemCount > 0) return
     if (!model.measuredWithin(recycler.height)) return
@@ -1157,7 +1160,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun evaluateEdges() {
     if (storeId == 0 || !geometry.ready) return
     val visible = if (geometry.horizontal) geometry.innerWidthPx else geometry.innerHeightPx
-    val hits = edges.update(scrollMetrics(), rows.dataCount, inverted, visible, startReachedThresholdViewports, endReachedThresholdViewports)
+    val hits = edges.update(scrollMetrics(), rows.dataCount, inverted, visible, startReachedThresholdViewports, endReachedThresholdViewports, keyboardRoomPx)
     if (hits.end) dispatch(FlumeEdgeEvent(UIManagerHelper.getSurfaceId(this), id, true, hits.distances.fromEndPx / density))
     if (hits.start) dispatch(FlumeEdgeEvent(UIManagerHelper.getSurfaceId(this), id, false, hits.distances.fromStartPx / density))
   }
@@ -1297,6 +1300,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     if (slotsLeft.isEmpty() && !waitsForData) jumps.cancel()?.let { runJump(it) }
   }
 
+  // An instant scroll to an offset, until the next layout pass.
+  private var scrollOfFrame: Jump? = null
+
   private fun runJump(requested: Jump) {
     // A finger can lift, and snap, while the jump waits for its rows.
     forgetSnap()
@@ -1305,6 +1311,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     // The wait can run out with some of its rows rendered.
     takeRenderedLengths(requested)
     val jump = if (landsAtEnd(requested.target)) requested.copy(target = JumpTarget.End, viewPosition = 1f, viewOffsetDp = 0.0) else requested
+    scrollOfFrame = requested.takeIf { it.target is JumpTarget.Offset && !it.animated }
     slots.lend(jump.owner)
     val at = landingOf(jump) ?: return if (jump.command) landCommand() else Unit
     if (!jump.animated) reclaimOnLayout = true
@@ -1371,10 +1378,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
     is JumpTarget.Index, is JumpTarget.Position, JumpTarget.End -> target.position(rows)?.let { row ->
       val it = if (target == JumpTarget.End) endPosition() else row
       val padded = ScrollTargets.padded(target)
-      val paddingPx = contentStartPaddingPx()
+      val paddingPx = contentStartPaddingPx() - startRoomPx()
       val beforePx = (viewOffsetDp * density).roundToInt()
       val offsetPx = ScrollTargets.targetViewOffsetPx(beforePx, padded, paddingPx)
-      JumpLanding(it, offsetPx, 0, padded, ScrollTargets.overPadding(target, offsetPx, paddingPx), beforePx, toEnd = target == JumpTarget.End)
+      JumpLanding(it, offsetPx, 0, padded, ScrollTargets.overPadding(target, offsetPx, paddingPx), beforePx, startRoomPx(), toEnd = target == JumpTarget.End)
     }
   }
 
@@ -1650,7 +1657,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // An instant jump shows the screen it lands on. An animated one also shows where it starts and the rows it glides over.
   private fun jumpRows(at: JumpLanding, animated: Boolean, viewPosition: Float): JumpRows {
     val count = rows.itemCount
-    val landed = landedRows(at.position, viewPosition, at.padded, at.deeperPx, at.beforePx)
+    val landed = landedRows(at.position, viewPosition, at.padded, at.deeperPx, at.beforePx, at.startRoomPx)
     val window = ScrollTargets.withMargin(landed, count)
     val first = manager.findFirstVisibleItemPosition()
     if (!animated || first == RecyclerView.NO_POSITION) return JumpRows(window, listOf(landed))
@@ -1661,7 +1668,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return JumpRows(ScrollTargets.glideWindow(ScrollTargets.withMargin(start, count), window), listOf(landed, start))
   }
 
-  private fun landedRows(target: Int, viewPosition: Float, padded: Boolean, deeperPx: Int = 0, beforePx: Int = 0): IntRange {
+  private fun landedRows(target: Int, viewPosition: Float, padded: Boolean, deeperPx: Int = 0, beforePx: Int = 0, startRoomPx: Int = 0): IntRange {
     val count = rows.itemCount
     var first = target.coerceIn(0, maxOf(0, count - 1))
     while (!startsGridRow(first)) first--
@@ -1669,7 +1676,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val startPaddingPx = contentStartPaddingPx()
     val endPaddingPx = viewportPx - boxLengthPx(padded = true) - startPaddingPx
     return ScrollTargets.landedRows(
-      first, viewPosition, viewportPx + deeperPx, count, ::windowLengthPx, beforePx, startPaddingPx, endPaddingPx, padded,
+      first, viewPosition, viewportPx + deeperPx, count, ::windowLengthPx, beforePx, startPaddingPx, endPaddingPx, padded, startRoomPx,
     )
   }
 
@@ -1749,7 +1756,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val viewportPx = boxLengthPx(padded)
     val itemPx = if (ScrollTargets.needsLength(viewPosition)) rowLengthPx(target) else 0
     if (realigns) pendingAlign = PendingAlign(target, viewPosition, viewOffsetPx, itemPx, anchoredAtEnd = anchoredAtEnd, padded = padded, overPadding = overPadding, headers = at.headers, headerPx = at.headerPx, toEnd = at.toEnd)
-    manager.scrollToPositionWithOffset(target, ScrollTargets.offsetPx(viewPosition, viewOffsetPx, viewportPx, itemPx))
+    manager.scrollRowTo(target, ScrollTargets.offsetPx(viewPosition, viewOffsetPx, viewportPx, itemPx))
     positionPending = true
     if (command) landOnLayout = true
   }
@@ -1952,9 +1959,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // The length a target spreads over by viewPosition: the whole list, or inside the padding for a padded one.
   private fun boxLengthPx(padded: Boolean): Int = when {
-    !padded -> axisLengthPx()
+    !padded -> axisLengthPx() - startRoomPx()
     geometry.horizontal -> geometry.innerWidthPx
-    else -> geometry.innerHeightPx
+    else -> geometry.innerHeightPx - keyboardRoomPx
   }
 
   // The padding at the content start, the visual end when inverted, where a landing's view offset counts from.
@@ -2132,10 +2139,52 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return if (turned && !horizontal) intArrayOf(padding[2], padding[1], padding[0], padding[3]) else padding
   }
 
+  // The room react-native-keyboard-controller asks for at the start and the end of the content. It uses the one at the bottom of the screen.
+  private val askedRoomPx = IntArray(2)
+  private var keyboardRoomPx = 0
+
+  fun setKeyboardRoom(atStart: Boolean, dp: Double) {
+    askedRoomPx[if (atStart) 0 else 1] = (dp * density).roundToInt().coerceAtLeast(0)
+    applyKeyboardRoom()
+  }
+
+  private fun roomToMakePx(): Int = if (horizontal) 0 else askedRoomPx[if (inverted) 0 else 1]
+
+  // The first row of an inverted list is above the room.
+  private fun startRoomPx(): Int = if (inverted) keyboardRoomPx else 0
+
+  // The next layout pass keeps the rows where they are on the screen, and the library scrolls them along with the keyboard.
+  private fun applyKeyboardRoom() {
+    val grownPx = roomToMakePx() - keyboardRoomPx
+    if (grownPx == 0) return
+    val scroll = scrollOfFrame
+    // A list that rests at its end would jump to the new one, ahead of the keyboard.
+    if (pendingAlign?.toEnd == true && !landingPending) pendingAlign = null
+    takeKeyboardRoom()
+    pushModelConfig()
+    noteEndGap()
+    val moved = { jump: Jump -> jump.copy(target = ScrollTargets.withRoom(jump.target, grownPx, inverted)) }
+    jumps.amend(moved)
+    scroll?.let { runJump(moved(it)) }
+  }
+
+  private fun takeKeyboardRoom() {
+    keyboardRoomPx = roomToMakePx()
+    recycler.keyboardRoomPx = keyboardRoomPx
+    manager.keyboardRoomPx = keyboardRoomPx
+    padRecycler()
+  }
+
+  private fun paddingWithRoomPx(): IntArray = resolvedPaddingPx().also { it[3] += keyboardRoomPx }
+
+  private fun padRecycler() {
+    val padding = paddingWithRoomPx()
+    recycler.setPadding(padding[0], padding[1], padding[2], padding[3])
+  }
+
   private fun applyPadding() {
-    val resolved = resolvedPaddingPx()
-    recycler.setPadding(resolved[0], resolved[1], resolved[2], resolved[3])
-    adapter.configure(horizontal, numColumns, inverted, resolved, lanes())
+    padRecycler()
+    adapter.configure(horizontal, numColumns, inverted, resolvedPaddingPx(), lanes())
     sticky.refresh(force = true)
     pushModelConfig()
   }
@@ -2182,6 +2231,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     applySeparator()
     applyDrawDistance()
     hookLayoutManager()
+    takeKeyboardRoom()
     slots.lendWhile { recycler.layoutManager = manager.views }
     reclaimOnLayout = true
     kept?.let { manager.scrollToPositionWithOffset(it.firstVisiblePosition, it.firstVisibleOffsetPx) }
@@ -2243,7 +2293,10 @@ class FlumeView(context: Context) : FrameLayout(context) {
   private fun landsAtEnd(target: JumpTarget): Boolean {
     if (target !is JumpTarget.Offset) return false
     val viewportPx = axisLengthPx()
-    return ScrollTargets.landsAtEnd(target.contentOffsetPx, model.contentLengthPx(viewportPx), viewportPx)
+    val contentPx = model.contentLengthPx(viewportPx)
+    // Content shorter than the list, at its end, shows its last row all the way.
+    if (keyboardRoomPx > 0 && abs(contentPx - keyboardRoomPx - viewportPx) < 1) return false
+    return ScrollTargets.landsAtEnd(target.contentOffsetPx, contentPx, viewportPx)
   }
 
   // Instant and not a command, as ScrollView applies contentOffset. Past the content it rests at the end.

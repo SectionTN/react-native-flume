@@ -531,18 +531,19 @@ double ListLayout::ownLength() const {
 
 double ListLayout::contentLength(float viewportLength) const {
   const double length = ownLength();
-  return bottomAnchored() || justified() ? std::max(static_cast<double>(viewportLength), length) : length;
+  if (!bottomAnchored() && !justified()) return length;
+  return std::max<double>(viewportLength, length - config_.keyboardRoom) + config_.keyboardRoom;
 }
 
 double ListLayout::contentBox(float viewportLength) const {
-  const double length = ownLength();
+  const double length = ownLength() - config_.keyboardRoom;
   return config_.contentGrows || config_.stackFromEnd ? std::max(static_cast<double>(viewportLength), length) : length;
 }
 
 std::pair<double, double> ListLayout::contentSpan(float viewportLength) const {
-  const double length = ownLength();
+  const double length = ownLength() - config_.keyboardRoom;
   if (!config_.inverted) return {slack(viewportLength), slack(viewportLength) + length};
-  const double end = contentLength(viewportLength);
+  const double end = contentLength(viewportLength) - config_.keyboardRoom;
   return {end - length, end};
 }
 
@@ -737,7 +738,7 @@ double ListLayout::growShare(float viewportLength) const {
     grown += rows_[rowOf_[index]].length;
   }
   if (growers == 0) return 0;
-  const double used = config_.paddingStart + config_.paddingEnd + rowStart(static_cast<int>(rows_.size())) - grown;
+  const double used = ownLength() - config_.keyboardRoom - grown;
   return std::max(0.0, viewportLength - used) / static_cast<double>(growers);
 }
 
@@ -908,8 +909,7 @@ double ListLayout::rowStart(int row) const {
 
 double ListLayout::slack(float viewportLength) const {
   if (!config_.stackFromEnd && !justified()) return 0;
-  const double length = config_.paddingStart + rowStart(static_cast<int>(rows_.size())) + config_.paddingEnd;
-  const double free = std::max(0.0, viewportLength - length);
+  const double free = std::max(0.0, viewportLength - (ownLength() - config_.keyboardRoom));
   return config_.stackFromEnd || config_.justify == ListLayoutConfig::Justify::End ? free : free / 2;
 }
 

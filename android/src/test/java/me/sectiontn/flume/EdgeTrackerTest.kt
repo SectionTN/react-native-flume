@@ -49,4 +49,11 @@ class EdgeTrackerTest {
     assertEquals(EdgeDistances(600, 100), ListDistances.of(100, 1000, 300, inverted = true))
     assertEquals(EdgeDistances(100, 600), ListDistances.of(100, 1000, 300, inverted = false))
   }
+
+  @Test
+  fun theRoomForTheKeyboardIsNotBeforeTheEnd() {
+    assertEquals(EdgeDistances(100, 350), ListDistances.of(100, 1000, 300, inverted = false, keyboardRoomPx = 250))
+    assertEquals(EdgeDistances(300, 150), ListDistances.of(400, 1000, 300, inverted = true, keyboardRoomPx = 250))
+    assertEquals(EdgeDistances(700, 0), ListDistances.of(700, 1000, 300, inverted = false, keyboardRoomPx = 250))
+  }
 }

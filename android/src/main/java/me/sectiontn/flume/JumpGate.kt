@@ -28,6 +28,11 @@ class JumpGate<J>(private val waitMs: Long = ScrollTargets.JUMP_WAIT_MS) {
     return replaced
   }
 
+  // The same jump, for the same rows.
+  fun amend(change: (J) -> J) {
+    pending = pending?.let(change)
+  }
+
   fun rendered(slot: Int): J? {
     if (pending == null || !waiting.remove(slot) || waiting.isNotEmpty() || waitsForData) return null
     return take()
