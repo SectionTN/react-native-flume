@@ -35,6 +35,7 @@ class FlumeAdapter(
   var onFirstData: (() -> Unit)? = null
   // Every row binds again at the same data, which the list lays out without item animations.
   var onRebindAll: (() -> Unit)? = null
+  var onReplaceAll: (() -> Unit)? = null
   var onDataChanged: ((reset: Boolean, trigger: FollowTrigger) -> Unit)? = null
   // Rows came, went or changed places. The function gives a row's new position, null once it is gone.
   var onRowsMoved: ((after: (Int) -> Int?) -> Unit)? = null
@@ -207,6 +208,7 @@ class FlumeAdapter(
     val anchorLost = !reload && AnchorPolicy.losesEveryRow(laidOutDataIndices(), removed)
     val previous = rows
     val first = setCount(count)
+    if (reload && previous.dataCount > 0 && count > 0) onReplaceAll?.invoke()
     // Rows for an empty list open it, so they never count as an append.
     val trigger = if (first) FollowTrigger.Data else FollowTriggers.of(reload, removed, inserted, moved, count, geometry.inverted)
     // Only what draws the rows changed, so each one keeps its length and its column until it measures again.
