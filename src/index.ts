@@ -50,6 +50,7 @@ export type {
   OnViewableItemsChangedInfo,
   PressInfo,
   ReactCell,
+  ScrollComponentProps,
   ScrollHandler,
   ScrollResponder,
   SeparatorCellInfo,

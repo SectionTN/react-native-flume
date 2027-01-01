@@ -62,6 +62,7 @@ import {
 } from './props';
 import { layoutReader, rowsInView, type SentData, sentData } from './reading';
 import { canRunRows, nativeRows } from './rows/NativeRows';
+import { inScrollComponent } from './scroller';
 import { createSeparatorLinks, type SeparatorOf } from './separators';
 import {
   applySnapshot,
@@ -153,6 +154,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     itemsAreTrees,
     separatorBreaks,
     giveLinks,
+    hostRef,
     openingRows,
   } = given as FlumeInternals<T>;
   const {
@@ -1078,6 +1080,7 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
   }, [sendCommand]);
   useImperativeHandle(props.scrollViewRef, () => responder, [responder]);
   useImperativeHandle(props.refScrollView, () => responder, [responder]);
+  useImperativeHandle(hostRef, () => responder.getNativeScrollRef(), [responder]);
 
   const readerOf = useRef({ host, storeId, horizontal });
   readerOf.current = { host, storeId, horizontal };
@@ -1335,6 +1338,11 @@ const NativeRows = nativeRows(List as never) as ComponentType<Record<string, unk
 
 // A wrapper around the list, or the list alone.
 function FlumeWithRows<T>(props: FlumeProps<T>, ref: Ref<FlumeRef<T>>): ReactElement {
+  if (props.renderScrollComponent != null) {
+    return (
+      <InScrollComponent props={props as Record<string, unknown>} listRef={ref as Ref<FlumeRef>} />
+    );
+  }
   // Each of these draws or wraps rows itself, which a prepared row does not know yet.
   const drawsOtherwise =
     props.renderCell != null ||
@@ -1348,3 +1356,4 @@ function FlumeWithRows<T>(props: FlumeProps<T>, ref: Ref<FlumeRef<T>>): ReactEle
 }
 
 export const Flume = forwardRef(FlumeWithRows) as FlumeComponent;
+const InScrollComponent = inScrollComponent(Flume as never);

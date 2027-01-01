@@ -1,4 +1,12 @@
-import type { ComponentRef, ComponentType, ReactElement, ReactNode, Ref } from 'react';
+import type {
+  ComponentClass,
+  ComponentRef,
+  ComponentType,
+  ExoticComponent,
+  ReactElement,
+  ReactNode,
+  Ref,
+} from 'react';
 import type {
   AccessibilityRole,
   AccessibilityState,
@@ -9,6 +17,7 @@ import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
   RefreshControlProps,
+  ScrollViewProps,
   StyleProp,
   View,
   ViewProps,
@@ -491,6 +500,12 @@ export type SeparatorCellInfo<T> = {
   trailingItem: T | undefined;
 };
 
+// What renderScrollComponent is given: the props of the list and the component that draws it.
+export type ScrollComponentProps = ScrollViewProps & {
+  // biome-ignore lint/suspicious/noExplicitAny: each library types this prop after the scroll view it was made for
+  ScrollViewComponent: any;
+};
+
 export type FlumeOwnProps<T> = {
   data: Readonly<ArrayLike<T>> | null | undefined;
   renderCell?: ((item: T, index: number) => CellNode) | null;
@@ -598,6 +613,11 @@ export type FlumeOwnProps<T> = {
   onEndReachedThreshold?: number | null;
   onStartReached?: ((info: { distanceFromStart: number }) => void) | null;
   onStartReachedThreshold?: number | null;
+  // Another library's scroll component around the list. It has to render the ScrollViewComponent it is given.
+  renderScrollComponent?:
+    | ComponentClass<ScrollViewProps>
+    | ExoticComponent<ScrollComponentProps>
+    | ((props: ScrollComponentProps) => ReactNode);
   refreshing?: boolean | null;
   onRefresh?: (() => void) | null;
   // A RefreshControl element, or the spinner style alone (tintColor on iOS, colors on Android).
@@ -756,6 +776,8 @@ export type FlumeInternals<T = never> = {
   // Gives a part of a row what its component takes.
   // biome-ignore lint/suspicious/noExplicitAny: each part is typed by the rows it is in
   partOver?: (component: ComponentType<any>) => ComponentType<CellPartProps<T>>;
+  // Gets the native view with the methods of a ScrollView, for a scroll component around the list.
+  hostRef?: Ref<unknown>;
 };
 
 export type ListRenderItem<T> = ReactCell<T>;

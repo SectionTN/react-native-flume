@@ -200,7 +200,7 @@ Scrolling:
 | `directionalLockEnabled` | `boolean` | `false` | Keeps a drag on iOS to the direction it started in. |
 | `canCancelContentTouches` | `boolean` | `true` | Lets a drag on iOS cancel the touches of native controls inside the rows, as on ScrollView. |
 | `scrollToOverflowEnabled` | `boolean` | `false` | Lets `scrollToOffset` scroll past the ends of the content on iOS. |
-| `contentInset` | `Insets` | | Adds space around the content on iOS. |
+| `contentInset` | `Insets` | | Adds space around the content on iOS. In an inverted list, `top` is next to the first item, as on FlatList. |
 | `scrollIndicatorInsets` | `Insets` | | Insets the scroll bars on iOS. |
 | `automaticallyAdjustsScrollIndicatorInsets` | `boolean` | `true` | Insets the scroll bars on iOS for the safe area. |
 | `automaticallyAdjustKeyboardInsets` | `boolean` | `false` | Ends the list above the keyboard on iOS and keeps the input being typed in on screen. |
@@ -220,6 +220,7 @@ Visibility, loading and refresh:
 | `onRefresh` | `() => void` | | Adds pull to refresh and is called when the user pulls. |
 | `refreshing` | `boolean` | `false` | Shows the refresh spinner while it's `true`. |
 | `refreshControl` | `ReactElement \| { tintColor?, colors?, progressViewOffset? }` | | Takes a `RefreshControl` element, as on FlatList, or only the spinner style. `tintColor` works on iOS and `colors` on Android. Flume ignores an element's `title`, `titleColor`, `size` and `progressBackgroundColor`. |
+| `renderScrollComponent` | `(props) => ReactElement` | | Wraps the list in the scroll component of another library, such as `KeyboardChatScrollView`. See [Keyboard and bottom sheets](#keyboard-and-bottom-sheets). |
 | `progressViewOffset` | `number` | `0` | Moves the refresh spinner down by this many dp, as on FlatList. |
 
 The list view:
@@ -388,6 +389,46 @@ function postCell(post: { title: string }): CellNode {
 - Views from `@expo/ui` don't show, because they only draw inside its `Host`.
 
 If no library registered the name, the row shows an empty box and you get a warning.
+
+### Keyboard and bottom sheets
+
+`KeyboardChatScrollView` from [react-native-keyboard-controller](https://github.com/kirillzyusko/react-native-keyboard-controller) moves the messages of a chat together with the keyboard. Return it from `renderScrollComponent`:
+
+```tsx
+import { Flume } from 'react-native-flume';
+import { KeyboardChatScrollView } from 'react-native-keyboard-controller';
+
+export function Chat({ messages }: { messages: Message[] }) {
+  return (
+    <Flume
+      inverted
+      data={messages}
+      renderItem={({ item }) => <MessageRow message={item} />}
+      renderScrollComponent={(props) => <KeyboardChatScrollView {...props} />}
+    />
+  );
+}
+```
+
+The `props` include a `ScrollViewComponent`, which is the list itself. Your component has to render it, as `KeyboardChatScrollView` does. Otherwise the list shows without your component and you get a warning.
+
+For a list in a bottom sheet from [@gorhom/bottom-sheet](https://github.com/gorhom/react-native-bottom-sheet), wrap `Flume` once, outside your components:
+
+```tsx
+import {
+  createBottomSheetScrollableComponent,
+  SCROLLABLE_TYPE,
+} from '@gorhom/bottom-sheet';
+import { Flume } from 'react-native-flume';
+import Animated from 'react-native-reanimated';
+
+export const BottomSheetFlume = createBottomSheetScrollableComponent(
+  SCROLLABLE_TYPE.FLATLIST,
+  Animated.createAnimatedComponent(Flume),
+) as typeof Flume;
+```
+
+Then use `BottomSheetFlume` inside a `BottomSheet`. It takes the same props as `Flume`.
 
 ### Methods
 
