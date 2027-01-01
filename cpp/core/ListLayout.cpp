@@ -536,7 +536,7 @@ double ListLayout::contentLength(float viewportLength) const {
 
 double ListLayout::contentBox(float viewportLength) const {
   const double length = ownLength();
-  return config_.contentGrows ? std::max(static_cast<double>(viewportLength), length) : length;
+  return config_.contentGrows || config_.stackFromEnd ? std::max(static_cast<double>(viewportLength), length) : length;
 }
 
 std::pair<double, double> ListLayout::contentSpan(float viewportLength) const {

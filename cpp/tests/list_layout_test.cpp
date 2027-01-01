@@ -1339,14 +1339,15 @@ TEST_CASE("contentBox of short inverted content is its own length") {
   CHECK(layout.contentLength(400) == 400);
 }
 
-TEST_CASE("contentBox of short stack-from-end content is its own length") {
+TEST_CASE("contentBox of short stack-from-end content has the space above it") {
   ListLayoutConfig config;
   config.paddingStart = 10;
   config.paddingEnd = 10;
   config.stackFromEnd = true;
   ListLayout layout = measured(3, 50, config);
-  CHECK(layout.contentBox(400) == 170);
+  CHECK(layout.contentBox(400) == 400);
   CHECK(layout.contentLength(400) == 400);
+  CHECK(measured(20, 50, config).contentBox(400) == 1020);
 }
 
 TEST_CASE("contentBox of short justified content is its own length without growth") {

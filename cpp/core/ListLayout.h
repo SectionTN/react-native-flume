@@ -155,7 +155,7 @@ class ListLayout {
   bool readKnown();
   void forgetPlaced();
   double contentLength(float viewportLength) const;
-  // FlatList's content container: its own length, or the viewport's when the content grows.
+  // FlatList's content container: its own length, or the viewport's when the content grows. FlashList counts the space above a list that starts at the bottom.
   double contentBox(float viewportLength) const;
   // From the start of the padding to the end of it, at the bottom of a short list that sits there.
   std::pair<double, double> contentSpan(float viewportLength) const;
