@@ -2588,6 +2588,18 @@ describe('Flume ref', () => {
     expect(ref.current?.getNativeScrollRef()).toBe(host);
   });
 
+  it('the ref has the tag that findNodeHandle looks for', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const ref = createRef<FlumeRef>();
+    await act(async () => {
+      create(createElement(Flume, { data: [item], renderCell, ref }), {
+        createNodeMock: () => ({ __nativeTag: 42 }),
+      });
+    });
+    expect((ref.current as unknown as { __nativeTag: number }).__nativeTag).toBe(42);
+  });
+
   it("getNativeScrollRef returns a view with ScrollView's methods, as FlatList's does", async () => {
     installHost();
     const { Flume } = await import('../Flume');

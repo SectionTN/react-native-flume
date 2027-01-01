@@ -441,6 +441,8 @@ describe('SectionList ref', () => {
       names.map((name) => [name, params]),
     );
     expect(handle).not.toHaveProperty('scrollToIndex');
+    Object.assign(list.methods, { getNativeScrollRef: () => ({ __nativeTag: 42 }) });
+    expect(handle.__nativeTag).toBe(42);
   });
 });
 
