@@ -48,4 +48,14 @@ BatchUpdates toBatchUpdates(const ListOps& ops, int previousCount, bool reloadPe
   return batch;
 }
 
+bool leavesNone(const BatchUpdates& batch, const std::vector<int>& shown) {
+  if (shown.empty()) return false;
+  const auto [first, last] = std::minmax_element(shown.begin(), shown.end());
+  return std::all_of(shown.begin(), shown.end(), [&, first = *first, last = *last](int row) {
+    if (std::find(batch.deletes.begin(), batch.deletes.end(), row) != batch.deletes.end()) return true;
+    const auto move = std::find_if(batch.moves.begin(), batch.moves.end(), [row](const auto& one) { return one.first == row; });
+    return move != batch.moves.end() && (move->second < first || move->second > last);
+  });
+}
+
 }  // namespace flume

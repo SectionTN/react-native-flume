@@ -112,3 +112,18 @@ TEST_CASE("a changed row comes with the index it had, also when it moves or othe
   CHECK(batch.reconfigures == std::vector<int>{0, 3});
   CHECK(batch.rebinds == std::vector<std::pair<int, int>>{{4, 0}, {2, 3}});
 }
+
+TEST_CASE("a batch leaves none of the rows on the screen when each one goes or moves away from there") {
+  BatchUpdates batch;
+  batch.deletes = {10, 11, 12};
+  CHECK(leavesNone(batch, {10, 11, 12}));
+  CHECK_FALSE(leavesNone(batch, {10, 11, 12, 13}));
+  CHECK_FALSE(leavesNone(batch, {}));
+  batch.deletes = {10, 12};
+  batch.moves = {{11, 40}};
+  CHECK(leavesNone(batch, {10, 11, 12}));
+  // Two rows that swap are both still there.
+  batch.deletes = {};
+  batch.moves = {{10, 11}, {11, 10}};
+  CHECK_FALSE(leavesNone(batch, {10, 11}));
+}
