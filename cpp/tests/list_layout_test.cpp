@@ -1368,6 +1368,45 @@ TEST_CASE("contentBox stretches to the viewport when the content grows") {
   CHECK(measured(20, 50, config).contentBox(400) == 1020);
 }
 
+TEST_CASE("room for the keyboard lengthens the scroll range and is not content") {
+  ListLayoutConfig config;
+  config.paddingEnd = 10 + 300;
+  config.keyboardRoom = 300;
+  const ListLayout layout = measured(20, 50, config);
+  CHECK(layout.contentLength(400) == 1310);
+  CHECK(layout.contentBox(400) == 1010);
+  config.contentGrows = true;
+  CHECK(measured(3, 50, config).contentBox(400) == 400);
+}
+
+TEST_CASE("room for the keyboard lets short content at the end scroll up by it") {
+  ListLayoutConfig config;
+  config.paddingEnd = 10;
+  config.inverted = true;
+  const double bare = measured(3, 50, config).rectOf(0, 100, 400).y;
+  config.paddingEnd = 10 + 300;
+  config.keyboardRoom = 300;
+  CHECK(measured(3, 50, config).contentLength(400) == 700);
+  CHECK(measured(3, 50, config).rectOf(0, 100, 400).y == bare);
+  config.inverted = false;
+  config.justify = ListLayoutConfig::Justify::End;
+  CHECK(measured(3, 50, config).contentLength(400) == 700);
+  CHECK(measured(3, 50, config).rectOf(0, 100, 400).y == 240);
+  // Without a place at the end, the content scrolls only as far as it is long.
+  config.justify = ListLayoutConfig::Justify::Start;
+  CHECK(measured(3, 50, config).contentLength(400) == 460);
+}
+
+TEST_CASE("an empty row keeps its length when the keyboard takes room") {
+  ListLayoutConfig config;
+  config.emptyIndex = 0;
+  ListLayout layout = measured(1, 50, config);
+  CHECK(layout.emptyMinLength(400) == 400);
+  config.paddingEnd = config.keyboardRoom = 300;
+  layout.configure(config, {});
+  CHECK(layout.emptyMinLength(400) == 400);
+}
+
 TEST_CASE("a list that opens in the middle counts the rows before at the mean, whenever one measures") {
   for (const bool inverted : {false, true}) {
     CAPTURE(inverted);

@@ -52,4 +52,15 @@ class ContentPlacementTest {
     assertEquals(300, ContentPlacement.footerMinPx(contentStart = 0, footerStart = 300, viewportPx = 600))
     assertEquals(0, ContentPlacement.footerMinPx(contentStart = 0, footerStart = 700, viewportPx = 600))
   }
+
+  @Test
+  fun shortContentFollowsTheKeyboard() {
+    // It stays where it is as the room opens, goes where a scroll puts it, and no further than the room.
+    assertEquals(0, ContentPlacement.liftPx(askedPx = null, nowPx = 0, roomPx = 300))
+    assertEquals(120, ContentPlacement.liftPx(askedPx = 120, nowPx = 0, roomPx = 300))
+    assertEquals(300, ContentPlacement.liftPx(askedPx = 400, nowPx = 0, roomPx = 300))
+    // Content that is new to the list, or that got short, shows over the keyboard.
+    assertEquals(300, ContentPlacement.liftPx(askedPx = null, nowPx = null, roomPx = 300))
+    assertEquals(0, ContentPlacement.liftPx(askedPx = null, nowPx = 300, roomPx = 0))
+  }
 }

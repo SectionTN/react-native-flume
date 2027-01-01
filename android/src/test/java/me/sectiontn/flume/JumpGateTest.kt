@@ -17,6 +17,16 @@ class JumpGateTest {
   }
 
   @Test
+  fun aWaitingJumpKeepsItsSlotsWhenItsTargetMoves() {
+    val gate = JumpGate<String>()
+    gate.amend { "none" }
+    assertNull(gate.pending)
+    gate.request("a", setOf(1), nowMs = 0)
+    gate.amend { it + "b" }
+    assertEquals("ab", gate.rendered(1))
+  }
+
+  @Test
   fun aNewerJumpReplacesTheWaitingOne() {
     val gate = JumpGate<String>()
     gate.request("a", setOf(1), nowMs = 0)

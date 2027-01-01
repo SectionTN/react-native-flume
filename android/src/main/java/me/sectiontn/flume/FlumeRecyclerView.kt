@@ -308,6 +308,9 @@ class FlumeRecyclerView(context: Context) :
   override fun getRightPaddingOffset(): Int = paddingRight
   override fun getBottomPaddingOffset(): Int = paddingBottom
 
+  // The share of the bottom padding that is room for the keyboard, where the content has ended.
+  var keyboardRoomPx = 0
+
   // The content box fills the view, so nothing is left past its end.
   var contentGrows = false
     set(value) {
@@ -374,7 +377,7 @@ class FlumeRecyclerView(context: Context) :
     }
     return ContentBackground.span(
       firstStart, lastEnd, hasFirst, hasLast,
-      if (horizontal) paddingLeft else paddingTop, if (horizontal) paddingRight else paddingBottom,
+      if (horizontal) paddingLeft else paddingTop, if (horizontal) paddingRight else paddingBottom - keyboardRoomPx,
       if (horizontal) width else height,
     )
   }

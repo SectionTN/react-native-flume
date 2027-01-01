@@ -42,6 +42,7 @@ internal class RowHold(private val list: ListManager, private val grid: Boolean,
   // The direction of the last scroll. Rows load late on the way to the start.
   var towardStart = false
   private var laidEndPx = 0
+  private var laidRoomPx = 0
   private val lm get() = list.views
 
   // The position and the offset to ask for, null where RecyclerView is right.
@@ -52,9 +53,15 @@ internal class RowHold(private val list: ListManager, private val grid: Boolean,
     chosen = state.isPreLayout
     read = null
     top = null
-    if (scrollAsked || lm.focusedChild != null) return null
-    val held = before?.takeIf { !state.isPreLayout && it.row.parent != null && !isRemoved(it.row) }
-      ?: (if (list.stacksFromEnd) rowCutByEnd().takeIf { !decided } else rowToHold(cuts = !decided)) ?: return null
+    val roomMoved = list.keyboardRoomPx != laidRoomPx && lm.childCount > 0
+    if (roomMoved) list.short?.stays()
+    if (scrollAsked) return null
+    val held = before?.takeIf { !state.isPreLayout && it.row.parent != null && !isRemoved(it.row) } ?: when {
+      roomMoved -> rowOnScreen()
+      lm.focusedChild != null -> null
+      list.stacksFromEnd -> rowCutByEnd().takeIf { !decided }
+      else -> rowToHold(cuts = !decided)
+    } ?: return null
     if (state.isPreLayout) {
       kept = held
       return null
@@ -91,11 +98,19 @@ internal class RowHold(private val list: ListManager, private val grid: Boolean,
 
   fun laidOut() {
     laidEndPx = endEdgePx
+    laidRoomPx = list.keyboardRoomPx
   }
 
   private val endEdgePx get() = if (list.horizontal) lm.width - lm.paddingRight else lm.height - lm.paddingBottom
 
   private fun placeOf(held: Held) = lm.getPosition(held.row) to held.offsetPx
+
+  // The room for the keyboard moves the list's end, not the rows.
+  private fun rowOnScreen(): Held? {
+    val rows = (0 until lm.childCount).mapNotNull(lm::getChildAt).filter { !isRemoved(it) && startsRow(lm.getPosition(it)) }
+    val row = rows.filter { list.endOf(it) > 0 && list.startOf(it) < sizePx }.ifEmpty { rows }.minByOrNull(lm::getPosition) ?: return null
+    return Held(row, if (list.reversed) endEdgePx - list.endOf(row) else list.startOf(row) - startPaddingPx)
+  }
 
   private fun rowToHold(cuts: Boolean): Held? {
     val edgePx = if (list.reversed) laidEndPx else if (list.horizontal) lm.paddingLeft else lm.paddingTop

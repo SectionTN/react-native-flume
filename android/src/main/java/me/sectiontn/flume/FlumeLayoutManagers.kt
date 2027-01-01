@@ -13,7 +13,7 @@ object ExtraLayoutSpace {
 }
 
 private fun ListManager.viewportPx(): Int =
-  if (horizontal) views.width - views.paddingLeft - views.paddingRight else views.height - views.paddingTop - views.paddingBottom
+  if (horizontal) views.width - views.paddingLeft - views.paddingRight else views.height - views.paddingTop - views.paddingBottom + keyboardRoomPx
 
 private fun OffsetSource?.live(): OffsetSource? = this?.takeIf { it.active }
 
@@ -30,6 +30,8 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
   override val reversed get() = reverseLayout
   override val stacksFromEnd get() = stackFromEnd
   override var drawDistancePx = -1
+  override var keyboardRoomPx = 0
+  override val short = ShortContent(this)
   override var onLaidOut: (() -> Unit)? = null
   override var onScrolledBy: (() -> Unit)? = null
   override var offsets: OffsetSource? = null
@@ -82,7 +84,7 @@ class FlumeLinearLayoutManager(context: Context, orientation: Int, reverse: Bool
 
   // Each scroll step lays out the rows it brings in, whose lengths the offset model then takes.
   override fun scrollVerticallyBy(dy: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
-    super.scrollVerticallyBy(dy, recycler, state).also {
+    (short.scrollBy(dy) ?: super.scrollVerticallyBy(dy, recycler, state)).also {
       if (dy != 0) hold.towardStart = dy < 0
       onScrolledBy?.invoke()
     }
@@ -114,6 +116,8 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
   override val reversed get() = reverseLayout
   override val stacksFromEnd get() = stackFromEnd
   override var drawDistancePx = -1
+  override var keyboardRoomPx = 0
+  override val short = ShortContent(this)
   override var onLaidOut: (() -> Unit)? = null
   override var onScrolledBy: (() -> Unit)? = null
   override var offsets: OffsetSource? = null
@@ -174,7 +178,7 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
 
   // Each scroll step lays out the rows it brings in, whose lengths the offset model then takes.
   override fun scrollVerticallyBy(dy: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
-    super.scrollVerticallyBy(dy, recycler, state).also {
+    (short.scrollBy(dy) ?: super.scrollVerticallyBy(dy, recycler, state)).also {
       if (dy != 0) hold.towardStart = dy < 0
       onScrolledBy?.invoke()
     }
@@ -201,7 +205,7 @@ class FlumeGridLayoutManager(context: Context, spanCount: Int, orientation: Int,
 
 // What each layout pass ends with, once the rows are in place.
 internal fun ListManager.settle(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
-  placeShortContent(state)
+  short?.place(state)
   endPin?.let { pinEnd(it, recycler, state) }
   cardPin?.let { pinCard(it, recycler, state) }
   focusPin?.let { pinFocus(it, recycler, state) }
@@ -389,30 +393,6 @@ data class LayoutShape(
   }
 }
 
-// FlatList's flexGrow content with justifyContent: short upright content moves to its place after every layout.
-private fun ListManager.placeShortContent(state: RecyclerView.State) {
-  val lm = views
-  if (justify == ContentJustify.Start || state.isPreLayout || lm.childCount == 0 || reversed) return
-  var first = Int.MAX_VALUE
-  var last = Int.MIN_VALUE
-  var hasFirst = false
-  var hasLast = false
-  for (i in 0 until lm.childCount) {
-    val child = lm.getChildAt(i) ?: continue
-    first = minOf(first, if (horizontal) lm.getDecoratedLeft(child) else lm.getDecoratedTop(child))
-    last = maxOf(last, if (horizontal) lm.getDecoratedRight(child) else lm.getDecoratedBottom(child))
-    val position = lm.getPosition(child)
-    if (position == 0) hasFirst = true
-    if (position == state.itemCount - 1) hasLast = true
-  }
-  if (!hasFirst || !hasLast) return
-  val start = if (horizontal) lm.paddingLeft else lm.paddingTop
-  val end = if (horizontal) lm.width - lm.paddingRight else lm.height - lm.paddingBottom
-  val shift = ContentPlacement.shift(justify, first, last, start, end)
-  if (shift == 0) return
-  if (horizontal) lm.offsetChildrenHorizontal(shift) else lm.offsetChildrenVertical(shift)
-}
-
 // contentContainerStyle justifyContent with flexGrow, as the share of the free space that goes before short content.
 enum class ContentJustify(val lead: Float) {
   Start(0f),
@@ -436,6 +416,9 @@ object ContentPlacement {
     if (content >= viewport) return 0
     return viewportStart + ((viewport - content) * justify.lead).toInt() - firstStart
   }
+
+  // How far short content is up over the keyboard: where a scroll asked for it, else where it was, else at its end.
+  fun liftPx(askedPx: Int?, nowPx: Int?, roomPx: Int): Int = (askedPx ?: nowPx ?: roomPx).coerceIn(0, roomPx)
 
   // A growing footer takes what the rows above it leave of the viewport.
   fun footerMinPx(contentStart: Int, footerStart: Int, viewportPx: Int): Int = growSharePx(viewportPx, footerStart - contentStart, 1)

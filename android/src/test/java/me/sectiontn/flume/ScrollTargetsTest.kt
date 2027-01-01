@@ -130,6 +130,23 @@ class ScrollTargetsTest {
   }
 
   @Test
+  fun aTargetOfAnInvertedListLandsAboveTheKeyboard() {
+    // The row starts at 300, so three rows show behind the keyboard.
+    assertEquals(47..56, ScrollTargets.landedRows(50, 0f, 1000, 100, { 100 }, startPaddingPx = 300, startRoomPx = 300))
+    // At the far end it touches the edge of the list, 600 from the keyboard.
+    assertEquals(41..50, ScrollTargets.landedRows(50, 1f, 1000, 100, { 100 }, startPaddingPx = 300, startRoomPx = 300))
+  }
+
+  @Test
+  fun aScrollOfTheFrameThatClosesTheKeyboardGoesWithItsRoom() {
+    val asked = JumpTarget.Offset(336.0)
+    assertEquals(JumpTarget.Offset(0.0), ScrollTargets.withRoom(asked, -336, inverted = true))
+    // As the room opens the scroll is meant for it, and an upright list has the room past its end.
+    assertEquals(asked, ScrollTargets.withRoom(asked, 336, inverted = true))
+    assertEquals(asked, ScrollTargets.withRoom(asked, -336, inverted = false))
+  }
+
+  @Test
   fun aTargetWithoutALengthTakesNoRoomFromTheRowsAfterIt() {
     val lengths = { at: Int -> if (at == 50) 0 else if (at == 49) 900 else 100 }
     assertEquals(50..60, ScrollTargets.landedRows(50, 0f, 1000, 100, lengths))

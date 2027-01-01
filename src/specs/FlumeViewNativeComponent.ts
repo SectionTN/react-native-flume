@@ -159,6 +159,9 @@ export interface NativeProps extends ViewProps {
     bottom?: CodegenTypes.Double;
     right?: CodegenTypes.Double;
   }>;
+  // Android only: what react-native-keyboard-controller sends its scroll component to make room for the keyboard.
+  contentInsetTop?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
+  contentInsetBottom?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
   contentInsetAdjustmentBehavior?: CodegenTypes.WithDefault<
     'automatic' | 'scrollableAxes' | 'never' | 'always',
     'never'

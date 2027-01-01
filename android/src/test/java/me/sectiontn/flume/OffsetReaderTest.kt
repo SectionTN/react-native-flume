@@ -7,7 +7,13 @@ import kotlin.math.abs
 
 class OffsetReaderTest {
   // Rows of 100 px inside padding of 16 and 16, in the visual frame, so an inverted list starts its last row at the top.
-  private class RowsModel(var count: Int, private val inverted: Boolean = false, private val rowPx: Int = 100, private val modelPx: Double = 100.0) : OffsetModel {
+  private class RowsModel(
+    var count: Int,
+    private val inverted: Boolean = false,
+    private val rowPx: Int = 100,
+    private val modelPx: Double = 100.0,
+    private val roomPx: Int = 0,
+  ) : OffsetModel {
     override fun configure(config: OffsetModelConfig, fullSpanPositions: IntArray) = Unit
     override fun reset(storeId: Int, rows: ListRows) = Unit
     override fun components(storeId: Int, rows: ListRows, fullSpanPositions: IntArray) = Unit
@@ -28,11 +34,11 @@ class OffsetReaderTest {
     override fun takeMeans() = Unit
     override fun catchUp(firstShown: Int, lastShown: Int) = false
     override fun startPx(position: Int, viewportPx: Int): Double = 16.0 + modelPx * (if (inverted) count - 1 - position else position)
-    override fun contentStartPx(position: Int, viewportPx: Int): Double = 16.0 + modelPx * position
+    override fun contentStartPx(position: Int, viewportPx: Int): Double = 16.0 + roomPx + modelPx * position
     override fun screenPx(from: Int, to: Int): Int = rowPx * (to - from)
     override fun viewErrorPx(position: Int): Double = rowPx - modelPx
     override fun itemLengthPx(position: Int): Int = 100
-    override fun contentLengthPx(viewportPx: Int): Double = 32.0 + modelPx * count
+    override fun contentLengthPx(viewportPx: Int): Double = if (roomPx > 0) (viewportPx + roomPx).toDouble() else 32.0 + modelPx * count
     override fun contentBoxPx(viewportPx: Int): Double = contentLengthPx(viewportPx)
 
     override fun measuredWithin(lengthPx: Int): Boolean = true
@@ -44,7 +50,8 @@ class OffsetReaderTest {
     override val attached = true
     override val viewportPx = 400
     override val paddingStartPx = 16
-    override val paddingEndPx = 16
+    override var paddingEndPx = 16
+    override var keyboardRoomPx = 0
     override var reversed = false
     override var lastPosition = -1
     override fun samples(): List<ChildSample> = children
@@ -73,6 +80,20 @@ class OffsetReaderTest {
     val offset = reader.offsetPx()
     assertEquals(600, offset)
     assertEquals(32, ScrollMetrics.fromContentStart(offset, reader.rangePx(), reader.extentPx(), true))
+  }
+
+  @Test
+  fun shortContentReadsHowFarItIsOverTheKeyboard() {
+    // Two rows of an inverted list, 20 px up over a keyboard of 100.
+    val frame = Frame(listOf(sample(0, 264), sample(1, 164))).also {
+      it.reversed = true
+      it.lastPosition = 1
+      it.paddingEndPx = 116
+      it.keyboardRoomPx = 100
+    }
+    val read = OffsetReader(RowsModel(2, inverted = true, roomPx = 100), frame).read()!!
+    assertEquals(80.0, read.reportedPx, 0.0)
+    assertEquals(20, read.leftPx)
   }
 
   @Test

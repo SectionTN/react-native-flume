@@ -7,6 +7,8 @@ data class OffsetModelConfig(
   val lanes: Int = 1,
   val paddingStartPx: Int = 0,
   val paddingEndPx: Int = 0,
+  // The share of it that is room for the keyboard.
+  val keyboardRoomPx: Int = 0,
   val paddingCrossStartPx: Int = 0,
   val paddingCrossEndPx: Int = 0,
   val estimatedPx: Float = -1f,
@@ -26,11 +28,11 @@ data class OffsetModelConfig(
   val masonryInTurn: Boolean = false,
   val rightToLeft: Boolean = false,
 ) {
-  // Padding start, end, cross start, cross end, estimate, floor, separator, main gap, grid row gap, column gap, lane insets.
+  // Padding start, end, cross start, cross end, estimate, floor, separator, main gap, grid row gap, column gap, lane insets, room.
   fun floats(): FloatArray = floatArrayOf(
     paddingStartPx.toFloat(), paddingEndPx.toFloat(), paddingCrossStartPx.toFloat(), paddingCrossEndPx.toFloat(),
     estimatedPx, floorPx, separatorPx, mainGapPx, gridRowGapPx,
-    crossGapPx.toFloat(), laneInsetStartPx.toFloat(), laneInsetEndPx.toFloat(),
+    crossGapPx.toFloat(), laneInsetStartPx.toFloat(), laneInsetEndPx.toFloat(), keyboardRoomPx.toFloat(),
   )
 
   // Horizontal, inverted, lanes, stack from end, justify as 0 start, 1 center or 2 end, growing footer, growing content, masonry,

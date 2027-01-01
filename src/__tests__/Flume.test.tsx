@@ -1379,12 +1379,15 @@ describe('Flume props', () => {
         data: [item],
         renderCell,
         nativeID: 'list',
+        // Not in the types, from the scroll component of react-native-keyboard-controller.
+        ...({ contentInsetBottom: 300 } as object),
         pointerEvents: 'box-none',
         accessibilityRole: 'list',
       }),
     );
     expect(tree.root.find((node) => String(node.type) === 'FlumeView').props).toMatchObject({
       nativeID: 'list',
+      contentInsetBottom: 300,
       pointerEvents: 'box-none',
       accessibilityRole: 'list',
     });
