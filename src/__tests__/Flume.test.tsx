@@ -1390,6 +1390,39 @@ describe('Flume props', () => {
     });
   });
 
+  it('is the scroll view of renderScrollComponent, which gets the native view', async () => {
+    installHost();
+    const { Flume } = await import('../Flume');
+    const scrollRef = { current: null as unknown };
+    const list = { current: null as unknown };
+    const tree = await mount(
+      createElement(Flume, {
+        data: [item, { id: 'b' }],
+        renderCell,
+        initialScrollIndex: 1,
+        ref: list as never,
+        renderScrollComponent: ({ ScrollViewComponent, ...props }) =>
+          createElement(ScrollViewComponent, {
+            ...props,
+            ref: scrollRef,
+            contentOffset: { x: 0, y: 0 },
+            contentInsetBottom: 300,
+          }),
+      }),
+    );
+    const native = tree.root.find((node) => String(node.type) === 'FlumeView');
+    expect(native.props).toMatchObject({
+      emitScrollEvents: true,
+      contentInsetBottom: 300,
+      initialScrollIndex: 1,
+      initialOffset: -1,
+    });
+    expect(native.props).not.toHaveProperty('renderScrollComponent');
+    expect(native.props).not.toHaveProperty('hostRef');
+    expect(list.current).toHaveProperty('scrollToIndex');
+    expect(scrollRef.current).toHaveProperty('scrollTo');
+  });
+
   it('keeps ignored props off the native view', async () => {
     installHost();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

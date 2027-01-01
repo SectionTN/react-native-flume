@@ -1,5 +1,5 @@
-import type { ComponentType, ExoticComponent, ReactElement, ReactNode } from 'react';
-import type { ScrollViewProps, ViewProps } from 'react-native';
+import type { ReactNode } from 'react';
+import type { ViewProps } from 'react-native';
 import type { FlumeInternals, FlumeOwnProps, FlumeProps } from './types';
 
 // Taken from a method, whose parameters compare both ways: FlatList's own type has no null in data.
@@ -73,11 +73,6 @@ export type IgnoredProps = {
   /** @deprecated Flume draws its first rows at once and does not use this. */
   showImmediately?: boolean;
   /** @deprecated Flume cannot use this. See the migration guide. */
-  renderScrollComponent?:
-    | ComponentType<ScrollViewProps>
-    | ExoticComponent<ScrollViewProps>
-    | ((props: ScrollViewProps) => ReactElement | null);
-  /** @deprecated Flume cannot use this. See the migration guide. */
   StickyHeaderComponent?: unknown;
   /** @deprecated Flume cannot use this. See the migration guide. */
   overrideProps?: object;
@@ -117,7 +112,6 @@ export const IGNORED_KEYS = [
   'experimental_hideItemsUntilMeasured',
   'recycleItems',
   'showImmediately',
-  'renderScrollComponent',
   'StickyHeaderComponent',
   'overrideProps',
   'innerViewRef',
@@ -126,6 +120,7 @@ export const IGNORED_KEYS = [
 ] as const satisfies readonly (keyof IgnoredProps)[];
 
 export const OWN_KEYS = [
+  'renderScrollComponent',
   'data',
   'renderCell',
   'renderSeparatorCell',
@@ -271,7 +266,6 @@ const MISSING = [
   'onMetricsChange',
   'onUserScroll',
   'experimental_adaptiveRender',
-  'renderScrollComponent',
   'StickyHeaderComponent',
   'automaticallyAdjustContentInsets',
   'maximumZoomScale',
@@ -309,6 +303,7 @@ const INTERNAL_KEYS = [
   'nativePrefix',
   'separatorBreaks',
   'partOver',
+  'hostRef',
   'pressesById',
   'onCellImage',
   'onCellLayout',
