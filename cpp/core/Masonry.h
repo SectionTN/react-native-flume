@@ -46,6 +46,7 @@ class Masonry {
   // Whether an item keeps its start while others change. One before first grows upwards when it gets its length, and the ones under
   // another that grew in view move down.
   bool stays(int index) const;
+  int splitAt() const { return split_; }  // the first item that is placed from the screen and not from the top, -1 when all are from there
   void place();  // before any of the ones below, after a change
   // The items to measure before one shows at the top of the screen, so that the two parts meet out of view, the nearest first.
   std::vector<int> ahead(int index, int most) const;
@@ -69,7 +70,7 @@ class Masonry {
     bool placed = false;  // start and end are right, which one that moved has yet to get
     bool over = true;  // ends before the screen, for those from top to first
     bool grew = false;  // in view, since the last frame
-    bool pushed = false;  // to another start, by one that grew
+    bool pushed = false;  // by one that grew, or about to be when it grows again
     bool waits = false;  // for its length, between others in view that have theirs, and keeps its lane
     bool shown = false;
     bool hangs = false;  // on the screen's side of the split, where it keeps its lane too
@@ -86,6 +87,9 @@ class Masonry {
   };
   void forgetLanes();
   void touch(int index);
+  void pushUp(int index);
+  void pushDown(int index);
+  void push(int index, int past, int step);
   void placeAll(const std::vector<Lane>* before = nullptr);  // where the lanes ended at the split before some in view grew
   void moveLines(const std::vector<Lane>& before);
   static void unplace(Slot& slot);  // it has no lane until the next place

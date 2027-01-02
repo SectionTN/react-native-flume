@@ -585,6 +585,7 @@ Masonry splitInView(int lanes, unsigned seed, std::vector<Masonry::Item>& items,
   for (int i = 195; i < top; i++) masonry.show(i);
   const double line = masonry.start(200) + 1;
   masonry.see(first, 218, 199, 219, line);
+  CHECK(masonry.splitAt() == 205);
   return masonry;
 }
 
@@ -970,6 +971,7 @@ TEST_CASE("masonry screen: a full-width row under the split moves only as far as
 }
 
 TEST_CASE("masonry screen: what is under a wide row moves as one when a narrow one over it grows at the split") {
+  int count = 0;
   for (unsigned seed = 1; seed <= 30; seed++) {
     CAPTURE(seed);
     std::vector<Masonry::Item> items;
@@ -980,6 +982,7 @@ TEST_CASE("masonry screen: what is under a wide row moves as one when a narrow o
     masonry.see(206, 218, 199, 219, masonry.start(200) + 1);
     const int lane = masonry.lane(203);
     if (masonry.lane(202) != lane && masonry.lane(202) != lane + 1) continue;
+    count++;
     std::vector<double> before;
     for (int i = 205; i < 219; i++) before.push_back(masonry.start(i));
     items[202].length += 50;
@@ -991,4 +994,79 @@ TEST_CASE("masonry screen: what is under a wide row moves as one when a narrow o
     }
     CHECK(moves.size() <= 1);
   }
+  CHECK(count > 0);
+}
+
+TEST_CASE("masonry screen: a row at the split that gets narrow again is not drawn over the one above it") {
+  for (unsigned seed = 1; seed <= 30; seed++) {
+    CAPTURE(seed);
+    std::vector<Masonry::Item> items;
+    Masonry masonry = splitInView(3, seed, items, 206);
+    const auto see = [&] { masonry.see(206, 218, 199, 219, masonry.start(200) + 1); };
+    const auto set = [&](int index, double length, int span) {
+      items[index].length = length;
+      items[index].span = span;
+      masonry.set(index, items[index]);
+      masonry.place();
+    };
+    set(205, items[205].length, 3);
+    see();
+    set(203, items[203].length + 60, 1);
+    set(205, items[205].length, 1);
+    for (int a = 195; a < 219; a++) {
+      for (int b = a + 1; b < 219; b++) {
+        if (masonry.lane(a) == masonry.lane(b)) CHECK(masonry.start(b) >= masonry.end(a) - 0.01);
+      }
+    }
+  }
+}
+
+TEST_CASE("masonry screen: a row that was pushed and then moves does not hold the list") {
+  int first = 0;
+  Masonry masonry = cutByTop(first, 3);
+  masonry.set(99, {950, 3, true, true});
+  masonry.place();
+  masonry.move(118, 108);
+  masonry.place();
+  CHECK_FALSE(masonry.stays(108));
+}
+
+TEST_CASE("masonry screen: a wide row with room over it does not hold the list while the one over it grows") {
+  Masonry masonry;
+  masonry.configure({.lanes = 3, .gap = 8});
+  masonry.reset(120);
+  // Row 99 ends 50 before row 100, and the wide row 102 goes under both.
+  for (int i = 0; i < 120; i++) masonry.set(i, {i == 99 ? 850.f : i == 100 ? 900.f : i == 101 ? 1500.f : 100.f, i == 102 ? 2 : 1, true, true});
+  masonry.place();
+  for (int i = 90; i < 110; i++) masonry.show(i);
+  const double line = masonry.start(99) + 400;
+  masonry.see(102, 108, 99, 109, line);
+  REQUIRE(masonry.lane(102) == std::min(masonry.lane(99), masonry.lane(100)));
+  const double start = masonry.start(102);
+  masonry.set(99, {880, 1, true, true});
+  masonry.place();
+  CHECK(masonry.start(102) == doctest::Approx(start));
+  CHECK_FALSE(masonry.stays(102));
+}
+
+TEST_CASE("masonry screen: a row that grew upwards does not hold the list, nor the ones it pushed up") {
+  int first = 0;
+  Masonry masonry;
+  masonry.configure({.lanes = 3, .gap = 8});
+  masonry.reset(200);
+  for (int i = 0; i < 200; i++) masonry.set(i, {i == 99 ? 900.f : 100.f, 1, true, i != 99});
+  masonry.place();
+  for (int i = 90; i < 130; i++) masonry.show(i);
+  const double line = masonry.start(99) + 400;
+  first = 100;
+  for (int i = 100; i < 125; i++) {
+    if (masonry.end(i) <= line) first = i + 1;
+  }
+  masonry.see(first, 125, 99, 126, line);
+  masonry.set(99, {1000, 1, true, true});
+  masonry.place();
+  masonry.set(99, {1050, 1, true, true});
+  masonry.place();
+  CHECK_FALSE(masonry.stays(99));
+  CHECK(masonry.stays(first));
 }
