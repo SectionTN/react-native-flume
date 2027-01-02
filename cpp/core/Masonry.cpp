@@ -500,6 +500,8 @@ void Masonry::run(int from, int to) {
   for (int i = from; i < to; i++) {
     Slot& slot = slots_[i];
     const int span = spanOf(slot);
+    // One in view that waits for its length would move the rows of two lanes if it went to another.
+    slot.hangs = slot.hangs || (sees() && !slot.shown && slot.lane >= 0 && i >= top_ && i <= seenLast_);
     const bool keeps = slot.shown || slot.hangs;
     slot.lane = laneFor(slot, span, next);
     // Room is between two items, so the first one of a lane has none.

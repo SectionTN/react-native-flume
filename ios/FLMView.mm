@@ -2047,6 +2047,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     if (![self isMoving] && !_collectionView.isTracking && !_scrollToOverflowEnabled && UIView.inheritedAnimationDuration == 0) {
       [_layout keepBeforeEnd];
     }
+    [_layout tellSeen];
     [self evaluateFirstVisible];
     [self tellContentMove];
   }

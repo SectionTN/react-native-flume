@@ -205,10 +205,9 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   _model->setBreaks(std::move(breaks));
   _model->setKnown(self.knownLengths);
   std::vector<int> retyped;
+  // It shows other rows next, so none of these has to stay.
   if (_update && _update->outcome == flume::AnchorOutcome::KeepOffset) {
     _model->see(0, 0, _viewportLength);
-  } else {
-    [self tellSeen];
   }
   {
     const auto model = _model.access();
@@ -353,7 +352,8 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return _model->ahead(index, most);
 }
 
-// Before rows of a masonry list change or get their lengths. What happens above the screen then moves no column on it.
+// Once for each frame, since the rows that come in between have shown nowhere yet. What happens above the ones in view then moves
+// no column of a masonry list on the screen.
 - (void)tellSeen
 {
   if (!_config.masonry) {
@@ -603,7 +603,6 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
   // Each length places every item after it again, so all of them go in at once.
   if (!wall.empty()) {
-    [self tellSeen];
     _measureMoved += _model->setLengths(wall, _measureAnchor, _measureViewport, ops != nullptr).anchorMoved;
   }
 }
@@ -1721,7 +1720,6 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 // With the row in place that the user reads, see readingMove in ListLayout.h. A React row tells no more than its new length.
 - (flume::LengthChange)placeLength:(float)length at:(int)index viewport:(float)viewportLength
 {
-  [self tellSeen];
   const double start = [self viewportFor:self.collectionView.bounds].start;
   const BOOL reads = index == _changedCut || (_model->measured(index) && _readsOn != nil && _readsOn());
   std::optional<double> move;
