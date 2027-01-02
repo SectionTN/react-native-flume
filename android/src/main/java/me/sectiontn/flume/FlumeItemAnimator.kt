@@ -146,7 +146,8 @@ class FlumeItemAnimator : DefaultItemAnimator() {
     val list = holder.itemView.parent as? View ?: return
     if (!ViewTypes.isData(holder.itemViewType)) return
     val shows = { at: ItemHolderInfo? -> at != null && at.right > 0 && at.left < list.width && at.bottom > 0 && at.top < list.height }
-    turnover.row(shows(before), shows(after), holder.itemId in laid)
+    // After a reload a row has no place to slide in from, also when it was laid out before.
+    turnover.row(shows(before), shows(after), near = before != null && holder.itemId in laid)
   }
 
   private fun cellOf(holder: RecyclerView.ViewHolder) = holder.itemView as? FlumeCellView
