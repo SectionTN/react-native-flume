@@ -8,18 +8,23 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-# The token can comment but not push, so a review cannot change the repository.
 permissions:
-  actions: read
   contents: read
-  pull-requests: write
 
 jobs:
+  # Holds the key, so it can only read. Nothing here runs code of the pull request.
   review:
     # A pull request from a fork does not get the key.
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      from: ${{ steps.pick.outputs.from }}
+      review: ${{ steps.review.outputs.structured_output }}
 
     steps:
       - name: Checkout
@@ -29,9 +34,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The review reads React Native and Yoga in node_modules.
-      - name: Setup
-        uses: ./.github/actions/setup
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # The review reads React Native and Yoga in node_modules. Their install scripts stay off.
+      - name: Install the sources
+        run: yarn install --immutable --mode=skip-build
 
       # Counts from the last review that finished, so a canceled one leaves no commit out.
       - name: Pick the commits
@@ -41,29 +51,74 @@ jobs:
           BASE: origin/${{ github.event.pull_request.base.ref }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
-          last=$(gh run list --workflow review.yml --branch "$BRANCH" --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
-          if [ -n "$last" ] && git merge-base --is-ancestor "$last" HEAD && ! git merge-base --is-ancestor "$last" "$BASE"; then
-            echo "what=high --include-nits --include-pre-existing --max-findings all $last..HEAD" >> "$GITHUB_OUTPUT"
-          else
-            echo "what=xhigh --include-nits --include-pre-existing --max-findings all $BASE...HEAD" >> "$GITHUB_OUTPUT"
+          from=$(gh run list --workflow review.yml --branch "$BRANCH" --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+          if [ -z "$from" ] || ! git merge-base --is-ancestor "$from" HEAD || git merge-base --is-ancestor "$from" "$BASE"; then
+            from=$(git merge-base "$BASE" HEAD)
           fi
+          echo "from=$from" >> "$GITHUB_OUTPUT"
+
+      # Anyone can comment here, so only earlier reviews and people who can write to the repository count.
+      - name: Collect the earlier comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          known='select(.user.login == "github-actions[bot]" or (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")))'
+          {
+            gh pr view "$PR" --json title,body --jq '"\(.title)\n\n\(.body)\n"'
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --paginate --jq ".[] | $known | \"Review by \(.user.login):\n\(.body)\n\""
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/comments" --paginate --jq ".[] | $known | \"\(.path):\(.line // .original_line) by \(.user.login):\n\(.body)\n\""
+          } > .pull-request.txt
 
       - name: Review
+        id: review
         uses: anthropics/claude-code-action@e64b670fe3349ddab6c8e02eb5d8fa3abfa981ae # v1.0.298
+        env:
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           prompt: |
-            Review pull request ${{ github.event.pull_request.number }} of ${{ github.repository }}. Its last commit is checked out.
+            Review the last commits of a pull request. They are checked out. `.pull-request.txt` has its title, its text and the comments on it.
 
-            1. Read what is on it already: `gh pr view ${{ github.event.pull_request.number }} --comments` and `gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments --paginate`.
-            2. Run the code-review skill with these arguments: `${{ steps.pick.outputs.what }}`
-            3. Check each finding against the code yourself, and drop the ones that do not hold.
-            4. Post each finding that is left with mcp__github_inline_comment__create_inline_comment and `confirmed: true`, on the line that causes it. Leave out what an earlier comment says already. A finding on a line outside the diff goes into the summary.
-            5. Write one summary with `gh pr comment ${{ github.event.pull_request.number }} --edit-last --create-if-none --body "..."`: each finding in one line with its severity, the earlier findings that the new commits fix, and the risky paths you followed that hold.
+            1. Read `.pull-request.txt`.
+            2. Run the code-review skill with these arguments: `xhigh --include-nits --include-pre-existing --max-findings all ${{ steps.pick.outputs.from }}..HEAD`
+            3. Return every finding it reports, each on the line that causes it. It has checked them, so leave out only what an earlier comment says already. `problem` says what the user of a list sees and why, `example` the input that leads there, `fix` the change to make. Say so when the code does not prove it.
+            4. In `fixed`, name the earlier findings that these commits fix. In `followed`, name the risky paths you followed that are right.
 
-            Write short, plain sentences in ASCII. No praise, no emoji, no headings.
+            Write short, plain sentences in ASCII, with code in backticks.
           claude_args: |
             --model claude-opus-5-6
             --max-budget-usd 10
-            --allowedTools "Read,Grep,Glob,Agent,Skill,mcp__github_inline_comment__create_inline_comment,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git grep:*),Bash(git blame:*),Bash(git merge-base:*),Bash(git status:*),Bash(git ls-files:*),Bash(git rev-parse:*),Bash(sed -n:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*)"
+            --permission-mode dontAsk
+            --allowedTools "Skill(code-review),Skill(code-review:*)"
+            --json-schema '{"type":"object","additionalProperties":false,"required":["findings","fixed","followed"],"properties":{"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","severity","problem","example","fix"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["important","pre_existing","nit"]},"problem":{"type":"string"},"example":{"type":"string"},"fix":{"type":"string"}}}},"fixed":{"type":"array","items":{"type":"string"}},"followed":{"type":"array","items":{"type":"string"}}}}'
+
+      # The action hides the error, such as a spending limit that is reached.
+      - name: Say why it failed
+        if: ${{ failure() }}
+        run: jq -r '.[] | select(.type == "result") | .result // .subtype' "$RUNNER_TEMP/claude-execution-output.json"
+
+  # Can write to the pull request, so it has no key and runs no model.
+  post:
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Post the review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          FROM: ${{ needs.review.outputs.from }}
+          REVIEW: ${{ needs.review.outputs.review }}
+        run: node scripts/post-review.mjs
