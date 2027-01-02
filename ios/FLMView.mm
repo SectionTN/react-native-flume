@@ -1263,16 +1263,13 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
 }
 
-// The data rows on the screen, by their positions before a change.
+// The data rows on the screen, by their positions before a change. Not from the cells, which have the pinned header far from its place.
 - (std::vector<int>)shownDataRows
 {
-  std::vector<int> shown;
-  for (NSIndexPath *path in _collectionView.indexPathsForVisibleItems) {
-    const int position = static_cast<int>(path.item);
-    if (_rows.dataIndex(position) >= 0) {
-      shown.push_back(position);
-    }
-  }
+  const FLMViewport viewport = [_layout viewportFor:_collectionView.bounds];
+  // A row whose edge rounds into the screen is not in view.
+  std::vector<int> shown = [_layout itemsFrom:viewport.start + 0.5 to:viewport.start + viewport.length - 0.5];
+  std::erase_if(shown, [&](int position) { return _rows.dataIndex(position) < 0; });
   return shown;
 }
 
