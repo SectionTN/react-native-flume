@@ -8,6 +8,7 @@ const {
   HEAD: head,
   FROM: from,
   REVIEW: review,
+  RESULT: result,
 } = process.env;
 const MOST = 60000;
 const LABELS = { important: 'Important', pre_existing: 'Older than this change', nit: 'Nit' };
@@ -46,13 +47,14 @@ async function shownLines() {
   }
 }
 
+// Code as it is: a fence, or a run of backticks up to the same run in one paragraph.
+const CODE = /```[\s\S]*?```|(`+)(?:(?!\1(?!`)|\n[ \t]*(?:\n|[-*#]))[\s\S])+\1(?!`)/;
+const CODE_OR_NAME = new RegExp(`${CODE.source}|@(?=\\w)`, 'g');
 // Outside code, @objc or @property would call the person with that name.
 const quiet = (text) =>
   text
     .replace(/sk-ant-[\w-]+/g, '[removed]')
-    .split(/(```[\s\S]*?```|`(?:[^`\n]|\n(?!\n))*`)/)
-    .map((part, i) => (i % 2 ? part : part.replace(/@(?=\w)/g, '@<!-- -->')))
-    .join('');
+    .replace(CODE_OR_NAME, (part) => (part === '@' ? '@<!-- -->' : part));
 
 // Each part on its own, as a backtick without a partner ends with its paragraph.
 const textOf = ({ severity, problem, example, fix }) =>
@@ -75,18 +77,16 @@ const count = Object.entries(LABELS)
   .map(([many, label]) => `${many} ${label}`)
   .join(', ');
 
-const outcome = count
-  ? `Found: ${count}.`
-  : complete
-    ? open.length > 0
-      ? 'Found nothing new.'
-      : 'Found no problem.'
-    : 'Found nothing in what it read.';
+const news = open.length > 0 ? 'Found nothing new' : 'Found no problem';
+const outcome = count ? `Found: ${count}.` : complete ? `${news}.` : `${news} in what it read.`;
 const whereOf = ({ path, line }) =>
-  shown.has(path) ? `\`${path}:${line}\`` : `\`${path}:${line}\`, not in this diff`;
+  shown.has(path)
+    ? `\`${path}:${line}\`, where GitHub takes no comment`
+    : `\`${path}:${line}\`, not in this diff`;
 const body = [
   `Read ${from.slice(0, 7)} to ${head.slice(0, 7)}. ${outcome}`,
   complete ? '' : `**This review is not complete.** ${quiet(missing)}`,
+  result === 'failure' && complete ? '**The run failed after this review.**' : '',
   ...outside.map((one) => `${whereOf(one)}\n\n${textOf(one)}`),
   listOf('Still there from an earlier review:', open),
   listOf('Fixed since an earlier review:', fixed),
@@ -99,7 +99,10 @@ const request = {
   commit_id: head,
   event: 'COMMENT',
   // GitHub refuses a longer one, and the comments with it.
-  body: body.length > MOST ? `${body.slice(0, MOST)}\n\nThe rest did not fit.` : body,
+  body:
+    body.length > MOST
+      ? `${body.slice(0, MOST)}\n\nThe rest did not fit, of ${outside.length} findings without a line in the diff.`
+      : body,
   comments: inDiff.map((one) => ({
     path: one.path,
     line: one.line,

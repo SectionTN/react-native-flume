@@ -1,4 +1,5 @@
 name: Review
+run-name: 'Review of #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}'
 # Reviews a pull request by the rules in REVIEW.md: all of it when it opens, then the commits each push adds.
 on:
   pull_request:
@@ -51,12 +52,12 @@ jobs:
           BASE: origin/${{ github.event.pull_request.base.ref }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           ACTION: ${{ github.event.action }}
-          CREATED: ${{ github.event.pull_request.created_at }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           all=$(git merge-base "$BASE" HEAD)
           from=
           if [ "$ACTION" = synchronize ]; then
-            from=$(gh run list --workflow review.yml --branch "$BRANCH" --created ">=$CREATED" --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+            from=$(gh run list --workflow review.yml --branch "$BRANCH" --status success --limit 50 --json headSha,displayTitle --jq "map(select(.displayTitle | startswith(\"Review of #$PR:\")))[0].headSha // empty")
           fi
           if [ -z "$from" ] || ! git merge-base --is-ancestor "$from" HEAD || git merge-base --is-ancestor "$from" "$BASE" ||
             [ -n "$(git rev-list --merges "$from"..HEAD)" ]; then
@@ -97,11 +98,11 @@ jobs:
             Review the last commits of a pull request. They are checked out. `.pull-request.txt` has its title, its text and the comments on it.
 
             1. Read `.pull-request.txt` and the rules in `REVIEW.md`.
-            2. Run the code-review skill with these arguments: `xhigh --include-nits --include-pre-existing --max-findings all ${{ steps.pick.outputs.from }}..HEAD` It runs in a context of its own, so tell it to answer with its findings as text and to leave StructuredOutput to you. When it answers without a report, review the whole diff yourself.
+            2. Run the code-review skill with exactly these arguments, as it takes more text for a part of the range: `xhigh --include-nits --include-pre-existing --max-findings all ${{ steps.pick.outputs.from }}..HEAD`. When it comes back without a report on this range, review the whole diff yourself.
             3. Check each finding against the code. Drop only what the code contradicts and what an earlier comment says already.
             4. Return the others, each on the line that causes it. `problem` says what the user of a list sees and why, `example` the input that leads there, `fix` the change to make. Say so when the code does not prove it.
             5. In `fixed`, name the earlier findings that these commits fix. In `followed`, name the risky paths you followed that are right.
-            6. In `open`, name the earlier findings that are still there.
+            6. In `open`, name the earlier findings that are still there, but not the ones that a maintainer answered with a no.
             7. Set `complete` to false when nobody read the whole diff, or you could not read REVIEW.md, and say in `missing` what was in the way. Otherwise `missing` is empty.
 
             Write short, plain sentences in ASCII, with code in backticks.
@@ -126,7 +127,7 @@ jobs:
   # Can write to the pull request, so it does not get the token and runs no model.
   post:
     needs: review
-    if: ${{ !cancelled() && needs.review.outputs.review }}
+    if: ${{ !cancelled() && (needs.review.result == 'success' || needs.review.outputs.review) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -146,4 +147,5 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           FROM: ${{ needs.review.outputs.from }}
           REVIEW: ${{ needs.review.outputs.review }}
+          RESULT: ${{ needs.review.result }}
         run: node scripts/post-review.mjs
