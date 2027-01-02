@@ -50,20 +50,19 @@ async function shownLines() {
 const quiet = (text) =>
   text
     .replace(/sk-ant-[\w-]+/g, '[removed]')
-    .split(/(```[\s\S]*?```|`[^`]*`)/)
+    .split(/(```[\s\S]*?```|`(?:[^`\n]|\n(?!\n))*`)/)
     .map((part, i) => (i % 2 ? part : part.replace(/@(?=\w)/g, '@<!-- -->')))
     .join('');
 
+// Each part on its own, as a backtick without a partner ends with its paragraph.
 const textOf = ({ severity, problem, example, fix }) =>
-  quiet(
-    [`**${LABELS[severity]}.** ${problem}`, example, fix && `Fix: ${fix}`]
-      .filter(Boolean)
-      .join('\n\n'),
-  );
+  [`**${LABELS[severity]}.** ${quiet(problem)}`, quiet(example), fix && `Fix: ${quiet(fix)}`]
+    .filter(Boolean)
+    .join('\n\n');
 const listOf = (title, items) =>
   items.length ? `${title}\n\n${items.map((item) => `- ${quiet(item)}`).join('\n')}` : '';
 
-const { complete, missing, findings, fixed, followed } = JSON.parse(review);
+const { complete, missing, findings, fixed, open, followed } = JSON.parse(review);
 const shown = await shownLines();
 const inDiff = findings.filter(({ path, line }) => shown.get(path)?.has(line));
 const outside = findings.filter((finding) => !inDiff.includes(finding));
@@ -79,17 +78,17 @@ const count = Object.entries(LABELS)
 const outcome = count
   ? `Found: ${count}.`
   : complete
-    ? 'Found no problem.'
+    ? open.length > 0
+      ? 'Found nothing new.'
+      : 'Found no problem.'
     : 'Found nothing in what it read.';
-// Null for a file whose diff is too large for GitHub to give.
 const whereOf = ({ path, line }) =>
-  shown.has(path) && !shown.get(path)
-    ? `\`${path}:${line}\``
-    : `\`${path}:${line}\`, not in this diff`;
+  shown.has(path) ? `\`${path}:${line}\`` : `\`${path}:${line}\`, not in this diff`;
 const body = [
   `Read ${from.slice(0, 7)} to ${head.slice(0, 7)}. ${outcome}`,
   complete ? '' : `**This review is not complete.** ${quiet(missing)}`,
   ...outside.map((one) => `${whereOf(one)}\n\n${textOf(one)}`),
+  listOf('Still there from an earlier review:', open),
   listOf('Fixed since an earlier review:', fixed),
   listOf('Followed through the code and found right:', followed),
 ]
@@ -111,5 +110,3 @@ const request = {
 
 if (process.argv.includes('--print')) console.log(JSON.stringify(request, null, 2));
 else console.log((await github(`pulls/${pr}/reviews`, request)).html_url);
-// A failed run is no finished review, so the next one reads these commits again.
-if (!complete) process.exitCode = 1;

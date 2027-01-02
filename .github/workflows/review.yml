@@ -51,11 +51,12 @@ jobs:
           BASE: origin/${{ github.event.pull_request.base.ref }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           ACTION: ${{ github.event.action }}
+          CREATED: ${{ github.event.pull_request.created_at }}
         run: |
           all=$(git merge-base "$BASE" HEAD)
           from=
           if [ "$ACTION" = synchronize ]; then
-            from=$(gh run list --workflow review.yml --branch "$BRANCH" --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+            from=$(gh run list --workflow review.yml --branch "$BRANCH" --created ">=$CREATED" --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
           fi
           if [ -z "$from" ] || ! git merge-base --is-ancestor "$from" HEAD || git merge-base --is-ancestor "$from" "$BASE" ||
             [ -n "$(git rev-list --merges "$from"..HEAD)" ]; then
@@ -96,11 +97,12 @@ jobs:
             Review the last commits of a pull request. They are checked out. `.pull-request.txt` has its title, its text and the comments on it.
 
             1. Read `.pull-request.txt` and the rules in `REVIEW.md`.
-            2. Run the code-review skill with these arguments: `xhigh --include-nits --include-pre-existing --max-findings all ${{ steps.pick.outputs.from }}..HEAD`
+            2. Run the code-review skill with these arguments: `xhigh --include-nits --include-pre-existing --max-findings all ${{ steps.pick.outputs.from }}..HEAD` It runs in a context of its own, so tell it to answer with its findings as text and to leave StructuredOutput to you. When it answers without a report, review the whole diff yourself.
             3. Check each finding against the code. Drop only what the code contradicts and what an earlier comment says already.
             4. Return the others, each on the line that causes it. `problem` says what the user of a list sees and why, `example` the input that leads there, `fix` the change to make. Say so when the code does not prove it.
             5. In `fixed`, name the earlier findings that these commits fix. In `followed`, name the risky paths you followed that are right.
-            6. Set `complete` to false when you could not read the whole diff or REVIEW.md, and say in `missing` what was in the way. Otherwise `missing` is empty.
+            6. In `open`, name the earlier findings that are still there.
+            7. Set `complete` to false when nobody read the whole diff, or you could not read REVIEW.md, and say in `missing` what was in the way. Otherwise `missing` is empty.
 
             Write short, plain sentences in ASCII, with code in backticks.
           claude_args: |
@@ -108,16 +110,23 @@ jobs:
             --max-budget-usd 10
             --permission-mode dontAsk
             --allowedTools "Skill(code-review),Skill(code-review:*)"
-            --json-schema '{"type":"object","additionalProperties":false,"required":["complete","missing","findings","fixed","followed"],"properties":{"complete":{"type":"boolean"},"missing":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","severity","problem","example","fix"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["important","pre_existing","nit"]},"problem":{"type":"string"},"example":{"type":"string"},"fix":{"type":"string"}}}},"fixed":{"type":"array","items":{"type":"string"}},"followed":{"type":"array","items":{"type":"string"}}}}'
+            --json-schema '{"type":"object","additionalProperties":false,"required":["complete","missing","findings","fixed","open","followed"],"properties":{"complete":{"type":"boolean"},"missing":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","severity","problem","example","fix"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["important","pre_existing","nit"]},"problem":{"type":"string"},"example":{"type":"string"},"fix":{"type":"string"}}}},"fixed":{"type":"array","items":{"type":"string"}},"open":{"type":"array","items":{"type":"string"}},"followed":{"type":"array","items":{"type":"string"}}}}'
 
-      # The action hides the error, such as a spending limit that is reached.
+      # A failed run is no finished review, so the next one reads these commits again. What it found is posted all the same.
+      - name: Fail when it is not complete
+        env:
+          REVIEW: ${{ steps.review.outputs.structured_output }}
+        run: jq -e .complete <<< "$REVIEW"
+
+      # The action hides the error, such as a limit that is reached.
       - name: Say why it failed
-        if: ${{ failure() }}
+        if: ${{ failure() && steps.review.conclusion == 'failure' }}
         run: jq -r '.[] | select(.type == "result") | .result // .subtype' "$RUNNER_TEMP/claude-execution-output.json"
 
   # Can write to the pull request, so it does not get the token and runs no model.
   post:
     needs: review
+    if: ${{ !cancelled() && needs.review.outputs.review }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
