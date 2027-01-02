@@ -225,12 +225,13 @@ class FlumeView(context: Context) : FrameLayout(context) {
       recycler.requestLayout()
     }
 
+  // By the size the next layout has. The RecyclerView still has the one before while the list opens or turns.
   private val wall = object : Wall {
-    override fun tiles(fromPx: Int, toPx: Int) = model.tiles(fromPx, toPx, recycler.width, recycler.height)
+    override fun tiles(fromPx: Int, toPx: Int) = model.tiles(fromPx, toPx, geometry.widthPx, geometry.heightPx)
 
-    override fun tile(position: Int) = model.tile(position, recycler.width, recycler.height)
+    override fun tile(position: Int) = model.tile(position, geometry.widthPx, geometry.heightPx)
 
-    override fun contentPx() = model.contentLengthPx(recycler.height).roundToInt()
+    override fun contentPx() = model.contentLengthPx(geometry.heightPx).roundToInt()
 
     override fun measured() {
       pushLengths()
@@ -265,8 +266,8 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val last = rows.itemCount - 1
     if (shape?.masonry == true) {
       measureRowsBefore(rows.itemCount)
-      val edge = if (inverted) recycler.paddingTop else model.contentLengthPx(recycler.height).roundToInt() - recycler.paddingBottom
-      return WallPlace.lastOf(model.tiles(edge - 1, edge + 1, recycler.width, recycler.height), inverted) ?: last
+      val edge = if (inverted) recycler.paddingTop else wall.contentPx() - recycler.paddingBottom
+      return WallPlace.lastOf(wall.tiles(edge - 1, edge + 1), inverted) ?: last
     }
     var first = last
     while (!startsGridRow(first)) first--
@@ -1688,12 +1689,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val position = at.position.coerceIn(0, rows.itemCount - 1)
     val itemPx = if (ScrollTargets.needsLength(viewPosition)) rowLengthPx(position) else 0
     val offsetPx = ScrollTargets.offsetPx(viewPosition, at.viewOffsetPx, boxLengthPx(at.padded), itemPx)
-    val edgePx = WallPlace.askedEdgePx(offsetPx, inverted, recycler.height, recycler.paddingTop, recycler.paddingBottom)
-    var shown = WallPlace.landed(wall, position, edgePx, inverted, recycler.height, leadPx)
+    val edgePx = WallPlace.askedEdgePx(offsetPx, inverted, geometry.heightPx, recycler.paddingTop, recycler.paddingBottom)
+    var shown = WallPlace.landed(wall, position, edgePx, inverted, geometry.heightPx, leadPx)
     // Worklet rows get their lengths first, which can bring others into view.
     while (true) {
       measureRowsBefore(shown.last + 1)
-      val now = WallPlace.landed(wall, position, edgePx, inverted, recycler.height, leadPx)
+      val now = WallPlace.landed(wall, position, edgePx, inverted, geometry.heightPx, leadPx)
       if (now.last <= shown.last) return now
       shown = now
     }
