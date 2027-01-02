@@ -1,7 +1,6 @@
 #include "core/LevelLanes.h"
 
 #include <algorithm>
-#include <numeric>
 
 namespace flume {
 
@@ -9,10 +8,15 @@ namespace {
 
 constexpr int kMostRounds = 200;
 constexpr double kBetter = 1e-3;
+// What each gap can take without anyone seeing it.
+constexpr double kGoodGap = 0.5;
+// From each lane, the last ones that can change lanes first. The order of those before them stays right.
+constexpr int kLastItems = 4;
 
 // The lanes as they are, and how uneven they get when length moves from one to another.
 struct Lanes {
   std::vector<double> rooms;
+  std::vector<int> at;
 
   // By the sum of the squares around the mean, which a move between two lanes changes by their two terms alone.
   double change(int from, int to, double length) const {
@@ -22,34 +26,22 @@ struct Lanes {
     rooms[from] += length;
     rooms[to] -= length;
   }
+  double uneven() const {
+    const auto [least, most] = std::minmax_element(rooms.begin(), rooms.end());
+    return *most - *least;
+  }
 };
 
-}  // namespace
-
-std::vector<int> levelLanes(const std::vector<double>& lengths, std::vector<double> rooms, bool inOrder) {
+// One item to another lane, two that change lanes, or two for one, whichever helps the most, while it helps.
+void even(Lanes& sides, const std::vector<double>& lengths, int first) {
+  std::vector<int>& at = sides.at;
   const int count = static_cast<int>(lengths.size());
-  const int lanes = static_cast<int>(rooms.size());
-  std::vector<int> at(lengths.size(), 0);
-  if (lanes < 2) return at;
-  const int fixed = inOrder ? std::min(count, lanes) : 0;
-  Lanes sides{std::move(rooms)};
-  for (int i = 0; i < fixed; i++) {
-    at[i] = i;
-    sides.rooms[i] -= lengths[i];
-  }
-  std::vector<int> order(static_cast<size_t>(count - fixed));
-  std::iota(order.begin(), order.end(), fixed);
-  std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return lengths[a] > lengths[b]; });
-  for (int i : order) {
-    at[i] = static_cast<int>(std::max_element(sides.rooms.begin(), sides.rooms.end()) - sides.rooms.begin());
-    sides.rooms[at[i]] -= lengths[i];
-  }
-  // One item to another lane, two that change lanes, or two for one, whichever helps the most, while it helps.
+  const int lanes = static_cast<int>(sides.rooms.size());
   for (int round = 0; round < kMostRounds; round++) {
     double best = -kBetter;
     int moves[3] = {-1, -1, -1};
     int to = 0;
-    for (int a = fixed; a < count; a++) {
+    for (int a = first; a < count; a++) {
       for (int lane = 0; lane < lanes; lane++) {
         if (lane == at[a]) continue;
         const double change = sides.change(at[a], lane, lengths[a]);
@@ -59,7 +51,7 @@ std::vector<int> levelLanes(const std::vector<double>& lengths, std::vector<doub
         moves[1] = moves[2] = -1;
         to = lane;
       }
-      for (int b = fixed; b < count; b++) {
+      for (int b = first; b < count; b++) {
         if (at[a] == at[b]) continue;
         const double change = sides.change(at[a], at[b], lengths[a] - lengths[b]);
         if (change >= best) continue;
@@ -71,10 +63,10 @@ std::vector<int> levelLanes(const std::vector<double>& lengths, std::vector<doub
       }
     }
     if (moves[0] < 0) {
-      for (int a = fixed; a < count; a++) {
+      for (int a = first; a < count; a++) {
         for (int c = a + 1; c < count; c++) {
           if (at[a] != at[c]) continue;
-          for (int b = fixed; b < count; b++) {
+          for (int b = first; b < count; b++) {
             if (at[a] == at[b]) continue;
             const double change = sides.change(at[a], at[b], lengths[a] + lengths[c] - lengths[b]);
             if (change >= best) continue;
@@ -87,7 +79,7 @@ std::vector<int> levelLanes(const std::vector<double>& lengths, std::vector<doub
         }
       }
     }
-    if (moves[0] < 0) break;
+    if (moves[0] < 0) return;
     const int from = at[moves[0]];
     for (int k : {moves[0], moves[1]}) {
       if (k < 0) continue;
@@ -99,7 +91,33 @@ std::vector<int> levelLanes(const std::vector<double>& lengths, std::vector<doub
       at[moves[2]] = from;
     }
   }
-  return at;
+}
+
+}  // namespace
+
+std::vector<int> levelLanes(const std::vector<double>& lengths, std::vector<double> starts, std::vector<double> rooms, bool inOrder) {
+  const int count = static_cast<int>(lengths.size());
+  const int lanes = static_cast<int>(rooms.size());
+  Lanes sides{std::move(rooms), std::vector<int>(lengths.size(), 0)};
+  if (lanes < 2) return sides.at;
+  const int fixed = inOrder ? std::min(count, lanes) : 0;
+  // Each to the lane that ends first, as in the rest of the list.
+  for (int i = 0; i < count; i++) {
+    const int lane = i < fixed ? i : static_cast<int>(std::min_element(starts.begin(), starts.end()) - starts.begin());
+    sides.at[i] = lane;
+    sides.rooms[lane] -= lengths[i];
+    starts[lane] += lengths[i];
+  }
+  const double good = kGoodGap * count / lanes;
+  Lanes best = sides;
+  for (int last = kLastItems * lanes; best.uneven() > good; last *= 2) {
+    const int first = std::max(fixed, count - last);
+    Lanes next = sides;
+    even(next, lengths, first);
+    if (next.uneven() < best.uneven()) best = std::move(next);
+    if (first == fixed) break;
+  }
+  return best.at;
 }
 
 }  // namespace flume

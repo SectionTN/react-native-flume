@@ -249,7 +249,10 @@ void ListLayout::see(double start, double end, float viewportLength) {
   const auto [top, last] = std::minmax_element(items.begin(), items.end());
   const double line = insideOf(config_.inverted ? end : start, viewportLength);
   int measured = -1;
-  for (int index : items) measured = known(index) ? std::max(measured, index) : measured;
+  for (int index : items) {
+    // A full-width one goes under all columns, wherever the ones over it are.
+    if (known(index) && spanOf(index) < config_.lanes) measured = std::max(measured, index);
+  }
   // At the start of the list there is nothing above to grow into, so all of them count from there.
   if (*top == 0 || line <= kEdgeSlop) {
     masonry_.see(0, *last, 0, measured + 1);

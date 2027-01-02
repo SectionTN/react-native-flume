@@ -6,6 +6,7 @@
 #include <random>
 
 #include "core/ListLayout.h"
+#include "core/Masonry.h"
 
 using namespace flume;
 
@@ -470,9 +471,12 @@ TEST_CASE("masonry screen: late rows that get their lengths together move no dra
     } else {
       for (int at : {0, 1, 2, 3}) screen.give(at);
     }
-    std::vector<float> lanes;
-    for (int at = 0; at < 6; at++) lanes.push_back(screen.layout.rectOf(at, 400, kView).x);
-    return lanes;
+    std::vector<double> places;
+    for (int at = 0; at < 6; at++) {
+      places.push_back(screen.layout.rectOf(at, 400, kView).x);
+      places.push_back(screen.topOf(at));
+    }
+    return places;
   };
   CHECK(run(true) == run(false));
 }
@@ -555,4 +559,140 @@ TEST_CASE("masonry screen: a header above the screen that measures last moves no
       CHECK(screen.apart([&] { screen.give(21); }, kSame) < 0.5);
     }
   }
+}
+
+namespace {
+
+// A far jump and a fast way back up: row 204 has no length yet, so the wall is split at 205, and both sides of that are in view.
+Masonry splitInView(int lanes, unsigned seed, std::vector<Masonry::Item>& items, int first) {
+  const std::vector<float> lengths = heights(300, seed);
+  Masonry masonry;
+  masonry.configure({.lanes = lanes, .gap = 8});
+  masonry.reset(300);
+  items.clear();
+  for (int i = 0; i < 300; i++) items.push_back({lengths[i], 1, true, i != 204});
+  for (int i = 0; i < 300; i++) masonry.set(i, items[i]);
+  masonry.place();
+  for (int i = 0; i < 300; i++) masonry.show(i);
+  masonry.see(230, 245, 230, 246, masonry.start(230));
+  items[150].length += 90;
+  masonry.set(150, items[150]);
+  masonry.place();
+  for (int i = 195; i < 230; i++) masonry.show(i);
+  const double line = masonry.start(200) + 1;
+  masonry.see(first, 218, 199, 219, line);
+  return masonry;
+}
+
+}  // namespace
+
+TEST_CASE("masonry screen: a row in view that grows over the split of the wall moves its own column only") {
+  for (unsigned seed = 1; seed <= 30; seed++) {
+    CAPTURE(seed);
+    std::vector<Masonry::Item> items;
+    Masonry masonry = splitInView(3, seed, items, 206);
+    std::vector<double> before;
+    for (int i = 205; i < 219; i++) before.push_back(masonry.start(i));
+    items[203].length += 200;
+    masonry.set(203, items[203]);
+    masonry.place();
+    for (int i = 205; i < 219; i++) {
+      CAPTURE(i);
+      if (masonry.lane(i) != masonry.lane(203)) CHECK(masonry.start(i) == doctest::Approx(before[i - 205]));
+    }
+  }
+}
+
+TEST_CASE("masonry screen: a row in view gets wider under the split of the wall while one over it grows") {
+  for (unsigned seed = 1; seed <= 30; seed++) {
+    CAPTURE(seed);
+    std::vector<Masonry::Item> items;
+    Masonry masonry = splitInView(3, seed, items, 209);
+    int wide = -1;
+    for (int i = 205; i < 209; i++) wide = masonry.lane(i) == 2 ? i : wide;
+    if (wide < 0) continue;
+    items[203].length += 60;
+    items[wide].span = 2;
+    masonry.set(203, items[203]);
+    masonry.set(wide, items[wide]);
+    masonry.place();
+    CHECK(masonry.lane(wide) >= 0);
+    CHECK(masonry.lane(wide) <= 1);
+  }
+}
+
+TEST_CASE("masonry screen: rows that load over a footer in view go under the shortest column") {
+  std::vector<float> lengths;
+  for (int i = 0; i < 12; i++) lengths.push_back(i % 2 == 0 ? 300.f : 100.f);
+  lengths.push_back(40);
+  Screen screen(2, lengths, {12});
+  screen.give(12);
+  screen.layout.place(0, 12);
+  screen.layout.see(0, kView, kView);
+  std::vector<std::pair<int, float>> all;
+  for (int i = 0; i < 12; i++) all.emplace_back(i, lengths[i]);
+  screen.layout.setLengths(all, 0, kView);
+  double ends[2] = {0, 0};
+  for (int i = 0; i < 12; i++) {
+    const ItemRect rect = screen.layout.rectOf(i, 400, kView);
+    ends[rect.x > 100] = rect.y + rect.height;
+  }
+  CHECK(std::fabs(ends[0] - ends[1]) <= 300);
+}
+
+TEST_CASE("masonry screen: the row that stays is the one in view that grew") {
+  Masonry masonry;
+  masonry.configure({.lanes = 2, .gap = 8});
+  masonry.reset(200);
+  for (int i = 0; i < 200; i++) masonry.set(i, {100, 1, true, i != 101});
+  masonry.place();
+  for (int i = 90; i < 120; i++) masonry.show(i);
+  masonry.see(102, 115, 100, 116, masonry.start(100) + 1);
+  const double top = masonry.start(100);
+  masonry.set(100, {250, 1, true, true});
+  masonry.place();
+  CHECK(masonry.stays() == 100);
+  CHECK(masonry.start(100) == top);
+  masonry.see(102, 115, 100, 116, masonry.start(100) + 1);
+  CHECK(masonry.stays() == 102);
+}
+
+TEST_CASE("masonry screen: a row that just got its length in view keeps its column until it is drawn") {
+  Masonry masonry;
+  masonry.configure({.lanes = 2, .gap = 8});
+  masonry.reset(20);
+  for (int i = 0; i < 20; i++) masonry.set(i, {100, 1, true, i != 2});
+  masonry.place();
+  for (int i : {0, 1, 3, 4, 5}) masonry.show(i);
+  masonry.see(0, 5, 0, 6, 0);
+  const int lane = masonry.lane(2);
+  masonry.set(2, {90, 1, true, true});
+  masonry.place();
+  masonry.see(0, 5, 0, 6, 0);
+  masonry.set(lane == 0 ? 0 : 1, {400, 1, true, true});
+  masonry.place();
+  CHECK(masonry.lane(2) == lane);
+}
+
+TEST_CASE("masonry screen: on the way back up an item stays close to the ones next to it") {
+  double sum = 0;
+  for (unsigned seed = 1; seed <= 30; seed++) {
+    Screen screen(3, heights(600, seed));
+    screen.jumpTo(0);
+    screen.jumpTo(300);
+    double most = 0;
+    while (screen.offset > 0) {
+      screen.climb(1);
+      const auto there = screen.seen();
+      const auto [first, last] = std::minmax_element(there.begin(), there.end());
+      double least = screen.topOf(*last);
+      for (int i = *last; i >= *first; i--) {
+        most = std::max(most, screen.topOf(i) - least);
+        least = std::min(least, screen.topOf(i));
+      }
+    }
+    sum += most;
+  }
+  // How far one starts under a later one, at most, on the average. Two columns end up to one item apart.
+  CHECK(sum / 30 < 350);
 }
