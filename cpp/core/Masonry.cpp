@@ -358,7 +358,11 @@ void Masonry::level(int from, int to, int hung, bool flat) {
     letLanesGo(from, to);
     if (flat) {
       beginAt(0);
-      run(from, to);
+    } else {
+      lanesBefore(from);
+    }
+    run(from, to);
+    if (flat) {
       beginAt(slots_[to].start - startAt(0, rules_.lanes, slots_[to].item.data));
       run(from, to);
     }

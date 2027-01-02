@@ -365,3 +365,27 @@ TEST_CASE("masonry screen: a row in view stays in its column while others draw l
     }
   }
 }
+
+TEST_CASE("masonry screen: the first rows of the list and of each section start the columns in order") {
+  for (unsigned seed = 1; seed <= 60; seed++) {
+    CAPTURE(seed);
+    std::vector<float> lengths = heights(300, seed);
+    std::vector<int> headers;
+    for (int at = 30 + static_cast<int>(seed % 20); seed % 2 == 0 && at < 300; at += 45) headers.push_back(at);
+    for (int at : headers) lengths[at] = 48;
+    Screen screen(2 + static_cast<int>(seed % 3), lengths, headers);
+    screen.jumpTo(seed % 4 == 1 ? 40 : 200);
+    while (screen.offset > 0) screen.climb(1);
+    std::vector<int> starts{0};
+    for (int at : headers) {
+      if (at < 200) starts.push_back(at + 1);
+    }
+    for (int start : starts) {
+      for (int lane = 0; lane < screen.lanes; lane++) {
+        CAPTURE(start + lane);
+        CHECK(screen.topOf(start + lane) == doctest::Approx(screen.topOf(start)));
+        CHECK(screen.layout.rectOf(start + lane, 400, kView).x == doctest::Approx(400.0 / screen.lanes * lane));
+      }
+    }
+  }
+}
