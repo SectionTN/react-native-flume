@@ -6,6 +6,10 @@ namespace flume {
 
 // Where the items of a masonry list are: each one goes under the shortest column, in data order, and keeps its column once
 // it was on screen. Lengths and starts are along the scroll axis, from the start of the first item.
+//
+// After a far jump nobody has measured the items above the screen. They are put on top of it as they measure, so no column on the
+// screen moves. The wall is split under an item nobody saw: those before it count from the top, the others from the screen. Once
+// the two parts meet, the items between them are shared out so that the columns end level, and it is one wall again.
 class Masonry {
  public:
   struct Rules {
@@ -19,6 +23,7 @@ class Masonry {
     double length = 0;
     int span = 1;  // all of the lanes for a full-width item, which every column ends at and goes on under
     bool data = true;
+    bool known = true;  // its length is no guess
     bool operator==(const Item&) const = default;
   };
 
@@ -32,7 +37,10 @@ class Masonry {
   void show(int index);  // it is on screen at its own length, so it keeps its column from now on
   // The items from one on can go under another column again, but for the ones on screen, first to last.
   void letGo(int from, int first, int last);
+  void see(int first, int last);  // the ones on the screen, which what comes above them does not move
   void place();  // before any of the ones below, after a change
+  // The first item to measure before one shows at the top of the screen, so that the two parts meet out of view. -1 for none.
+  int meetsFrom(int index) const;
 
   int count() const { return static_cast<int>(slots_.size()); }
   int lane(int index) const { return slots_[index].lane; }
@@ -47,8 +55,15 @@ class Masonry {
     Item item;
     double start = 0;
     double end = 0;
+    double room = 0;  // on top of the gap before it
     int lane = -1;  // the first one it takes, -1 before it is placed
     bool shown = false;
+    bool hangs = false;  // on the screen's side of the split, where it keeps its lane too
+  };
+  // The first item under a place, in each lane, and where it starts.
+  struct Under {
+    double start = 0;
+    int item = -1;
   };
   // Where the next item of a lane starts: the header or the footer first, then a data item.
   struct Lane {
@@ -61,6 +76,22 @@ class Masonry {
   void end(int lane, const Slot& slot);  // the lane ends with it
   void lanesBefore(int index);  // from the items above it, into ends_
   int laneFor(const Slot& slot, int span, int next) const;
+  void run(int from, int to);  // places them from ends_ on
+  int spanOf(const Slot& slot) const;
+  double gapOver(const Slot& slot, int under) const;
+  int settled() const;  // the items before it are from the top, at their own lengths
+  bool sees() const { return seenFirst_ <= seenLast_; }
+  void hang();
+  void mend();
+  void split(int index, int hung);
+  void keepRoom(int index, int hung);
+  void fillRoom(int index, int hung, double up, double more);
+  void putOver(int from, int to);
+  void level(int from, int to, int hung, bool flat);
+  double share(int from, int start, int past, int hung, bool flat);
+  void letLanesGo(int from, int to);
+  void beginAt(double top);  // every lane
+  std::vector<Under> underFrom(int index) const;
 
   Rules rules_;
   std::vector<Slot> slots_;
@@ -69,6 +100,12 @@ class Masonry {
   std::vector<double> reach_;
   std::vector<double> nearest_;
   int dirty_ = 0;
+  int seenFirst_ = 0;
+  int seenLast_ = -1;
+  int above_ = -1;  // the last one before the screen that changed
+  int split_ = -1;  // the items from it on count from the screen
+  std::vector<double> lines_;  // where the lanes go on there
+  int joins_ = -1;  // the ones before it keep their lanes once they are placed
 };
 
 }  // namespace flume
