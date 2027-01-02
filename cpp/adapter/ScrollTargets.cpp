@@ -78,6 +78,19 @@ IndexRange landingRows(int targetRow, float viewPosition, float viewportLength, 
   return {std::max(0, first - kJumpMarginRows), std::min(rowCount - 1, last + kJumpMarginRows)};
 }
 
+IndexRange landingItems(const ListLayout& layout, int target, float viewPosition, float viewportLength,
+                        float lengthBefore) {
+  if (layout.count() <= 0) return {0, -1};
+  target = std::clamp(target, 0, layout.count() - 1);
+  const ItemRect item = layout.rectOf(target, 0, viewportLength);
+  const double asked = alignedViewportStart(static_cast<float>(item.y), static_cast<float>(item.height), viewportLength,
+                                            viewPosition, lengthBefore, layout.config().inverted);
+  const double start = std::clamp(asked, 0.0, std::max(0.0, layout.contentLength(viewportLength) - viewportLength));
+  const std::vector<int> shown = layout.itemsIn(start, start + viewportLength, viewportLength);
+  const IndexRange items = shown.empty() ? IndexRange{target, target} : IndexRange{shown.front(), shown.back()};
+  return {std::max(0, items.first - kJumpMarginRows), std::min(layout.count() - 1, items.last + kJumpMarginRows)};
+}
+
 IndexRange batchRows(IndexRange visible, float viewportLength, int rowCount,
                      const std::function<float(int row)>& rowLength) {
   if (rowCount <= 0) return {0, -1};
@@ -90,9 +103,10 @@ IndexRange batchRows(IndexRange visible, float viewportLength, int rowCount,
 
 IndexRange glideWindow(IndexRange from, IndexRange landing) {
   const IndexRange span{std::min(from.first, landing.first), std::max(from.last, landing.last)};
-  if (span.last - span.first + 1 <= kMaxJumpRows) return span;
-  if (from.first < landing.first) return {span.last - kMaxJumpRows + 1, span.last};
-  return {span.first, span.first + kMaxJumpRows - 1};
+  const int cap = std::max(kMaxJumpRows, from.last - from.first + 1 + landing.last - landing.first + 1);
+  if (span.last - span.first + 1 <= cap) return span;
+  if (from.first < landing.first) return {span.last - cap + 1, span.last};
+  return {span.first, span.first + cap - 1};
 }
 
 bool pastJumpDistance(float distance, float viewportLength) { return distance > 2 * viewportLength; }

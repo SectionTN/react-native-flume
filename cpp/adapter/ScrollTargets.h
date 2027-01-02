@@ -37,10 +37,14 @@ float keptViewportStart(float edge, float distance, bool fromEnd, float viewport
 // view offset and a header keep before the target.
 IndexRange landingRows(int targetRow, float viewPosition, float viewportLength, int rowCount,
                        const std::function<float(int row)>& rowLength, float lengthBefore = 0);
+// The same for a masonry list, where the columns are not level: the items whose places are on the screen.
+IndexRange landingItems(const ListLayout& layout, int target, float viewPosition, float viewportLength,
+                        float lengthBefore = 0);
 // The rows a batch can bring into view, one viewport past each edge of the visible rows; rowLength may measure the row.
 IndexRange batchRows(IndexRange visible, float viewportLength, int rowCount,
                      const std::function<float(int row)>& rowLength);
-// An animated scroll's rows from where it starts to its landing; past the cap, the rows nearest the landing.
+// An animated scroll's rows from where it starts to its landing; past the cap, the rows nearest the landing. The cap has
+// room for both screens.
 IndexRange glideWindow(IndexRange from, IndexRange landing);
 // A distance past two viewports, where an animated scroll jumps before it glides.
 bool pastJumpDistance(float distance, float viewportLength);

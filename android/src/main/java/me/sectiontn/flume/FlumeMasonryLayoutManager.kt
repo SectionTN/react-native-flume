@@ -34,6 +34,14 @@ object WallPlace {
   fun keptEdgePx(edgePx: Int, reversed: Boolean, laidEndPx: Int, endPx: Int, roomGrownPx: Int = 0): Int =
     if (reversed) edgePx + endPx - laidEndPx + roomGrownPx else edgePx
 
+  // The items on screen with one of them at that edge, and those up to leadPx before them. The list stops at its ends.
+  fun landed(wall: Wall, position: Int, edgePx: Int, reversed: Boolean, heightPx: Int, leadPx: Int = 0): IntRange {
+    val tile = wall.tile(position)
+    val offsetPx = ((if (reversed) tile.bottom else tile.top) - edgePx).coerceIn(0, max(0, wall.contentPx() - heightPx))
+    val shown = if (reversed) wall.tiles(offsetPx, offsetPx + heightPx + leadPx) else wall.tiles(offsetPx - leadPx, offsetPx + heightPx)
+    return if (shown.isEmpty()) position..position else shown.first().position..shown.last().position
+  }
+
   // The item the content ends with, which is not the last one when that is in a shorter column.
   fun lastOf(tiles: List<Tile>, reversed: Boolean): Int? = (if (reversed) tiles.minByOrNull { it.top } else tiles.maxByOrNull { it.bottom })?.position
 }

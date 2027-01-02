@@ -430,4 +430,20 @@ class ScrollTargetsTest {
     assertEquals(500..547, ScrollTargets.glideWindow(600..611, 500..511))
     assertEquals(0..30, ScrollTargets.glideWindow(0..11, 19..30))
   }
+
+  @Test
+  fun aGlideHasEveryRowOfTwoScreensOfSmallRows() {
+    assertEquals(98..167, ScrollTargets.glideWindow(132..167, 98..135))
+    assertEquals(98..167, ScrollTargets.glideWindow(98..135, 132..167))
+    // The rows on the screen now are there already, so those between them and the target come first.
+    assertEquals(102..177, ScrollTargets.glideWindow(70..105, 138..177))
+  }
+
+  @Test
+  fun theRowsBeforeAMasonryLandingTakeNothingFromItsGlide() {
+    // Up, from rows 120 to 143 to rows 100 to 123, with those from 80 on just above the screen.
+    assertEquals(80..143, ScrollTargets.glideWindow(120..143, 100..123, lead = 80..123))
+    assertEquals(452..511, ScrollTargets.glideWindow(0..11, 488..511, lead = 452..511))
+    assertEquals(464..511, ScrollTargets.glideWindow(0..11, 488..511, lead = 480..511))
+  }
 }
