@@ -65,7 +65,7 @@ jobs:
           fi
           echo "from=$from" >> "$GITHUB_OUTPUT"
           # A branch from before the rules gets them too.
-          [ -f REVIEW.md ] || git show "$BASE:REVIEW.md" > REVIEW.md || true
+          [ -f REVIEW.md ] || git show "$BASE:REVIEW.md" > REVIEW.md || rm REVIEW.md
 
       # Anyone can comment here, so only earlier reviews and people who can write to the repository count.
       - name: Collect the earlier comments
@@ -124,7 +124,7 @@ jobs:
           answer=$(jq -er 'map(select(.type == "result"))[-1] | if .is_error then error(.result // .subtype) else .result end
             | (capture("(?<json>\\{\\s*\"complete\"[\\s\\S]*\\})") // capture("(?<json>\\{[\\s\\S]*\\})")).json | fromjson | tojson' "$RUNNER_TEMP/claude-execution-output.json")
           echo "review=$answer" >> "$GITHUB_OUTPUT"
-          jq -e .complete <<< "$answer"
+          jq -e '.complete == true' <<< "$answer"
 
   # Can write to the pull request, so it does not get the token and runs no model.
   post:

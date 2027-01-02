@@ -13,36 +13,41 @@ const {
 const MOST = 60000;
 const LABELS = { important: 'Important', pre_existing: 'Older than this change', nit: 'Nit' };
 
-// A model does not always answer as asked, and what it found is worth more than the form.
+// A model does not always answer as asked. What is not in its place is posted as it is, and never left out without a word.
 const textIn = (one) => (typeof one === 'string' ? one : one == null ? '' : JSON.stringify(one));
-const listIn = (list) => (Array.isArray(list) ? list : []).map(textIn).filter((one) => one.trim());
+const listIn = (list) =>
+  (Array.isArray(list) ? list : [list]).map(textIn).filter((one) => one.trim());
 
 function findingIn(one) {
-  const { path, line, severity, problem, example, fix } =
-    typeof one === 'object' ? one : { problem: one };
+  const { path, line, severity, problem, example, fix } = Object(one);
   const named = textIn(severity)
     .toLowerCase()
     .replace(/[^a-z]+/g, '_')
     .replace(/^_|_$/g, '');
+  const asked = typeof problem === 'string';
   return {
     path: textIn(path),
-    line: Number.parseInt(line, 10) || 0,
+    line: Number(textIn(line).match(/\d+/)?.[0] ?? 0),
     severity: named in LABELS ? named : 'important',
-    problem: textIn(problem),
-    example: textIn(example),
-    fix: textIn(fix),
+    problem: asked ? problem : textIn(one),
+    example: asked ? textIn(example) : '',
+    fix: asked ? textIn(fix) : '',
   };
 }
 
 function reviewOf(text) {
   const one = JSON.parse(text);
+  // Without a list of findings nobody knows if there are any.
+  if (one.complete !== true && one.complete !== false) throw new Error(`Not a review: ${text}`);
+  if (!Array.isArray(one.findings)) throw new Error(`Not a review: ${text}`);
+  // The model can copy the empty finding of the form.
+  const findings = one.findings
+    .map(findingIn)
+    .filter(({ path, problem }) => path || problem.trim());
   return {
-    complete: one.complete === true,
+    complete: one.complete,
     missing: textIn(one.missing),
-    findings: (one.findings ?? [])
-      .filter(Boolean)
-      .map(findingIn)
-      .filter(({ problem, example, fix }) => `${problem}${example}${fix}`.trim()),
+    findings,
     fixed: listIn(one.fixed),
     open: listIn(one.open),
     followed: listIn(one.followed),
