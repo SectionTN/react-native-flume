@@ -912,6 +912,38 @@ describe('Flume props', () => {
       },
     );
 
+    it('fills the screen from the row in view when reactCells draw the rows', async () => {
+      const { place } = installHost();
+      const { Flume } = await import('../Flume');
+      let seen = new Set<number>();
+      const draw = ({ index }: { index: number }) => {
+        seen.add(index);
+        return null;
+      };
+      const list = (id: string) =>
+        createElement(Flume, {
+          data: Array.from({ length: 100 }, (_, i) => ({ id: `${id}${i}` })),
+          getItemType: () => 'row',
+          reactCells: { row: draw },
+          style: { flex: 1 },
+        });
+      const tree = await mountMeasured(list('a'), { width: 300, height: 400 }, (key) =>
+        key.startsWith('a') ? 240 : 50,
+      );
+      const bound = [4, 49, 50, 51, 52];
+      await sendSlots(
+        tree,
+        bound.map((at, i) => rowEntry(i + 1, `a${at}`, at)),
+        -1,
+        -9,
+        300,
+      );
+      place.now = [0, 400, 300, 72000, 0, 0, 0, 72000, 300, 50, 51, 1];
+      seen = new Set();
+      await act(async () => tree.update(list('b')));
+      expect([...seen].sort((x, y) => x - y)).toEqual([4, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58]);
+    });
+
     it('does not take a pinned row for the first one on the screen', () => {
       expect(firstShown([50, 51, 48], [48])).toBe(50);
       expect(firstShown([50, 51, 49], [49])).toBe(49);
