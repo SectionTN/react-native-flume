@@ -12,9 +12,9 @@ permissions:
   contents: read
 
 jobs:
-  # Holds the key, so it can only read. Nothing here runs code of the pull request.
+  # Holds the token, so it can only read. Of the pull request it runs yarn alone, and only people who can write here get this far.
   review:
-    # A pull request from a fork does not get the key.
+    # A pull request from a fork does not get the token.
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -43,17 +43,23 @@ jobs:
       - name: Install the sources
         run: yarn install --immutable --mode=skip-build
 
-      # Counts from the last review that finished, so a canceled one leaves no commit out.
+      # After a push, from the last review that finished, so a canceled one leaves no commit out. A merge brings commits of others.
       - name: Pick the commits
         id: pick
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: origin/${{ github.event.pull_request.base.ref }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
+          ACTION: ${{ github.event.action }}
         run: |
-          from=$(gh run list --workflow review.yml --branch "$BRANCH" --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
-          if [ -z "$from" ] || ! git merge-base --is-ancestor "$from" HEAD || git merge-base --is-ancestor "$from" "$BASE"; then
-            from=$(git merge-base "$BASE" HEAD)
+          all=$(git merge-base "$BASE" HEAD)
+          from=
+          if [ "$ACTION" = synchronize ]; then
+            from=$(gh run list --workflow review.yml --branch "$BRANCH" --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+          fi
+          if [ -z "$from" ] || ! git merge-base --is-ancestor "$from" HEAD || git merge-base --is-ancestor "$from" "$BASE" ||
+            [ -n "$(git rev-list --merges "$from"..HEAD)" ]; then
+            from=$all
           fi
           echo "from=$from" >> "$GITHUB_OUTPUT"
 
@@ -67,8 +73,16 @@ jobs:
           {
             gh pr view "$PR" --json title,body --jq '"\(.title)\n\n\(.body)\n"'
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --paginate --jq ".[] | $known | \"Review by \(.user.login):\n\(.body)\n\""
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq ".[] | $known | \"Comment by \(.user.login):\n\(.body)\n\""
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/comments" --paginate --jq ".[] | $known | \"\(.path):\(.line // .original_line) by \(.user.login):\n\(.body)\n\""
           } > .pull-request.txt
+
+      # The commands of the review run in a sandbox that does not see the token.
+      - name: Install the sandbox
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Review
         id: review
@@ -81,10 +95,12 @@ jobs:
           prompt: |
             Review the last commits of a pull request. They are checked out. `.pull-request.txt` has its title, its text and the comments on it.
 
-            1. Read `.pull-request.txt`.
+            1. Read `.pull-request.txt` and the rules in `REVIEW.md`.
             2. Run the code-review skill with these arguments: `xhigh --include-nits --include-pre-existing --max-findings all ${{ steps.pick.outputs.from }}..HEAD`
-            3. Return every finding it reports, each on the line that causes it. It has checked them, so leave out only what an earlier comment says already. `problem` says what the user of a list sees and why, `example` the input that leads there, `fix` the change to make. Say so when the code does not prove it.
-            4. In `fixed`, name the earlier findings that these commits fix. In `followed`, name the risky paths you followed that are right.
+            3. Check each finding against the code. Drop only what the code contradicts and what an earlier comment says already.
+            4. Return the others, each on the line that causes it. `problem` says what the user of a list sees and why, `example` the input that leads there, `fix` the change to make. Say so when the code does not prove it.
+            5. In `fixed`, name the earlier findings that these commits fix. In `followed`, name the risky paths you followed that are right.
+            6. Set `complete` to false when you could not read the whole diff or REVIEW.md, and say in `missing` what was in the way. Otherwise `missing` is empty.
 
             Write short, plain sentences in ASCII, with code in backticks.
           claude_args: |
@@ -92,14 +108,14 @@ jobs:
             --max-budget-usd 10
             --permission-mode dontAsk
             --allowedTools "Skill(code-review),Skill(code-review:*)"
-            --json-schema '{"type":"object","additionalProperties":false,"required":["findings","fixed","followed"],"properties":{"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","severity","problem","example","fix"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["important","pre_existing","nit"]},"problem":{"type":"string"},"example":{"type":"string"},"fix":{"type":"string"}}}},"fixed":{"type":"array","items":{"type":"string"}},"followed":{"type":"array","items":{"type":"string"}}}}'
+            --json-schema '{"type":"object","additionalProperties":false,"required":["complete","missing","findings","fixed","followed"],"properties":{"complete":{"type":"boolean"},"missing":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","severity","problem","example","fix"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["important","pre_existing","nit"]},"problem":{"type":"string"},"example":{"type":"string"},"fix":{"type":"string"}}}},"fixed":{"type":"array","items":{"type":"string"}},"followed":{"type":"array","items":{"type":"string"}}}}'
 
       # The action hides the error, such as a spending limit that is reached.
       - name: Say why it failed
         if: ${{ failure() }}
         run: jq -r '.[] | select(.type == "result") | .result // .subtype' "$RUNNER_TEMP/claude-execution-output.json"
 
-  # Can write to the pull request, so it has no key and runs no model.
+  # Can write to the pull request, so it does not get the token and runs no model.
   post:
     needs: review
     runs-on: ubuntu-latest

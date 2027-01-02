@@ -9,6 +9,7 @@ const {
   FROM: from,
   REVIEW: review,
 } = process.env;
+const MOST = 60000;
 const LABELS = { important: 'Important', pre_existing: 'Older than this change', nit: 'Nit' };
 
 async function github(path, body) {
@@ -25,7 +26,7 @@ async function github(path, body) {
 }
 
 // GitHub takes a comment only on a line that the diff shows.
-function linesOf(patch = '') {
+function linesOf(patch) {
   const lines = new Set();
   let line = 0;
   for (const text of patch.split('\n')) {
@@ -40,7 +41,7 @@ async function shownLines() {
   const shown = new Map();
   for (let page = 1; ; page++) {
     const files = await github(`pulls/${pr}/files?per_page=100&page=${page}`);
-    for (const file of files) shown.set(file.filename, linesOf(file.patch));
+    for (const file of files) shown.set(file.filename, file.patch && linesOf(file.patch));
     if (files.length < 100) return shown;
   }
 }
@@ -62,7 +63,7 @@ const textOf = ({ severity, problem, example, fix }) =>
 const listOf = (title, items) =>
   items.length ? `${title}\n\n${items.map((item) => `- ${quiet(item)}`).join('\n')}` : '';
 
-const { findings, fixed, followed } = JSON.parse(review);
+const { complete, missing, findings, fixed, followed } = JSON.parse(review);
 const shown = await shownLines();
 const inDiff = findings.filter(({ path, line }) => shown.get(path)?.has(line));
 const outside = findings.filter((finding) => !inDiff.includes(finding));
@@ -75,17 +76,31 @@ const count = Object.entries(LABELS)
   .map(([many, label]) => `${many} ${label}`)
   .join(', ');
 
+const outcome = count
+  ? `Found: ${count}.`
+  : complete
+    ? 'Found no problem.'
+    : 'Found nothing in what it read.';
+// Null for a file whose diff is too large for GitHub to give.
+const whereOf = ({ path, line }) =>
+  shown.has(path) && !shown.get(path)
+    ? `\`${path}:${line}\``
+    : `\`${path}:${line}\`, not in this diff`;
+const body = [
+  `Read ${from.slice(0, 7)} to ${head.slice(0, 7)}. ${outcome}`,
+  complete ? '' : `**This review is not complete.** ${quiet(missing)}`,
+  ...outside.map((one) => `${whereOf(one)}\n\n${textOf(one)}`),
+  listOf('Fixed since an earlier review:', fixed),
+  listOf('Followed through the code and found right:', followed),
+]
+  .filter(Boolean)
+  .join('\n\n');
+
 const request = {
   commit_id: head,
   event: 'COMMENT',
-  body: [
-    `Read ${from.slice(0, 7)} to ${head.slice(0, 7)}. ${count ? `Found: ${count}.` : 'Found no problem.'}`,
-    ...outside.map((one) => `\`${one.path}:${one.line}\`, not in this diff\n\n${textOf(one)}`),
-    listOf('Fixed since an earlier review:', fixed),
-    listOf('Followed through the code and found right:', followed),
-  ]
-    .filter(Boolean)
-    .join('\n\n'),
+  // GitHub refuses a longer one, and the comments with it.
+  body: body.length > MOST ? `${body.slice(0, MOST)}\n\nThe rest did not fit.` : body,
   comments: inDiff.map((one) => ({
     path: one.path,
     line: one.line,
@@ -96,3 +111,5 @@ const request = {
 
 if (process.argv.includes('--print')) console.log(JSON.stringify(request, null, 2));
 else console.log((await github(`pulls/${pr}/reviews`, request)).html_url);
+// A failed run is no finished review, so the next one reads these commits again.
+if (!complete) process.exitCode = 1;
