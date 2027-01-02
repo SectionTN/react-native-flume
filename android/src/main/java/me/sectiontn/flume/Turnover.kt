@@ -12,11 +12,11 @@ class Turnover {
     goes = true
   }
 
-  // A row that was on the screen before the pass, or is on it after.
-  fun row(before: Boolean, after: Boolean) {
+  // A row that was on the screen before the pass, or is on it after. One that was there next to the screen slides in.
+  fun row(before: Boolean, after: Boolean, near: Boolean = false) {
     when {
       before && after -> stays = true
-      after -> comes = true
+      after -> if (!near) comes = true
       before -> goes = true
     }
   }

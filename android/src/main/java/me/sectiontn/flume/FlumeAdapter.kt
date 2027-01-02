@@ -205,7 +205,8 @@ class FlumeAdapter(
     val before = if (reload) null else anchorState()
     // After the anchor, which reads the rows on screen.
     takeMarks(breaks, wide)
-    val anchorLost = !reload && AnchorPolicy.losesEveryRow(laidOutDataIndices(), removed)
+    val anchorLost = !reload && AnchorPolicy.losesEveryRow(dataIndicesInView(), removed)
+    val nearest = if (anchorLost) anchorState(nearStart = true) else null
     val previous = rows
     val first = setCount(count)
     if (reload && previous.dataCount > 0 && count > 0) onReplaceAll?.invoke()
@@ -226,14 +227,23 @@ class FlumeAdapter(
     }
     refreshDecorations()
     reindexSlots()
-    anchor(before, inserted, count, anchorLost, scrolls = followsChange?.invoke(trigger) != true)
+    val kept = nearest?.takeIf { !anchorConfig.disabled }?.let {
+      val index = previous.dataIndex(it.firstVisiblePosition)
+      if (index < 0) it else it.copy(firstVisiblePosition = AnchorPolicy.placeOf(index, removed, inserted, moved) + rows.headerCount)
+    }
+    anchor(kept ?: before, inserted, count, anchorLost, scrolls = followsChange?.invoke(trigger) != true)
     onDataChanged?.invoke(reload, trigger)
     if (first) onFirstData?.invoke()
   }
 
-  // Rows RecyclerView could anchor on, before the operations apply; a row on its way out has no position.
-  private fun laidOutDataIndices(): IntArray = (0 until recycler.childCount)
-    .map { recycler.getChildAdapterPosition(recycler.getChildAt(it)) }
+  // The rows in view, before the operations apply; a row on its way out has no position.
+  private fun dataIndicesInView(): IntArray = (0 until recycler.childCount)
+    .map { recycler.getChildAt(it) }
+    .filter {
+      if (geometry.horizontal) it.right > recycler.paddingLeft && it.left < recycler.width - recycler.paddingRight
+      else it.bottom > recycler.paddingTop && it.top < recycler.height - recycler.paddingBottom
+    }
+    .map { recycler.getChildAdapterPosition(it) }
     .filter { it != RecyclerView.NO_POSITION }
     .map { rows.dataIndex(it) }
     .toIntArray()
@@ -268,19 +278,23 @@ class FlumeAdapter(
     }
   }
 
-  // The visually topmost row still in view, with its offset the way the layout manager restores it.
-  fun anchorState(): AnchorState? {
+  // The visually topmost row still in view, or the one nearest the content start, with its offset the way the layout manager
+  // restores it.
+  fun anchorState(nearStart: Boolean = false): AnchorState? {
     val lm = recycler.layoutManager
     if (lm !is ListManager) return null
     val horizontal = geometry.horizontal
     val padStart = if (horizontal) recycler.paddingLeft else recycler.paddingTop
+    val padEnd = if (horizontal) recycler.width - recycler.paddingRight else recycler.height - recycler.paddingBottom
+    val fromEnd = nearStart && lm.reversed
     var top: View? = null
     var topStart = Int.MAX_VALUE
     for (i in 0 until lm.childCount) {
       val child = lm.getChildAt(i) ?: continue
       val start = if (horizontal) lm.getDecoratedLeft(child) else lm.getDecoratedTop(child)
       val end = if (horizontal) lm.getDecoratedRight(child) else lm.getDecoratedBottom(child)
-      if (end <= padStart || start >= topStart) continue
+      val further = if (fromEnd) start >= padEnd || (top != null && start <= topStart) else start >= topStart
+      if (end <= padStart || further) continue
       topStart = start
       top = child
     }

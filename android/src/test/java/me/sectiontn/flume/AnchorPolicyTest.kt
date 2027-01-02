@@ -77,4 +77,26 @@ class AnchorPolicyTest {
     assertEquals(0 to 0f, AnchorTargets.indexFor(VisualEdge.BOTTOM, 10, inverted = true))
     assertEquals(9 to 1f, AnchorTargets.indexFor(VisualEdge.TOP, 10, inverted = true))
   }
+
+  @Test
+  fun `the row that takes the place of a removed one is the new one there, or the next that stays`() {
+    val none = intArrayOf()
+    // One card for another, and a card that goes.
+    assertEquals(6, AnchorPolicy.placeOf(6, intArrayOf(6, 1), intArrayOf(6, 1), none))
+    assertEquals(6, AnchorPolicy.placeOf(6, intArrayOf(6, 1), none, none))
+    // 60 rows for 60 others, from 20 above the screen.
+    assertEquals(100, AnchorPolicy.placeOf(100, intArrayOf(80, 60), intArrayOf(80, 60), none))
+    // Without others, the first row after them is at 80.
+    assertEquals(80, AnchorPolicy.placeOf(100, intArrayOf(80, 60), none, none))
+    assertEquals(85, AnchorPolicy.placeOf(100, intArrayOf(80, 60), intArrayOf(80, 5), none))
+    // Rows that come and go further up move the place.
+    assertEquals(97, AnchorPolicy.placeOf(100, intArrayOf(100, 40, 10, 5), intArrayOf(0, 2, 97, 40), none))
+    assertEquals(100, AnchorPolicy.placeOf(100, intArrayOf(0, 300), intArrayOf(0, 300), none))
+  }
+
+  @Test
+  fun `a row that stays, or moves among the others, keeps its index`() {
+    assertEquals(3, AnchorPolicy.placeOf(3, intArrayOf(6, 1), intArrayOf(6, 1), intArrayOf()))
+    assertEquals(6, AnchorPolicy.placeOf(6, intArrayOf(6, 1), intArrayOf(), intArrayOf(0, 4)))
+  }
 }
