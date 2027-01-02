@@ -389,3 +389,170 @@ TEST_CASE("masonry screen: the first rows of the list and of each section start 
     }
   }
 }
+
+namespace {
+
+// Two or more columns, with a tall row that reaches into the screen while the rows after it are still over it.
+Screen besideTall(int lanes, int& over, unsigned seed = 3) {
+  std::vector<float> lengths = heights(400, seed);
+  lengths[240] = 1500;
+  Screen screen(lanes, lengths);
+  screen.jumpTo(0);
+  while (screen.topOf(240) > screen.offset - 700) {
+    screen.offset += 100;
+    screen.frame();
+  }
+  over = -1;
+  for (int i = 241; i < 300; i++) {
+    if (screen.topOf(i) + screen.real[i] < screen.offset) over = i;
+  }
+  return screen;
+}
+
+}  // namespace
+
+TEST_CASE("masonry screen: many rows that come in beside a tall one go to all the other columns") {
+  int over = 0;
+  Screen screen = besideTall(3, over);
+  REQUIRE(over > 240);
+  const float tall = screen.layout.rectOf(240, 400, kView).x;
+  const double apart = screen.apart(
+      [&] {
+        screen.real.insert(screen.real.begin() + over, 20, 150.f);
+        ListOps ops;
+        ops.inserted = {{over, 20}};
+        screen.apply(ops);
+        for (int i = over; i < over + 20; i++) screen.give(i);
+      },
+      [&](int index) { return index >= over ? index + 20 : index; });
+  CHECK(apart < 0.5);
+  int count[3] = {0, 0, 0};
+  for (int i = over; i < over + 20; i++) count[std::lround(screen.layout.rectOf(i, 400, kView).x / (400.0 / 3))]++;
+  const int beside = static_cast<int>(std::lround(tall / (400.0 / 3)));
+  CHECK(count[beside] == 0);
+  CHECK(count[(beside + 1) % 3] >= 7);
+  CHECK(count[(beside + 2) % 3] >= 7);
+}
+
+TEST_CASE("masonry screen: a tall row in view and one above the screen that grow at once move one column only") {
+  for (unsigned seed = 1; seed <= 20; seed++) {
+    CAPTURE(seed);
+    int over = 0;
+    Screen screen = besideTall(2, over, seed);
+    if (over < 0) continue;
+    const float tall = screen.layout.rectOf(240, 400, kView).x;
+    std::vector<std::pair<int, double>> beside;
+    for (int at : screen.seen()) {
+      if (screen.layout.rectOf(at, 400, kView).x != tall) beside.emplace_back(at, screen.topOf(at) - screen.topOf(240));
+    }
+    screen.layout.setLengths(std::vector<std::pair<int, float>>{{240, 1600.f}, {over, screen.real[over] + 130}}, 240, kView);
+    for (const auto& [at, y] : beside) CHECK(screen.topOf(at) - screen.topOf(240) == doctest::Approx(y));
+  }
+}
+
+TEST_CASE("masonry screen: late rows that get their lengths together move no drawn row to another height than one by one") {
+  const std::vector<float> lengths{400, 100, 120, 130, 90, 110, 100, 100, 100, 100};
+  const auto run = [&](bool together) {
+    Screen screen(2, lengths);
+    ListLayoutConfig config;
+    config.lanes = 2;
+    config.masonry = true;
+    config.gridRowGap = 8;
+    config.estimatedItemLength = 150;
+    screen.layout.configure(config, screen.spans());
+    screen.layout.reset(10, [](int) { return 0; });
+    screen.layout.place(0, 9);
+    for (int at : {4, 5}) screen.give(at);
+    screen.layout.place(0, 9);
+    screen.layout.see(0, kView, kView);
+    if (together) {
+      screen.layout.setLengths(std::vector<std::pair<int, float>>{{0, 400.f}, {1, 100.f}, {2, 120.f}, {3, 130.f}}, 0, kView);
+    } else {
+      for (int at : {0, 1, 2, 3}) screen.give(at);
+    }
+    std::vector<float> lanes;
+    for (int at = 0; at < 6; at++) lanes.push_back(screen.layout.rectOf(at, 400, kView).x);
+    return lanes;
+  };
+  CHECK(run(true) == run(false));
+}
+
+TEST_CASE("masonry screen: late rows in view keep their column when others come in above the screen") {
+  for (unsigned seed = 1; seed <= 20; seed++) {
+    CAPTURE(seed);
+    Screen screen(3, heights(400, seed));
+    screen.jumpTo(0);
+    screen.offset = screen.topOf(200);
+    const std::vector<int> there = screen.seen();
+    for (size_t k = 0; k < there.size(); k++) {
+      if (k % 4 != 1) screen.give(there[k]);
+    }
+    screen.layout.place(there.front(), there.back());
+    screen.layout.see(screen.offset, screen.offset + kView, kView);
+    std::vector<std::pair<int, float>> lanes;
+    for (int at : screen.seen()) {
+      if (at + 1 < there.back()) lanes.emplace_back(at, screen.layout.rectOf(at, 400, kView).x);
+    }
+    screen.real.insert(screen.real.begin(), 50, 90.f);
+    ListOps ops;
+    ops.inserted = {{0, 50}};
+    screen.apply(ops);
+    std::vector<std::pair<int, float>> late;
+    for (const auto& [at, x] : lanes) {
+      if (!screen.layout.measured(at + 50)) late.emplace_back(at + 50, screen.real[at + 50]);
+    }
+    screen.layout.setLengths(late, there.front() + 50, kView);
+    for (const auto& [at, x] : lanes) {
+      CAPTURE(at);
+      CHECK(screen.layout.rectOf(at + 50, 400, kView).x == doctest::Approx(x));
+    }
+  }
+}
+
+TEST_CASE("masonry screen: a far row that moves into view goes under the shortest column") {
+  std::vector<float> lengths = heights(600, 4);
+  Screen screen(3, lengths);
+  screen.jumpTo(0);
+  while (screen.seen().front() < 100) {
+    screen.offset += 300;
+    screen.frame();
+  }
+  const int to = screen.seen()[screen.seen().size() / 2];
+  for (int from = 500; from < 506; from++) {
+    Screen other = screen;
+    ListOps ops;
+    ops.moved = {{from, to}};
+    other.apply(ops);
+    double ends[3] = {0, 0, 0};
+    for (int i = 0; i < to; i++) ends[std::lround(other.layout.rectOf(i, 400, kView).x / (400.0 / 3))] = other.topOf(i) + other.layout.rectOf(i, 400, kView).height;
+    CHECK(other.topOf(to) - *std::min_element(ends, ends + 3) < 9);
+  }
+}
+
+TEST_CASE("masonry screen: a header above the screen that measures last moves no column on it") {
+  for (unsigned seed = 1; seed <= 40; seed++) {
+    // Two or three rows cannot make up for the difference, so a column moves once then.
+    for (int rows : {30, 40, 90}) {
+      CAPTURE(seed);
+      CAPTURE(rows);
+      std::vector<float> lengths = heights(300, seed);
+      lengths[21] = 48;
+      Screen screen(3, lengths, {21});
+      for (int i = 0; i < 21; i++) screen.give(i);
+      screen.layout.place(0, 20);
+      const int first = 22 + rows;
+      const auto see = [&] { screen.layout.see(screen.offset, screen.offset + kView, kView); };
+      screen.offset = screen.topOf(first) + 1;
+      see();
+      for (int i = first; i < first + 20; i++) screen.give(i);
+      screen.layout.place(first, first + 19);
+      see();
+      for (int i = first - 1; i > 21; i--) {
+        screen.give(i);
+        screen.layout.place(i, first + 19);
+        see();
+      }
+      CHECK(screen.apart([&] { screen.give(21); }, kSame) < 0.5);
+    }
+  }
+}

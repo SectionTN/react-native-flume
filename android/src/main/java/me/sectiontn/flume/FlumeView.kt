@@ -1277,12 +1277,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // Rows render at other lengths than their estimates, so a jump shows other rows, which can have rendered too.
   private fun takeRenderedLengths(jump: Jump) {
-    // Items that go to the columns in turn stay nowhere, so a length would move the column of one on the screen before the glide.
-    if (jump.animated && shape?.masonry == true && masonryInTurn) return
+    // With the columns in turn nothing holds the rows in view, so a length before them would move a column before the glide starts.
+    val after = if (jump.animated && shape?.masonry == true && masonryInTurn) manager.findLastVisibleItemPosition() else -1
     for (round in 0 until MAX_REALIGNS) {
       val at = landingOf(jump) ?: return
       val shown = jumpRows(at, jump.animated, jump.viewPosition)
-      val found = (windowOf(jump, shown) + shown.between).distinct().filter(::isReactRow).mapNotNull { position ->
+      val found = (windowOf(jump, shown) + shown.between).distinct().filter { it > after && isReactRow(it) }.mapNotNull { position ->
         slots.renderedExactPx(adapter.slotRequest(position, viewTypeAt(position)), geometry.horizontal)?.let { position to it }
       }
       val lengths = FloatArray(found.size) { found[it].second }
