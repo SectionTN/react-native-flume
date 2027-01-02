@@ -215,6 +215,8 @@ class ListLayout {
     bool aged = false;  // no one measured it since its event
     int event = 0;  // the last resize or change of its content
     float before = 0;  // the length it had before that event, 0 when no one had measured it
+    // Its length is no guess. One that measured keeps it while only what draws it changes.
+    bool known() const { return measured || given || (!guessed && !aged); }
     int turn = 0;  // when it last measured, by turns_
     int since = 0;  // when it first had its length
     bool fresh() const { return measured && !aged; }

@@ -245,7 +245,7 @@ void ListLayout::see(double start, double end, float viewportLength) {
   // A row that the scroll reached before it measured makes room in its column, over it or under it. The rows from first on stay, so
   // first is where that moves the fewest rows that have their length.
   const Masonry& wall = masonry();
-  const auto known = [&](int index) { return items_[index].measured || items_[index].given; };
+  const auto known = [&](int index) { return items_[index].known(); };
   const auto moved = [&](int first) {
     int rows = 0;
     for (int guess : items) {
@@ -260,6 +260,11 @@ void ListLayout::see(double start, double end, float viewportLength) {
   const auto [top, last] = std::minmax_element(items.begin(), items.end());
   int first = -1;
   int least = 0;
+  // At the start of the list there is nothing above to grow into, so all of them count from there.
+  if (*top == 0 || insideOf(config_.inverted ? end : start, viewportLength) <= kEdgeSlop) {
+    masonry_.see(0, *last, 0);
+    return;
+  }
   if (std::any_of(items.begin(), items.end(), [&](int index) { return !known(index); })) {
     for (int index : items) {
       if (!known(index)) continue;
@@ -634,17 +639,17 @@ int ListLayout::anchorAt(double viewportStart, float viewportLength) const {
     // By place, since the items in view are not in the order of their edges. One cut by the edge comes last.
     const double edge = bottomAnchored() ? viewportStart + viewportLength : viewportStart;
     const std::vector<int> items = itemsIn(viewportStart, viewportStart + viewportLength, viewportLength);
-    // One that what comes before it moves, or its own length, only holds the list when no other does.
+    // One that what comes before it moves only holds the list when no other does.
     int best = -1;
     double least = 0;
-    bool knows = false;
+    bool stays = false;
     for (int index : items) {
       const double inside = (bottomAnchored() ? -1 : 1) * (anchorEdge(index, viewportLength) - edge);
-      const bool known = (items_[index].measured || items_[index].given) && index >= masonry_.stays();
-      if (inside < -kEdgeSlop || (knows && !known) || (best >= 0 && knows == known && inside >= least)) continue;
+      const bool still = index >= masonry_.stays();
+      if (inside < -kEdgeSlop || (stays && !still) || (best >= 0 && stays == still && inside >= least)) continue;
       best = index;
       least = inside;
-      knows = known;
+      stays = still;
     }
     return best >= 0 ? best : items.empty() ? rowAt(viewportStart, viewportLength) : items.front();
   }
@@ -803,7 +808,7 @@ const Masonry& ListLayout::masonry() const {
 }
 
 void ListLayout::tellMasonry(int index) {
-  masonry_.set(index, {items_[index].length, spanOf(index), isData(index), items_[index].measured || items_[index].given});
+  masonry_.set(index, {items_[index].length, spanOf(index), isData(index), items_[index].known()});
 }
 
 double ListLayout::insideOf(double offset, float viewportLength) const {

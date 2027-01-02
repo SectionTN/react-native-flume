@@ -376,3 +376,43 @@ TEST_CASE("masonry: a row that the scroll reached before it measured moves as fe
     }
   }
 }
+
+TEST_CASE("masonry: at the top of the list a row that grows moves the ones after it, and the top stays") {
+  ListLayoutConfig config = wall(3);
+  config.dataStart = 1;
+  ListLayout layout;
+  layout.configure(config, {{0}});
+  layout.reset(61, [](int index) { return index == 0 ? -1 : 0; });
+  layout.setLength(0, 0, -1);
+  for (int i = 1; i < 40; i++) layout.setLength(i, 60.f + static_cast<float>(i * 37 % 90), -1);
+  layout.show(0, 39);
+  layout.see(0, 600, 600);
+  CHECK(layout.stays() == 0);
+  // The header fills in once its row was told to measure again.
+  layout.invalidateLengths(true);
+  layout.see(0, 600, 600);
+  const LengthChange change = layout.setLength(0, 120, layout.anchorFor(0, 0, 600), 600);
+  CHECK(change.anchorMoved == 0);
+  CHECK(layout.rectOf(1, 300, 600).y == 120);
+}
+
+TEST_CASE("masonry: rows that are drawn again at the same length change nothing") {
+  std::mt19937 random(4);
+  ListLayout layout;
+  layout.configure(wall(3), {});
+  layout.reset(300, kOneType);
+  std::vector<float> lengths;
+  for (int i = 0; i < 300; i++) lengths.push_back(40.f + static_cast<float>(random() % 200));
+  for (int i = 0; i < 300; i++) layout.setLength(i, lengths[i], -1);
+  const double offset = layout.rectOf(200, 300, 600).y;
+  layout.show(195, 225);
+  layout.see(offset, offset + 600, 600);
+  std::vector<ItemRect> before;
+  for (int i = 0; i < 300; i++) before.push_back(layout.rectOf(i, 300, 600));
+  layout.invalidateLengths(false);
+  for (int i = 299; i >= 0; i--) {
+    layout.see(offset, offset + 600, 600);
+    layout.setLength(i, lengths[i], layout.anchorFor(i, offset, 600), 600);
+  }
+  for (int i = 0; i < 300; i++) CHECK(layout.rectOf(i, 300, 600) == before[i]);
+}
