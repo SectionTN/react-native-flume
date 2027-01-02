@@ -1313,7 +1313,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   flume::BatchUpdates batch = flume::toBatchUpdates(positions, static_cast<int>(_itemCount), _layout.reloadPending);
   const BOOL first = _rows.dataCount == 0;
   const BOOL hadEmptyRow = _rows.hasEmptyRow();
-  const BOOL replaces = count > 0 && flume::leavesNone(batch, [self shownDataRows]);
+  const BOOL replaces = count > 0 && flume::replacesAll(batch, [self shownDataRows], static_cast<int>(_itemCount));
   // The store holds the new data from here on, and the layout measures the rows a batch can show from it.
   _rows.dataCount = count;
   const NSInteger itemCount = _rows.itemCount();
