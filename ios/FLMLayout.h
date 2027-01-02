@@ -44,6 +44,7 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
 
 - (std::vector<flume::ItemSpan>)spansIn:(FLMViewport)viewport;  // the items in it, from its start, unpinned
 - (std::vector<int>)itemsFrom:(CGFloat)start to:(CGFloat)end;  // along the scroll axis, in content coordinates
+- (std::vector<int>)itemsAheadOf:(int)index most:(int)most;  // to measure before it shows at the top of a masonry list, the nearest first
 - (BOOL)measuredWithin:(CGFloat)length;  // no row in the content's first length is an estimate
 - (CGFloat)emptyMinLength;  // the viewport the padding, the header and the footer leave
 - (CGFloat)growMinLength;  // a growing footer's share of the viewport, 0 without one

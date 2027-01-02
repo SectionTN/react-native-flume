@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <optional>
 #include <random>
 
@@ -38,12 +39,12 @@ struct Phone {
   void jumpTo(int index) {
     for (int round = 0; round < 8; round++) {
       offset = std::clamp(masonry.start(index), 0.0, most());
-      const int near = masonry.meetsFrom(index);
-      for (int i = std::max(0, near); near >= 0 && i < index; i++) {
+      const std::vector<int> near = masonry.ahead(index, 1000);
+      for (int i : near) {
         masonry.set(i, real[i]);
         drawn[i] = true;
       }
-      if (!draw() && near < 0) break;
+      if (!draw() && near.empty()) break;
       masonry.place();
     }
     offset = std::clamp(masonry.start(index), 0.0, most());
@@ -77,11 +78,7 @@ struct Phone {
       for (int i : masonry.between(offset - kView, offset + 2 * kView)) {
         if (!drawn[i]) fresh.push_back(i);
       }
-      if (const int ahead = blind ? -1 : masonry.meetsFrom(there.front()); ahead >= 0) {
-        for (int i = ahead; i < there.front(); i++) {
-          if (!drawn[i]) fresh.push_back(i);
-        }
-      }
+      for (int i : blind ? std::vector<int>() : masonry.ahead(there.front(), 12)) fresh.push_back(i);
       if (fresh.empty()) break;
       const double held = masonry.start(there.front());
       for (int i : fresh) {
@@ -122,11 +119,72 @@ struct Phone {
     real.erase(real.begin() + index, real.begin() + index + count);
     settleData();
   }
+  // A change before the rows on the screen, which returns by how many their indices move. The list holds the first one.
+  template <typename Change>
+  void above(const Change& change) {
+    const auto there = seen();
+    std::vector<double> before;
+    for (int i : there) before.push_back(masonry.start(i));
+    const int by = change();
+    masonry.place();
+    double least = 1e9;
+    double most = -1e9;
+    for (size_t k = 0; k < there.size(); k++) {
+      const double moved = masonry.start(there[k] + by) - before[k];
+      least = std::min(least, moved);
+      most = std::max(most, moved);
+    }
+    slid = std::max(slid, most - least);
+    offset += masonry.start(there.front() + by) - before.front();
+    look();
+    // The rows that came measure while nobody scrolls.
+    for (int k = 0; k < 4; k++) scrollBy(0);
+  }
   void settleData() {
     masonry.place();
     offset = std::clamp(offset, 0.0, most());
     while (draw()) masonry.place();
     offset = std::clamp(offset, 0.0, most());
+    look();
+  }
+  // A fling that is faster than the rows draw: a few of them at a time get their length, the ones nearest to the others first.
+  void flingBy(double by, int rows) {
+    offset = std::clamp(offset + by, 0.0, most());
+    std::vector<int> fresh;
+    for (int i : masonry.between(offset - kView, offset + 2 * kView)) {
+      if (!drawn[i]) fresh.push_back(i);
+    }
+    const auto sight = seen();
+    for (int i : masonry.ahead(sight.front(), 1000)) fresh.push_back(i);
+    std::sort(fresh.begin(), fresh.end(), std::greater<>());
+    fresh.erase(std::unique(fresh.begin(), fresh.end()), fresh.end());
+    for (int i : fresh) {
+      if (rows-- == 0) break;
+      const auto there = seen();
+      int first = -1;
+      for (int at : there) {
+        if (!drawn[at]) first = -1;
+        if (drawn[at] && first < 0) first = at;
+      }
+      masonry.see(first < 0 ? there.front() : first, there.back(), there.front());
+      std::vector<double> before;
+      for (int at : there) before.push_back(masonry.start(at));
+      masonry.set(i, real[i]);
+      drawn[i] = true;
+      masonry.place();
+      double least = 1e9;
+      double most = -1e9;
+      double held = 0;
+      for (size_t k = 0; k < there.size(); k++) {
+        if (!drawn[there[k]] || there[k] == i) continue;
+        const double moved = masonry.start(there[k]) - before[k];
+        least = std::min(least, moved);
+        most = std::max(most, moved);
+        held = moved;
+      }
+      if (most >= least) slid = std::max(slid, most - least);
+      offset += held;
+    }
     look();
   }
   void checkNoOverlap() const {
@@ -137,14 +195,23 @@ struct Phone {
       }
     }
   }
-  // Between two rows of a column that are both on the screen.
+  double topOf(int lane) const {
+    for (int i = 0; i < masonry.count(); i++) {
+      if (masonry.lane(i) > lane || lane >= masonry.lane(i) + real[i].span) continue;
+      // A first section of a few rows can leave a column empty.
+      return real[i].span == 1 ? masonry.start(i) : 0;
+    }
+    return -1;
+  }
+  // Between two rows of a column that are both on the screen. Over a wide one there is as much as its columns differ.
   double widestGap() const {
     double widest = 0;
     std::vector<double> ends(8, -1);
     for (int i : seen()) {
-      double& end = ends[masonry.lane(i)];
-      if (end >= 0) widest = std::max(widest, masonry.start(i) - end);
-      end = masonry.start(i) + lengthOf(i);
+      for (int lane = masonry.lane(i); lane < masonry.lane(i) + real[i].span; lane++) {
+        if (ends[lane] >= 0 && real[i].span == 1) widest = std::max(widest, masonry.start(i) - ends[lane]);
+        ends[lane] = real[i].span == 1 ? masonry.start(i) + lengthOf(i) : -1;
+      }
     }
     return widest;
   }
@@ -324,4 +391,77 @@ TEST_CASE("random walls: rows never overlap, a search finds them, and the top is
       CHECK(least == doctest::Approx(0));
     }
   }
+}
+
+TEST_CASE("what comes, goes and grows above the screen moves no column on it") {
+  std::mt19937 random(9);
+  const auto pick = [&](int n) { return static_cast<int>(random() % static_cast<unsigned>(n)); };
+  for (const Kind kind : {Kind::Mixed, Kind::ThreeHeights, Kind::TwoHeights, Kind::Sections}) {
+    for (int lanes = 2; lanes <= 4; lanes++) {
+      for (unsigned seed = 1; seed <= 12; seed++) {
+        CAPTURE(static_cast<int>(kind));
+        CAPTURE(lanes);
+        CAPTURE(seed);
+        Phone phone(wallOf(kind, 400, lanes, seed), {.lanes = lanes, .gap = 8});
+        while (phone.seen().front() < 200) phone.scrollBy(300);
+        for (int step = 0; step < 12; step++) {
+          CAPTURE(step);
+          const int first = phone.seen().front();
+          const int index = pick(first - 30 * lanes);
+          const int what = step % 3;
+          phone.above([&] {
+            if (what == 0) {
+              const auto fresh = wallOf(Kind::Mixed, 1 + pick(14), lanes, seed + static_cast<unsigned>(step));
+              phone.masonry.insert(index, static_cast<int>(fresh.size()));
+              phone.drawn.insert(phone.drawn.begin() + index, fresh.size(), false);
+              phone.real.insert(phone.real.begin() + index, fresh.begin(), fresh.end());
+              for (size_t k = 0; k < fresh.size(); k++) phone.masonry.set(index + static_cast<int>(k), phone.guessOf(index + static_cast<int>(k)));
+              return static_cast<int>(fresh.size());
+            }
+            if (what == 1) {
+              const int gone = 1 + pick(8);
+              phone.masonry.erase(index, gone);
+              phone.drawn.erase(phone.drawn.begin() + index, phone.drawn.begin() + index + gone);
+              phone.real.erase(phone.real.begin() + index, phone.real.begin() + index + gone);
+              return -gone;
+            }
+            if (phone.real[index].span == 1) phone.real[index].length = 40 + pick(300);
+            if (phone.drawn[index]) phone.masonry.set(index, phone.real[index]);
+            return 0;
+          });
+          CHECK(phone.slid < 0.2);
+          phone.checkNoOverlap();
+        }
+        // And nothing of it shows on the way to the top.
+        while (phone.offset > 0) {
+          phone.scrollBy(-200);
+          REQUIRE(phone.widestGap() <= 12.01);
+        }
+        CHECK(phone.slid < 0.2);
+        for (int lane = 0; lane < lanes; lane++) CHECK(phone.topOf(lane) == 0);
+      }
+    }
+  }
+}
+
+TEST_CASE("a fling that gets ahead of the rows moves none that is there, also where the two parts meet") {
+  std::vector<double> fast;
+  for (const Kind kind : {Kind::Mixed, Kind::TwoHeights, Kind::ThreeHeights}) {
+    for (int lanes = 2; lanes <= 4; lanes++) {
+      for (unsigned seed = 1; seed <= 20; seed++) {
+        CAPTURE(static_cast<int>(kind));
+        CAPTURE(lanes);
+        CAPTURE(seed);
+        Phone phone(wallOf(kind, 500, lanes, seed), {.lanes = lanes, .gap = 8});
+        phone.jumpTo(250);
+        for (int step = 0; step < 4000 && phone.offset > 0; step++) phone.flingBy(-280, lanes + 1);
+        phone.checkNoOverlap();
+        CHECK(phone.offset == 0);
+        fast.push_back(phone.slid);
+        if (kind == Kind::Mixed) CHECK(phone.slid < 0.2);
+      }
+    }
+  }
+  // With only a few heights there has to be enough out of view to come out even, which a fling this fast does not always leave.
+  CHECK(std::count_if(fast.begin(), fast.end(), [](double slid) { return slid > 0.2; }) <= 20);
 }

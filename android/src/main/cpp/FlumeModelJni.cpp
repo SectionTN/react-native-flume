@@ -269,6 +269,19 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
 
   static void modelShow(jni::alias_ref<jclass>, jlong handle, jint first, jint last) { modelOf(handle).layout->show(first, last); }
 
+  static void modelSee(jni::alias_ref<jclass>, jlong handle, jint startPx, jint endPx, jint viewportPx) {
+    modelOf(handle).layout->see(startPx, endPx, static_cast<float>(viewportPx));
+  }
+
+  static jint modelStays(jni::alias_ref<jclass>, jlong handle) { return modelOf(handle).layout->stays(); }
+
+  static jni::local_ref<jni::JArrayInt> modelAhead(jni::alias_ref<jclass>, jlong handle, jint position, jint most) {
+    const std::vector<int> items = modelOf(handle).layout->ahead(position, most);
+    auto out = jni::JArrayInt::newArray(items.size());
+    out->setRegion(0, static_cast<jsize>(items.size()), items.data());
+    return out;
+  }
+
   static jni::local_ref<jni::JArrayInt> modelUnmeasuredBefore(jni::alias_ref<jclass>, jlong handle, jint position) {
     const std::vector<int> items = modelOf(handle).layout->unmeasuredBefore(position);
     auto out = jni::JArrayInt::newArray(items.size());
@@ -471,6 +484,9 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
         makeNativeMethod("modelScroll", JFlumeModel::modelScroll),
         makeNativeMethod("modelTiles", JFlumeModel::modelTiles),
         makeNativeMethod("modelShow", JFlumeModel::modelShow),
+        makeNativeMethod("modelSee", JFlumeModel::modelSee),
+        makeNativeMethod("modelStays", JFlumeModel::modelStays),
+        makeNativeMethod("modelAhead", JFlumeModel::modelAhead),
         makeNativeMethod("modelUnmeasuredBefore", JFlumeModel::modelUnmeasuredBefore),
         makeNativeMethod("modelStart", JFlumeModel::modelStart),
         makeNativeMethod("modelItemLength", JFlumeModel::modelItemLength),

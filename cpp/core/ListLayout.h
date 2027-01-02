@@ -111,6 +111,13 @@ class ListLayout {
   void confirm(int index, float length, float slop);
   // The items on screen of a masonry list, which keep their columns from now on. place tells it too.
   void show(int first, int last);
+  // What the user sees of a masonry list, before rows change. Nothing above it then moves a column on the screen. Nothing with no
+  // length, for a list that does not hold the rows it shows.
+  void see(double start, double end, float viewportLength);
+  // The first of them that stays where it is, 0 when nobody said what shows.
+  int stays() const { return walls() ? masonry_.stays() : 0; }
+  // The items to measure before one shows at the top of a masonry list, the nearest first. See Masonry.
+  std::vector<int> ahead(int index, int most) const;
   // The items before this one whose length is a guess, or from before a change.
   std::vector<int> unmeasuredBefore(int index) const;
   // The rows the platform holds frames for. They keep their estimate until they measure, since it asks nothing about a row

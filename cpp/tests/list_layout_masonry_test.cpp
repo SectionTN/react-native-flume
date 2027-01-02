@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <random>
 
@@ -298,4 +299,80 @@ TEST_CASE("masonry: only what is in the first length counts as measured or not")
   CHECK_FALSE(layout.measuredWithin(100));
   for (int i = 2; i < 5; i++) layout.setLength(i, 100, -1);
   CHECK(layout.measuredWithin(300));
+}
+
+TEST_CASE("masonry: rows that measure above the screen move all of it by the same distance, which the change tells") {
+  for (const bool inverted : {false, true}) {
+    CAPTURE(inverted);
+    constexpr float kView = 600;
+    std::mt19937 random(3);
+    const auto length = [&] { return 40.f + static_cast<float>(random() % 200); };
+    ListLayoutConfig config = wall(3);
+    config.inverted = inverted;
+    config.gridRowGap = 8;
+    ListLayout layout;
+    layout.configure(config, {});
+    layout.reset(400, kOneType);
+    for (int i = 0; i < 20; i++) layout.setLength(i, length(), -1);
+    layout.show(0, 19);
+    for (int i = 190; i < 240; i++) layout.setLength(i, length(), -1);
+    // Row 205 is at the top, as after a jump.
+    const auto topOf = [&](int index) { return static_cast<double>(layout.rectOf(index, 300, kView).y); };
+    double offset = topOf(205);
+    const auto seen = [&] { return layout.itemsIn(offset, offset + kView, kView); };
+    const std::vector<int> there = seen();
+    REQUIRE(there.size() > 6);
+    layout.show(190, 240);
+    for (int i = 189; i >= 20; i--) {
+      layout.see(offset, offset + kView, kView);
+      std::vector<double> before;
+      for (int at : there) before.push_back(topOf(at));
+      const LengthChange change = layout.setLength(i, length(), there.front(), kView);
+      for (size_t k = 0; k < there.size(); k++) CHECK(topOf(there[k]) - before[k] == doctest::Approx(change.anchorMoved).epsilon(0.01));
+      offset += change.anchorMoved;
+    }
+    CHECK(layout.ahead(205, 100).empty());
+    CHECK(seen() == there);
+  }
+}
+
+TEST_CASE("masonry: a row that the scroll reached before it measured moves as few rows as it can") {
+  constexpr float kView = 600;
+  for (unsigned seed = 1; seed <= 60; seed++) {
+    CAPTURE(seed);
+    // From the bottom up, as rows come in during a scroll up, or in any order.
+    const bool upwards = seed % 2 == 0;
+    std::mt19937 random(seed);
+    const auto length = [&] { return 40.f + static_cast<float>(random() % 200); };
+    ListLayoutConfig config = wall(3);
+    config.gridRowGap = 8;
+    ListLayout layout;
+    layout.configure(config, {});
+    layout.reset(400, kOneType);
+    for (int i = 0; i < 20; i++) layout.setLength(i, length(), -1);
+    layout.show(0, 19);
+    for (int i = 190; i < 240; i++) layout.setLength(i, length(), -1);
+    const auto topOf = [&](int index) { return static_cast<double>(layout.rectOf(index, 300, kView).y); };
+    layout.show(190, 240);
+    // Half a screen past the rows that have their lengths.
+    double offset = topOf(190) - kView / 2;
+    for (int step = 0; step < 30; step++) {
+      std::vector<int> guessed;
+      for (int at : layout.itemsIn(offset - 100, offset + kView, kView)) {
+        if (!layout.measured(at)) guessed.push_back(at);
+      }
+      if (guessed.empty()) break;
+      const int next = upwards ? guessed.back() : guessed[random() % guessed.size()];
+      std::vector<std::pair<int, double>> there;
+      for (int at : layout.itemsIn(offset, offset + kView, kView)) {
+        if (layout.measured(at)) there.emplace_back(at, topOf(at) - offset);
+      }
+      layout.see(offset, offset + kView, kView);
+      const LengthChange change = layout.setLength(next, length(), layout.anchorFor(next, offset, kView), kView);
+      offset += change.anchorMoved;
+      size_t moved = 0;
+      for (const auto& [at, y] : there) moved += std::fabs(topOf(at) - offset - y) > 0.5;
+      CHECK(moved <= (upwards ? 0 : there.size() / 2));
+    }
+  }
 }

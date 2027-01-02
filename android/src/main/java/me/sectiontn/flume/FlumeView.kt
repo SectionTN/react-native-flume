@@ -240,6 +240,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
     override fun measureBefore(position: Int) = measureRowsBefore(position)
 
     override fun shown(first: Int, last: Int) = model.show(first, last)
+
+    override fun seen(fromPx: Int, toPx: Int) = model.see(fromPx, toPx, geometry.heightPx)
+
+    override fun stays(): Int = model.stays()
+
+    override fun ahead(position: Int, most: Int): IntArray = model.ahead(position, most)
   }
 
   private fun measureRowsBefore(position: Int) {
@@ -1271,8 +1277,6 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // Rows render at other lengths than their estimates, so a jump shows other rows, which can have rendered too.
   private fun takeRenderedLengths(jump: Jump) {
-    // A glide leaves from the rows in view, and a masonry list would move its columns under them.
-    if (jump.animated && shape?.masonry == true) return
     for (round in 0 until MAX_REALIGNS) {
       val at = landingOf(jump) ?: return
       val found = windowOf(jump, jumpRows(at, jump.animated, jump.viewPosition)).filter(::isReactRow).mapNotNull { position ->
@@ -1662,7 +1666,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     // A row before the screen that renders after the landing would move its column alone, so a masonry list waits for those it binds there.
     val leadPx = ExtraLayoutSpace.of(drawDistancePx, axisLengthPx())
     val window = ScrollTargets.withMargin(landed, count)
-    val lead = if (masonry) ScrollTargets.withMargin(landedTiles(at, viewPosition, leadPx), count) else window
+    val lead = if (masonry) ScrollTargets.withMargin(untilMet(landedTiles(at, viewPosition, leadPx)), count) else window
     val first = manager.findFirstVisibleItemPosition()
     if (!animated || first == RecyclerView.NO_POSITION) return JumpRows(lead, listOf(landed))
     val last = manager.findLastVisibleItemPosition()
@@ -1682,6 +1686,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return ScrollTargets.landedRows(
       first, viewPosition, viewportPx + deeperPx, count, ::windowLengthPx, beforePx, startPaddingPx, endPaddingPx, padded, startRoomPx,
     )
+  }
+
+  // Near the rows that the list has from its top, a jump waits for the ones in between too, as too few of them cannot end level.
+  private fun untilMet(tiles: IntRange): IntRange {
+    val from = wall.ahead(tiles.first, Int.MAX_VALUE).lastOrNull() ?: return tiles
+    return from..tiles.last
   }
 
   // The columns of a masonry list are not level, so the model says what shows with the item where the jump puts it.

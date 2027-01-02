@@ -14,6 +14,8 @@ constexpr float kEdgeSlop = 0.5f;
 constexpr float kSettledShare = 0.01f;
 // Of the floor, the least a mean gives, so rows that measure near nothing do not put a whole list on one screen.
 constexpr float kLeastEstimateShare = 1.0f / 3;
+// Of the floor, the most a masonry list adds to a gap so that its columns end level: 4 points, as the floor is 50.
+constexpr double kMostRoomShare = 0.08;
 // Rows whose lengths changed by the same share, give or take a rounded length.
 constexpr double kSameGrowthShare = 0.05;
 
@@ -232,6 +234,45 @@ void ListLayout::show(int first, int last) {
     if (items_[i].measured) masonry_.show(i);
   }
 }
+
+void ListLayout::see(double start, double end, float viewportLength) {
+  if (!walls()) return;
+  const std::vector<int> items = itemsIn(start, end, viewportLength);
+  if (start >= end || items.empty()) {
+    masonry_.see(0, -1);
+    return;
+  }
+  // A row that the scroll reached before it measured makes room in its column, over it or under it. The rows from first on stay, so
+  // first is where that moves the fewest rows that have their length.
+  const Masonry& wall = masonry();
+  const auto known = [&](int index) { return items_[index].measured || items_[index].given; };
+  const auto moved = [&](int first) {
+    int rows = 0;
+    for (int guess : items) {
+      if (known(guess)) continue;
+      for (int index : items) {
+        if (!known(index) || (guess < first ? index > guess : index < guess)) continue;
+        if (wall.lane(index) < wall.lane(guess) + spanOf(guess) && wall.lane(guess) < wall.lane(index) + spanOf(index)) rows++;
+      }
+    }
+    return rows;
+  };
+  const auto [top, last] = std::minmax_element(items.begin(), items.end());
+  int first = -1;
+  int least = 0;
+  if (std::any_of(items.begin(), items.end(), [&](int index) { return !known(index); })) {
+    for (int index : items) {
+      if (!known(index)) continue;
+      const int rows = moved(index);
+      if (first >= 0 && (rows > least || (rows == least && index < first))) continue;
+      first = index;
+      least = rows;
+    }
+  }
+  masonry_.see(first < 0 ? *top : first, *last, *top);
+}
+
+std::vector<int> ListLayout::ahead(int index, int most) const { return walls() ? masonry().ahead(index, most) : std::vector<int>(); }
 
 void ListLayout::place(int first, int last) {
   show(first, last);
@@ -470,6 +511,7 @@ void ListLayout::invalidateLengths(bool resized) {
   }
   means_.clear();
   settled_.clear();
+  for (int i = 0; walls() && i < count(); i++) tellMasonry(i);
 }
 
 // One that came during the scroll waits for the end of the next, as JS can still answer it.
@@ -592,13 +634,17 @@ int ListLayout::anchorAt(double viewportStart, float viewportLength) const {
     // By place, since the items in view are not in the order of their edges. One cut by the edge comes last.
     const double edge = bottomAnchored() ? viewportStart + viewportLength : viewportStart;
     const std::vector<int> items = itemsIn(viewportStart, viewportStart + viewportLength, viewportLength);
+    // One that what comes before it moves, or its own length, only holds the list when no other does.
     int best = -1;
     double least = 0;
+    bool knows = false;
     for (int index : items) {
       const double inside = (bottomAnchored() ? -1 : 1) * (anchorEdge(index, viewportLength) - edge);
-      if (inside < -kEdgeSlop || (best >= 0 && inside >= least)) continue;
+      const bool known = (items_[index].measured || items_[index].given) && index >= masonry_.stays();
+      if (inside < -kEdgeSlop || (knows && !known) || (best >= 0 && knows == known && inside >= least)) continue;
       best = index;
       least = inside;
+      knows = known;
     }
     return best >= 0 ? best : items.empty() ? rowAt(viewportStart, viewportLength) : items.front();
   }
@@ -757,7 +803,7 @@ const Masonry& ListLayout::masonry() const {
 }
 
 void ListLayout::tellMasonry(int index) {
-  masonry_.set(index, {items_[index].length, spanOf(index), isData(index)});
+  masonry_.set(index, {items_[index].length, spanOf(index), isData(index), items_[index].measured || items_[index].given});
 }
 
 double ListLayout::insideOf(double offset, float viewportLength) const {
@@ -805,7 +851,7 @@ void ListLayout::rebuildRows() {
   rowOf_.assign(items_.size(), 0);
   if (walls()) {
     if (masonry_.count() != count()) masonry_.reset(count());
-    masonry_.configure({config_.lanes, config_.masonryInTurn, config_.mainGap, config_.gridRowGap});
+    masonry_.configure({config_.lanes, config_.masonryInTurn, config_.mainGap, config_.gridRowGap, config_.estimateFloor * kMostRoomShare});
     for (int i = 0; i < count(); i++) {
       rows_.push_back(Row{i, 1, items_[i].length});
       rowOf_[i] = i;

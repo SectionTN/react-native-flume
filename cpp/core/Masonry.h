@@ -1,5 +1,6 @@
 #pragma once
 
+#include <limits>
 #include <vector>
 
 namespace flume {
@@ -17,6 +18,7 @@ class Masonry {
     bool inTurn = false;  // one column after the other instead of the shortest one
     double gap = 0;  // between any two items of a column
     double dataGap = 0;  // on top of it, between two data items
+    double mostRoom = 4;  // more than this on top of a gap would show
     bool operator==(const Rules&) const = default;
   };
   struct Item {
@@ -37,10 +39,13 @@ class Masonry {
   void show(int index);  // it is on screen at its own length, so it keeps its column from now on
   // The items from one on can go under another column again, but for the ones on screen, first to last.
   void letGo(int from, int first, int last);
-  void see(int first, int last);  // the ones on the screen, which what comes above them does not move
+  // The ones on the screen that stay where they are, whatever changes before them. Top is the first one in view, which can be before
+  // them while it has no length yet.
+  void see(int first, int last, int top = std::numeric_limits<int>::max());
+  int stays() const { return sees() ? seenFirst_ : 0; }  // the first of them
   void place();  // before any of the ones below, after a change
-  // The first item to measure before one shows at the top of the screen, so that the two parts meet out of view. -1 for none.
-  int meetsFrom(int index) const;
+  // The items to measure before one shows at the top of the screen, so that the two parts meet out of view, the nearest first.
+  std::vector<int> ahead(int index, int most) const;
 
   int count() const { return static_cast<int>(slots_.size()); }
   int lane(int index) const { return slots_[index].lane; }
@@ -81,6 +86,7 @@ class Masonry {
   double gapOver(const Slot& slot, int under) const;
   int settled() const;  // the items before it are from the top, at their own lengths
   bool sees() const { return seenFirst_ <= seenLast_; }
+  void changeAbove(int last, int free);
   void hang();
   void mend();
   void split(int index, int hung);
@@ -102,7 +108,10 @@ class Masonry {
   int dirty_ = 0;
   int seenFirst_ = 0;
   int seenLast_ = -1;
-  int above_ = -1;  // the last one before the screen that changed
+  int top_ = 0;
+  bool changed_ = false;  // before the screen
+  int above_ = -1;  // the last item there that did, or the one before those that went
+  int free_ = std::numeric_limits<int>::max();  // the items from it on can take other lanes for it
   int split_ = -1;  // the items from it on count from the screen
   std::vector<double> lines_;  // where the lanes go on there
   int joins_ = -1;  // the ones before it keep their lanes once they are placed

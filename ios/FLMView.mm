@@ -154,6 +154,8 @@ flume::SnapConfig FLMSnapConfig(const FlumeViewProps &props, const flume::ListRo
   return config;
 }
 
+// The rows of a masonry list that render before the scroll gets near them, a few at a time, so that they do not hold up the ones on the screen.
+constexpr int kFLMAheadItems = 12;
 constexpr CGFloat kFLMSlotCrossSlop = 0.5;  // Yoga rounds a slot to the pixel grid
 
 // An animated command's landing, computed again when its animation ends.
@@ -2091,7 +2093,18 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const double drawDistance = static_cast<const FlumeViewProps &>(*_props).drawDistance;
   const CGFloat distance = drawDistance < 0 ? viewport.length : drawDistance;
   const CGFloat end = viewport.start + viewport.length;
-  const std::vector<int> window = [_layout itemsFrom:viewport.start - distance to:end + distance];
+  std::vector<int> window = [_layout itemsFrom:viewport.start - distance to:end + distance];
+  const std::vector<int> visible = [_layout itemsFrom:viewport.start to:end];
+  const auto shown = std::minmax_element(visible.begin(), visible.end());
+  // With the ones that a masonry list wants to measure before the list gets there.
+  int more = kFLMAheadItems;
+  const int most = static_cast<int>(window.size()) + more;
+  for (const int position : visible.empty() ? std::vector<int>() : [_layout itemsAheadOf:*shown.first most:most]) {
+    if (more > 0 && std::find(window.begin(), window.end(), position) == window.end()) {
+      window.push_back(position);
+      more--;
+    }
+  }
   const auto bounds = std::minmax_element(window.begin(), window.end());
   const std::pair<int, int> range =
       window.empty() ? std::make_pair(-1, -1) : std::make_pair(*bounds.first, *bounds.second);
@@ -2099,8 +2112,6 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     return;
   }
   _aheadRange = range;
-  const std::vector<int> visible = [_layout itemsFrom:viewport.start to:end];
-  const auto shown = std::minmax_element(visible.begin(), visible.end());
   std::vector<flume::SlotRequest> rows;
   const int count = static_cast<int>(std::min<NSInteger>(_itemCount, _rows.itemCount()));
   for (int position : window) {
@@ -3015,6 +3026,10 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
         ? [_layout itemsFrom:from to:from + viewport.length + distance]
         : [_layout itemsFrom:from - distance to:from + viewport.length];
     positions.insert(positions.end(), shown.begin(), shown.end());
+    // Near the rows the list has from its top, the ones in between too, as too few of them cannot end level.
+    const int top = shown.empty() ? 0 : *std::min_element(shown.begin(), shown.end());
+    const std::vector<int> between = [_layout itemsAheadOf:top most:INT_MAX];
+    positions.insert(positions.end(), between.begin(), between.end());
   }
   flume::SlotPool &pool = [_slots pool];
   for (const int at : positions) {

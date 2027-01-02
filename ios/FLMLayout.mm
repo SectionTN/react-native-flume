@@ -205,6 +205,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   _model->setBreaks(std::move(breaks));
   _model->setKnown(self.knownLengths);
   std::vector<int> retyped;
+  if (_update && _update->outcome == flume::AnchorOutcome::KeepOffset) {
+    _model->see(0, 0, _viewportLength);
+  } else {
+    [self tellSeen];
+  }
   {
     const auto model = _model.access();
     retyped = model->apply(ops, static_cast<int>(count), typeOf, std::move(spans));
@@ -341,6 +346,21 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 - (std::vector<int>)itemsFrom:(CGFloat)start to:(CGFloat)end
 {
   return _model->itemsIn(static_cast<float>(start), static_cast<float>(end), _viewportLength);
+}
+
+- (std::vector<int>)itemsAheadOf:(int)index most:(int)most
+{
+  return _model->ahead(index, most);
+}
+
+// Before rows of a masonry list change or get their lengths. What happens above the screen then moves no column on it.
+- (void)tellSeen
+{
+  if (!_config.masonry) {
+    return;
+  }
+  const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
+  _model->see(viewport.start, viewport.start + viewport.length, _viewportLength);
 }
 
 - (int)pinnedIndexAt:(CGFloat)viewportStart
@@ -583,6 +603,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
   // Each length places every item after it again, so all of them go in at once.
   if (!wall.empty()) {
+    [self tellSeen];
     _measureMoved += _model->setLengths(wall, _measureAnchor, _measureViewport, ops != nullptr).anchorMoved;
   }
 }
@@ -1700,6 +1721,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 // With the row in place that the user reads, see readingMove in ListLayout.h. A React row tells no more than its new length.
 - (flume::LengthChange)placeLength:(float)length at:(int)index viewport:(float)viewportLength
 {
+  [self tellSeen];
   const double start = [self viewportFor:self.collectionView.bounds].start;
   const BOOL reads = index == _changedCut || (_model->measured(index) && _readsOn != nil && _readsOn());
   std::optional<double> move;

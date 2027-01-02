@@ -34,6 +34,9 @@ class WallPlaceTest {
     override fun measured() = Unit
     override fun measureBefore(position: Int) = Unit
     override fun shown(first: Int, last: Int) = Unit
+    override fun seen(fromPx: Int, toPx: Int) = Unit
+    override fun stays() = 0
+    override fun ahead(position: Int, most: Int) = IntArray(0)
   }
 
   @Test
