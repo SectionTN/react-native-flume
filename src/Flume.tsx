@@ -413,9 +413,10 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     // Other cells for a list that is there. React has none of the rows on the screen yet, as with new data.
     const there = last.storeId === storeId && last.state !== undefined;
     const swaps = base === undefined && there;
-    const renews = there && current.renderItem !== undefined && !diff.sameForNative;
+    const { kinds } = current;
+    const react = kinds.reactByDefault || kinds.reactTypes.length > 0;
+    const renews = there && react && !diff.sameForNative;
     const inView = swaps || renews ? rowsInView(host.readLayout(storeId), data.length) : NO_ROWS;
-    const { kinds } = latest.current;
     return { kinds, diff, missing, inView, first: base === undefined && !swaps, diffMs };
   }, [host, storeId, signature, data, keyExtractor, getItemType, stableKeys, nativeItem]);
 
