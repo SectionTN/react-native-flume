@@ -489,6 +489,11 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
 }
 
+- (BOOL)masonry
+{
+  return _model->walls();
+}
+
 - (BOOL)pinsListHeader
 {
   return _config.pinsListHeader && !_config.inverted && _config.dataStart > 0;
@@ -618,6 +623,21 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 // The walk counts each row with the separator and the gaps after it.
 - (flume::IndexRange)measureLandingOfRow:(int)row viewPosition:(CGFloat)viewPosition lengthBefore:(float)lengthBefore
 {
+  if (_model->walls() && _model->count() > 0) {
+    const auto landing = [&] {
+      return flume::landingItems(*_model.access(), row, static_cast<float>(viewPosition), _measureViewport, lengthBefore);
+    };
+    [self measureRows:flume::IndexRange{row, row}];
+    // The lengths that come in move the items after them, so it looks again until it finds no other.
+    for (flume::IndexRange rows = landing();;) {
+      [self measureRows:rows];
+      const flume::IndexRange shown = landing();
+      if (shown.first >= rows.first && shown.last <= rows.last) {
+        return rows;
+      }
+      rows = {std::min(rows.first, shown.first), std::max(rows.last, shown.last)};
+    }
+  }
   const flume::IndexRange rows =
       flume::landingRows(row, static_cast<float>(viewPosition), _measureViewport, [self rowCount], [&](int at) {
         [self measureRows:flume::IndexRange{at, at}];

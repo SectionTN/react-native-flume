@@ -1,6 +1,8 @@
 #include "doctest.h"
 
+#include <algorithm>
 #include <cmath>
+#include <random>
 
 #include "adapter/ScrollTargets.h"
 
@@ -43,6 +45,55 @@ TEST_CASE("an end-aligned landing covers the screen above the target") {
 TEST_CASE("the landing stays inside the list") {
   CHECK(landingRows(0, 0, 1000, 100, kRows100).first == 0);
   CHECK(landingRows(99, 0, 1000, 100, kRows100).last == 99);
+}
+
+TEST_CASE("a landing in a masonry list has every item on the screen, and two each side") {
+  std::mt19937 random(7);
+  for (const int lanes : {2, 3, 4}) {
+    for (const bool inverted : {false, true}) {
+      ListLayoutConfig config;
+      config.lanes = lanes;
+      config.masonry = true;
+      config.inverted = inverted;
+      config.mainGap = 8;
+      ListLayout layout;
+      layout.configure(config, LaneSpans{});
+      layout.reset(200, [](int) { return 0; });
+      for (int i = 0; i < 200; i++) layout.setLength(i, 40.f + static_cast<float>(random() % 200), -1);
+      for (const float viewPosition : {0.f, 0.5f, 1.f}) {
+        for (int target = 0; target < 200; target++) {
+          const ItemRect at = layout.rectOf(target, 400, 500);
+          const float end = static_cast<float>(layout.contentLength(500)) - 500;
+          const float start = std::clamp(alignedViewportStart(at.y, at.height, 500, viewPosition, 20, inverted), 0.f, end);
+          int first = target;
+          int last = target;
+          for (int i = 0; i < 200; i++) {
+            const ItemRect rect = layout.rectOf(i, 400, 500);
+            if (rect.y >= start + 500 || rect.y + rect.height <= start) continue;
+            first = std::min(first, i);
+            last = std::max(last, i);
+          }
+          REQUIRE(landingItems(layout, target, viewPosition, 500, 20) == IndexRange{std::max(0, first - 2), std::min(199, last + 2)});
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("a landing in a masonry list stays inside it") {
+  ListLayoutConfig config;
+  config.lanes = 2;
+  config.masonry = true;
+  ListLayout layout;
+  layout.configure(config, LaneSpans{});
+  CHECK(landingItems(layout, 3, 0, 500) == IndexRange{0, -1});
+  layout.reset(3, [](int) { return 0; });
+  for (int i = 0; i < 3; i++) layout.setLength(i, 100, -1);
+  CHECK(landingItems(layout, 9, 0, 500) == IndexRange{0, 2});
+  // Far from its item it has only the ones on the screen.
+  layout.reset(1000, [](int) { return 0; });
+  for (int i = 0; i < 1000; i++) layout.setLength(i, 100, -1);
+  CHECK(landingItems(layout, 0, 0, 500, -5000) == IndexRange{98, 111});
 }
 
 TEST_CASE("a landing at an end of the list covers the whole screen there") {

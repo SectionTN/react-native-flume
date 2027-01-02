@@ -1264,7 +1264,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   private fun windowOf(jump: Jump, shown: JumpRows): IntRange {
     // An offset counts the rows before it, so those the extra layout space binds there measure before it lands.
-    if (jump.target !is JumpTarget.Offset || shown.window.isEmpty()) return shown.window
+    if (jump.target !is JumpTarget.Offset || shape?.masonry == true || shown.window.isEmpty()) return shown.window
     return ScrollTargets.leadFirst(shown.window.first, ExtraLayoutSpace.of(drawDistancePx, axisLengthPx()), ::windowLengthPx)..shown.window.last
   }
 
@@ -1656,15 +1656,19 @@ class FlumeView(context: Context) : FrameLayout(context) {
   // An instant jump shows the screen it lands on. An animated one also shows where it starts and the rows it glides over.
   private fun jumpRows(at: JumpLanding, animated: Boolean, viewPosition: Float): JumpRows {
     val count = rows.itemCount
-    val landed = landedRows(at.position, viewPosition, at.padded, at.deeperPx, at.beforePx, at.startRoomPx)
+    val masonry = shape?.masonry == true
+    val landed = if (masonry) landedTiles(at, viewPosition) else landedRows(at.position, viewPosition, at.padded, at.deeperPx, at.beforePx, at.startRoomPx)
+    // A row before the screen that renders after the landing would move its column alone, so a masonry list waits for those it binds there.
+    val leadPx = ExtraLayoutSpace.of(drawDistancePx, axisLengthPx())
     val window = ScrollTargets.withMargin(landed, count)
+    val lead = if (masonry) ScrollTargets.withMargin(landedTiles(at, viewPosition, leadPx), count) else window
     val first = manager.findFirstVisibleItemPosition()
-    if (!animated || first == RecyclerView.NO_POSITION) return JumpRows(window, listOf(landed))
+    if (!animated || first == RecyclerView.NO_POSITION) return JumpRows(lead, listOf(landed))
     val last = manager.findLastVisibleItemPosition()
     val near = ScrollTargets.preJump(first, at.position, last - first + 1, count)
-      ?: return JumpRows(ScrollTargets.glideWindow(first..last, window), listOf(landed, first..last))
-    val start = landedRows(near, 0f, padded = true)
-    return JumpRows(ScrollTargets.glideWindow(ScrollTargets.withMargin(start, count), window), listOf(landed, start))
+      ?: return JumpRows(ScrollTargets.glideWindow(first..last, window, lead), listOf(landed, first..last))
+    val start = if (masonry) landedTiles(JumpLanding(near, 0, 0, padded = true), 0f) else landedRows(near, 0f, padded = true)
+    return JumpRows(ScrollTargets.glideWindow(ScrollTargets.withMargin(start, count), window, lead), listOf(landed, start))
   }
 
   private fun landedRows(target: Int, viewPosition: Float, padded: Boolean, deeperPx: Int = 0, beforePx: Int = 0, startRoomPx: Int = 0): IntRange {
@@ -1677,6 +1681,22 @@ class FlumeView(context: Context) : FrameLayout(context) {
     return ScrollTargets.landedRows(
       first, viewPosition, viewportPx + deeperPx, count, ::windowLengthPx, beforePx, startPaddingPx, endPaddingPx, padded, startRoomPx,
     )
+  }
+
+  // The columns of a masonry list are not level, so the model says what shows with the item where the jump puts it.
+  private fun landedTiles(at: JumpLanding, viewPosition: Float, leadPx: Int = 0): IntRange {
+    val position = at.position.coerceIn(0, rows.itemCount - 1)
+    val itemPx = if (ScrollTargets.needsLength(viewPosition)) rowLengthPx(position) else 0
+    val offsetPx = ScrollTargets.offsetPx(viewPosition, at.viewOffsetPx, boxLengthPx(at.padded), itemPx)
+    val edgePx = WallPlace.askedEdgePx(offsetPx, inverted, recycler.height, recycler.paddingTop, recycler.paddingBottom)
+    var shown = WallPlace.landed(wall, position, edgePx, inverted, recycler.height, leadPx)
+    // Worklet rows get their lengths first, which can bring others into view.
+    while (true) {
+      measureRowsBefore(shown.last + 1)
+      val now = WallPlace.landed(wall, position, edgePx, inverted, recycler.height, leadPx)
+      if (now.last <= shown.last) return now
+      shown = now
+    }
   }
 
   private fun startsGridRow(position: Int): Boolean {

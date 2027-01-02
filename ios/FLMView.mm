@@ -2989,15 +2989,16 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   if (_layout.pinsListHeader) {
     positions.push_back(0);
   }
-  // An offset counts the rows between it and the content start, so those renderAhead would draw there measure first.
-  if (offset) {
+  // An offset can be anywhere in its item. It counts the rows before it too, so those renderAhead would draw there measure first.
+  // In a masonry list one of those that renders after the landing would move its column alone.
+  if (offset || _layout.masonry) {
     const double drawDistance = static_cast<const FlumeViewProps &>(*_props).drawDistance;
     const CGFloat distance = drawDistance < 0 ? viewport.length : drawDistance;
     const CGFloat from = viewport.start + landing - current;
-    const std::vector<int> before = _inverted
-        ? [_layout itemsFrom:from + viewport.length to:from + viewport.length + distance]
-        : [_layout itemsFrom:from - distance to:from];
-    positions.insert(positions.end(), before.begin(), before.end());
+    const std::vector<int> shown = _inverted
+        ? [_layout itemsFrom:from to:from + viewport.length + distance]
+        : [_layout itemsFrom:from - distance to:from + viewport.length];
+    positions.insert(positions.end(), shown.begin(), shown.end());
   }
   flume::SlotPool &pool = [_slots pool];
   for (const int at : positions) {

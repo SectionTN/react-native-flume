@@ -148,6 +148,8 @@ class ListLayout {
   bool fresh(int index) const;  // measured since the last resize and with the content it has
   float pixel() const { return config_.pixel > 0 ? config_.pixel : 1; }  // the grid lengths land on, whole ones without one
   const ListLayoutConfig& config() const { return config_; }
+  // A masonry list with columns. Each item is a row of its own then.
+  bool walls() const { return config_.masonry && config_.lanes > 1 && !config_.horizontal; }
   int dataStart() const { return config_.dataStart; }  // the first data row, after a header
   bool measuredWithin(float length) const;  // every row that starts in the content's first length, so nothing there is an estimate
   float estimate(int type) const;
@@ -241,7 +243,6 @@ class ListLayout {
   void letGo(int from);
   int spanOf(int index) const { return spans_.of(index, config_.lanes); }
   int laneOf(int index) const;  // the first lane it takes
-  bool walls() const { return config_.masonry && config_.lanes > 1 && !config_.horizontal; }
   const Masonry& masonry() const;  // with every item placed
   void tellMasonry(int index);
   // From the start of the first item, in content order.

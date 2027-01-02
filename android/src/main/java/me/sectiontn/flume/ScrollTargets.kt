@@ -161,15 +161,16 @@ object ScrollTargets {
     return at
   }
 
-  // An animated jump shows its landing screen and every row it glides over; past the cap, the rows nearest the target.
-  fun glideWindow(landing: IntRange, target: IntRange): IntRange {
+  // An animated jump shows its landing screen and every row it glides over; past the cap, the rows nearest the target. Those of the
+  // lead are off the screen, so they come on top of the cap.
+  fun glideWindow(landing: IntRange, target: IntRange, lead: IntRange = IntRange.EMPTY): IntRange {
     val span = minOf(landing.first, target.first)..maxOf(landing.last, target.last)
-    if (span.last - span.first + 1 <= MAX_JUMP_ROWS) return span
-    return if (landing.first < target.first) {
-      (span.last - MAX_JUMP_ROWS + 1)..span.last
-    } else {
-      span.first..(span.first + MAX_JUMP_ROWS - 1)
+    val glide = when {
+      span.last - span.first + 1 <= MAX_JUMP_ROWS -> span
+      landing.first < target.first -> (span.last - MAX_JUMP_ROWS + 1)..span.last
+      else -> span.first..(span.first + MAX_JUMP_ROWS - 1)
     }
+    return if (lead.isEmpty()) glide else minOf(glide.first, lead.first)..maxOf(glide.last, lead.last)
   }
 
   // Relayouts anchor on the last row when stacking from the end, and on a row inside the padding, so those targets drift.
