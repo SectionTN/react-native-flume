@@ -116,6 +116,7 @@ class Masonry {
   int free_ = std::numeric_limits<int>::max();  // the items from it on can take other lanes for it
   int split_ = -1;  // the items from it on count from the screen
   std::vector<double> lines_;  // where the lanes go on there
+  int waits_ = std::numeric_limits<int>::max();  // the items from it on are shared out once more, when the last one has its length
   int joins_ = -1;  // the ones before it keep their lanes once they are placed
 };
 

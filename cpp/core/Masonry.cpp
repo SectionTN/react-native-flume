@@ -38,6 +38,7 @@ void Masonry::forgetLanes() {
     slot.shown = slot.hangs = false;
     slot.room = 0;
   }
+  waits_ = std::numeric_limits<int>::max();
   see(0, -1);
   touch(0);
 }
@@ -45,6 +46,7 @@ void Masonry::forgetLanes() {
 void Masonry::reset(int count) {
   slots_.assign(count, Slot{});
   split_ = above_ = -1;
+  waits_ = std::numeric_limits<int>::max();
   see(0, -1);
   touch(0);
 }
@@ -52,6 +54,7 @@ void Masonry::reset(int count) {
 void Masonry::insert(int index, int count) {
   slots_.insert(slots_.begin() + index, count, Slot{});
   if (index < split_) split_ += count;
+  if (index < waits_ && waits_ < this->count()) waits_ += count;
   if (above_ >= index) above_ += count;
   if (sees() && index <= seenFirst_) {
     top_ += index <= top_ ? count : 0;
@@ -83,6 +86,7 @@ void Masonry::erase(int index, int count) {
     const std::vector<Under> under = underFrom(split_);
     for (int lane = 0; lane < rules_.lanes; lane++) lines_[lane] = under[lane].start;
   }
+  if (waits_ <= this->count() + count) waits_ = waits_ >= past ? waits_ - count : std::min(waits_, index);
   above_ = above_ >= past ? above_ - count : std::min(above_, index - 1);
   if (sees()) {
     const bool over = index < seenFirst_;
@@ -100,6 +104,7 @@ void Masonry::move(int from, int to) {
   const int top = std::min(from, to);
   const int bottom = std::max(from, to);
   if (top < split_ && bottom >= split_) mend();
+  if (waits_ < count()) waits_ = std::min(waits_, top);
   const Slot slot = slots_[from];
   slots_.erase(slots_.begin() + from);
   slots_.insert(slots_.begin() + to, slot);
@@ -209,7 +214,7 @@ int Masonry::laneFor(const Slot& slot, int span, int next) const {
 
 int Masonry::settled() const {
   int index = 0;
-  while (index < count() && slots_[index].shown && slots_[index].item.known) index++;
+  while (index < std::min(count(), waits_) && slots_[index].shown && slots_[index].item.known) index++;
   return index;
 }
 
@@ -484,9 +489,11 @@ void Masonry::hang() {
   const bool waits = std::any_of(slots_.begin() + from, slots_.begin() + first, [](const Slot& slot) { return !slot.item.known; });
   if (!waits) {
     joins_ = first;
+    waits_ = std::numeric_limits<int>::max();
     return;
   }
   // The length of one in view is still to come, and then they are shared out once more.
+  waits_ = from;
   for (int i = from; i < first; i++) {
     slots_[i].shown = false;
     slots_[i].hangs = true;

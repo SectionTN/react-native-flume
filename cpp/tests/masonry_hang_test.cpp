@@ -550,3 +550,39 @@ TEST_CASE("any changes in any order, several before the rows are placed: none ov
     }
   }
 }
+
+TEST_CASE("rows that were drawn wait to be shared out until the last one in view has its length") {
+  for (unsigned seed = 1; seed <= 40; seed++) {
+    CAPTURE(seed);
+    const int lanes = 2 + static_cast<int>(seed % 3);
+    const std::vector<Masonry::Item> real = items(300, seed);
+    Masonry masonry;
+    masonry.configure({.lanes = lanes, .gap = 8});
+    masonry.reset(300);
+    for (int i = 0; i < 300; i++) masonry.set(i, {kGuess, 1, true, false});
+    for (int i = 0; i < 30; i++) masonry.set(i, real[i]);
+    for (int i = 150; i < 190; i++) masonry.set(i, real[i]);
+    masonry.place();
+    for (int i = 0; i < 30; i++) masonry.show(i);
+    for (int i = 150; i < 190; i++) masonry.show(i);
+    // Rows 145 to 149 are in view too, and get their lengths after all the ones above them.
+    for (int i = 30; i < 145; i++) {
+      masonry.see(150, 165, 145);
+      masonry.set(i, real[i]);
+      masonry.place();
+      for (int k = 31; k <= i; k++) masonry.show(k);
+    }
+    for (int i = 149; i >= 145; i--) {
+      std::vector<double> before;
+      for (int k = 150; k <= 165; k++) before.push_back(masonry.start(k));
+      masonry.see(150, 165, 145);
+      masonry.set(i, real[i]);
+      masonry.place();
+      for (int k = 151; k <= 165; k++) CHECK(masonry.start(k) - before[k - 150] == doctest::Approx(masonry.start(150) - before[0]).epsilon(0.001));
+      for (int k = 30; k < 190; k++) {
+        if (k >= i || k < 145) masonry.show(k);
+      }
+    }
+    for (int lane = 0; lane < lanes; lane++) CHECK(masonry.start(lane) == 0);
+  }
+}
