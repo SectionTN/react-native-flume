@@ -396,6 +396,13 @@ type AnchoringFields = {
   size?: boolean;
 };
 
+// Whether the list holds the rows on the screen when its data changes, and not its offset.
+export function holdsRows<T>(given: FlumeProps<T>['maintainVisibleContentPosition']): boolean {
+  if (typeof given !== 'object' || given === null) return given !== false;
+  const config: AnchoringFields = given;
+  return config.disabled !== true && !(config.data === false && config.size === false);
+}
+
 // Codegen structs read an unset member as 0 on iOS, so every field goes out, and -1 means no threshold.
 function anchoring<T>(
   given: FlumeProps<T>['maintainVisibleContentPosition'],
@@ -403,10 +410,7 @@ function anchoring<T>(
 ): NonNullable<FlatProps['maintainVisibleContentPosition']> {
   const config: AnchoringFields = typeof given === 'object' && given !== null ? given : {};
   return {
-    disabled:
-      given === false ||
-      config.disabled === true ||
-      (config.data === false && config.size === false),
+    disabled: !holdsRows(given),
     // An inverted list's top threshold is the end follow's, see follow().
     autoscrollToTopThreshold: inverted ? -1 : (config.autoscrollToTopThreshold ?? -1),
     autoscrollToBottomThreshold: config.autoscrollToBottomThreshold ?? -1,

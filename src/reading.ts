@@ -51,13 +51,51 @@ type Reader<T> = Pick<
   | 'getState'
 >;
 
-// The places of the rows in view, from what readLayout gives. With less data than that the list goes back to its last rows.
-export function rowsInView(values: readonly number[] | null, count: number): number[] {
+// Where the first row in view goes with other data: along with the first row that stays, or else to the place of the rows that went.
+// Native holds the list by the same rule, so React renders the rows it is about to show.
+function placeIn(
+  first: number,
+  last: number,
+  before: DataState<unknown>,
+  next: DataState<unknown>,
+): number {
+  for (let at = first; at <= last; at++) {
+    const now = next.index.get(before.keys[at] ?? '');
+    if (now !== undefined) return now - (at - first);
+  }
+  let start = first;
+  let place = 0;
+  for (; start > 0; start--) {
+    const now = next.index.get(before.keys[start - 1] ?? '');
+    if (now === undefined) continue;
+    place = now + 1;
+    break;
+  }
+  let come = 0;
+  while (come < first - start) {
+    const key = next.keys[place + come];
+    if (key === undefined || before.index.has(key)) break;
+    come++;
+  }
+  return place + come;
+}
+
+// The places of the rows in view, from what readLayout gives. With the data before and after a change, the ones the list goes to.
+// With less data than that the list goes back to its last rows.
+export function rowsInView(
+  values: readonly number[] | null,
+  count: number,
+  before?: DataState<unknown>,
+  next?: DataState<unknown>,
+): number[] {
   const [first = -1, last = -1] = values?.slice(9, 11) ?? [];
   if (first < 0) return [];
+  const place = before && next ? placeIn(first, last, before, next) : first;
+  const from = Math.max(0, Math.min(place, count - 1 - (last - first)));
   const rows: number[] = [];
-  const from = Math.max(0, Math.min(first, count - 1 - (last - first)));
-  for (let index = from; index <= Math.min(last, count - 1); index++) rows.push(index);
+  for (let index = from; index <= Math.min(from + last - first, count - 1); index++) {
+    rows.push(index);
+  }
   return rows;
 }
 
