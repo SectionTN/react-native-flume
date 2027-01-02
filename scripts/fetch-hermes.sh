@@ -9,7 +9,7 @@ DIR=build/hermes/$VERSION
 if [ ! -d "$DIR/destroot" ]; then
   mkdir -p "$DIR"
   URL="https://repo1.maven.org/maven2/com/facebook/hermes/hermes-ios/$VERSION/hermes-ios-$VERSION-hermes-ios-release.tar.gz"
-  curl -fsSL "$URL" -o "$DIR/hermes.tar.gz"
+  curl -fsSL --retry 5 --retry-all-errors "$URL" -o "$DIR/hermes.tar.gz"
   tar -xzf "$DIR/hermes.tar.gz" -C "$DIR"
   rm "$DIR/hermes.tar.gz"
 fi
