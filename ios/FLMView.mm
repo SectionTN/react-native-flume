@@ -957,6 +957,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       [self->_collectionView insertItemsAtIndexPaths:FLMIndexPaths(batch.inserts)];
     }
                                     completion:nil];
+    [self->_layout placeAfterBatch];
   }];
   [self endBatch];
   [self reindexSlotCells];

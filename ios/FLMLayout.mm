@@ -20,6 +20,7 @@ struct FLMAnchorUpdate {
   flume::AnchorOutcome outcome;
   CGFloat offset;
   std::vector<std::pair<int, float>> items;
+  std::vector<std::pair<int, float>> shown;  // the data rows in view alone
 };
 
 // The changes that move rows along the scroll axis, at once or when the cells measure again at a new width.
@@ -1137,10 +1138,16 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
 }
 
-// The first recorded row that survives the batch and where its edge was.
+// The first recorded row that survives the batch and where its edge was. None when other rows come for all the data in view: a
+// footer stays too, and can be thousands of rows further then.
 - (std::optional<std::pair<int, float>>)keptRow
 {
   if (!_update) {
+    return std::nullopt;
+  }
+  const auto &shown = _update->shown;
+  const auto goes = [&](const auto &row) { return !flume::mapIndex(_update->ops, row.first); };
+  if (!shown.empty() && std::all_of(shown.begin(), shown.end(), goes)) {
     return std::nullopt;
   }
   for (const auto &[index, edge] : _update->items) {
@@ -1161,10 +1168,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   if (const auto row = [self keptRow]) {
     return row;
   }
-  if (_update->items.empty() || _model->count() == 0) {
+  if (_update->shown.empty() || _model->count() == 0) {
     return std::nullopt;
   }
-  const auto &[index, edge] = _update->items.front();
+  const auto &[index, edge] = _update->shown.front();
   return std::pair<int, float>{std::min(flume::placeOf(_update->ops, index), _model->count() - 1), edge};
 }
 
@@ -1194,6 +1201,9 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     for (int index : visible) {
       if (index != anchor) {
         update.items.emplace_back(index, _model->anchorEdgeOf(index, length));
+      }
+      if (_model->isData(index)) {
+        update.shown.emplace_back(index, _model->anchorEdgeOf(index, length));
       }
     }
   }
@@ -1569,7 +1579,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     return;
   }
   at = std::min(*target, end);
-  view.contentOffset = offset;
+  [self moveOffset:offset];
 }
 
 // A batch keeps the first recorded row that survives it where it was.
