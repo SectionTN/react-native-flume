@@ -182,6 +182,15 @@ interface OffsetModel {
   // The items on screen of a masonry list, which keep their columns from now on.
   fun show(first: Int, last: Int) = Unit
 
+  // What the user sees of it, by offsets. Rows before it that get their length later move nothing in there.
+  fun see(startPx: Int, endPx: Int, viewportPx: Int) = Unit
+
+  // Whether an item in there stays where it is while others change.
+  fun stays(position: Int): Boolean = true
+
+  // The items to measure before one shows at the top of a masonry list, the nearest first.
+  fun ahead(position: Int, most: Int): IntArray = IntArray(0)
+
   // The positions before one whose length is a guess or an old one, each of them once until the rows change.
   fun unmeasuredBefore(position: Int): IntArray = IntArray(0)
 
@@ -340,6 +349,14 @@ class NativeOffsetModel : OffsetModel, EndFollowModel, SnapModel {
   override fun show(first: Int, last: Int) {
     if (handle != 0L) FlumeJni.modelShow(handle, first, last)
   }
+
+  override fun see(startPx: Int, endPx: Int, viewportPx: Int) {
+    if (handle != 0L) FlumeJni.modelSee(handle, startPx, endPx, viewportPx)
+  }
+
+  override fun stays(position: Int): Boolean = handle == 0L || FlumeJni.modelStays(handle, position)
+
+  override fun ahead(position: Int, most: Int): IntArray = if (handle == 0L) IntArray(0) else FlumeJni.modelAhead(handle, position, most)
 
   // Asked for with every layout pass, and a React row cannot answer.
   private var askedBefore = 0

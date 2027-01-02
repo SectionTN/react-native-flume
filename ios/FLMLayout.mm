@@ -205,6 +205,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   _model->setBreaks(std::move(breaks));
   _model->setKnown(self.knownLengths);
   std::vector<int> retyped;
+  // It shows other rows next, so none of these has to stay.
+  if (_update && _update->outcome == flume::AnchorOutcome::KeepOffset) {
+    _model->see(0, 0, _viewportLength);
+  }
   {
     const auto model = _model.access();
     retyped = model->apply(ops, static_cast<int>(count), typeOf, std::move(spans));
@@ -341,6 +345,24 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
 - (std::vector<int>)itemsFrom:(CGFloat)start to:(CGFloat)end
 {
   return _model->itemsIn(static_cast<float>(start), static_cast<float>(end), _viewportLength);
+}
+
+- (std::vector<int>)itemsAheadOf:(int)index most:(int)most
+{
+  return _model->ahead(index, most);
+}
+
+// Once for each frame, since the rows that come in between have shown nowhere yet. What happens above the ones in view then moves
+// no column of a masonry list on the screen.
+- (void)tellSeen
+{
+  if (!_config.masonry) {
+    return;
+  }
+  // Rows also show behind a bar that the insets leave room for.
+  const CGRect bounds = self.collectionView.bounds;
+  const double start = (_config.horizontal ? bounds.origin.x : bounds.origin.y) - _lead;
+  _model->see(start, start + [self mainLength:bounds.size], _viewportLength);
 }
 
 - (int)pinnedIndexAt:(CGFloat)viewportStart
@@ -660,6 +682,26 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   // The app's lengths place them well enough.
   [self measureRows:flume::IndexRange{_wallMeasured, std::min(row, [self rowCount]) - 1} through:nullptr skipsGiven:YES];
   _wallMeasured = row;
+}
+
+- (void)measureAhead:(const std::vector<int> &)items
+{
+  if (items.empty()) {
+    return;
+  }
+  [self beginMeasuring];
+  std::vector<std::pair<int, float>> lengths;
+  for (const int index : items) {
+    const CGFloat length = self.measureItem != nil ? self.measureItem(index) : -1;
+    if (length >= 0) {
+      lengths.emplace_back(index, static_cast<float>(length));
+    }
+  }
+  if (!lengths.empty()) {
+    _measuredAny = YES;
+    _measureMoved += _model->setLengths(lengths, _measureAnchor, _measureViewport, false).anchorMoved;
+  }
+  [self endMeasuring];
 }
 
 // UIScrollView's range on the scroll axis, with the adjusted insets.

@@ -63,6 +63,15 @@ interface Wall {
 
   // They are on screen, so they keep their columns.
   fun shown(first: Int, last: Int)
+
+  // The user sees what is between two offsets, so rows before it that get their length later move nothing in there.
+  fun seen(fromPx: Int, toPx: Int)
+
+  // Whether an item stays where it is while others change. One that waits for its length can grow upwards, away from the others.
+  fun stays(position: Int): Boolean
+
+  // The items that need their lengths before one shows at the top, so that the columns can end level out of view. The nearest first.
+  fun ahead(position: Int, most: Int): IntArray
 }
 
 // Lays out a vertical list whose items go under the shortest column. The model says where each one is, and gets its length
@@ -160,7 +169,7 @@ class FlumeMasonryLayoutManager(override val reversed: Boolean, private val wall
       !(it.layoutParams as RecyclerView.LayoutParams).isItemRemoved && getPosition(it) in 0 until count
     }
     val first = growingAtStart(if (reversed) laidEndPx else paddingTop)?.takeIf(there::contains)
-      ?: there.filter(::isInView).ifEmpty { there }.minByOrNull(::getPosition)
+      ?: there.filter(::isInView).let { inView -> inView.filter { wall.stays(getPosition(it)) }.ifEmpty { inView } }.ifEmpty { there }.minByOrNull(::getPosition)
     return first?.let { Hold(getPosition(it), if (reversed) getDecoratedBottom(it) else getDecoratedTop(it)) }
   }
 
@@ -170,7 +179,7 @@ class FlumeMasonryLayoutManager(override val reversed: Boolean, private val wall
   // the lengths that came in can move the item it holds.
   private fun fill(recycler: RecyclerView.Recycler, above: Int = 0, below: Int = 0, offsetNow: () -> Int) {
     val extra = ExtraLayoutSpace.of(drawDistancePx, height - paddingTop - paddingBottom + keyboardRoomPx)
-    val tilesAt = { offset: Int -> wall.tiles(offset - extra - above, offset + height + extra + below) }
+    val tilesAt = { offset: Int -> ahead(wall.tiles(offset - extra - above, offset + height + extra + below), offset) }
     val bound = SparseArray<View>(childCount + 8)
     for (i in 0 until childCount) getChildAt(i)?.let { bound.put(getPosition(it), it) }
     var offset = offsetNow()
@@ -188,12 +197,22 @@ class FlumeMasonryLayoutManager(override val reversed: Boolean, private val wall
       tiles = tilesAt(offset)
     }
     offsetPx = offset
-    if (tiles.isNotEmpty()) wall.shown(tiles.first().position, tiles.last().position)
+    val around = tiles.filter { it.top < offset + height + extra + below && it.bottom > offset - extra - above }
+    if (around.isNotEmpty()) wall.shown(around.first().position, around.last().position)
+    wall.seen(offset, offset + height)
     for (tile in tiles) {
       place(bound.get(tile.position) ?: continue, tile, offset)
       bound.remove(tile.position)
     }
     for (i in 0 until bound.size()) removeAndRecycleView(bound.valueAt(i), recycler)
+  }
+
+  // With the items that the wall wants to measure before the list gets there.
+  private fun ahead(tiles: List<Tile>, offset: Int): List<Tile> {
+    val first = tiles.firstOrNull { it.top < offset + height && it.bottom > offset }?.position ?: return tiles
+    val there = tiles.mapTo(HashSet()) { it.position }
+    val more = wall.ahead(first, there.size + AHEAD_ITEMS).filterNot(there::contains).take(AHEAD_ITEMS)
+    return if (more.isEmpty()) tiles else (more.map(wall::tile) + tiles).sortedBy { it.position }
   }
 
   // The children are in the order of their positions, which screen readers and the focus follow.
@@ -282,5 +301,8 @@ class FlumeMasonryLayoutManager(override val reversed: Boolean, private val wall
   private companion object {
     // Each round measures what the one before brought in, and the lengths settle after two or three.
     const val MAX_ROUNDS = 12
+
+    // A few at a time, so that they do not hold up the rows on the screen.
+    const val AHEAD_ITEMS = 12
   }
 }

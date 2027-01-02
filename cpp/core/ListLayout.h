@@ -111,6 +111,13 @@ class ListLayout {
   void confirm(int index, float length, float slop);
   // The items on screen of a masonry list, which keep their columns from now on. place tells it too.
   void show(int first, int last);
+  // What the user sees of a masonry list, before rows change. Nothing above it then moves a column on the screen. Nothing with no
+  // length, for a list that does not hold the rows it shows.
+  void see(double start, double end, float viewportLength);
+  // Whether an item keeps its start while others change, as they all do when nobody said what shows.
+  bool stays(int index) const { return !walls() || masonry().stays(index); }
+  // The items to measure before one shows at the top of a masonry list, the nearest first. See Masonry.
+  std::vector<int> ahead(int index, int most) const;
   // The items before this one whose length is a guess, or from before a change.
   std::vector<int> unmeasuredBefore(int index) const;
   // The rows the platform holds frames for. They keep their estimate until they measure, since it asks nothing about a row
@@ -208,6 +215,8 @@ class ListLayout {
     bool aged = false;  // no one measured it since its event
     int event = 0;  // the last resize or change of its content
     float before = 0;  // the length it had before that event, 0 when no one had measured it
+    // Its length is no guess. One that measured keeps it while only what draws it changes.
+    bool known() const { return measured || given || (!guessed && !aged); }
     int turn = 0;  // when it last measured, by turns_
     int since = 0;  // when it first had its length
     bool fresh() const { return measured && !aged; }

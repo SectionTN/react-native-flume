@@ -240,6 +240,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
     override fun measureBefore(position: Int) = measureRowsBefore(position)
 
     override fun shown(first: Int, last: Int) = model.show(first, last)
+
+    override fun seen(fromPx: Int, toPx: Int) = model.see(fromPx, toPx, geometry.heightPx)
+
+    override fun stays(position: Int): Boolean = model.stays(position)
+
+    override fun ahead(position: Int, most: Int): IntArray = model.ahead(position, most)
   }
 
   private fun measureRowsBefore(position: Int) {
@@ -800,7 +806,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val jump = landing?.takeIf { reachesVisualBottom(it.target) } ?: return false
     if (scroller?.isRunning == true || glide?.tail == null) return false
     val at = landingOf(jump) ?: return false
-    return jumpRows(at, true, jump.viewPosition).window.none(::isReactRow)
+    return jumpRows(at, true, jump.viewPosition).run { window + between }.none(::isReactRow)
   }
 
   // Called once a scroll the app or the system started is issued, or waits for its rows.
@@ -1258,7 +1264,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
     val shown = jumpRows(at, jump.animated, jump.viewPosition)
     val pinned = ScrollTargets.pinnedOver(sticky.indices, shown.screens, inverted) + listOfNotNull(headerOver(jump))
     val listHeader = if (sticky.pinsListHeader) listOf(0) else emptyList()
-    val requests = (windowOf(jump, shown) + listHeader).distinct().filter { isReactRow(it) }.map { adapter.slotRequest(it, viewTypeAt(it)) } +
+    val requests = (windowOf(jump, shown) + shown.between + listHeader).distinct().filter { isReactRow(it) }.map { adapter.slotRequest(it, viewTypeAt(it)) } +
       pinned.distinct().filter(::isReactRow).map { adapter.pinnedRequest(it, viewTypeAt(it)) }
     return slots.reserve(jump.owner, requests)
   }
@@ -1271,11 +1277,12 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
   // Rows render at other lengths than their estimates, so a jump shows other rows, which can have rendered too.
   private fun takeRenderedLengths(jump: Jump) {
-    // A glide leaves from the rows in view, and a masonry list would move its columns under them.
-    if (jump.animated && shape?.masonry == true) return
+    // With the columns in turn nothing holds the rows in view, so a length before them would move a column before the glide starts.
+    val after = if (jump.animated && shape?.masonry == true && masonryInTurn) manager.findLastVisibleItemPosition() else -1
     for (round in 0 until MAX_REALIGNS) {
       val at = landingOf(jump) ?: return
-      val found = windowOf(jump, jumpRows(at, jump.animated, jump.viewPosition)).filter(::isReactRow).mapNotNull { position ->
+      val shown = jumpRows(at, jump.animated, jump.viewPosition)
+      val found = (windowOf(jump, shown) + shown.between).distinct().filter { it > after && isReactRow(it) }.mapNotNull { position ->
         slots.renderedExactPx(adapter.slotRequest(position, viewTypeAt(position)), geometry.horizontal)?.let { position to it }
       }
       val lengths = FloatArray(found.size) { found[it].second }
@@ -1651,8 +1658,9 @@ class FlumeView(context: Context) : FrameLayout(context) {
     slots.dropReserved(jump.owner)
   }
 
-  // The rows a jump waits for, and its screens: where it lands, and where its glide starts.
-  private class JumpRows(val window: IntRange, val screens: List<IntRange>)
+  // The rows a jump waits for, and its screens: where it lands, and where its glide starts. Near the rows that a masonry list has
+  // from its top it waits for the ones in between too, as too few of them cannot end level.
+  private class JumpRows(val window: IntRange, val screens: List<IntRange>, val between: List<Int> = emptyList())
 
   // An instant jump shows the screen it lands on. An animated one also shows where it starts and the rows it glides over.
   private fun jumpRows(at: JumpLanding, animated: Boolean, viewPosition: Float): JumpRows {
@@ -1662,14 +1670,16 @@ class FlumeView(context: Context) : FrameLayout(context) {
     // A row before the screen that renders after the landing would move its column alone, so a masonry list waits for those it binds there.
     val leadPx = ExtraLayoutSpace.of(drawDistancePx, axisLengthPx())
     val window = ScrollTargets.withMargin(landed, count)
-    val lead = if (masonry) ScrollTargets.withMargin(landedTiles(at, viewPosition, leadPx), count) else window
+    val bound = if (masonry) landedTiles(at, viewPosition, leadPx) else landed
+    val lead = if (masonry) ScrollTargets.withMargin(bound, count) else window
+    val between = if (masonry) wall.ahead(bound.first, Int.MAX_VALUE).toList() else emptyList()
     val first = manager.findFirstVisibleItemPosition()
-    if (!animated || first == RecyclerView.NO_POSITION) return JumpRows(lead, listOf(landed))
+    if (!animated || first == RecyclerView.NO_POSITION) return JumpRows(lead, listOf(landed), between)
     val last = manager.findLastVisibleItemPosition()
     val near = ScrollTargets.preJump(first, at.position, last - first + 1, count)
-      ?: return JumpRows(ScrollTargets.glideWindow(first..last, window, lead), listOf(landed, first..last))
+      ?: return JumpRows(ScrollTargets.glideWindow(first..last, window, lead), listOf(landed, first..last), between)
     val start = if (masonry) landedTiles(JumpLanding(near, 0, 0, padded = true), 0f) else landedRows(near, 0f, padded = true)
-    return JumpRows(ScrollTargets.glideWindow(ScrollTargets.withMargin(start, count), window, lead), listOf(landed, start))
+    return JumpRows(ScrollTargets.glideWindow(ScrollTargets.withMargin(start, count), window, lead), listOf(landed, start), between)
   }
 
   private fun landedRows(target: Int, viewPosition: Float, padded: Boolean, deeperPx: Int = 0, beforePx: Int = 0, startRoomPx: Int = 0): IntRange {
@@ -1838,9 +1848,14 @@ class FlumeView(context: Context) : FrameLayout(context) {
     }
   }
 
-  private fun reactRowsReady(): Boolean = (0 until recycler.childCount).all { i ->
-    val child = recycler.getChildAt(i) ?: return@all true
-    (recycler.getChildViewHolder(child) as? FlumeAdapter.Holder)?.slot?.ready != false
+  // The rows that a masonry list measures ahead are far above the screen, and nothing waits for those.
+  private fun reactRowsReady(): Boolean {
+    val leadPx = if (shape?.masonry == true) ExtraLayoutSpace.of(drawDistancePx, axisLengthPx()) else Int.MAX_VALUE / 2
+    return (0 until recycler.childCount).all { i ->
+      val child = recycler.getChildAt(i) ?: return@all true
+      if (child.bottom < -leadPx || child.top > recycler.height + leadPx) return@all true
+      (recycler.getChildViewHolder(child) as? FlumeAdapter.Holder)?.slot?.ready != false
+    }
   }
 
   // A worklet row binds into a scratch holder so it lands exactly; a React row has its measured length, else the estimate.

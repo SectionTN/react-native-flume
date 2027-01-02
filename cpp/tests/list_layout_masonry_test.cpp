@@ -1,8 +1,10 @@
 #include "doctest.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <random>
+#include <set>
 
 #include "core/ListLayout.h"
 
@@ -298,4 +300,201 @@ TEST_CASE("masonry: only what is in the first length counts as measured or not")
   CHECK_FALSE(layout.measuredWithin(100));
   for (int i = 2; i < 5; i++) layout.setLength(i, 100, -1);
   CHECK(layout.measuredWithin(300));
+}
+
+TEST_CASE("masonry: rows that measure above the screen move all of it by the same distance, which the change tells") {
+  for (const bool inverted : {false, true}) {
+    CAPTURE(inverted);
+    constexpr float kView = 600;
+    std::mt19937 random(3);
+    const auto length = [&] { return 40.f + static_cast<float>(random() % 200); };
+    ListLayoutConfig config = wall(3);
+    config.inverted = inverted;
+    config.gridRowGap = 8;
+    ListLayout layout;
+    layout.configure(config, {});
+    layout.reset(400, kOneType);
+    for (int i = 0; i < 20; i++) layout.setLength(i, length(), -1);
+    layout.show(0, 19);
+    for (int i = 190; i < 240; i++) layout.setLength(i, length(), -1);
+    // Row 205 is at the top, as after a jump.
+    const auto topOf = [&](int index) { return static_cast<double>(layout.rectOf(index, 300, kView).y); };
+    double offset = topOf(205);
+    const auto seen = [&] { return layout.itemsIn(offset, offset + kView, kView); };
+    const std::vector<int> there = seen();
+    REQUIRE(there.size() > 6);
+    layout.show(190, 240);
+    for (int i = 189; i >= 20; i--) {
+      layout.see(offset, offset + kView, kView);
+      std::vector<double> before;
+      for (int at : there) before.push_back(topOf(at));
+      const LengthChange change = layout.setLength(i, length(), there.front(), kView);
+      for (size_t k = 0; k < there.size(); k++) CHECK(topOf(there[k]) - before[k] == doctest::Approx(change.anchorMoved).epsilon(0.01));
+      offset += change.anchorMoved;
+    }
+    CHECK(layout.ahead(205, 100).empty());
+    CHECK(seen() == there);
+  }
+}
+
+TEST_CASE("masonry: a row that the scroll reached before it measured moves as few rows as it can") {
+  constexpr float kView = 600;
+  for (unsigned seed = 1; seed <= 60; seed++) {
+    CAPTURE(seed);
+    // From the bottom up, as rows come in during a scroll up, or in any order.
+    const bool upwards = seed % 2 == 0;
+    std::mt19937 random(seed);
+    const auto length = [&] { return 40.f + static_cast<float>(random() % 200); };
+    ListLayoutConfig config = wall(3);
+    config.gridRowGap = 8;
+    ListLayout layout;
+    layout.configure(config, {});
+    layout.reset(400, kOneType);
+    for (int i = 0; i < 20; i++) layout.setLength(i, length(), -1);
+    layout.show(0, 19);
+    for (int i = 190; i < 240; i++) layout.setLength(i, length(), -1);
+    const auto topOf = [&](int index) { return static_cast<double>(layout.rectOf(index, 300, kView).y); };
+    layout.show(190, 240);
+    // Half a screen past the rows that have their lengths.
+    double offset = topOf(190) - kView / 2;
+    for (int step = 0; step < 30; step++) {
+      std::vector<int> guessed;
+      for (int at : layout.itemsIn(offset - 100, offset + kView, kView)) {
+        if (!layout.measured(at)) guessed.push_back(at);
+      }
+      if (guessed.empty()) break;
+      const int next = upwards ? guessed.back() : guessed[random() % guessed.size()];
+      std::vector<std::pair<int, double>> there;
+      for (int at : layout.itemsIn(offset, offset + kView, kView)) {
+        if (layout.measured(at)) there.emplace_back(at, topOf(at) - offset);
+      }
+      layout.see(offset, offset + kView, kView);
+      const LengthChange change = layout.setLength(next, length(), layout.anchorFor(next, offset, kView), kView);
+      offset += change.anchorMoved;
+      size_t moved = 0;
+      for (const auto& [at, y] : there) moved += std::fabs(topOf(at) - offset - y) > 0.5;
+      CHECK(moved <= (upwards ? 0 : there.size() / 2));
+    }
+  }
+}
+
+TEST_CASE("masonry: at the top of the list a row that grows moves the ones after it, and the top stays") {
+  ListLayoutConfig config = wall(3);
+  config.dataStart = 1;
+  ListLayout layout;
+  layout.configure(config, {{0}});
+  layout.reset(61, [](int index) { return index == 0 ? -1 : 0; });
+  layout.setLength(0, 0, -1);
+  for (int i = 1; i < 40; i++) layout.setLength(i, 60.f + static_cast<float>(i * 37 % 90), -1);
+  layout.show(0, 39);
+  layout.see(0, 600, 600);
+  CHECK(layout.stays(0));
+  // The header fills in once its row was told to measure again.
+  layout.invalidateLengths(true);
+  layout.see(0, 600, 600);
+  const LengthChange change = layout.setLength(0, 120, layout.anchorFor(0, 0, 600), 600);
+  CHECK(change.anchorMoved == 0);
+  CHECK(layout.rectOf(1, 300, 600).y == 120);
+}
+
+TEST_CASE("masonry: rows that are drawn again at the same length change nothing") {
+  std::mt19937 random(4);
+  ListLayout layout;
+  layout.configure(wall(3), {});
+  layout.reset(300, kOneType);
+  std::vector<float> lengths;
+  for (int i = 0; i < 300; i++) lengths.push_back(40.f + static_cast<float>(random() % 200));
+  for (int i = 0; i < 300; i++) layout.setLength(i, lengths[i], -1);
+  const double offset = layout.rectOf(200, 300, 600).y;
+  layout.show(195, 225);
+  layout.see(offset, offset + 600, 600);
+  std::vector<ItemRect> before;
+  for (int i = 0; i < 300; i++) before.push_back(layout.rectOf(i, 300, 600));
+  layout.invalidateLengths(false);
+  for (int i = 299; i >= 0; i--) {
+    layout.see(offset, offset + 600, 600);
+    layout.setLength(i, lengths[i], layout.anchorFor(i, offset, 600), 600);
+  }
+  for (int i = 0; i < 300; i++) CHECK(layout.rectOf(i, 300, 600) == before[i]);
+}
+
+TEST_CASE("masonry: a fling with rows that come in any order moves only the ones over or under the row that came") {
+  constexpr float kView = 800;
+  int slides = 0;
+  int frames = 0;
+  for (unsigned seed = 1; seed <= 120; seed++) {
+    CAPTURE(seed);
+    // A few for each frame, or 40 at once in every third one, as React hands them over.
+    const bool bursts = seed > 60;
+    std::mt19937 random(seed);
+    const auto pick = [&](int n) { return static_cast<int>(random() % static_cast<unsigned>(n)); };
+    const int lanes = 2 + static_cast<int>(seed % 3);
+    ListLayoutConfig config = wall(lanes);
+    config.gridRowGap = 8;
+    config.inverted = seed % 5 == 0;
+    ListLayout layout;
+    layout.configure(config, {});
+    layout.reset(500, kOneType);
+    std::vector<float> real;
+    for (int i = 0; i < 500; i++) real.push_back(40.f + static_cast<float>(pick(200)));
+    double offset = 0;
+    const auto topOf = [&](int index) { return static_cast<double>(layout.rectOf(index, 400, kView).y); };
+    const auto around = [&](double by) { return layout.itemsIn(offset - by, offset + kView + by, kView); };
+    const auto clamp = [&] { offset = std::clamp(offset, 0.0, std::max(0.0, layout.contentLength(kView) - kView)); };
+    const auto give = [&](int index) {
+      offset += layout.setLength(index, real[index], layout.anchorFor(index, offset, kView), kView).anchorMoved;
+    };
+    const auto draw = [&](bool checks, int most) {
+      const auto shown = around(0);
+      std::vector<int> fresh;
+      for (int at : around(kView)) {
+        if (!layout.measured(at)) fresh.push_back(at);
+      }
+      for (int at : layout.ahead(*std::min_element(shown.begin(), shown.end()), 12)) fresh.push_back(at);
+      std::shuffle(fresh.begin(), fresh.end(), random);
+      // What the frame before showed with its length, against the next frame.
+      std::vector<std::pair<int, double>> there;
+      for (int at : shown) {
+        if (layout.measured(at)) there.emplace_back(at, topOf(at) - offset);
+      }
+      std::set<double> changed;
+      layout.see(offset, offset + kView, kView);
+      for (int at : fresh) {
+        if (most-- == 0) break;
+        if (layout.measured(at)) continue;
+        if (std::find(shown.begin(), shown.end(), at) != shown.end()) changed.insert(layout.rectOf(at, 400, kView).x);
+        give(at);
+      }
+      if (checks && !there.empty()) {
+        frames++;
+        int moved = 0;
+        bool other = false;
+        for (const auto& [at, y] : there) {
+          if (std::fabs(topOf(at) - offset - y) < 0.6) continue;
+          moved++;
+          other = other || !changed.contains(layout.rectOf(at, 400, kView).x);
+        }
+        if (other || moved * 2 > static_cast<int>(there.size())) slides++;
+      }
+      const auto bound = around(kView / 2);
+      layout.place(*std::min_element(bound.begin(), bound.end()), *std::max_element(bound.begin(), bound.end()));
+    };
+    if (config.inverted) offset = layout.contentLength(kView) - kView;
+    for (int i = 0; i < 4; i++) draw(false, 1000);
+    for (int i = 0; i < 6; i++) {
+      offset = topOf(250);
+      clamp();
+      draw(false, 1000);
+    }
+    for (int step = 0; step < 600; step++) {
+      offset += config.inverted ? 260 : -260;
+      clamp();
+      draw(true, bursts ? (pick(3) == 0 ? 40 : 0) : lanes * 2 + pick(6));
+      const auto shown = around(0);
+      if (*std::min_element(shown.begin(), shown.end()) == 0) break;
+    }
+  }
+  CAPTURE(frames);
+  // One that is still empty between two that show has to move one of them.
+  CHECK(slides <= frames / 500);
 }

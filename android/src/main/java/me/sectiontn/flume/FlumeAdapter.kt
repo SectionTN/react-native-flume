@@ -214,6 +214,8 @@ class FlumeAdapter(
     val trigger = if (first) FollowTrigger.Data else FollowTriggers.of(reload, removed, inserted, moved, count, geometry.inverted)
     // Only what draws the rows changed, so each one keeps its length and its column until it measures again.
     val same = reload && sameRows && previous == rows
+    // A list that keeps its offset shows other rows next, so none of these has to stay.
+    if (anchorConfig.disabled) model.see(0, 0, 0)
     if (same) {
       model.keepRows(storeId)
       model.invalidateLengths(resized = false)
