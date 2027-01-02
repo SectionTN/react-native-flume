@@ -65,7 +65,7 @@ jobs:
           fi
           echo "from=$from" >> "$GITHUB_OUTPUT"
           # A branch from before the rules gets them too.
-          [ -f REVIEW.md ] || git show "$BASE:REVIEW.md" > REVIEW.md
+          [ -f REVIEW.md ] || git show "$BASE:REVIEW.md" > REVIEW.md || true
 
       # Anyone can comment here, so only earlier reviews and people who can write to the repository count.
       - name: Collect the earlier comments

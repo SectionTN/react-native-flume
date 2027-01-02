@@ -13,34 +13,39 @@ const {
 const MOST = 60000;
 const LABELS = { important: 'Important', pre_existing: 'Older than this change', nit: 'Nit' };
 
-const texts = (list) => Array.isArray(list) && list.every((one) => typeof one === 'string');
-const filled = (list) => list.filter((one) => one.trim());
+// A model does not always answer as asked, and what it found is worth more than the form.
+const textIn = (one) => (typeof one === 'string' ? one : one == null ? '' : JSON.stringify(one));
+const listIn = (list) => (Array.isArray(list) ? list : []).map(textIn).filter((one) => one.trim());
+
+function findingIn(one) {
+  const { path, line, severity, problem, example, fix } =
+    typeof one === 'object' ? one : { problem: one };
+  const named = textIn(severity)
+    .toLowerCase()
+    .replace(/[^a-z]+/g, '_')
+    .replace(/^_|_$/g, '');
+  return {
+    path: textIn(path),
+    line: Number.parseInt(line, 10) || 0,
+    severity: named in LABELS ? named : 'important',
+    problem: textIn(problem),
+    example: textIn(example),
+    fix: textIn(fix),
+  };
+}
 
 function reviewOf(text) {
   const one = JSON.parse(text);
-  const right =
-    typeof one.complete === 'boolean' &&
-    typeof one.missing === 'string' &&
-    Array.isArray(one.findings) &&
-    [one.fixed, one.open, one.followed].every(texts);
-  if (!right) throw new Error(`Not a review: ${text}`);
   return {
-    ...one,
-    fixed: filled(one.fixed),
-    open: filled(one.open),
-    followed: filled(one.followed),
-    // One that is not as asked for still says something.
-    findings: one.findings.map(({ path, line, severity, problem, example, fix }) => {
-      const named = String(severity).toLowerCase().replace(/\W+/g, '_');
-      return {
-        path: String(path),
-        line: Number.isInteger(line) ? line : 0,
-        severity: named in LABELS ? named : 'nit',
-        problem: String(problem ?? ''),
-        example: String(example ?? ''),
-        fix: String(fix ?? ''),
-      };
-    }),
+    complete: one.complete === true,
+    missing: textIn(one.missing),
+    findings: (one.findings ?? [])
+      .filter(Boolean)
+      .map(findingIn)
+      .filter(({ problem, example, fix }) => `${problem}${example}${fix}`.trim()),
+    fixed: listIn(one.fixed),
+    open: listIn(one.open),
+    followed: listIn(one.followed),
   };
 }
 
@@ -80,7 +85,7 @@ async function shownLines() {
 
 // As it is: a fence, a run of backticks up to the same run in one paragraph, and a link.
 const AS_IS =
-  /```[\s\S]*?```|(?<!`)(`+)(?!`)(?:(?!(?<!`)\1(?!`)|\n[ \t]*(?:\n|[-*+>#]|\d+[.)]))[\s\S])+(?<!`)\1(?!`)|https?:\/\/\S+/;
+  /```[\s\S]*?```|(?<!`)(`+)(?!`)(?:(?!(?<!`)\1(?!`)|\n[ \t]*(?:\n|[-*+>#]|\d+[.)]))[\s\S])+(?<!`)\1(?!`)|https?:\/\/[^\s<>()`]+/;
 const AS_IS_OR_NAME = new RegExp(`${AS_IS.source}|@(?=\\w)`, 'g');
 // Anywhere else, @objc or @property would call the person with that name.
 const quiet = (text) =>
@@ -111,10 +116,10 @@ const count = Object.entries(LABELS)
 
 const news = open.length > 0 ? 'Found nothing new' : 'Found no problem';
 const outcome = count ? `Found: ${count}.` : complete ? `${news}.` : `${news} in what it read.`;
-const whereOf = ({ path, line }) =>
-  shown.has(path)
-    ? `\`${path}:${line}\`, where GitHub takes no comment`
-    : `\`${path}:${line}\`, not in this diff`;
+const whereOf = ({ path, line }) => {
+  const place = `\`${path || 'no file'}${line > 0 ? `:${line}` : ''}\``;
+  return shown.has(path) ? `${place}, where GitHub takes no comment` : `${place}, not in this diff`;
+};
 const parts = [
   `Read ${from.slice(0, 7)} to ${head.slice(0, 7)}. ${outcome}`,
   complete ? '' : `**This review is not complete.** ${quiet(missing)}`,
@@ -125,7 +130,10 @@ const parts = [
   listOf('Followed through the code and found right:', followed),
 ].filter(Boolean);
 // GitHub refuses a longer text, and the comments with it.
-const fits = parts.filter((_, n) => parts.slice(0, n + 1).join('\n\n').length < MOST);
+const fits = [];
+for (const part of parts) {
+  if (fits.join('\n\n').length + part.length < MOST) fits.push(part);
+}
 if (fits.length < parts.length) fits.push(`${parts.length - fits.length} more parts did not fit.`);
 
 const request = {
