@@ -36,7 +36,11 @@ internal class RowHold(private val list: ListManager, private val grid: Boolean,
   // A row whose top stays where it is on the screen, for lists that RecyclerView lays out from their end.
   private class Top(row: View, topPx: Int) : Held(row, topPx)
 
+  // The same for its bottom.
+  private class Bottom(row: View, bottomPx: Int) : Held(row, bottomPx)
+
   private var top: Pair<Int, Int>? = null
+  private var bottom: Pair<Int, Int>? = null
   // The position of the row the user reads, and what to ask for when it gets too short.
   private var read: Pair<Int, Pair<Int, Int>?>? = null
   // The direction of the last scroll. Rows load late on the way to the start.
@@ -53,14 +57,15 @@ internal class RowHold(private val list: ListManager, private val grid: Boolean,
     chosen = state.isPreLayout
     read = null
     top = null
+    bottom = null
     val roomMoved = list.keyboardRoomPx != laidRoomPx && lm.childCount > 0
     if (roomMoved) list.short?.stays()
     if (scrollAsked) return null
     val held = before?.takeIf { !state.isPreLayout && it.row.parent != null && !isRemoved(it.row) } ?: when {
       roomMoved -> rowOnScreen()
       lm.focusedChild != null -> null
-      list.stacksFromEnd -> rowCutByEnd().takeIf { !decided }
-      else -> rowToHold(cuts = !decided)
+      list.stacksFromEnd -> rowCutByEnd().takeIf { !decided } ?: rowAtEnd()
+      else -> rowToHold(cuts = !decided) ?: if (list.reversed) rowAtEnd() else null
     } ?: return null
     if (state.isPreLayout) {
       kept = held
@@ -70,6 +75,10 @@ internal class RowHold(private val list: ListManager, private val grid: Boolean,
       top = lm.getPosition(held.row) to held.offsetPx
       // A reversed list places a row by its bottom, which its new length tells after the pass.
       return if (list.reversed) null else lm.getPosition(held.row) to held.offsetPx - startPaddingPx
+    }
+    if (held is Bottom) {
+      bottom = lm.getPosition(held.row) to held.offsetPx
+      return lm.getPosition(held.row) to held.offsetPx - (list.endOf(held.row) - list.startOf(held.row)) - startPaddingPx
     }
     if (held !is Read) return placeOf(held)
     val next = held.next?.takeIf { it.row.parent != null && !isRemoved(it.row) }
@@ -89,6 +98,12 @@ internal class RowHold(private val list: ListManager, private val grid: Boolean,
       val startPx = if (topPx + lengthPx <= 0) 0 else topPx
       if (list.startOf(row) == startPx) return null
       return position to if (list.reversed) endEdgePx - startPx - lengthPx else startPx - startPaddingPx
+    }
+    bottom?.let { (position, bottomPx) ->
+      bottom = null
+      val row = lm.findViewByPosition(position) ?: return null
+      if (list.endOf(row) == bottomPx) return null
+      return position to bottomPx - (list.endOf(row) - list.startOf(row)) - startPaddingPx
     }
     val (position, instead) = read ?: return null
     read = null
@@ -147,6 +162,16 @@ internal class RowHold(private val list: ListManager, private val grid: Boolean,
       !isRemoved(it) && list.startOf(it) < endPx && list.endOf(it) > endPx + 1 && (isChanged(it) || (it as? FlumeSlotHolder)?.resized == true)
     }
     return cut?.let { Top(it, list.startOf(it) + endMovedPx) }
+  }
+
+  // The last row above the end of a view that got smaller while a row changes its length. RecyclerView holds one that is still in
+  // view, so the rows below it would grow past the end.
+  private fun rowAtEnd(): Held? {
+    if (laidEndPx <= 0 || endMovedPx >= 0) return null
+    val rows = (0 until lm.childCount).mapNotNull(lm::getChildAt).filter { !isRemoved(it) }
+    if (rows.none { isChanged(it) || (it as? FlumeSlotHolder)?.resized == true }) return null
+    val row = rows.filter { list.endOf(it) <= laidEndPx + 1 && startsRow(lm.getPosition(it)) }.maxByOrNull(list::endOf) ?: return null
+    return if (list.reversed) Held(row, laidEndPx - list.endOf(row)) else Bottom(row, list.endOf(row) + endMovedPx)
   }
 
   // How far the list's end moved since the rows were laid out, as when the keyboard opens. The rows go with it.
