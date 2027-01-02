@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <random>
 #include <set>
 
@@ -733,6 +734,85 @@ TEST_CASE("masonry screen: a new row close to the top moves the columns once, wh
   ListOps ops;
   ops.inserted = {{0, 1}};
   CHECK(screen.apart([&] { screen.apply(ops); }, [](int index) { return index + 1; }) < 0.5);
+  screen.give(0);
+  for (int lane = 0; lane < 3; lane++) CHECK(screen.topOf(lane) == doctest::Approx(0));
+  CHECK(screen.apart([&] { screen.frame(); }, kSame) < 0.5);
+}
+
+TEST_CASE("masonry screen: a new row in a short section over the screen leaves no hole once it has its length") {
+  for (unsigned seed = 1; seed <= 20; seed++) {
+    CAPTURE(seed);
+    std::vector<float> lengths = heights(400, seed);
+    lengths[200] = 48;
+    Screen screen(3, lengths, {200});
+    screen.jumpTo(0);
+    while (screen.seen().front() < 212) {
+      screen.offset += 50;
+      screen.frame();
+    }
+    screen.real.insert(screen.real.begin() + 206, 130.f);
+    ListOps ops;
+    ops.inserted = {{206, 1}};
+    CHECK(screen.apart([&] { screen.apply(ops); }, [](int index) { return index + (index >= 206); }) < 0.5);
+    screen.give(206);
+    std::map<long, double> ends;
+    for (int i = 201; i < 240; i++) {
+      const ItemRect rect = screen.layout.rectOf(i, 400, kView);
+      const auto end = ends.find(std::lround(rect.x));
+      if (end != ends.end()) CHECK(rect.y - end->second < 8 + 4.1);
+      ends[std::lround(rect.x)] = rect.y + rect.height;
+    }
+  }
+}
+
+TEST_CASE("masonry screen: a row in view that gets wider and loses its length holds none of the rows it pushes") {
+  Masonry masonry;
+  masonry.configure({.lanes = 3, .gap = 8});
+  masonry.reset(200);
+  for (int i = 0; i < 200; i++) masonry.set(i, {i == 99 ? 900.f : 100.f, 1, true, true});
+  masonry.place();
+  for (int i = 90; i < 130; i++) masonry.show(i);
+  const double line = masonry.start(99) + 400;
+  int first = 100;
+  for (int i = 100; i < 125; i++) {
+    if (masonry.end(i) <= line) first = i + 1;
+  }
+  masonry.see(first, 125, 99, 126, line);
+  std::vector<double> before;
+  for (int i = first; i <= 125; i++) before.push_back(masonry.start(i));
+  masonry.set(99, {900, 2, true, false});
+  masonry.place();
+  CHECK_FALSE(masonry.stays(99));
+  for (int i = first; i <= 125; i++) {
+    CAPTURE(i);
+    if (masonry.stays(i)) CHECK(masonry.start(i) == doctest::Approx(before[i - first]));
+  }
+}
+
+TEST_CASE("masonry screen: a wide row and a narrow one under it that grow over the split leave no hole") {
+  for (unsigned seed = 1; seed <= 30; seed++) {
+    CAPTURE(seed);
+    std::vector<Masonry::Item> items;
+    Masonry masonry = splitInView(3, seed, items, 206);
+    items[202].span = 2;
+    masonry.set(202, items[202]);
+    masonry.place();
+    masonry.see(206, 218, 199, 219, masonry.start(200) + 1);
+    const int lane = masonry.lane(202);
+    if (masonry.lane(203) != lane && masonry.lane(203) != lane + 1) continue;
+    const int beside = masonry.lane(203) == lane ? lane + 1 : lane;
+    double before = 0;
+    int under = -1;
+    for (int i = 205; i < 219 && under < 0; i++) under = masonry.lane(i) == beside ? i : -1;
+    if (under < 0) continue;
+    before = masonry.start(under);
+    items[202].length += 20;
+    items[203].length += 50;
+    masonry.set(202, items[202]);
+    masonry.set(203, items[203]);
+    masonry.place();
+    CHECK(masonry.start(under) - before <= 20.01);
+  }
 }
 
 TEST_CASE("masonry screen: a row cut by the top of the screen does not hold the list when its content changes") {
