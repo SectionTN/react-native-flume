@@ -1,5 +1,5 @@
 name: Review
-run-name: 'Review of #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}'
+run-name: 'Review of #${{ github.event.pull_request.number }} to ${{ github.event.pull_request.base.ref }}: ${{ github.event.pull_request.title }}'
 # Reviews a pull request by the rules in REVIEW.md: all of it when it opens, then the commits each push adds.
 on:
   pull_request:
@@ -25,7 +25,7 @@ jobs:
       pull-requests: read
     outputs:
       from: ${{ steps.pick.outputs.from }}
-      review: ${{ steps.review.outputs.structured_output }}
+      review: ${{ steps.answer.outputs.review }}
 
     steps:
       - name: Checkout
@@ -57,7 +57,7 @@ jobs:
           all=$(git merge-base "$BASE" HEAD)
           from=
           if [ "$ACTION" = synchronize ]; then
-            from=$(gh run list --workflow review.yml --branch "$BRANCH" --status success --limit 50 --json headSha,displayTitle --jq "map(select(.displayTitle | startswith(\"Review of #$PR:\")))[0].headSha // empty")
+            from=$(gh run list --workflow review.yml --branch "$BRANCH" --status success --limit 50 --json headSha,displayTitle --jq "map(select(.displayTitle | startswith(\"Review of #$PR to ${BASE#origin/}:\")))[0].headSha // empty")
           fi
           if [ -z "$from" ] || ! git merge-base --is-ancestor "$from" HEAD || git merge-base --is-ancestor "$from" "$BASE" ||
             [ -n "$(git rev-list --merges "$from"..HEAD)" ]; then
@@ -100,29 +100,29 @@ jobs:
             1. Read `.pull-request.txt` and the rules in `REVIEW.md`.
             2. Run the code-review skill with exactly these arguments, as it takes more text for a part of the range: `xhigh --include-nits --include-pre-existing --max-findings all ${{ steps.pick.outputs.from }}..HEAD`. When it comes back without a report on this range, review the whole diff yourself.
             3. Check each finding against the code. Drop only what the code contradicts and what an earlier comment says already.
-            4. Return the others, each on the line that causes it. `problem` says what the user of a list sees and why, `example` the input that leads there, `fix` the change to make. Say so when the code does not prove it.
-            5. In `fixed`, name the earlier findings that these commits fix. In `followed`, name the risky paths you followed that are right.
-            6. In `open`, name the earlier findings that are still there, but not the ones that a maintainer answered with a no.
-            7. Set `complete` to false when nobody read the whole diff, or you could not read REVIEW.md, and say in `missing` what was in the way. Otherwise `missing` is empty.
+            4. In `findings`, give the others, each on the line that causes it. `problem` says what the user of a list sees and why, `example` the input that leads there, `fix` the change to make. Say so when the code does not prove it.
+            5. In `fixed`, name the earlier findings that these commits fix, and in `open` the ones that are still there, but not those that a maintainer answered with a no. In `followed`, name the risky paths you followed that are right.
+            6. Set `complete` to false when nobody read the whole diff, or you could not read REVIEW.md, and say in `missing` what was in the way. Otherwise `missing` is empty.
 
-            Write short, plain sentences in ASCII, with code in backticks.
+            Write short, plain sentences in ASCII, with code in backticks. Your last message is one JSON object and nothing else, with `path` from the root of the repository and `severity` one of `important`, `pre_existing` and `nit`:
+
+            {"complete": true, "missing": "", "findings": [{"path": "", "line": 1, "severity": "", "problem": "", "example": "", "fix": ""}], "fixed": [""], "open": [""], "followed": [""]}
           claude_args: |
             --model claude-opus-5-6
             --max-budget-usd 10
             --permission-mode dontAsk
             --allowedTools "Skill(code-review),Skill(code-review:*)"
-            --json-schema '{"type":"object","additionalProperties":false,"required":["complete","missing","findings","fixed","open","followed"],"properties":{"complete":{"type":"boolean"},"missing":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","severity","problem","example","fix"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["important","pre_existing","nit"]},"problem":{"type":"string"},"example":{"type":"string"},"fix":{"type":"string"}}}},"fixed":{"type":"array","items":{"type":"string"}},"open":{"type":"array","items":{"type":"string"}},"followed":{"type":"array","items":{"type":"string"}}}}'
 
       # A failed run is no finished review, so the next one reads these commits again. What it found is posted all the same.
-      - name: Fail when it is not complete
-        env:
-          REVIEW: ${{ steps.review.outputs.structured_output }}
-        run: jq -e .complete <<< "$REVIEW"
-
-      # The action hides the error, such as a limit that is reached.
-      - name: Say why it failed
-        if: ${{ failure() && steps.review.conclusion == 'failure' }}
-        run: jq -r '.[] | select(.type == "result") | .result // .subtype' "$RUNNER_TEMP/claude-execution-output.json"
+      - name: Take the answer
+        id: answer
+        if: ${{ !cancelled() && steps.review.conclusion != 'skipped' }}
+        # An error of the run, such as a limit that is reached, ends up in the log.
+        run: |
+          answer=$(jq -er 'map(select(.type == "result"))[-1] | if .is_error then error(.result // .subtype) else .result end
+            | capture("(?<json>\\{[\\s\\S]*\\})").json | fromjson | tojson' "$RUNNER_TEMP/claude-execution-output.json")
+          echo "review=$answer" >> "$GITHUB_OUTPUT"
+          jq -e .complete <<< "$answer"
 
   # Can write to the pull request, so it does not get the token and runs no model.
   post:

@@ -13,6 +13,22 @@ const {
 const MOST = 60000;
 const LABELS = { important: 'Important', pre_existing: 'Older than this change', nit: 'Nit' };
 
+const texts = (list) => Array.isArray(list) && list.every((one) => typeof one === 'string');
+
+function reviewOf(text) {
+  const one = JSON.parse(text);
+  const right =
+    typeof one.complete === 'boolean' &&
+    typeof one.missing === 'string' &&
+    [one.fixed, one.open, one.followed].every(texts) &&
+    one.findings.every(
+      ({ path, line, severity, problem, example, fix }) =>
+        Number.isInteger(line) && severity in LABELS && texts([path, problem, example, fix]),
+    );
+  if (!right) throw new Error(`Not a review: ${text}`);
+  return one;
+}
+
 async function github(path, body) {
   const response = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
     method: body ? 'POST' : 'GET',
@@ -48,7 +64,8 @@ async function shownLines() {
 }
 
 // Code as it is: a fence, or a run of backticks up to the same run in one paragraph.
-const CODE = /```[\s\S]*?```|(`+)(?:(?!\1(?!`)|\n[ \t]*(?:\n|[-*#]))[\s\S])+\1(?!`)/;
+const CODE =
+  /```[\s\S]*?```|(?<!`)(`+)(?:(?!\1(?!`)|\n[ \t]*(?:\n|[-*+>#]|\d+[.)]))[\s\S])+\1(?!`)/;
 const CODE_OR_NAME = new RegExp(`${CODE.source}|@(?=\\w)`, 'g');
 // Outside code, @objc or @property would call the person with that name.
 const quiet = (text) =>
@@ -64,7 +81,7 @@ const textOf = ({ severity, problem, example, fix }) =>
 const listOf = (title, items) =>
   items.length ? `${title}\n\n${items.map((item) => `- ${quiet(item)}`).join('\n')}` : '';
 
-const { complete, missing, findings, fixed, open, followed } = JSON.parse(review);
+const { complete, missing, findings, fixed, open, followed } = reviewOf(review);
 const shown = await shownLines();
 const inDiff = findings.filter(({ path, line }) => shown.get(path)?.has(line));
 const outside = findings.filter((finding) => !inDiff.includes(finding));
@@ -99,10 +116,7 @@ const request = {
   commit_id: head,
   event: 'COMMENT',
   // GitHub refuses a longer one, and the comments with it.
-  body:
-    body.length > MOST
-      ? `${body.slice(0, MOST)}\n\nThe rest did not fit, of ${outside.length} findings without a line in the diff.`
-      : body,
+  body: body.length > MOST ? `${body.slice(0, MOST)}\n\nThe rest did not fit.` : body,
   comments: inDiff.map((one) => ({
     path: one.path,
     line: one.line,
