@@ -34,6 +34,7 @@ void Masonry::configure(const Rules& rules) {
 
 void Masonry::forgetLanes() {
   for (Slot& slot : slots_) {
+    slot.lane = -1;
     slot.shown = slot.hangs = false;
     slot.room = 0;
   }
@@ -118,7 +119,13 @@ void Masonry::changeAbove(int last, int free) {
 
 void Masonry::set(int index, const Item& item) {
   if (slots_[index].item == item) return;
-  slots_[index].item = item;
+  Slot& slot = slots_[index];
+  slot.item = item;
+  // A wider one may not fit where it was.
+  if (slot.lane + spanOf(slot) > rules_.lanes) {
+    slot.lane = -1;
+    slot.shown = slot.hangs = false;
+  }
   if (sees() && index < seenFirst_) changeAbove(index, index + 1);
   touch(index);
 }
@@ -144,6 +151,11 @@ void Masonry::touch(int index) { dirty_ = std::min(dirty_, std::max(0, index)); 
 
 int Masonry::spanOf(const Slot& slot) const { return std::clamp(slot.item.span, 1, rules_.lanes); }
 
+// None for an item that is not placed yet.
+int Masonry::firstLane(const Slot& slot) const { return std::max(0, slot.lane); }
+
+int Masonry::pastLane(const Slot& slot) const { return slot.lane < 0 ? 0 : std::min(slot.lane + spanOf(slot), rules_.lanes); }
+
 double Masonry::gapOver(const Slot& slot, int under) const {
   const bool data = slot.item.data && (under < 0 || slots_[under].item.data);
   return rules_.gap + (data ? rules_.dataGap : 0);
@@ -166,7 +178,7 @@ void Masonry::lanesBefore(int index) {
   int open = rules_.lanes;
   for (int i = index - 1; i >= top && open > 0; i--) {
     const Slot& slot = slots_[i];
-    for (int lane = slot.lane; lane < std::min(slot.lane + spanOf(slot), rules_.lanes); lane++) {
+    for (int lane = firstLane(slot); lane < pastLane(slot); lane++) {
       if (!ends_[lane].empty) continue;
       end(lane, slot);
       open--;
@@ -221,7 +233,7 @@ std::vector<Masonry::Under> Masonry::underFrom(int index) const {
   int open = rules_.lanes;
   for (int i = index; i < count() && open > 0; i++) {
     const Slot& slot = slots_[i];
-    for (int lane = slot.lane; lane < std::min(slot.lane + spanOf(slot), rules_.lanes); lane++) {
+    for (int lane = firstLane(slot); lane < pastLane(slot); lane++) {
       if (found[lane]) continue;
       found[lane] = true;
       under[lane] = Under{slot.start, i};
@@ -231,7 +243,7 @@ std::vector<Masonry::Under> Masonry::underFrom(int index) const {
   // A lane that has no more items goes on where its last one ends.
   for (int i = index - 1; i >= 0 && open > 0; i--) {
     const Slot& slot = slots_[i];
-    for (int lane = slot.lane; lane < std::min(slot.lane + spanOf(slot), rules_.lanes); lane++) {
+    for (int lane = firstLane(slot); lane < pastLane(slot); lane++) {
       if (found[lane]) continue;
       found[lane] = true;
       under[lane] = Under{slot.end + gapOver(slot, -1), -1};
@@ -282,12 +294,12 @@ void Masonry::fillRoom(int index, int hung, double up, double more) {
   int open = rules_.lanes;
   for (int i = index; i < count() && (i <= hung || open > 0); i++) {
     Slot& slot = slots_[i];
-    const int span = spanOf(slot);
-    const double room = slot.start - up - startAt(slot.lane, span, slot.item.data);
+    if (slot.lane < 0) continue;
+    const double room = slot.start - up - startAt(slot.lane, spanOf(slot), slot.item.data);
     slot.room = room > kNoRoom ? std::min(room, slot.room + more) : 0;
     Slot moved = slot;
     moved.end -= up;
-    for (int lane = slot.lane; lane < slot.lane + span; lane++) {
+    for (int lane = firstLane(slot); lane < pastLane(slot); lane++) {
       end(lane, moved);
       if (i <= hung || passed[lane]) continue;
       passed[lane] = true;

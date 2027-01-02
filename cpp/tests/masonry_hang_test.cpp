@@ -465,3 +465,88 @@ TEST_CASE("a fling that gets ahead of the rows moves none that is there, also wh
   // With only a few heights there has to be enough out of view to come out even, which a fling this fast does not always leave.
   CHECK(std::count_if(fast.begin(), fast.end(), [](double slid) { return slid > 0.2; }) <= 20);
 }
+
+TEST_CASE("any changes in any order, several before the rows are placed: none overlaps and the first ones start at the top") {
+  std::mt19937 random(21);
+  const auto pick = [&](int n) { return static_cast<int>(random() % static_cast<unsigned>(n)); };
+  for (int round = 0; round < 250; round++) {
+    CAPTURE(round);
+    int lanes = 2 + pick(3);
+    Masonry masonry;
+    std::vector<Masonry::Item> items;
+    const auto itemOf = [&] { return Masonry::Item{20.0 + pick(200), pick(8) == 0 ? lanes : pick(6) == 0 ? 2 : 1, pick(20) != 0, pick(3) != 0}; };
+    masonry.configure({.lanes = lanes, .inTurn = pick(8) == 0, .gap = 6, .dataGap = pick(2) * 2.0});
+    const int count = 1 + pick(120);
+    for (int i = 0; i < count; i++) items.push_back(itemOf());
+    masonry.reset(count);
+    for (int i = 0; i < count; i++) masonry.set(i, items[i]);
+    masonry.place();
+    for (int step = 0; step < 60; step++) {
+      CAPTURE(step);
+      for (int many = 1 + pick(5); many > 0; many--) {
+        const int size = static_cast<int>(items.size());
+        const int what = pick(20);
+        if (what < 9 && size > 0) {
+          const int index = pick(size);
+          Masonry::Item next = items[index];
+          next.length = 20 + pick(200);
+          next.known = pick(4) != 0;
+          if (pick(5) == 0) next.span = itemOf().span;
+          masonry.set(index, items[index] = next);
+        } else if (what < 12) {
+          const int index = pick(size + 1);
+          const int fresh = 1 + pick(6);
+          masonry.insert(index, fresh);
+          for (int k = 0; k < fresh; k++) {
+            items.insert(items.begin() + index + k, itemOf());
+            masonry.set(index + k, items[index + k]);
+          }
+        } else if (what < 15 && size > 8) {
+          const int index = pick(size - 7);
+          const int gone = 1 + pick(7);
+          masonry.erase(index, gone);
+          items.erase(items.begin() + index, items.begin() + index + gone);
+        } else if (what < 17 && size > 1) {
+          const int from = pick(size);
+          const int to = pick(size);
+          const Masonry::Item moved = items[from];
+          masonry.move(from, to);
+          items.erase(items.begin() + from);
+          items.insert(items.begin() + to, moved);
+        } else if (what == 17 && size > 0) {
+          const int first = pick(size);
+          masonry.letGo(pick(size), first, std::min(size - 1, first + pick(20)));
+        } else if (what == 18 && pick(6) == 0) {
+          lanes = 2 + pick(3);
+          masonry.configure({.lanes = lanes, .gap = 6});
+        } else if (size > 0) {
+          const int first = pick(size);
+          masonry.see(first, std::min(size - 1, first + pick(20)), std::max(0, first - pick(4)));
+        }
+      }
+      masonry.place();
+      REQUIRE(masonry.count() == static_cast<int>(items.size()));
+      if (items.empty()) continue;
+      const int first = pick(static_cast<int>(items.size()));
+      const int last = std::min(static_cast<int>(items.size()) - 1, first + pick(20));
+      for (int i = first; i <= last; i++) masonry.show(i);
+      if (pick(3) != 0) masonry.see(first, last, std::max(0, first - pick(4)));
+      double least = 1e9;
+      std::vector<double> ends(8, 0);
+      for (size_t i = 0; i < items.size(); i++) {
+        const int lane = masonry.lane(static_cast<int>(i));
+        const int span = std::min(items[i].span, lanes);
+        REQUIRE(lane >= 0);
+        REQUIRE(lane + span <= lanes);
+        const double start = masonry.start(static_cast<int>(i));
+        for (int k = lane; k < lane + span; k++) {
+          REQUIRE(start >= ends[k] - 1e-6);
+          ends[k] = start + items[i].length;
+        }
+        least = std::min(least, start);
+      }
+      CHECK(least == doctest::Approx(0));
+      CHECK(masonry.length() == doctest::Approx(*std::max_element(ends.begin(), ends.end())));
+    }
+  }
+}

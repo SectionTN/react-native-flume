@@ -83,6 +83,8 @@ class Masonry {
   int laneFor(const Slot& slot, int span, int next) const;
   void run(int from, int to);  // places them from ends_ on
   int spanOf(const Slot& slot) const;
+  int firstLane(const Slot& slot) const;
+  int pastLane(const Slot& slot) const;
   double gapOver(const Slot& slot, int under) const;
   int settled() const;  // the items before it are from the top, at their own lengths
   bool sees() const { return seenFirst_ <= seenLast_; }
