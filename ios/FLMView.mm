@@ -1386,6 +1386,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
         completion:^(BOOL) {
           self->_batches--;
         }];
+    if (!animated) {
+      [self->_layout placeAfterBatch];
+    }
     // UIKit reconfigures within one cell type only, so a row whose type changed is reloaded instead.
     std::vector<int> reconfigures;
     for (int index : batch.reconfigures) {

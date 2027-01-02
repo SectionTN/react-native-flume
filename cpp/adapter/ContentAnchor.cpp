@@ -40,6 +40,27 @@ std::optional<int> mapIndex(const ListOps& ops, int oldIndex) {
   return index;
 }
 
+int placeOf(const ListOps& ops, int oldIndex) {
+  const auto removedFrom = [&](int index) -> std::optional<int> {
+    for (const auto& range : ops.removed) {
+      if (index >= range.index && index < range.index + range.count) return range.index;
+    }
+    return std::nullopt;
+  };
+  std::optional<int> start = removedFrom(oldIndex);
+  if (!start || !ops.moved.empty()) return oldIndex;
+  while (*start > 0) {
+    const std::optional<int> before = removedFrom(*start - 1);
+    if (!before) break;
+    start = before;
+  }
+  const int place = *start == 0 ? 0 : mapIndex(ops, *start - 1).value_or(oldIndex) + 1;
+  for (const auto& range : ops.inserted) {
+    if (range.index == place) return place + std::min(oldIndex - *start, range.count);
+  }
+  return place;
+}
+
 EdgeInserts insertedAtEdges(const ListOps& ops, int newCount, bool inverted) {
   bool atStart = false;
   bool atEnd = false;

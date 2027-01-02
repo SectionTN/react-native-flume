@@ -158,6 +158,7 @@ typedef NS_ENUM(NSInteger, FLMUnder) {
                                  count:(NSInteger)count
                                  spans:(const flume::LaneSpans &)spans
                                  edges:(flume::EdgeInserts)edges;
+- (void)placeAfterBatch;  // right after one without an animation, before the next layout pass
 
 // A React row's length from its slot: the anchor's move becomes the offset adjustment, or it waits for the batch.
 - (void)setLength:(CGFloat)length forItem:(NSInteger)index;
