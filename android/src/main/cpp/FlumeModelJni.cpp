@@ -273,7 +273,7 @@ struct JFlumeModel : jni::JavaClass<JFlumeModel> {
     modelOf(handle).layout->see(startPx, endPx, static_cast<float>(viewportPx));
   }
 
-  static jint modelStays(jni::alias_ref<jclass>, jlong handle) { return modelOf(handle).layout->stays(); }
+  static jboolean modelStays(jni::alias_ref<jclass>, jlong handle, jint position) { return modelOf(handle).layout->stays(position); }
 
   static jni::local_ref<jni::JArrayInt> modelAhead(jni::alias_ref<jclass>, jlong handle, jint position, jint most) {
     const std::vector<int> items = modelOf(handle).layout->ahead(position, most);

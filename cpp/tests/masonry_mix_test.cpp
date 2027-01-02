@@ -83,7 +83,7 @@ struct Mix {
     const auto near = [&] { return pick(4) == 0 ? pick(size()) : low + pick(high - low); };
     int held = -1;
     for (int i : seen()) {
-      if (i >= layout.stays() && (held < 0 || i < held)) held = i;
+      if (layout.stays(i) && (held < 0 || i < held)) held = i;
     }
     const int id = held < 0 ? -1 : rows[held].id;
     const double y = held < 0 ? 0 : rect(held).y;
@@ -161,7 +161,9 @@ TEST_CASE("masonry mix: rows never overlap or leave a hole, a drawn one keeps it
       int overlaps = 0;
       int holes = 0;
       const auto shown = mix.seen();
-      const bool all = std::all_of(shown.begin(), shown.end(), [&](int i) { return mix.layout.measured(i); });
+      bool all = std::all_of(shown.begin(), shown.end(), [&](int i) { return mix.layout.measured(i); });
+      // Close to the top the columns wait for the lengths of the rows over the screen, and move once.
+      for (int i = 0; i < std::min(*last, mix.size()) && *first <= 30 * mix.lanes; i++) all = all && mix.layout.measured(i);
       const int from = std::max(0, *first - 60);
       const int to = std::min(mix.size(), *last + 60);
       std::vector<double> ends(static_cast<size_t>(mix.lanes), -1e12);

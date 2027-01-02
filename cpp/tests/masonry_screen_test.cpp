@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 #include <random>
+#include <set>
 
 #include "core/ListLayout.h"
 #include "core/Masonry.h"
@@ -651,10 +652,12 @@ TEST_CASE("masonry screen: the row that stays is the one in view that grew") {
   const double top = masonry.start(100);
   masonry.set(100, {250, 1, true, true});
   masonry.place();
-  CHECK(masonry.stays() == 100);
+  CHECK(masonry.stays(100));
+  CHECK_FALSE(masonry.stays(101));
   CHECK(masonry.start(100) == top);
   masonry.see(102, 115, 100, 116, masonry.start(100) + 1);
-  CHECK(masonry.stays() == 102);
+  CHECK_FALSE(masonry.stays(100));
+  CHECK(masonry.stays(102));
 }
 
 TEST_CASE("masonry screen: a row that just got its length in view keeps its column until it is drawn") {
@@ -695,4 +698,72 @@ TEST_CASE("masonry screen: on the way back up an item stays close to the ones ne
   }
   // How far one starts under a later one, at most, on the average. Two columns end up to one item apart.
   CHECK(sum / 30 < 350);
+}
+
+TEST_CASE("masonry screen: a header that comes in above the screen moves no column on it") {
+  for (unsigned seed = 1; seed <= 30; seed++) {
+    CAPTURE(seed);
+    Screen screen(3, heights(400, seed));
+    screen.jumpTo(0);
+    while (screen.seen().front() < 150) {
+      screen.offset += 300;
+      screen.frame();
+    }
+    const int at = screen.seen().front() - 45;
+    const double apart = screen.apart(
+        [&] {
+          screen.real.insert(screen.real.begin() + at, 48.f);
+          screen.headers = {at};
+          ListOps ops;
+          ops.inserted = {{at, 1}};
+          screen.apply(ops);
+          screen.give(at);
+        },
+        [&](int index) { return index + 1; });
+    CHECK(apart < 0.5);
+  }
+}
+
+TEST_CASE("masonry screen: a new row close to the top moves the columns once, when it has its length") {
+  Screen screen(3, heights(60, 7));
+  screen.jumpTo(0);
+  screen.offset = screen.topOf(6) + 1;
+  screen.frame();
+  screen.real.insert(screen.real.begin(), 130.f);
+  ListOps ops;
+  ops.inserted = {{0, 1}};
+  CHECK(screen.apart([&] { screen.apply(ops); }, [](int index) { return index + 1; }) < 0.5);
+}
+
+TEST_CASE("masonry screen: a row cut by the top of the screen does not hold the list when its content changes") {
+  int over = 0;
+  Screen screen = besideTall(2, over);
+  ListOps ops;
+  ops.changed = {240};
+  screen.apply(ops);
+  CHECK_FALSE(screen.layout.stays(240));
+  CHECK(screen.layout.stays(screen.seen().back()));
+}
+
+TEST_CASE("masonry screen: a wide row in view that grows over the split moves what is under it as one") {
+  for (unsigned seed = 1; seed <= 30; seed++) {
+    CAPTURE(seed);
+    std::vector<Masonry::Item> items;
+    Masonry masonry = splitInView(3, seed, items, 206);
+    items[203].span = 2;
+    masonry.set(203, items[203]);
+    masonry.place();
+    masonry.see(206, 218, 199, 219, masonry.start(200) + 1);
+    std::vector<double> before;
+    for (int i = 205; i < 219; i++) before.push_back(masonry.start(i));
+    items[203].length += 60;
+    masonry.set(203, items[203]);
+    masonry.place();
+    std::set<long> moves;
+    for (int i = 205; i < 219; i++) {
+      const bool under = masonry.lane(i) >= masonry.lane(203) && masonry.lane(i) < masonry.lane(203) + 2;
+      if (under) moves.insert(std::lround(masonry.start(i) - before[i - 205]));
+    }
+    CHECK(moves.size() <= 1);
+  }
 }

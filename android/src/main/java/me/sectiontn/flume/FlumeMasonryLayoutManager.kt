@@ -67,8 +67,8 @@ interface Wall {
   // The user sees what is between two offsets, so rows before it that get their length later move nothing in there.
   fun seen(fromPx: Int, toPx: Int)
 
-  // The first item in there that stays where it is. One before it still waits for its length, and grows away from the others.
-  fun stays(): Int
+  // Whether an item stays where it is while others change. One that waits for its length can grow upwards, away from the others.
+  fun stays(position: Int): Boolean
 
   // The items that need their lengths before one shows at the top, so that the columns can end level out of view. The nearest first.
   fun ahead(position: Int, most: Int): IntArray
@@ -169,7 +169,7 @@ class FlumeMasonryLayoutManager(override val reversed: Boolean, private val wall
       !(it.layoutParams as RecyclerView.LayoutParams).isItemRemoved && getPosition(it) in 0 until count
     }
     val first = growingAtStart(if (reversed) laidEndPx else paddingTop)?.takeIf(there::contains)
-      ?: there.filter(::isInView).let { inView -> inView.filter { getPosition(it) >= wall.stays() }.ifEmpty { inView } }.ifEmpty { there }.minByOrNull(::getPosition)
+      ?: there.filter(::isInView).let { inView -> inView.filter { wall.stays(getPosition(it)) }.ifEmpty { inView } }.ifEmpty { there }.minByOrNull(::getPosition)
     return first?.let { Hold(getPosition(it), if (reversed) getDecoratedBottom(it) else getDecoratedTop(it)) }
   }
 

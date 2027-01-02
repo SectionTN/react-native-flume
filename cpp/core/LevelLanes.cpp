@@ -26,9 +26,15 @@ struct Lanes {
     rooms[from] += length;
     rooms[to] -= length;
   }
-  double uneven() const {
-    const auto [least, most] = std::minmax_element(rooms.begin(), rooms.end());
-    return *most - *least;
+  // The most that one gap has to take. A lane with a single tall item has only one or two.
+  double most(int more) const {
+    const double least = *std::min_element(rooms.begin(), rooms.end());
+    double out = 0;
+    for (size_t lane = 0; lane < rooms.size(); lane++) {
+      const auto gaps = std::count(at.begin(), at.end(), static_cast<int>(lane)) + more;
+      out = std::max(out, (rooms[lane] - least) / static_cast<double>(std::max<long>(1, static_cast<long>(gaps))));
+    }
+    return out;
   }
 };
 
@@ -108,13 +114,14 @@ std::vector<int> levelLanes(const std::vector<double>& lengths, std::vector<doub
     sides.rooms[lane] -= lengths[i];
     starts[lane] += lengths[i];
   }
-  const double good = kGoodGap * count / lanes;
+  // At the top of a list nothing is over the first one.
+  const int more = inOrder ? 0 : 1;
   Lanes best = sides;
-  for (int last = kLastItems * lanes; best.uneven() > good; last *= 2) {
+  for (int last = kLastItems * lanes; best.most(more) > kGoodGap; last *= 2) {
     const int first = std::max(fixed, count - last);
     Lanes next = sides;
     even(next, lengths, first);
-    if (next.uneven() < best.uneven()) best = std::move(next);
+    if (next.most(more) < best.most(more)) best = std::move(next);
     if (first == fixed) break;
   }
   return best.at;

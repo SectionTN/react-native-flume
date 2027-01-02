@@ -1,6 +1,7 @@
 #include "core/Masonry.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 #include "core/LevelLanes.h"
@@ -60,7 +61,7 @@ void Masonry::insert(int index, int count) {
   if (index < split_) split_ += count;
   if (index < waits_ && waits_ < this->count()) waits_ += count;
   if (above_ >= index) above_ += count;
-  if (index <= grew_ && grew_ < this->count()) grew_ += count;
+  for (int& at : grown_) at += at >= index ? count : 0;
   if (sees() && index <= seenFirst_) {
     top_ += index <= top_ ? count : 0;
     seenFirst_ += count;
@@ -93,7 +94,8 @@ void Masonry::erase(int index, int count) {
     for (int lane = 0; lane < rules_.lanes; lane++) lines_[lane] = under[lane].start;
   }
   if (waits_ <= this->count() + count) waits_ = waits_ >= past ? waits_ - count : std::min(waits_, index);
-  if (grew_ <= this->count() + count) grew_ = grew_ >= past ? grew_ - count : std::min(grew_, index);
+  std::erase_if(grown_, [&](int at) { return at >= index && at < past; });
+  for (int& at : grown_) at -= at >= past ? count : 0;
   above_ = above_ >= past ? above_ - count : std::min(above_, index - 1);
   if (sees()) {
     const bool over = index < seenFirst_;
@@ -141,7 +143,8 @@ void Masonry::set(int index, const Item& item) {
   // One in view that gets another length keeps its start, and the ones under it move.
   if (sees() && index >= top_ && index < seenFirst_ && !slot.over && slot.item.known) {
     later_.emplace_back(index, item);
-    grew_ = std::min(grew_, index);
+    // One that only lost its length keeps its place until the next one comes.
+    if (item.known) grown_.push_back(index);
     return;
   }
   slot.item = item;
@@ -167,13 +170,30 @@ void Masonry::see(int first, int last, int top, int fixed, double line) {
     slots_[i].shown = slots_[i].shown || (slots_[i].waits && slots_[i].item.known);
     slots_[i].waits = false;
   }
-  grew_ = std::numeric_limits<int>::max();
+  grown_.clear();
   seenFirst_ = std::max(0, first);
   top_ = std::min(top, seenFirst_);
   seenLast_ = std::min(last, count() - 1);
   for (int i = top_; i < std::min(seenFirst_, count()); i++) slots_[i].over = slots_[i].end <= line;
   for (int i = top_; i <= seenLast_; i++) slots_[i].waits = i < fixed && !slots_[i].item.known && slots_[i].lane >= 0;
   if (!sees()) changed_ = false;
+}
+
+bool Masonry::stays(int index) const {
+  if (!sees()) return true;
+  const bool grew = std::find(grown_.begin(), grown_.end(), index) != grown_.end();
+  if (index < seenFirst_ && !grew) return false;
+  if (grown_.empty()) return true;
+  std::vector<bool> moved(static_cast<size_t>(rules_.lanes), false);
+  for (int i = *std::min_element(grown_.begin(), grown_.end()); i <= index; i++) {
+    const Slot& slot = slots_[i];
+    const auto from = moved.begin() + firstLane(slot);
+    const auto past = moved.begin() + pastLane(slot);
+    const bool under = std::find(from, past, true) != past;
+    if (i == index) return !under;
+    if (under || std::find(grown_.begin(), grown_.end(), i) != grown_.end()) std::fill(from, past, true);
+  }
+  return true;
 }
 
 void Masonry::touch(int index) { dirty_ = std::min(dirty_, std::max(0, index)); }
@@ -528,7 +548,9 @@ void Masonry::hang() {
     int wide = to - 1;
     while (wide >= from && spanOf(slots_[wide]) < rules_.lanes && (slots_[wide].item.known || wide >= top_)) wide--;
     if (wide < from || spanOf(slots_[wide]) < rules_.lanes) break;
-    if (hung > wide) {
+    const std::vector<Under> under = underFrom(wide + 1);
+    const bool even = std::all_of(under.begin(), under.end(), [&](const Under& one) { return std::fabs(one.start - under[0].start) < 1; });
+    if (hung > wide || (hung == wide && !even)) {
       // The ones under a full-width item in view keep their lanes, and go down.
       if (wide < top_) level(wide + 1, to, hung, true);
       hung = wide;
@@ -537,11 +559,16 @@ void Masonry::hang() {
     if (!slots_[wide].item.known) break;
   }
   if (!guesses.empty()) {
-    // The lanes do not meet there, which would show close to the screen. With none far enough, they all go with their guesses.
+    // The lanes do not meet there, which would show close to the screen. With none far enough they all go with their guesses, unless
+    // there are too few to come out even. Those wait for the lengths, so that the columns move once.
+    const int least = kSplitItems * rules_.lanes;
+    const auto far = [&](size_t at) { return top_ - guesses[at] > least; };
     size_t at = guesses.size() / 2;
-    const auto far = [&] { return top_ - guesses[at] > kSplitItems * rules_.lanes; };
-    while (at > 0 && !far()) at--;
-    if (far()) {
+    while (at > 0 && !far(at)) at--;
+    const int out = std::min(top_, to);
+    const bool few = out - reshared(std::min(from, top_), out) < least;
+    if (!far(at) && few) at = guesses.size() / 2;
+    if (far(at) || few) {
       const int index = guesses[at] + 1;
       putOver(hung, index);
       split(index, std::max(hung, index - 1));
@@ -589,33 +616,46 @@ void Masonry::run(int from, int to) {
 }
 
 void Masonry::place() {
-  placeAll(false);
+  placeAll();
   if (later_.empty()) return;
   int from = count();
+  for (const auto& [index, item] : later_) from = std::min(from, index);
+  std::vector<Lane> before;
+  if (split_ >= 0 && from < split_) {
+    lanesBefore(split_);
+    before = ends_;
+  }
   for (const auto& [index, item] : later_) {
     Slot& slot = slots_[index];
     slot.item = item;
     if (slot.lane + spanOf(slot) > rules_.lanes) unplace(slot);
-    from = std::min(from, index);
   }
   later_.clear();
   for (int i = from; i < seenFirst_; i++) slots_[i].hangs = slots_[i].lane >= 0;
   touch(from);
-  placeAll(true);
+  placeAll(before.empty() ? nullptr : &before);
 }
 
 // Where the lanes go on under the split, after an item in view over it got another length. Only its lanes move, and what was left
-// between the two parts there goes first.
+// between the two parts there goes first. The ones under a wide item move together.
 void Masonry::moveLines(const std::vector<Lane>& before) {
   const std::vector<Under> under = underFrom(split_);
+  std::vector<double> by(static_cast<size_t>(rules_.lanes), 0);
   for (int lane = 0; lane < rules_.lanes; lane++) {
     const bool data = under[lane].item < 0 || slots_[under[lane].item].item.data;
-    const double by = ends_[lane].under[data] - before[lane].under[data];
-    lines_[lane] = std::max(lines_[lane] + std::min(0.0, by), ends_[lane].under[data]);
+    const double end = ends_[lane].under[data];
+    by[lane] = std::max(std::min(0.0, end - before[lane].under[data]), end - lines_[lane]);
   }
+  for (const int index : grown_) {
+    if (index >= split_ || !slots_[index].placed) continue;
+    const auto from = by.begin() + firstLane(slots_[index]);
+    const auto past = by.begin() + pastLane(slots_[index]);
+    std::fill(from, past, *std::max_element(from, past));
+  }
+  for (int lane = 0; lane < rules_.lanes; lane++) lines_[lane] += by[lane];
 }
 
-void Masonry::placeAll(bool grown) {
+void Masonry::placeAll(const std::vector<Lane>* before) {
   const int size = count();
   if (dirty_ >= size && static_cast<int>(reach_.size()) == size) return;
   reach_.resize(size);
@@ -629,12 +669,10 @@ void Masonry::placeAll(bool grown) {
   if (split_ < 0 || from > split_) {
     lanesBefore(from);
   } else {
-    if (from < split_ && grown) {
-      lanesBefore(split_);
-      const std::vector<Lane> before = ends_;
+    if (from < split_ && before != nullptr) {
       lanesBefore(from);
       run(from, split_);
-      moveLines(before);
+      moveLines(*before);
       from = split_;
     } else if (from < split_) {
       lanesBefore(from);

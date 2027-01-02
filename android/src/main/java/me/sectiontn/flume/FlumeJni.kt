@@ -157,7 +157,7 @@ object FlumeJni {
 
   @JvmStatic external fun modelSee(handle: Long, startPx: Int, endPx: Int, viewportPx: Int)
 
-  @JvmStatic external fun modelStays(handle: Long): Int
+  @JvmStatic external fun modelStays(handle: Long, position: Int): Boolean
 
   @JvmStatic external fun modelAhead(handle: Long, position: Int, most: Int): IntArray
 

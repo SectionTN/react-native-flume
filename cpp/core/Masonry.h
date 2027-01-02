@@ -43,7 +43,9 @@ class Masonry {
   // them: one that has no length yet, or a tall one that reaches past the ones after it. Those before fixed that have no length are
   // between others, and keep their lane. Line is where the screen starts.
   void see(int first, int last, int top = std::numeric_limits<int>::max(), int fixed = 0, double line = 0);
-  int stays() const { return sees() ? std::min(seenFirst_, grew_) : 0; }  // the first of them, or one in view that got another length
+  // Whether an item keeps its start while others change. One before first grows upwards when it gets its length, and the ones under
+  // another that grew in view move down.
+  bool stays(int index) const;
   void place();  // before any of the ones below, after a change
   // The items to measure before one shows at the top of the screen, so that the two parts meet out of view, the nearest first.
   std::vector<int> ahead(int index, int most) const;
@@ -82,7 +84,7 @@ class Masonry {
   };
   void forgetLanes();
   void touch(int index);
-  void placeAll(bool grown);
+  void placeAll(const std::vector<Lane>* before = nullptr);  // where the lanes ended at the split before some in view grew
   void moveLines(const std::vector<Lane>& before);
   static void unplace(Slot& slot);  // it has no lane until the next place
   double startAt(int lane, int span, bool data) const;  // under all of the lanes it takes
@@ -121,7 +123,7 @@ class Masonry {
   int seenFirst_ = 0;
   int seenLast_ = -1;
   int top_ = 0;
-  int grew_ = std::numeric_limits<int>::max();  // the first one in view that got another length since see
+  std::vector<int> grown_;  // the ones in view that got another length since see
   std::vector<std::pair<int, Item>> later_;  // new lengths in view, which go in after the ones over the screen
   bool changed_ = false;  // before the screen
   int above_ = -1;  // the last item there that did, or the one before those that went

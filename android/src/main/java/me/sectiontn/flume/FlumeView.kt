@@ -243,7 +243,7 @@ class FlumeView(context: Context) : FrameLayout(context) {
 
     override fun seen(fromPx: Int, toPx: Int) = model.see(fromPx, toPx, geometry.heightPx)
 
-    override fun stays(): Int = model.stays()
+    override fun stays(position: Int): Boolean = model.stays(position)
 
     override fun ahead(position: Int, most: Int): IntArray = model.ahead(position, most)
   }

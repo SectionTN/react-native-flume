@@ -669,7 +669,7 @@ int ListLayout::anchorAt(double viewportStart, float viewportLength) const {
     bool stays = false;
     for (int index : items) {
       const double inside = (bottomAnchored() ? -1 : 1) * (anchorEdge(index, viewportLength) - edge);
-      const bool still = index >= masonry_.stays();
+      const bool still = masonry().stays(index);
       if (inside < -kEdgeSlop || (stays && !still) || (best >= 0 && stays == still && inside >= least)) continue;
       best = index;
       least = inside;

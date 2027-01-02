@@ -388,7 +388,7 @@ TEST_CASE("masonry: at the top of the list a row that grows moves the ones after
   for (int i = 1; i < 40; i++) layout.setLength(i, 60.f + static_cast<float>(i * 37 % 90), -1);
   layout.show(0, 39);
   layout.see(0, 600, 600);
-  CHECK(layout.stays() == 0);
+  CHECK(layout.stays(0));
   // The header fills in once its row was told to measure again.
   layout.invalidateLengths(true);
   layout.see(0, 600, 600);
