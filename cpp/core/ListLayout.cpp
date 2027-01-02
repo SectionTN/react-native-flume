@@ -18,6 +18,7 @@ constexpr float kLeastEstimateShare = 1.0f / 3;
 constexpr double kMostRoomShare = 0.08;
 // Rows whose lengths changed by the same share, give or take a rounded length.
 constexpr double kSameGrowthShare = 0.05;
+constexpr int kFewRows = 4;  // in each lane
 
 }  // namespace
 
@@ -32,6 +33,7 @@ void ListLayout::configure(const ListLayoutConfig& config, LaneSpans spans) {
     for (auto& item : items_) {
       if (item.measured || item.given) continue;
       item.length = estimate(item.type);
+      item.guessed = true;
       item.aged = false;
     }
   }
@@ -242,39 +244,58 @@ void ListLayout::see(double start, double end, float viewportLength) {
     masonry_.see(0, -1);
     return;
   }
-  // A row that the scroll reached before it measured makes room in its column, over it or under it. The rows from first on stay, so
-  // first is where that moves the fewest rows that have their length.
   const Masonry& wall = masonry();
   const auto known = [&](int index) { return items_[index].known(); };
-  const auto moved = [&](int first) {
+  const auto [top, last] = std::minmax_element(items.begin(), items.end());
+  const double line = insideOf(config_.inverted ? end : start, viewportLength);
+  int measured = -1;
+  for (int index : items) measured = known(index) ? std::max(measured, index) : measured;
+  // At the start of the list there is nothing above to grow into, so all of them count from there.
+  if (*top == 0 || line <= kEdgeSlop) {
+    masonry_.see(0, *last, 0, measured + 1);
+    return;
+  }
+  // A tall row can reach into the screen while rows after it are still over it in the other columns. Those make room for each other.
+  int first = *top;
+  for (int index = *top; index < *last; index++) {
+    if (wall.end(index) <= line) first = index + 1;
+  }
+  // With only a few rows between a full-width one and the screen nothing can make up for a row that grows upwards, so the first one
+  // there that has no length grows down.
+  const int few = kFewRows * config_.lanes;
+  int wide = *top - 1;
+  while (wide >= 0 && *top - wide <= few && spanOf(wide) < config_.lanes) wide--;
+  int most = *last;
+  for (int index = *top; index <= *last && most == *last; index++) {
+    if (spanOf(index) == config_.lanes) {
+      wide = index;
+    } else if (!known(index) && *top - wide <= few) {
+      most = index;
+    }
+  }
+  first = std::min(first, most);
+  // A row that the scroll reached before it measured makes room in its column, over it or under it. The rows from first on stay, so
+  // first is where that moves the fewest rows that have their length.
+  const auto moved = [&](int from) {
     int rows = 0;
-    for (int guess : items) {
+    for (int guess = *top; guess <= *last; guess++) {
       if (known(guess)) continue;
       for (int index : items) {
-        if (!known(index) || (guess < first ? index > guess : index < guess)) continue;
+        if (!known(index) || (guess < from ? index > guess : index < guess)) continue;
         if (wall.lane(index) < wall.lane(guess) + spanOf(guess) && wall.lane(guess) < wall.lane(index) + spanOf(index)) rows++;
       }
     }
     return rows;
   };
-  const auto [top, last] = std::minmax_element(items.begin(), items.end());
-  int first = -1;
-  int least = 0;
-  // At the start of the list there is nothing above to grow into, so all of them count from there.
-  if (*top == 0 || insideOf(config_.inverted ? end : start, viewportLength) <= kEdgeSlop) {
-    masonry_.see(0, *last, 0);
-    return;
+  int least = moved(first);
+  for (int index : items) {
+    if (least == 0 || index > most || !known(index)) continue;
+    const int rows = moved(index);
+    if (rows > least || (rows == least && index < first)) continue;
+    first = index;
+    least = rows;
   }
-  if (std::any_of(items.begin(), items.end(), [&](int index) { return !known(index); })) {
-    for (int index : items) {
-      if (!known(index)) continue;
-      const int rows = moved(index);
-      if (first >= 0 && (rows > least || (rows == least && index < first))) continue;
-      first = index;
-      least = rows;
-    }
-  }
-  masonry_.see(first < 0 ? *top : first, *last, *top);
+  masonry_.see(first, *last, *top, measured + 1, line);
 }
 
 std::vector<int> ListLayout::ahead(int index, int most) const { return walls() ? masonry().ahead(index, most) : std::vector<int>(); }

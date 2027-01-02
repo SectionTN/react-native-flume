@@ -40,8 +40,9 @@ class Masonry {
   // The items from one on can go under another column again, but for the ones on screen, first to last.
   void letGo(int from, int first, int last);
   // The ones on the screen that stay where they are, whatever changes before them. Top is the first one in view, which can be before
-  // them while it has no length yet.
-  void see(int first, int last, int top = std::numeric_limits<int>::max());
+  // them: one that has no length yet, or a tall one that reaches past the ones after it. Those before fixed that have no length are
+  // between others, and keep their lane. Line is where the screen starts.
+  void see(int first, int last, int top = std::numeric_limits<int>::max(), int fixed = 0, double line = 0);
   int stays() const { return sees() ? seenFirst_ : 0; }  // the first of them
   void place();  // before any of the ones below, after a change
   // The items to measure before one shows at the top of the screen, so that the two parts meet out of view, the nearest first.
@@ -50,6 +51,7 @@ class Masonry {
   int count() const { return static_cast<int>(slots_.size()); }
   int lane(int index) const { return slots_[index].lane; }
   double start(int index) const { return slots_[index].start; }
+  double end(int index) const { return slots_[index].end; }
   double length() const { return slots_.empty() ? 0 : reach_.back(); }  // to the end of the longest column
   // The first item, by index, that ends past an offset, or at it with orAt. The last one when none does.
   int firstPast(double offset, bool orAt = false) const;
@@ -62,6 +64,8 @@ class Masonry {
     double end = 0;
     double room = 0;  // on top of the gap before it
     int lane = -1;  // the first one it takes, -1 before it is placed
+    bool placed = false;  // start and end are right, which one that moved has yet to get
+    bool over = true;  // ends before the screen, for those from top to first
     bool shown = false;
     bool hangs = false;  // on the screen's side of the split, where it keeps its lane too
   };
@@ -86,6 +90,8 @@ class Masonry {
   int firstLane(const Slot& slot) const;
   int pastLane(const Slot& slot) const;
   double gapOver(const Slot& slot, int under) const;
+  double roomOver(int under) const;
+  int reshared(int from, int out) const;
   int settled() const;  // the items before it are from the top, at their own lengths
   bool sees() const { return seenFirst_ <= seenLast_; }
   void changeAbove(int last, int free);
@@ -111,6 +117,7 @@ class Masonry {
   int seenFirst_ = 0;
   int seenLast_ = -1;
   int top_ = 0;
+  int fixed_ = 0;
   bool changed_ = false;  // before the screen
   int above_ = -1;  // the last item there that did, or the one before those that went
   int free_ = std::numeric_limits<int>::max();  // the items from it on can take other lanes for it

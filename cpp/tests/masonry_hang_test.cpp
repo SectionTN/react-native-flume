@@ -19,7 +19,7 @@ constexpr double kView = 800;
 struct Phone {
   Masonry masonry;
   std::vector<Masonry::Item> real;
-  std::vector<bool> drawn;
+  std::vector<char> drawn;
   double offset = 0;
   double slid = 0;  // the furthest that two rows on the screen moved against each other, in one step
   int slides = 0;

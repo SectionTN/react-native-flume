@@ -359,8 +359,10 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   if (!_config.masonry) {
     return;
   }
-  const FLMViewport viewport = [self viewportFor:self.collectionView.bounds];
-  _model->see(viewport.start, viewport.start + viewport.length, _viewportLength);
+  // Rows also show behind a bar that the insets leave room for.
+  const CGRect bounds = self.collectionView.bounds;
+  const double start = (_config.horizontal ? bounds.origin.x : bounds.origin.y) - _lead;
+  _model->see(start, start + [self mainLength:bounds.size], _viewportLength);
 }
 
 - (int)pinnedIndexAt:(CGFloat)viewportStart
@@ -680,6 +682,26 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   // The app's lengths place them well enough.
   [self measureRows:flume::IndexRange{_wallMeasured, std::min(row, [self rowCount]) - 1} through:nullptr skipsGiven:YES];
   _wallMeasured = row;
+}
+
+- (void)measureAhead:(const std::vector<int> &)items
+{
+  if (items.empty()) {
+    return;
+  }
+  [self beginMeasuring];
+  std::vector<std::pair<int, float>> lengths;
+  for (const int index : items) {
+    const CGFloat length = self.measureItem != nil ? self.measureItem(index) : -1;
+    if (length >= 0) {
+      lengths.emplace_back(index, static_cast<float>(length));
+    }
+  }
+  if (!lengths.empty()) {
+    _measuredAny = YES;
+    _measureMoved += _model->setLengths(lengths, _measureAnchor, _measureViewport, false).anchorMoved;
+  }
+  [self endMeasuring];
 }
 
 // UIScrollView's range on the scroll axis, with the adjusted insets.

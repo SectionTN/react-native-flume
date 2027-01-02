@@ -254,7 +254,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   NSMapTable<FLMCell *, NSNumber *> *_rebinds;  // the cells of changed rows while others come and go, each with its row's next position
   BOOL _updating;  // while a batch applies, which moves the offset with its rows
   BOOL _reclaimSlots;  // slots lent around a reload go back to the pool after the next layout pass
-  std::optional<std::pair<int, int>> _aheadRange;  // the first and last row of the last look-ahead, reset when rows change
+  std::optional<std::vector<int>> _aheadRows;  // of the last look-ahead, reset when rows change
   flume::ListLayoutConfig _layoutConfig;  // from the props, plus what the list components change in configureLayoutRows
   std::vector<int> _stickyIndices;  // data indices
   BOOL _pinsListHeader;
@@ -477,7 +477,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
           old.maintainVisibleContentPosition.startRenderingFromBottom;
   // The rows ahead are asked for after a layout.
   if (next.drawDistance != old.drawDistance) {
-    _aheadRange.reset();
+    _aheadRows.reset();
     [_collectionView setNeedsLayout];
   }
   if (next.contentBackgroundColor != old.contentBackgroundColor) {
@@ -1486,7 +1486,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
     }
   }
   // The look-ahead's positions now hold other keys, or the same keys at other indices.
-  _aheadRange.reset();
+  _aheadRows.reset();
   [self requestSlotsFlush];
 }
 
@@ -1775,7 +1775,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
 {
   [_slots detachAll];
   _reclaimSlots = YES;
-  _aheadRange.reset();
+  _aheadRows.reset();
   [self requestSlotsFlush];
 }
 
@@ -2098,23 +2098,31 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   const std::vector<int> visible = [_layout itemsFrom:viewport.start to:end];
   const auto shown = std::minmax_element(visible.begin(), visible.end());
   // With the ones that a masonry list wants to measure before the list gets there.
+  const int count = static_cast<int>(std::min<NSInteger>(_itemCount, _rows.itemCount()));
   int more = kFLMAheadItems;
-  const int most = static_cast<int>(window.size()) + more;
-  for (const int position : visible.empty() ? std::vector<int>() : [_layout itemsAheadOf:*shown.first most:most]) {
-    if (more > 0 && std::find(window.begin(), window.end(), position) == window.end()) {
+  std::vector<int> worklets;
+  for (const int position : visible.empty() ? std::vector<int>() : [_layout itemsAheadOf:*shown.first most:INT_MAX]) {
+    if (position >= count) {
+      continue;
+    }
+    if (FLMViewType(_storeId, _rows, position) % 2 == 0) {
+      if (static_cast<int>(worklets.size()) < kFLMAheadItems) {
+        worklets.push_back(position);
+      }
+    } else if (more > 0 && std::find(window.begin(), window.end(), position) == window.end()) {
       window.push_back(position);
       more--;
     }
   }
-  const auto bounds = std::minmax_element(window.begin(), window.end());
-  const std::pair<int, int> range =
-      window.empty() ? std::make_pair(-1, -1) : std::make_pair(*bounds.first, *bounds.second);
-  if (_aheadRange == range) {
+  if (!_updating) {
+    [_layout measureAhead:worklets];
+  }
+  if (_aheadRows == window) {
     return;
   }
-  _aheadRange = range;
+  _aheadRows = window;
+  const auto bounds = std::minmax_element(window.begin(), window.end());
   std::vector<flume::SlotRequest> rows;
-  const int count = static_cast<int>(std::min<NSInteger>(_itemCount, _rows.itemCount()));
   for (int position : window) {
     const BOOL onScreen = !visible.empty() && position >= *shown.first && position <= *shown.second;
     const int viewType = position < count && !onScreen ? FLMViewType(_storeId, _rows, position) : 0;
