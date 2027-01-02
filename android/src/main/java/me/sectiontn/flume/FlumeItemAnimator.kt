@@ -23,6 +23,9 @@ class FlumeItemAnimator : DefaultItemAnimator() {
 
   private val turnover = Turnover()
 
+  // The ids of the rows laid out before the pass, on the screen or next to it.
+  private val laid = HashSet<Long>()
+
   // The rows whose boxes wait for the moves to start, each with its ride, and the animations of those on their way.
   private val held = ArrayList<Pair<FlumeCellView, Int>>()
   private val running = HashSet<ValueAnimator>()
@@ -35,6 +38,7 @@ class FlumeItemAnimator : DefaultItemAnimator() {
     changeFlags: Int,
     payloads: MutableList<Any>,
   ): ItemHolderInfo {
+    if (changeFlags and FLAG_APPEARED_IN_PRE_LAYOUT == 0) laid.add(holder.itemId)
     // Every row, as the one next to a longer tile of a grid changes with it.
     if (!still && !holdsMoves) cellOf(holder)?.noteBoxes()
     return super.recordPreLayoutInformation(state, holder, changeFlags, payloads)
@@ -133,6 +137,7 @@ class FlumeItemAnimator : DefaultItemAnimator() {
     still = false
     holdsMoves = false
     changed.clear()
+    laid.clear()
   }
 
   override fun isRunning(): Boolean = super.isRunning() || held.isNotEmpty() || running.isNotEmpty()
@@ -141,7 +146,7 @@ class FlumeItemAnimator : DefaultItemAnimator() {
     val list = holder.itemView.parent as? View ?: return
     if (!ViewTypes.isData(holder.itemViewType)) return
     val shows = { at: ItemHolderInfo? -> at != null && at.right > 0 && at.left < list.width && at.bottom > 0 && at.top < list.height }
-    turnover.row(shows(before), shows(after))
+    turnover.row(shows(before), shows(after), holder.itemId in laid)
   }
 
   private fun cellOf(holder: RecyclerView.ViewHolder) = holder.itemView as? FlumeCellView

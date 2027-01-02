@@ -31,6 +31,17 @@ class TurnoverTest {
   }
 
   @Test
+  fun `rows from next to the screen slide into the place of the ones that go`() {
+    turnover.row(before = true, after = false)
+    turnover.row(before = false, after = true, near = true)
+    assertFalse(turnover.take())
+    turnover.row(before = true, after = false)
+    turnover.row(before = false, after = true, near = true)
+    turnover.row(before = false, after = true)
+    assertTrue(turnover.take())
+  }
+
+  @Test
   fun `a row outside the screen does not count`() {
     turnover.row(before = true, after = false)
     turnover.row(before = false, after = false)
