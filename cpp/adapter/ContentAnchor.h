@@ -36,6 +36,8 @@ AnchorDecision decideAnchor(const AnchorConfig& config, const AnchorState& befor
                             bool insertedAtVisualBottom);
 // Where an old index is after the ops, replayed as ListLayout::apply replays them; nullopt when removed.
 std::optional<int> mapIndex(const ListOps& ops, int oldIndex);
+// The index that takes the place of a removed row: the new row there, or else the next one that stays.
+int placeOf(const ListOps& ops, int oldIndex);
 
 struct EdgeInserts {
   bool visualTop;

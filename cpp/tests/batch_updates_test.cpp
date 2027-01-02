@@ -112,3 +112,58 @@ TEST_CASE("a changed row comes with the index it had, also when it moves or othe
   CHECK(batch.reconfigures == std::vector<int>{0, 3});
   CHECK(batch.rebinds == std::vector<std::pair<int, int>>{{4, 0}, {2, 3}});
 }
+
+TEST_CASE("a batch replaces the rows on the screen when each one goes or moves away and the ones that come were not near") {
+  BatchUpdates batch;
+  batch.deletes = {10, 11, 12};
+  batch.inserts = {10, 11, 12};
+  CHECK(replacesAll(batch, {10, 11, 12}, 100));
+  CHECK_FALSE(replacesAll(batch, {10, 11, 12, 13}, 100));
+  CHECK_FALSE(replacesAll(batch, {}, 100));
+  batch.deletes = {10, 12};
+  batch.moves = {{11, 40}};
+  CHECK(replacesAll(batch, {10, 11, 12}, 100));
+  // Two rows that swap are both still there.
+  batch.deletes = {};
+  batch.inserts = {};
+  batch.moves = {{10, 11}, {11, 10}};
+  CHECK_FALSE(replacesAll(batch, {10, 11}, 100));
+}
+
+TEST_CASE("rows that were next to the screen slide into the place of the ones that go") {
+  // The only card on the screen goes, in the middle, at the end and at the start.
+  for (const int card : {5, 9, 0}) {
+    BatchUpdates batch;
+    batch.deletes = {card};
+    CHECK_FALSE(replacesAll(batch, {card}, 10));
+  }
+  BatchUpdates batch;
+  batch.deletes = {10, 11, 12};
+  CHECK_FALSE(replacesAll(batch, {10, 11, 12}, 100));
+  // Also when a row before it moves to the end.
+  batch.deletes = {5};
+  batch.moves = {{0, 8}};
+  CHECK_FALSE(replacesAll(batch, {5}, 10));
+  batch.moves = {};
+  // A new card comes to its place.
+  batch.deletes = {5};
+  batch.inserts = {5};
+  CHECK(replacesAll(batch, {5}, 10));
+  batch.deletes = {0};
+  batch.inserts = {0};
+  CHECK(replacesAll(batch, {0}, 10));
+}
+
+TEST_CASE("rows from further away than a screen do not slide in") {
+  // The rows from 100 on go while 150 to 152 are on the screen, so the list goes back to 97 to 99.
+  BatchUpdates batch;
+  for (int i = 100; i < 200; i++) batch.deletes.push_back(i);
+  CHECK(replacesAll(batch, {150, 151, 152}, 200));
+  CHECK_FALSE(replacesAll(batch, {100, 101, 102}, 200));
+  // Only every tenth row stays.
+  batch.deletes.clear();
+  for (int i = 0; i < 200; i++) {
+    if (i % 10 != 0) batch.deletes.push_back(i);
+  }
+  CHECK(replacesAll(batch, {151, 152, 153}, 200));
+}

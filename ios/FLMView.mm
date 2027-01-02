@@ -957,6 +957,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
       [self->_collectionView insertItemsAtIndexPaths:FLMIndexPaths(batch.inserts)];
     }
                                     completion:nil];
+    [self->_layout placeAfterBatch];
   }];
   [self endBatch];
   [self reindexSlotCells];
@@ -1262,6 +1263,19 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   }
 }
 
+// The data rows on the screen, by their positions before a change.
+- (std::vector<int>)shownDataRows
+{
+  std::vector<int> shown;
+  for (NSIndexPath *path in _collectionView.indexPathsForVisibleItems) {
+    const int position = static_cast<int>(path.item);
+    if (_rows.dataIndex(position) >= 0) {
+      shown.push_back(position);
+    }
+  }
+  return shown;
+}
+
 - (void)applyListOps:(const flume::ListOps &)ops count:(int)count
 {
   if (!_attached) {
@@ -1300,6 +1314,7 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   flume::BatchUpdates batch = flume::toBatchUpdates(positions, static_cast<int>(_itemCount), _layout.reloadPending);
   const BOOL first = _rows.dataCount == 0;
   const BOOL hadEmptyRow = _rows.hasEmptyRow();
+  const BOOL replaces = count > 0 && flume::replacesAll(batch, [self shownDataRows], static_cast<int>(_itemCount));
   // The store holds the new data from here on, and the layout measures the rows a batch can show from it.
   _rows.dataCount = count;
   const NSInteger itemCount = _rows.itemCount();
@@ -1332,8 +1347,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
   _updating = YES;
   const flume::AnchorDecision anchor = [_layout prepareForOps:positions count:itemCount spans:spans edges:edges];
   __block std::vector<int> retyped;
-  // An animated batch draws rows twice under a drag or a glide, and replays the growth after the end moved while it follows.
-  const BOOL animated = _itemAnimations && !_collectionView.isDragging && !_collectionView.isDecelerating && !_pendingTarget &&
+  // An animated batch draws rows twice under a drag or a glide, and replays the growth after the end moved while it follows. Rows
+  // that replace all the ones on the screen would fade in over an empty list.
+  const BOOL animated = _itemAnimations && !replaces && !_collectionView.isDragging && !_collectionView.isDecelerating && !_pendingTarget &&
       !_glide.running() && !following;
   const BOOL resizes = animated && !batch.rebinds.empty();
   // UIKit binds a row in the batch by its previous position, which is another row once others come and go.
@@ -1371,6 +1387,9 @@ int FLMViewType(int storeId, const flume::ListRows &rows, int position)
         completion:^(BOOL) {
           self->_batches--;
         }];
+    if (!animated) {
+      [self->_layout placeAfterBatch];
+    }
     // UIKit reconfigures within one cell type only, so a row whose type changed is reloaded instead.
     std::vector<int> reconfigures;
     for (int index : batch.reconfigures) {

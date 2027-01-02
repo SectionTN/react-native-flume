@@ -20,6 +20,7 @@ struct FLMAnchorUpdate {
   flume::AnchorOutcome outcome;
   CGFloat offset;
   std::vector<std::pair<int, float>> items;
+  std::vector<std::pair<int, float>> shown;  // the data rows in view alone
 };
 
 // The changes that move rows along the scroll axis, at once or when the cells measure again at a new width.
@@ -57,6 +58,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   std::optional<FLMAnchorUpdate> _update;
   std::vector<std::pair<NSInteger, CGFloat>> _lateLengths;  // slot lengths that arrived during a batch
   CGFloat _appearShift;  // the anchored offset minus the one UIKit proposed, during an update
+  std::optional<CGFloat> _batchTarget;  // the offset the last batch goes to
   CGFloat _keptEdge;  // the edge keepEdge last kept, before UIKit rounded the offset to whole pixels
   CGRect _keptEdgeBounds;
   UIEdgeInsets _keptEdgeInsets;
@@ -214,7 +216,8 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
   _wallMeasured = 0;
   [self placeChangedRows];
-  if (!ops.inserted.empty() || (_placesChanged && (!ops.removed.empty() || !ops.moved.empty()))) {
+  // Also when rows only go and the list moves to others, whose lengths say where it lands.
+  if (!ops.inserted.empty() || (_placesChanged && (!ops.removed.empty() || !ops.moved.empty())) || ![self keptRow]) {
     [self measureNewBatchRows];
   }
   return retyped;
@@ -1122,6 +1125,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     return;
   }
   const int row = _model->rowOf(item);
+  [self measureRows:flume::IndexRange{row, row}];
   // A viewport past each edge of the screen, which UIKit prepares, also when that row is at the other edge.
   const float inside =
       kept ? static_cast<float>(std::fabs(kept->second - [self viewportFor:self.collectionView.bounds].start)) : 0;
@@ -1154,10 +1158,16 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   }
 }
 
-// The first recorded row that survives the batch and where its edge was, none when the batch keeps the offset.
-- (std::optional<std::pair<int, float>>)keptItem
+// The first recorded row that survives the batch and where its edge was. None when other rows come for all the data in view: a
+// footer stays too, and can be thousands of rows further then.
+- (std::optional<std::pair<int, float>>)keptRow
 {
-  if (!_update || _update->outcome == flume::AnchorOutcome::KeepOffset) {
+  if (!_update) {
+    return std::nullopt;
+  }
+  const auto &shown = _update->shown;
+  const auto goes = [&](const auto &row) { return !flume::mapIndex(_update->ops, row.first); };
+  if (!shown.empty() && std::all_of(shown.begin(), shown.end(), goes)) {
     return std::nullopt;
   }
   for (const auto &[index, edge] : _update->items) {
@@ -1167,6 +1177,22 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
     }
   }
   return std::nullopt;
+}
+
+// That row, or the one that takes the place of the first one when none survives. None when the batch keeps the offset.
+- (std::optional<std::pair<int, float>>)keptItem
+{
+  if (!_update || _update->outcome == flume::AnchorOutcome::KeepOffset) {
+    return std::nullopt;
+  }
+  if (const auto row = [self keptRow]) {
+    return row;
+  }
+  if (_update->shown.empty() || _model->count() == 0) {
+    return std::nullopt;
+  }
+  const auto &[index, edge] = _update->shown.front();
+  return std::pair<int, float>{std::min(flume::placeOf(_update->ops, index), _model->count() - 1), edge};
 }
 
 - (flume::AnchorDecision)prepareForOps:(const flume::ListOps &)ops
@@ -1196,6 +1222,9 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
       if (index != anchor) {
         update.items.emplace_back(index, _model->anchorEdgeOf(index, length));
       }
+      if (_model->isData(index)) {
+        update.shown.emplace_back(index, _model->anchorEdgeOf(index, length));
+      }
     }
   }
   const UIEdgeInsets insets = self.collectionView.adjustedContentInset;
@@ -1212,6 +1241,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   update.outcome = decision.outcome;
   _update = std::move(update);
   _appearShift = 0;
+  _batchTarget.reset();
   const std::optional<std::pair<int, int>> cut = [self changedCutRow];
   _changedCut = cut ? cut->second : -1;
   return decision;
@@ -1556,10 +1586,29 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   return context;
 }
 
+// Without an animation UIKit leaves the offset to the next layout pass. A list past its new end would start to scroll back there,
+// and go on by that distance from wherever it is by then, so it goes to its place first.
+- (void)placeAfterBatch
+{
+  const std::optional<CGFloat> target = std::exchange(_batchTarget, std::nullopt);
+  UIScrollView *view = self.collectionView;
+  CGPoint offset = view.contentOffset;
+  CGFloat &at = _config.horizontal ? offset.x : offset.y;
+  const CGFloat end = [self clampedOffset:INFINITY];
+  if (!target || at <= end || view.isTracking || view.isDragging || view.isDecelerating) {
+    return;
+  }
+  at = std::min(*target, end);
+  [self moveOffset:offset];
+}
+
 // A batch keeps the first recorded row that survives it where it was.
 - (CGPoint)targetContentOffsetForProposedContentOffset:(CGPoint)proposed
 {
   const std::optional<std::pair<int, float>> kept = _updating ? [self keptItem] : std::nullopt;
+  if (_updating) {
+    _batchTarget = _config.horizontal ? proposed.x : proposed.y;
+  }
   if (!kept) {
     return proposed;
   }
@@ -1567,6 +1616,7 @@ bool FLMLengthsDiffer(const flume::ListLayoutConfig &a, const flume::ListLayoutC
   const auto &[index, edge] = *kept;
   const CGFloat target =
       [self clampedOffset:static_cast<float>(_update->offset) + _model->anchorEdgeOf(index, length) - edge];
+  _batchTarget = target;
   _appearShift = target - (_config.horizontal ? proposed.x : proposed.y);
   return _config.horizontal ? CGPointMake(target, proposed.y) : CGPointMake(proposed.x, target);
 }

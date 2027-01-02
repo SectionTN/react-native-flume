@@ -77,6 +77,32 @@ TEST_CASE("an old index follows removes, inserts and moves as the model applies 
   CHECK_FALSE(mapIndex(ops, 3));
 }
 
+TEST_CASE("the row that takes the place of a removed one is the new one there, or the next that stays") {
+  const auto place = [](int index, std::vector<ListOps::Range> removed, std::vector<ListOps::Range> inserted) {
+    ListOps ops;
+    ops.removed = std::move(removed);
+    ops.inserted = std::move(inserted);
+    return placeOf(ops, index);
+  };
+  // One card for another, and a card that goes.
+  CHECK(place(6, {{6, 1}}, {{6, 1}}) == 6);
+  CHECK(place(6, {{6, 1}}, {}) == 6);
+  // 60 rows for 60 others, from 20 above the screen.
+  CHECK(place(100, {{80, 60}}, {{80, 60}}) == 100);
+  // Without others, the first row after them is at 80.
+  CHECK(place(100, {{80, 60}}, {}) == 80);
+  CHECK(place(100, {{80, 60}}, {{80, 5}}) == 85);
+  // Rows that come and go further up move the place.
+  CHECK(place(100, {{100, 40}, {10, 5}}, {{0, 2}, {97, 40}}) == 97);
+  CHECK(place(100, {{0, 300}}, {{0, 300}}) == 100);
+  // A row that stays, or moves among the others, keeps its index.
+  CHECK(place(3, {{6, 1}}, {{6, 1}}) == 3);
+  ListOps moves;
+  moves.removed = {{6, 1}};
+  moves.moved = {{0, 4}};
+  CHECK(placeOf(moves, 6) == 6);
+}
+
 TEST_CASE("edge inserts follow content order") {
   ListOps atStart;
   atStart.inserted = {{0, 1}};

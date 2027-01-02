@@ -151,6 +151,7 @@ class ListLayout {
   // A masonry list with columns. Each item is a row of its own then.
   bool walls() const { return config_.masonry && config_.lanes > 1 && !config_.horizontal; }
   int dataStart() const { return config_.dataStart; }  // the first data row, after a header
+  bool isData(int index) const;  // not the header, the footer or the empty row
   bool measuredWithin(float length) const;  // every row that starts in the content's first length, so nothing there is an estimate
   float estimate(int type) const;
   // Whether an unmeasured row takes a new estimate now. A placed one is held back.
@@ -251,7 +252,6 @@ class ListLayout {
   void updateRow(int row);
   bool gapAfter(int row) const;
   double viewLength(int row) const;
-  bool isData(int index) const;  // not the header, the footer or the empty row
   float lineAfter(int row) const;  // the separator after the row, 0 when it has none
   double rowStart(int row) const;  // from the start of item 0, inside the padding
   double ownLength() const;  // the padding and every row
