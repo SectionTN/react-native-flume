@@ -103,9 +103,10 @@ IndexRange batchRows(IndexRange visible, float viewportLength, int rowCount,
 
 IndexRange glideWindow(IndexRange from, IndexRange landing) {
   const IndexRange span{std::min(from.first, landing.first), std::max(from.last, landing.last)};
-  if (span.last - span.first + 1 <= kMaxJumpRows) return span;
-  if (from.first < landing.first) return {span.last - kMaxJumpRows + 1, span.last};
-  return {span.first, span.first + kMaxJumpRows - 1};
+  const int cap = std::max(kMaxJumpRows, from.last - from.first + 1 + landing.last - landing.first + 1);
+  if (span.last - span.first + 1 <= cap) return span;
+  if (from.first < landing.first) return {span.last - cap + 1, span.last};
+  return {span.first, span.first + cap - 1};
 }
 
 bool pastJumpDistance(float distance, float viewportLength) { return distance > 2 * viewportLength; }

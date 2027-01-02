@@ -120,6 +120,13 @@ TEST_CASE("a glide keeps the rows nearest the landing") {
   CHECK(glideWindow({0, 11}, {19, 30}) == IndexRange{0, 30});
 }
 
+TEST_CASE("a glide has every row of two screens of small rows") {
+  CHECK(glideWindow({132, 167}, {98, 135}) == IndexRange{98, 167});
+  CHECK(glideWindow({98, 135}, {132, 167}) == IndexRange{98, 167});
+  // The rows on the screen now are there already, so those between them and the target come first.
+  CHECK(glideWindow({70, 105}, {138, 177}) == IndexRange{102, 177});
+}
+
 TEST_CASE("a removal at a chat's newest end finds the row it reveals measured") {
   CHECK(batchRows({50, 59}, 1000, 100, kRows100) == IndexRange{40, 69});
 }

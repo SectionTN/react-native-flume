@@ -43,7 +43,8 @@ IndexRange landingItems(const ListLayout& layout, int target, float viewPosition
 // The rows a batch can bring into view, one viewport past each edge of the visible rows; rowLength may measure the row.
 IndexRange batchRows(IndexRange visible, float viewportLength, int rowCount,
                      const std::function<float(int row)>& rowLength);
-// An animated scroll's rows from where it starts to its landing; past the cap, the rows nearest the landing.
+// An animated scroll's rows from where it starts to its landing; past the cap, the rows nearest the landing. The cap has
+// room for both screens.
 IndexRange glideWindow(IndexRange from, IndexRange landing);
 // A distance past two viewports, where an animated scroll jumps before it glides.
 bool pastJumpDistance(float distance, float viewportLength);
