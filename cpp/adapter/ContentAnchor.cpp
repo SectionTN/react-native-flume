@@ -17,7 +17,10 @@ AnchorDecision decideAnchor(const AnchorConfig& config, const AnchorState& befor
   return {AnchorOutcome::KeepAnchor};
 }
 
-std::optional<int> mapIndex(const ListOps& ops, int oldIndex) {
+namespace {
+
+// Where a row is once the others came and went, before the moves.
+std::optional<int> beforeMoves(const ListOps& ops, int oldIndex) {
   int index = oldIndex;
   for (const auto& range : ops.removed) {
     if (index >= range.index + range.count) {
@@ -29,6 +32,15 @@ std::optional<int> mapIndex(const ListOps& ops, int oldIndex) {
   for (const auto& range : ops.inserted) {
     if (index >= range.index) index += range.count;
   }
+  return index;
+}
+
+}  // namespace
+
+std::optional<int> mapIndex(const ListOps& ops, int oldIndex) {
+  const std::optional<int> start = beforeMoves(ops, oldIndex);
+  if (!start) return std::nullopt;
+  int index = *start;
   for (const auto& [from, to] : ops.moved) {
     if (index == from) {
       index = to;
@@ -48,15 +60,23 @@ int placeOf(const ListOps& ops, int oldIndex) {
     return std::nullopt;
   };
   std::optional<int> start = removedFrom(oldIndex);
-  if (!start || !ops.moved.empty()) return oldIndex;
+  if (!start) return oldIndex;
   while (*start > 0) {
     const std::optional<int> before = removedFrom(*start - 1);
     if (!before) break;
     start = before;
   }
-  const int place = *start == 0 ? 0 : mapIndex(ops, *start - 1).value_or(oldIndex) + 1;
+  int place = *start == 0 ? 0 : beforeMoves(ops, *start - 1).value_or(oldIndex) + 1;
   for (const auto& range : ops.inserted) {
-    if (range.index == place) return place + std::min(oldIndex - *start, range.count);
+    if (range.index == place) {
+      place += std::min(oldIndex - *start, range.count);
+      break;
+    }
+  }
+  // A place is between two rows, so a row that leaves it makes room for the next one.
+  for (const auto& [from, to] : ops.moved) {
+    if (place > from) place--;
+    if (place >= to) place++;
   }
   return place;
 }

@@ -53,12 +53,16 @@ object AnchorPolicy {
   // The index that takes the place of a removed row: the new row there, or else the next one that stays. The pairs are (index, count),
   // removed in the old indices and inserted in the new ones.
   fun placeOf(index: Int, removed: IntArray, inserted: IntArray, moved: IntArray): Int {
-    if (moved.isNotEmpty()) return index
     var start = removedFrom(index, removed) ?: return index
     while (start > 0) start = removedFrom(start - 1, removed) ?: break
-    val place = if (start == 0) 0 else ListOpsApplier.indexAfter(start - 1, removed, inserted, moved)?.plus(1) ?: return index
-    val come = (inserted.indices step 2).firstOrNull { inserted[it] == place }?.let { inserted[it + 1] } ?: 0
-    return place + minOf(index - start, come)
+    var place = if (start == 0) 0 else ListOpsApplier.indexAfter(start - 1, removed, inserted, intArrayOf())?.plus(1) ?: return index
+    place += minOf(index - start, (inserted.indices step 2).firstOrNull { inserted[it] == place }?.let { inserted[it + 1] } ?: 0)
+    // A place is between two rows, so a row that leaves it makes room for the next one.
+    for (i in moved.indices step 2) {
+      if (place > moved[i]) place--
+      if (place >= moved[i + 1]) place++
+    }
+    return place
   }
 
   private fun removedFrom(index: Int, removed: IntArray): Int? =

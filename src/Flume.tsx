@@ -52,6 +52,7 @@ import {
   hasFlex,
   hasHeight,
   hasPercent,
+  holdsRows,
   isMasonry,
   listPadding,
   listStyle,
@@ -381,8 +382,9 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
 
   const kinds = cellKinds({ renderCell, reactCells, nativePrefix });
   const prerendering = useRef(false);
-  const latest = useRef({ renderCell, renderItem, reactCells, nativePrefix, kinds });
-  latest.current = { renderCell, renderItem, reactCells, nativePrefix, kinds };
+  const holds = holdsRows(given.maintainVisibleContentPosition);
+  const latest = useRef({ renderCell, renderItem, reactCells, nativePrefix, kinds, holds });
+  latest.current = { renderCell, renderItem, reactCells, nativePrefix, kinds, holds };
   const { signature } = kinds;
 
   // The diff runs during render so a React cell sees its new item in the commit that changes the data;
@@ -416,7 +418,11 @@ function FlumeInner<T>(given: FlumeProps<T>, ref: Ref<FlumeRef>): ReactElement {
     const { kinds } = current;
     const react = kinds.reactByDefault || kinds.reactTypes.length > 0;
     const renews = there && react && !diff.sameForNative;
-    const inView = swaps || renews ? rowsInView(host.readLayout(storeId), data.length) : NO_ROWS;
+    const layout = swaps || renews ? host.readLayout(storeId) : null;
+    // Native can still show older data than the last one it got.
+    const moves = base !== undefined && current.holds && diff.stableKeys;
+    const before = moves ? sent.current.data.of(layout?.[11]) : undefined;
+    const inView = layout === null ? NO_ROWS : rowsInView(layout, data.length, before, diff.next);
     return { kinds, diff, missing, inView, first: base === undefined && !swaps, diffMs };
   }, [host, storeId, signature, data, keyExtractor, getItemType, stableKeys, nativeItem]);
 

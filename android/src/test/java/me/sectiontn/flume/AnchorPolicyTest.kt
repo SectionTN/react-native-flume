@@ -99,4 +99,18 @@ class AnchorPolicyTest {
     assertEquals(3, AnchorPolicy.placeOf(3, intArrayOf(6, 1), intArrayOf(6, 1), intArrayOf()))
     assertEquals(6, AnchorPolicy.placeOf(6, intArrayOf(6, 1), intArrayOf(), intArrayOf(0, 4)))
   }
+
+  @Test
+  fun `a row that moves elsewhere does not change which row takes the place`() {
+    val none = intArrayOf()
+    val removed = intArrayOf(50, 60)
+    // 140 rows are left, and the last one moves up, below the place, then above it.
+    assertEquals(50, AnchorPolicy.placeOf(100, removed, none, intArrayOf(139, 130)))
+    assertEquals(51, AnchorPolicy.placeOf(100, removed, none, intArrayOf(139, 10)))
+    // The row that would come there leaves, so the next one does.
+    assertEquals(51, AnchorPolicy.placeOf(100, removed, none, intArrayOf(50, 0)))
+    assertEquals(50, AnchorPolicy.placeOf(100, removed, none, intArrayOf(50, 139)))
+    // The row before the place moves away, with five others for the ones that go.
+    assertEquals(54, AnchorPolicy.placeOf(100, removed, intArrayOf(50, 5), intArrayOf(49, 144)))
+  }
 }

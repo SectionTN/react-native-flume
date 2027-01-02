@@ -103,6 +103,25 @@ TEST_CASE("the row that takes the place of a removed one is the new one there, o
   CHECK(placeOf(moves, 6) == 6);
 }
 
+TEST_CASE("a row that moves elsewhere does not change which row takes the place") {
+  ListOps ops;
+  ops.removed = {{50, 60}};
+  // 140 rows are left, and the last one moves up, below the place, then above it.
+  ops.moved = {{139, 130}};
+  CHECK(placeOf(ops, 100) == 50);
+  ops.moved = {{139, 10}};
+  CHECK(placeOf(ops, 100) == 51);
+  // The row that would come there leaves, so the next one does.
+  ops.moved = {{50, 0}};
+  CHECK(placeOf(ops, 100) == 51);
+  ops.moved = {{50, 139}};
+  CHECK(placeOf(ops, 100) == 50);
+  // The row before the place moves away, with five others for the ones that go.
+  ops.inserted = {{50, 5}};
+  ops.moved = {{49, 144}};
+  CHECK(placeOf(ops, 100) == 54);
+}
+
 TEST_CASE("edge inserts follow content order") {
   ListOps atStart;
   atStart.inserted = {{0, 1}};
